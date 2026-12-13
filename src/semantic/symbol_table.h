@@ -243,12 +243,12 @@ struct SymbolTable {
     TypeRef lookupWalkStride(const Expr& range) const;
     /** `.(args)` as the `Type<…>(args)` call the resolver decided it stands for, or null. */
     ExprCall* inferredConstructionCall(Arena& arena, const ExprInferredMember& expr) const;
-    void defineLambdaType(int32_t line, int32_t column, const IrType& type) { lambdaTypes[{line, column}] = type; }
-    IrType lookupLambdaType(int32_t line, int32_t column) const;
-    void defineLambdaCaptures(int32_t line, int32_t column, const OrderedMap<std::string, CaptureMode>& captures) {
-        lambdaCaptures[{line, column}] = captures;
+    void defineLambdaType(const ExprLambda& lambda, const IrType& type) { lambdaTypes[lambda.site] = type; }
+    IrType lookupLambdaType(const ExprLambda& lambda) const;
+    void defineLambdaCaptures(const ExprLambda& lambda, const OrderedMap<std::string, CaptureMode>& captures) {
+        lambdaCaptures[lambda.site] = captures;
     }
-    OrderedMap<std::string, CaptureMode> lookupLambdaCaptures(int32_t line, int32_t column) const;
+    OrderedMap<std::string, CaptureMode> lookupLambdaCaptures(const ExprLambda& lambda) const;
 
     // -- Type aliases ------------------------------------------------------------------
     void defineAlias(const std::string& name, const TypeRef& type) { aliases.set(name, type); }
@@ -288,8 +288,8 @@ struct SymbolTable {
     OrderedMap<std::string, OrderedMap<std::string, std::string>> methods;
     OrderedMap<std::string, std::shared_ptr<SpecSymbol>> specs;
     std::vector<TraitConformance> conformances;
-    std::map<std::pair<int32_t, int32_t>, IrType> lambdaTypes;
-    std::map<std::pair<int32_t, int32_t>, OrderedMap<std::string, CaptureMode>> lambdaCaptures;
+    std::unordered_map<uint64_t, IrType> lambdaTypes;
+    std::unordered_map<uint64_t, OrderedMap<std::string, CaptureMode>> lambdaCaptures;
     OrderedMap<std::string, std::shared_ptr<SlotVariants>> slots;
     /** Import aliases: alias name -> real (mangled) name. */
     OrderedMap<std::string, std::string> aliasMap;

@@ -95,7 +95,7 @@ std::vector<TypeResolver::ClosureBorrow> TypeResolver::escapingBorrows(const Exp
         case ExprKind::Lambda: {
             const ExprLambda& lambda = cast<ExprLambda>(value);
             std::vector<ClosureBorrow> out;
-            for (const auto& [source, mode] : table.lookupLambdaCaptures(lambda.line, lambda.column)) {
+            for (const auto& [source, mode] : table.lookupLambdaCaptures(lambda)) {
                 int32_t line = lambda.line;
                 for (const Capture& c : lambda.captures) {
                     if (c.source == source) {

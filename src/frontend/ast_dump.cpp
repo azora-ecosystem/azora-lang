@@ -6,6 +6,7 @@
 #include "base/failure.h"
 #include "base/text.h"
 
+#include <atomic>
 #include <type_traits>
 
 namespace azora {
@@ -17,6 +18,11 @@ ExprNullLiteral theNullLiteral;
 
 int32_t InferredSites::next() { return ++lastInferredSite; }
 void InferredSites::reset(int32_t last) { lastInferredSite = last; }
+
+uint64_t ExprLambda::nextSite() {
+    static std::atomic<uint64_t> next{1};
+    return next.fetch_add(1, std::memory_order_relaxed);
+}
 
 Expr nullLiteral() { return Expr(&theNullLiteral); }
 

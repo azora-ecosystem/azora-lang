@@ -948,6 +948,10 @@ struct ExprLambda {
     std::vector<CaptureExclusion> captureExclusions;
     std::vector<std::string> typeParams;
     std::optional<std::string> variadicTypeParam;
+    // Resolution metadata, independent of source coordinates (which repeat
+    // across files). AST copies retain the site through lowering.
+    static uint64_t nextSite();
+    uint64_t site = nextSite();
 };
 
 struct ExprInlineForArgs {

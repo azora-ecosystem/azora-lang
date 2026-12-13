@@ -592,7 +592,7 @@ IrExpr IrGenerator::lowerStringTemplate(const ExprStringTemplate& expr) {
 }
 
 IrExpr IrGenerator::lowerLambda(const ExprLambda& expr) {
-    IrType callableType = table.lookupLambdaType(expr.line, expr.column);
+    IrType callableType = table.lookupLambdaType(expr);
     if (!callableType) {
         IrTypeFunction f;
         for (const Param& p : expr.params) f.params.push_back(resolveType(p.type));
@@ -765,7 +765,7 @@ IrExpr IrGenerator::lowerLambda(const ExprLambda& expr) {
     std::vector<IrParam> irParams = ordinaryParams;
     irParams.insert(irParams.end(), receiverParams.begin(), receiverParams.end());
     // A referenced capture is the original binding: the environment holds its address.
-    OrderedMap<std::string, CaptureMode> resolvedCaptures = table.lookupLambdaCaptures(expr.line, expr.column);
+    OrderedMap<std::string, CaptureMode> resolvedCaptures = table.lookupLambdaCaptures(expr);
     IrExprLambda lambda;
     lambda.params = std::move(irParams);
     lambda.body = std::move(body);

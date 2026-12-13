@@ -182,6 +182,33 @@ std::string run(const std::vector<LlvmUnits::Part>& parts, const Memory& memory,
 
 }  // namespace
 
+TEST(lambdasAtTheSameCoordinatesInDifferentModulesKeepTheirTypesAndCaptures) {
+    // Both closures begin at the same line and column. The parameter type
+    // and capture of the library closure must not leak into the entry file.
+    const LibrarySource library{"pkg/second.az", R"az(module pkg.second
+import std.io
+pack Right { var right: Int }
+func useB(body: (Right&) -> Int): Int = body(Right(5))
+func second() {
+    fin plusB = 20
+    println(useB([plusB] { item -> item.right + plusB }))
+}
+)az", true};
+    Arena arena;
+    CompileResult result = Compiler({library}).compile(arena, R"az(import pkg.second
+import std.io
+pack Left { var left: Int }
+func useA(body: (Left&) -> Int): Int = body(Left(3))
+func main() {
+    fin plusA = 10
+    println(useA([plusA] { item -> item.left + plusA }))
+    second()
+}
+)az");
+    for (const std::string& error : result.errors) unit::failed(__FILE__, __LINE__, error);
+    EXPECT_EQ("13\n25", run(LlvmUnits::split(result.llvm, 1), Memory{}, {}));
+}
+
 TEST(aProgramBuiltOnItsPackagesInterfaceRunsAsTheWholeProgramDoes) {
     Memory memory;
     PackageBuild::Outcome first = build(memory, program());

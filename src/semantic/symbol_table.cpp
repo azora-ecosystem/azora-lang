@@ -446,13 +446,13 @@ ExprCall* SymbolTable::inferredConstructionCall(Arena& arena, const ExprInferred
     return make(arena, std::move(call));
 }
 
-IrType SymbolTable::lookupLambdaType(int32_t line, int32_t column) const {
-    auto found = lambdaTypes.find({line, column});
+IrType SymbolTable::lookupLambdaType(const ExprLambda& lambda) const {
+    auto found = lambdaTypes.find(lambda.site);
     return found == lambdaTypes.end() ? IrType{} : found->second;
 }
 
-OrderedMap<std::string, CaptureMode> SymbolTable::lookupLambdaCaptures(int32_t line, int32_t column) const {
-    auto found = lambdaCaptures.find({line, column});
+OrderedMap<std::string, CaptureMode> SymbolTable::lookupLambdaCaptures(const ExprLambda& lambda) const {
+    auto found = lambdaCaptures.find(lambda.site);
     return found == lambdaCaptures.end() ? OrderedMap<std::string, CaptureMode>{} : found->second;
 }
 

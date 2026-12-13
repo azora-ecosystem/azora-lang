@@ -268,13 +268,13 @@ IrType TypeResolver::resolveLambda(const ExprLambda& expr) {
     function.receivers = receiverTypes;
     function.kind = contextualKind;
     IrType type = make(arena, std::move(function));
-    table.defineLambdaType(expr.line, expr.column, type);
+    table.defineLambdaType(expr, type);
     OrderedMap<std::string, CaptureMode> resolvedCaptures;
     for (const Capture& capture : bracketCaptures) resolvedCaptures.set(capture.source, capture.mode);
     for (const auto& [name, mode] : frame.inferred) {
         if (!resolvedCaptures.contains(name)) resolvedCaptures.set(name, mode);
     }
-    table.defineLambdaCaptures(expr.line, expr.column, resolvedCaptures);
+    table.defineLambdaCaptures(expr, resolvedCaptures);
     currentFuncTypeParams = std::move(savedLambdaTypeParams);
     return type;
 }
