@@ -73,6 +73,9 @@ void dumpValue(Dumper& d, const TypeAccessValidation& v, int ind);
 /** The names [program]'s own top-level declarations take (what shadows a library's). */
 OrderedSet<std::string> programDeclaredNames(const Program& program);
 
+/** Adds the symbols [item] links to when it is a foreign bridge, whatever Azora names it gives them. */
+void collectForeignSymbols(const TopLevel& item, OrderedSet<std::string>& into);
+
 struct StdlibInjector {
     /** A library source that did not parse, or whose path disagrees with the module it declares. */
     struct SkippedSource {
@@ -236,6 +239,8 @@ struct StdlibInjector {
 
     /** Names a program declares that it is not given to compile here (package interfaces). */
     OrderedSet<std::string> shadowedByProgram;
+    /** Symbols that program's foreign bridges link to. */
+    OrderedSet<std::string> foreignToProgram;
     /** Every library declaration (not an `impl`) any inject() brought in, as `module::name`. */
     OrderedSet<std::string> injectedDeclarations;
     /** `module::name` → the name that declaration has in the program. */
@@ -317,10 +322,10 @@ struct StdlibInjector {
     void enumeratedDecorators(const std::vector<TopLevel>& items, OrderedSet<std::string>& into);
     std::vector<StdlibInjector::Ref> enumeratedDeclarations(const Program& program, Walk& walk);
     void bindLibraryBlockImports(const TopLevel& item, const std::string& module, Walk& walk, std::vector<Ref>& next);
-    StdlibInjector::Identified identifiedDeclarations(Walk& walk, const OrderedMap<std::string, TopLevel>& visible, const OrderedSet<std::string>& shadowed);
+    StdlibInjector::Identified identifiedDeclarations(Walk& walk, const OrderedMap<std::string, TopLevel>& visible, const OrderedSet<std::string>& shadowed, const OrderedSet<std::string>& foreignSymbols);
     std::vector<std::pair<TopLevel, std::vector<StdlibInjector::BodyImportBlock>>> bodyImportBlocks( const Program& program);
     std::vector<StdlibInjector::Ref> seedBodyImports( const std::vector<std::pair<TopLevel, std::vector<BodyImportBlock>>>& blocks, Walk& walk);
-    std::vector<TopLevel> rewriteBodyImports( const Program& program, const std::vector<std::pair<TopLevel, std::vector<BodyImportBlock>>>& blocks, const std::unordered_map<std::string, std::string>& hidden);
+    std::vector<TopLevel> rewriteBodyImports( const Program& program, const std::vector<std::pair<TopLevel, std::vector<BodyImportBlock>>>& blocks, const std::unordered_map<std::string, std::string>& hidden, const OrderedMap<std::string, std::string>& movedNames);
     void attachStaticMembersForType(const std::string& typeName, const std::optional<std::string>& module, Walk& walk, std::vector<Ref>& next);
     const OrderedSet<std::string>& memberNamesUsedBy(const std::string& module);
     const OrderedSet<std::string>& importedModulesOf(const std::string& module);

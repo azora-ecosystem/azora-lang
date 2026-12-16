@@ -382,7 +382,7 @@
       (loop $loop_1
         (br_if $brk_1 (i32.eqz (block (result i32) (local.set $i (i32.wrap_i64 (local.get $__range_cursor_0))) (i64.lt_s (local.get $__range_cursor_0) (local.get $__range_bound_0)))))
         (block $cont_1
-          (if (i64.eq (i64.load (i32.add (i32.load (i32.add (local.get $self) (i32.const 0))) (i32.mul (local.get $i) (i32.const 8)))) (local.get $element))
+          (if (call $__witness_same (i32.load (i32.add (local.get $self) (i32.const 12))) (i64.load (i32.add (i32.load (i32.add (local.get $self) (i32.const 0))) (i32.mul (local.get $i) (i32.const 8)))) (local.get $element))
             (then
               (return (i32.const 1))
             ))
@@ -406,7 +406,7 @@
       (loop $loop_1
         (br_if $brk_1 (i32.eqz (block (result i32) (local.set $i (i32.wrap_i64 (local.get $__range_cursor_0))) (i64.lt_s (local.get $__range_cursor_0) (local.get $__range_bound_0)))))
         (block $cont_1
-          (if (i64.eq (i64.load (i32.add (i32.load (i32.add (local.get $self) (i32.const 0))) (i32.mul (local.get $i) (i32.const 8)))) (local.get $element))
+          (if (call $__witness_same (i32.load (i32.add (local.get $self) (i32.const 12))) (i64.load (i32.add (i32.load (i32.add (local.get $self) (i32.const 0))) (i32.mul (local.get $i) (i32.const 8)))) (local.get $element))
             (then
               (return (local.get $i))
             ))
@@ -432,7 +432,7 @@
       (loop $loop_1
         (br_if $brk_1 (i32.eqz (block (result i32) (local.set $i (i32.wrap_i64 (local.get $__range_cursor_0))) (i64.lt_s (local.get $__range_cursor_0) (local.get $__range_bound_0)))))
         (block $cont_1
-          (if (i64.eq (i64.load (i32.add (i32.load (i32.add (local.get $self) (i32.const 0))) (i32.mul (local.get $i) (i32.const 8)))) (local.get $element))
+          (if (call $__witness_same (i32.load (i32.add (local.get $self) (i32.const 12))) (i64.load (i32.add (i32.load (i32.add (local.get $self) (i32.const 0))) (i32.mul (local.get $i) (i32.const 8)))) (local.get $element))
             (then
               (local.set $result (local.get $i))
             ))
@@ -1046,6 +1046,9 @@
         (drop (block (result i32) (call $__azora_drop_pack_8 (block (result i32) (local.set $__t3 (local.get $__typed1)) (local.set $__typed1 (i32.const 0)) (local.get $__t3))) (i32.const 0)))
       ))
   )
+  (func $__witness_same (param $__descriptor i32) (param $__slot0 i64) (param $__slot1 i64) (result i32)
+    (return (i64.eq (local.get $__slot0) (local.get $__slot1)))
+  )
   (func $__azora_drop_pack_0 (param $self i32)
     (if (local.get $self) (then
       (if (i32.eq (i32.load (local.get $self)) (i32.const 1)) (then (call $__azora_drop_pack_9 (i32.load offset=4 (local.get $self)))))
@@ -1170,4 +1173,5 @@
   (export "__ctor_ArrayList_1" (func $__ctor_ArrayList_1))
   (export "__witness_clone" (func $__witness_clone))
   (export "__witness_drop" (func $__witness_drop))
+  (export "__witness_same" (func $__witness_same))
 )

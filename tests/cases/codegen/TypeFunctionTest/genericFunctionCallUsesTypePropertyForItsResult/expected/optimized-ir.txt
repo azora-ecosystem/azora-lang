@@ -3,7 +3,7 @@ func greater(a: Any, b: Any, __drop_T: Int, __drop_U: Int): Any {
 }
 
 func main(): Unit {
-    greater(1, 2.5, 0, 0)
+    greater(1, 2.5, 0, -1)
 }
 
 enum PartialCompare {

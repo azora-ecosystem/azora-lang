@@ -1,0 +1,98 @@
+import std.io
+import std.container.list
+
+// A pack that holds a `T` only inside another pack it holds - a list in a
+// field, built by a default, a ctor or a member - still says what its `T` is:
+// the list destroys the elements it lets go of. WebAssembly does not destroy a
+// buffer's elements yet (ways.txt).
+
+pack Pt { var id: Int }
+impl Pt { dtor .() { println("gone ${self.id}") } }
+
+pack Names<T> {
+    var items: ArrayList<T> = .()
+    var spare: ArrayList<T> = ArrayList<T>()
+}
+impl Names<T> {
+    func !.put(x: T) { self.items.add(take x) }
+    func !.keep(x: T, yes: Bool) { if yes { self.items.add(take x) } }
+    func !.last(): T? = self.items.removeLast()
+}
+pack Made<T> { var items: ArrayList<T> }
+impl Made<T> {
+    ctor .(first: T) {
+        self.items = .()
+        self.items.add(take first)
+    }
+    // Destroys a list of its own, built by the default.
+    func &.kept(x: T, items: ArrayList<T> = .()): Int {
+        var held = take items
+        held.add(take x)
+        return held.size
+    }
+}
+pack Outer<T> { var inner: Names<T> = .() }
+impl Outer<T> { func !.put(x: T) { self.inner.put(take x) } }
+func<T> named(x: T): Names<T> {
+    var n: Names<T> = .()
+    n.put(take x)
+    return n
+}
+func<T> returned(): ArrayList<T> { return .() }
+
+func names() {
+    println("-- names")
+    var n = Names<Pt>()
+    n.put(Pt(3))
+    n.keep(Pt(4), false)
+    println("not kept")
+    n.keep(Pt(5), true)
+    n.spare.add(Pt(6))
+    println("end")
+}
+func made() {
+    println("-- made")
+    var m = Made<Pt>(Pt(10))
+    println(m.kept(Pt(11)))
+    println("end")
+}
+func outer() {
+    println("-- outer")
+    var o = Outer<Pt>()
+    o.put(Pt(20))
+    fin other = named(Pt(21))
+    println(other.items.size)
+}
+func lists() {
+    println("-- lists")
+    var r: ArrayList<Pt> = returned()
+    r.add(Pt(30))
+    r = .()
+    println("replaced")
+    r.add(Pt(31))
+    var deep = ArrayList<ArrayList<Pt>>()
+    deep.add(.())
+    deep[0].add(Pt(32))
+    println("end")
+}
+// The box `turned` is given is a `Box<Int>`, whatever the call's result is declared to be.
+pack Box<T> { var item: T }
+impl Box<T> { func !.set(x: T) { self.item = take x } }
+func turned(b: Box<Int>): Box<Pt> {
+    var own = take b
+    own.set(9)
+    return Box<Pt>(Pt(own.item))
+}
+func boxes() {
+    println("-- boxes")
+    var p: Box<Pt> = turned(Box(7))
+    println("end")
+}
+
+func main() {
+    names()
+    made()
+    outer()
+    lists()
+    boxes()
+}

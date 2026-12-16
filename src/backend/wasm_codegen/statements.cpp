@@ -535,25 +535,90 @@ void WasmCodegen::emitTrace(const IrStmtTrace& stmt) {
     line(printText("print", textOf(stmt.message)));
 }
 
+/** Whether the `when` scrutinee, which [scrutinee] reads from its temporary, matches [pattern], as an i32. */
+std::string WasmCodegen::whenTest(const std::string& scrutinee, const IrType& scrutineeType, const IrExpr& pattern) {
+    if (const IrExprSlotPattern* slot = as<IrExprSlotPattern>(pattern)) {
+        usesIsCheck = true;
+        return cat({"(call $__isCheck ", scrutinee, " (i32.const ", str(internString(slot->variantName)), "))"});
+    }
+    IrType patternType = typeOf(pattern);
+    if (isFlagged(scrutineeType) || isFlagged(patternType)) {
+        // A nullable carrying a flag compares as `==` compares it. An `is`
+        // pattern is a test, not a value to compare.
+        const IrExprCall* call = as<IrExprCall>(pattern);
+        if (call != nullptr && call->name == "__isCheck") {
+            fail("WebAssembly cannot match " + shown(scrutineeType) + " against an `is` pattern yet");
+        }
+        if (isNullLiteral(pattern)) return "(i32.eqz " + presenceOf(scrutinee) + ")";
+        EqualitySide side = equalitySide(pattern);
+        return "(block (result i32) " + side.set + " " + sidesEqual(equalitySide(scrutinee, scrutineeType), side) + ")";
+    }
+    if (isNullLiteral(pattern) && !mayBeNull(scrutineeType)) return "(i32.const 0)";
+    if ((irIs<IrTypeString>(scrutineeType) || isNullableText(scrutineeType)) && !isNullLiteral(pattern)) {
+        // Strings compare by content; only `null` itself is an address.
+        bool nullable = isNullableText(scrutineeType) || isNullableText(patternType);
+        return textEq(scrutinee, emitAs(pattern, scrutineeType), nullable);
+    }
+    return cat({"(", numPrefix(scrutineeType), ".eq ", scrutinee, " ", emitAs(pattern, scrutineeType), ")"});
+}
+
+/** True when testing [pattern] does nothing a program could notice, so it may run after another has matched. */
+// static
+bool WasmCodegen::isConstantPattern(const IrExpr& pattern) {
+    switch (pattern.kind()) {
+    case IrExprKind::IntLiteral:
+    case IrExprKind::DoubleLiteral:
+    case IrExprKind::BoolLiteral:
+    case IrExprKind::CharLiteral:
+    case IrExprKind::StringLiteral:
+    case IrExprKind::EnumLiteral:
+    case IrExprKind::SlotPattern: return true;
+    case IrExprKind::Var: return isNullLiteral(pattern);
+    case IrExprKind::Unary: return isConstantPattern(cast<IrExprUnary>(pattern).operand);
+    case IrExprKind::NumCast: return isConstantPattern(cast<IrExprNumCast>(pattern).value);
+    default: return false;
+    }
+}
+
+/**
+ * Whether the scrutinee matches one of a branch's [patterns], as an i32. They
+ * are tested in order and the first match ends it: a pattern that is not a
+ * constant runs, with the statements its expression needs, only when none
+ * before it matched.
+ */
+std::string WasmCodegen::emitBranchTest(const std::string& scrutinee, const IrType& scrutineeType, const std::vector<IrExpr>& patterns) {
+    if (patterns.empty()) failWith(FailureKind::UnsupportedOperation, "Empty collection can't be reduced.");
+    std::string matched = whenTest(scrutinee, scrutineeType, patterns[0]);
+    std::string hit;
+    for (size_t i = 1; i < patterns.size(); i++) {
+        if (isConstantPattern(patterns[i])) {
+            matched = "(i32.or " + matched + " " + whenTest(scrutinee, scrutineeType, patterns[i]) + ")";
+            continue;
+        }
+        if (hit.empty()) hit = newTemp("i32");
+        std::string known = "(local.get " + hit + ")";
+        if (matched != known) line("(local.set " + hit + " " + matched + ")");
+        line("(if (i32.eqz " + known + ")");
+        indent++;
+        line("(then");
+        indent++;
+        std::string test = whenTest(scrutinee, scrutineeType, patterns[i]);
+        line("(local.set " + hit + " " + test + ")");
+        indent--;
+        line("))");
+        indent--;
+        matched = known;
+    }
+    return matched;
+}
+
 void WasmCodegen::emitWhen(const IrStmtWhen& stmt) {
     IrType scrutineeType = typeOf(stmt.scrutinee);
     std::string tmp = newTemp(wasmType(scrutineeType));
     line(cat({"(local.set ", tmp, " ", emitExpr(stmt.scrutinee), ")"}));
     int32_t depth = 0;
     for (const IrWhenBranch& b : stmt.branches) {
-        std::vector<std::string> conditions;
-        for (const IrExpr& p : b.patterns) {
-            if (const IrExprSlotPattern* slot = as<IrExprSlotPattern>(p)) {
-                usesIsCheck = true;
-                conditions.push_back(cat({"(call $__isCheck (local.get ", tmp, ") (i32.const ", str(internString(slot->variantName)), "))"}));
-            } else {
-                conditions.push_back(cat({"(", numPrefix(scrutineeType), ".eq (local.get ", tmp, ") ", emitAs(p, scrutineeType), ")"}));
-            }
-        }
-        if (conditions.empty()) failWith(FailureKind::UnsupportedOperation, "Empty collection can't be reduced.");
-        std::string cond = conditions[0];
-        for (size_t i = 1; i < conditions.size(); i++) cond = "(i32.or " + cond + " " + conditions[i] + ")";
-        line("(if " + cond);
+        line("(if " + emitBranchTest("(local.get " + tmp + ")", scrutineeType, b.patterns));
         indent++;
         line("(then");
         indent++;

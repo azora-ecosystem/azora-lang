@@ -9,9 +9,6 @@ namespace azora {
 
 namespace {
 
-/** The target a bare `bridge func` has: the compiler provides it (see `Parser.parseBridgeFunc`). */
-const char* const COMPILER_BRIDGE_TARGET = "Compiler";
-
 DeclarationRenamer::Scope withValues(const DeclarationRenamer::Scope& scope, const std::vector<std::string>& more) {
     DeclarationRenamer::Scope out = scope;
     out.values.insert(more.begin(), more.end());
@@ -569,7 +566,7 @@ TopLevel DeclarationRenamer::item(const TopLevel& item) {
         // bridge's name is its link symbol and stays as written.
         case TopLevelKind::Bridge: {
             const TopLevelBridge& bridge = cast<TopLevelBridge>(item);
-            if (bridge.target != COMPILER_BRIDGE_TARGET) return item;
+            if (isForeign(bridge)) return item;
             TopLevelBridge c = bridge;
             for (BridgeSig& sig : c.funcs) {
                 if (!sig.localName) sig.name = declared(sig.name);

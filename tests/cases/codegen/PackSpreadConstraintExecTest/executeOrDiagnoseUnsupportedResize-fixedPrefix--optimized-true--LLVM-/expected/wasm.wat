@@ -103,7 +103,7 @@
 (br $__t7_copy)))
 (call $__free (local.get $__t0))
 (local.set $__t0 (local.get $__t6))
-(local.get $__t0)) (i32.const 0))) (i32.const 0)))
+(local.get $__t0)) (i32.const -1))) (i32.const 0)))
   )
   (export "count" (func $count))
   (export "main" (func $main))

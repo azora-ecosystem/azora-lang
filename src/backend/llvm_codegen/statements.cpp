@@ -943,11 +943,27 @@ void LlvmCodegen::emitLoop(const IrStmtLoop& stmt) {
     startBlock(endLabel);
 }
 
-/** Emits an equality test between a `when` scrutinee and one pattern value. */
-std::string LlvmCodegen::emitWhenEq(const IrType& scrutIrType, const std::string& scrutType, const std::string& scrut, const std::string& pv) {
+/** Emits an equality test between a `when` scrutinee and the value of [pattern]. */
+std::string LlvmCodegen::emitWhenEq(const IrType& scrutIrType, const std::string& scrutType, const std::string& scrut, const IrExpr& pattern) {
+    IrType patternType = typeOf(pattern);
+    if (isFlagged(scrutIrType) || isFlagged(patternType)) {
+        // A nullable carrying a flag compares as `==` compares it. An `is`
+        // pattern is a test, not a value to compare.
+        const IrExprCall* call = as<IrExprCall>(pattern);
+        if (call && call->name == "__isCheck") fail("LLVM cannot match " + shown(scrutIrType) + " against an `is` pattern yet");
+        if (isNullLiteral(pattern)) return emitAbsent(scrut, irCast<IrTypeNullable>(scrutIrType));
+        std::string value = emitExpr(pattern);
+        EqualitySide left = equalitySide(scrut, scrutIrType);
+        EqualitySide right = equalitySide(value, patternType);
+        return emitSidesEqual(left, right);
+    }
+    if (isNullLiteral(pattern) && !mayBeNull(scrutIrType)) return "false";
+    std::string pv = emitExpr(pattern);
+    // Strings compare by content, not pointer identity; only `null` itself is an address.
+    bool text = (irIs<IrTypeString>(scrutIrType) || isNullableText(scrutIrType)) && !isNullLiteral(pattern);
+    if (text && (isNullableText(scrutIrType) || isNullableText(typeOf(pattern)))) return emitNullableTextEq(scrut, pv);
     std::string cmp = nextTmp();
-    if (irIs<IrTypeString>(scrutIrType)) {
-        // Strings compare by content, not pointer identity.
+    if (text) {
         usesStrcmp = true;
         emit("  " + cmp + " = call i32 @strcmp(i8* " + scrut + ", i8* " + pv + ")");
         std::string eq = nextTmp();
@@ -1041,6 +1057,24 @@ std::string LlvmCodegen::emitSlotTagCheck(const std::string& scrut, const std::s
     return eq;
 }
 
+/** As above for an optional slot [scrut]: an absent one, which has no tag, is no variant. */
+std::string LlvmCodegen::emitHeldSlotTagCheck(const std::string& scrut, const std::string& variantName) {
+    std::string present = nextTmp();
+    emit("  " + present + " = icmp ne i8* " + scrut + ", null");
+    std::string heldLabel = nextLabel("when_held");
+    std::string testedLabel = nextLabel("when_tested");
+    std::string absentBlock = currentBlock;
+    emitTerminator("  br i1 " + present + ", label %" + heldLabel + ", label %" + testedLabel);
+    startBlock(heldLabel);
+    std::string tagged = emitSlotTagCheck(scrut, variantName);
+    std::string heldBlock = currentBlock;
+    emitTerminator("  br label %" + testedLabel);
+    startBlock(testedLabel);
+    std::string eq = nextTmp();
+    emit("  " + eq + " = phi i1 [ false, %" + absentBlock + " ], [ " + tagged + ", %" + heldBlock + " ]");
+    return eq;
+}
+
 /** Unboxes a matched slot's payloads into their pattern bindings' local slots. */
 void LlvmCodegen::bindSlotPayloads(const std::string& scrut, const IrExprSlotPattern& pattern) {
     for (size_t i = 0; i < pattern.bindings.size(); i++) {
@@ -1075,10 +1109,9 @@ void LlvmCodegen::emitWhen(const IrStmtWhen& stmt) {
             const IrExpr& pattern = branch.patterns[i];
             std::string cmp;
             if (const IrExprSlotPattern* sp = as<IrExprSlotPattern>(pattern)) {
-                cmp = emitSlotTagCheck(scrut, sp->variantName);
+                cmp = irIs<IrTypeNullable>(scrutIrType) ? emitHeldSlotTagCheck(scrut, sp->variantName) : emitSlotTagCheck(scrut, sp->variantName);
             } else {
-                std::string pv = emitExpr(pattern);
-                cmp = emitWhenEq(scrutIrType, scrutType, scrut, pv);
+                cmp = emitWhenEq(scrutIrType, scrutType, scrut, pattern);
             }
             if (i + 1 == branch.patterns.size()) {
                 std::string next = nextLabel("when_next");

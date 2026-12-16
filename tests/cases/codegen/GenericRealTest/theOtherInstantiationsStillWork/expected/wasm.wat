@@ -79,7 +79,7 @@
     (drop (block (result i32) (call $print_str (i32.wrap_i64 (i64.load (i32.add (block (result i32)
       (local.set $__t1 (call $__alloc (i32.const 16)))
       (i64.store (i32.add (local.get $__t1) (i32.const 0)) (i64.extend_i32_s (i32.const 1024)))
-      (i32.store (i32.add (local.get $__t1) (i32.const 8)) (i32.const 0))
+      (i32.store (i32.add (local.get $__t1) (i32.const 8)) (i32.const -1))
       (local.get $__t1)) (i32.const 0))))) (i32.const 0)))
   )
   (data (i32.const 1024) "\02\00\00\00ok")

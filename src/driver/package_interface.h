@@ -67,6 +67,12 @@ struct PackageInterface {
     OrderedMap<std::string, IrOptimizer::Demand> demands;
     /** Each precompiled function's array parameters whose elements it reads. */
     OrderedMap<std::string, OrderedSet<int32_t>> elementReads;
+    /**
+     * The spec parameters each precompiled function only looks at (see
+     * SpecViews) and, as its code assumed them, those of the program's
+     * functions it calls.
+     */
+    OrderedMap<std::string, OrderedSet<int32_t>> lookedAt;
     /** The spec type ids its code stores in dynamic values. */
     OrderedMap<std::string, int32_t> typeIds;
     /** The spec implementations its code may hand to dynamic dispatch. */
@@ -111,12 +117,14 @@ struct PackageInterface {
 struct InterfaceContext {
     /**
      * Compiling the packages for a program: in the program's naming (its own
-     * module, its imports of the packages, the names it declares), without
-     * the program's own code, injecting [roots] and keeping [keep].
+     * module, its imports of the packages, the names it declares, the
+     * symbols its foreign bridges link to), without the program's own code,
+     * injecting [roots] and keeping [keep].
      */
     struct Packages {
         OrderedSet<std::string> programModules;
         OrderedSet<std::string> shadowed;
+        OrderedSet<std::string> foreignSymbols;
         std::vector<std::pair<std::string, std::string>> roots;
         OrderedSet<std::string> keep;
     };
@@ -136,7 +144,7 @@ struct InterfaceContext {
     OrderedSet<std::string> witnessDispatchers;
     OwnershipCleanup::Facts ownership;
     OrderedMap<std::string, int32_t> typeIds;
-    /** The code generator of the compile, which answers which array parameters' elements a function reads. */
+    /** The code generator of the compile, which answers what a function does with its array and spec parameters. */
     std::shared_ptr<LlvmCodegen> codegen;
     /** What `use` marked precompiled in the tree (as lowered). */
     OrderedSet<std::string> marked;
@@ -145,6 +153,8 @@ struct InterfaceContext {
 
     /** Which array parameters' elements the function [name] reads, as the compile's code generator found. */
     std::optional<OrderedSet<int32_t>> elementReads(const std::string& name) const;
+    /** Which spec parameters the function [name] only looks at, as the compile's code generator found. */
+    std::optional<OrderedSet<int32_t>> lookedAt(const std::string& name) const;
 };
 
 /**
@@ -152,7 +162,7 @@ struct InterfaceContext {
  * store under a key made of everything its code follows from: the packages'
  * sources, the standard library, the compiler (its identity), the defines,
  * and the program's naming of the packages (its module, its imports of them,
- * the names it declares).
+ * the names it declares, the symbols its foreign bridges link to).
  *
  * - With an interface for that key, the program is compiled on it; the result
  *   is checked against the interface and, where they disagree, the whole

@@ -1,0 +1,7 @@
+declared true
+assigned true
+returned true
+argued true true
+nested true
+element true
+literal true listed true

@@ -2,14 +2,14 @@ func mixed(x: Any, __witness_T: Int, __drop_T: Int): Any {
     var acc: Any = __witness_number(__witness_T, 0)
     acc = __witness_add(__witness_T, acc, __witness_multiply(__witness_T, __witness_multiply(__witness_T, x, x), __witness_number(__witness_T, 2)))
     acc = __witness_add(__witness_T, __witness_subtract(__witness_T, acc, x), __witness_number(__witness_T, 1))
-    if (x == x) {
+    if __witness_same(__drop_T, x, x) {
         acc = __witness_multiply(__witness_T, acc, __witness_number(__witness_T, 1))
     }
     return __witness_add(__witness_T, __witness_negate(__witness_T, __witness_divide(__witness_T, acc, __witness_number(__witness_T, 2))), __witness_remainder(__witness_T, acc, __witness_number(__witness_T, 7)))
 }
 
 func one(x: Any, __witness_T: Int, __drop_T: Int): Any {
-    return (if (x == x) { __witness_number(__witness_T, 1) } else { __witness_number(__witness_T, 0) })
+    return (if __witness_same(__drop_T, x, x) { __witness_number(__witness_T, 1) } else { __witness_number(__witness_T, 0) })
 }
 
 func twice(x: Any, __witness_T: Int, __drop_T: Int): Any {
@@ -34,11 +34,11 @@ func main(): Unit {
         println(twice(ints[i], 0, 0))
     }
     for i in 0..<doubles.size {
-        println(mixed(doubles[i], 1, 0))
-        println(twice(doubles[i], 1, 0))
+        println(mixed(doubles[i], 1, -2))
+        println(twice(doubles[i], 1, -2))
     }
-    println(mixed(floats[0], 2, 0))
-    println(one(doubles[0], 1, 0))
+    println(mixed(floats[0], 2, -3))
+    println(one(doubles[0], 1, -2))
 }
 
 func _doubleText(value: Double): String {
@@ -607,4 +607,18 @@ func __witness_number(__descriptor: Int, __value: Long): Any {
     }
     __panic("no Number witness for this generic value")
     return __null
+}
+
+func __witness_same(__descriptor: Int, __slot0: Any, __slot1: Any): Bool {
+    if (__descriptor == -2) {
+        fin __typed1_0: Double = __slot0
+        fin __typed1_1: Double = __slot1
+        return (__typed1_0 == __typed1_1)
+    }
+    if (__descriptor == -3) {
+        fin __typed2_0: Float = __slot0
+        fin __typed2_1: Float = __slot1
+        return (__typed2_0 == __typed2_1)
+    }
+    return (__slot0 == __slot1)
 }

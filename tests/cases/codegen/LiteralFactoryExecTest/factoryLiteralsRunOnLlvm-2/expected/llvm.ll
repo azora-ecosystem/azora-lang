@@ -142,7 +142,7 @@ entry:
   %t11 = inttoptr i64 %t10 to i8*
   %t12 = getelementptr i8*, i8** %t3, i64 2
   store i8* %t11, i8** %t12, align 1
-  %t13 = call %struct.Bag* @Bag__ctor.brackets(i8* %t0, i32 0, i32 0)
+  %t13 = call %struct.Bag* @Bag__ctor.brackets(i8* %t0, i32 0, i32 -1)
   %t14 = icmp ne %struct.Bag* %t13, null
   br i1 %t14, label %owner.qualify.0, label %owner.qualified.1
 owner.qualify.0:
@@ -3594,7 +3594,7 @@ entry:
   %self = bitcast i8* %raw to %struct.Bag*
   %described.2 = getelementptr %struct.Bag, %struct.Bag* %self, i32 0, i32 3
   %descriptor.2 = load i32, i32* %described.2
-  %known.2 = icmp ne i32 %descriptor.2, 0
+  %known.2 = icmp sgt i32 %descriptor.2, 0
   br i1 %known.2, label %free.2, label %kept.2
 free.2:
   %field.2 = getelementptr %struct.Bag, %struct.Bag* %self, i32 0, i32 2
@@ -3605,7 +3605,7 @@ free.2:
 kept.2:
   %described.1 = getelementptr %struct.Bag, %struct.Bag* %self, i32 0, i32 3
   %descriptor.1 = load i32, i32* %described.1
-  %known.1 = icmp ne i32 %descriptor.1, 0
+  %known.1 = icmp sgt i32 %descriptor.1, 0
   br i1 %known.1, label %free.1, label %kept.1
 free.1:
   %field.1 = getelementptr %struct.Bag, %struct.Bag* %self, i32 0, i32 1
@@ -3634,7 +3634,7 @@ entry:
   %self = bitcast i8* %raw to %struct.Bag*
   %described.2 = getelementptr %struct.Bag, %struct.Bag* %self, i32 0, i32 3
   %descriptor.2 = load i32, i32* %described.2
-  %known.2 = icmp ne i32 %descriptor.2, 0
+  %known.2 = icmp sgt i32 %descriptor.2, 0
   br i1 %known.2, label %free.2, label %kept.2
 free.2:
   %field.2 = getelementptr %struct.Bag, %struct.Bag* %self, i32 0, i32 2
@@ -3645,7 +3645,7 @@ free.2:
 kept.2:
   %described.1 = getelementptr %struct.Bag, %struct.Bag* %self, i32 0, i32 3
   %descriptor.1 = load i32, i32* %described.1
-  %known.1 = icmp ne i32 %descriptor.1, 0
+  %known.1 = icmp sgt i32 %descriptor.1, 0
   br i1 %known.1, label %free.1, label %kept.1
 free.1:
   %field.1 = getelementptr %struct.Bag, %struct.Bag* %self, i32 0, i32 1

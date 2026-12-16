@@ -96,6 +96,9 @@ bool LlvmCodegen::hasNullNiche(const IrType& type) {
     }
 }
 
+/** True when a value of [type] can be null: a nullable, an erased value or an address. */
+bool LlvmCodegen::mayBeNull(const IrType& type) { return irIs<IrTypeNullable>(type) || irIs<IrTypeAny>(type) || hasNullNiche(type); }
+
 /** The LLVM type of a flagged nullable's bits: an erased slot, unless the value is wider. */
 std::string LlvmCodegen::nullableBits(const IrTypeNullable& type) {
     IrType inner = nullableInner(type);
@@ -134,6 +137,12 @@ std::string LlvmCodegen::heldValue(const std::string& value, const IrTypeNullabl
 bool LlvmCodegen::isNullLiteral(const IrExpr& expr) {
     const IrExprVar* var = as<IrExprVar>(expr);
     return var && var->name == "__null";
+}
+
+/** True for `String?`: the text's address, or null. */
+bool LlvmCodegen::isNullableText(const IrType& type) {
+    const IrTypeNullable* nullable = irAs<IrTypeNullable>(type);
+    return nullable && irIs<IrTypeString>(nullableInner(*nullable));
 }
 
 /**

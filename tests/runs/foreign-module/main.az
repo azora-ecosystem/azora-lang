@@ -1,0 +1,26 @@
+import std.io
+import nativelib.native::measured
+import nativelib.native::shifted
+
+// The symbol is `chr`; the program knows the function as `weighed`, and `chr`
+// is still the standard one.
+bridge .C {
+    func "chr" weighed(s: String): Int
+}
+
+func inBlock(): Int {
+    import nativelib.native::ord
+    return ord("abcde")
+}
+
+func main() {
+    println(measured("abc"))
+    println(shifted(4))
+    println(weighed("ab"))
+    println(inBlock())
+    // The standard functions of those names, and what is written with them.
+    println(ord('a'))
+    println(chr(66))
+    print("std ")
+    println(1.5)
+}

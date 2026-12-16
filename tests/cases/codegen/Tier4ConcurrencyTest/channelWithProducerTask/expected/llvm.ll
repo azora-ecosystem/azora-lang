@@ -16,7 +16,7 @@ declare i32 @pthread_cancel(i8*)
 %azora.ctx.async.0 = type { %struct.Channel* }
 
 ; Struct types
-%struct.Channel = type { %struct.__std_container_queue_Queue*, %struct.__std_parallelism_sync_Mutex*, i1 }
+%struct.Channel = type { %struct.__std_container_queue_Queue*, %struct.__std_parallelism_sync_Mutex*, i1, i32 }
 %struct.__std_container_queue_Queue = type { i8*, i32, i32, i32 }
 %struct.__std_parallelism_sync_Mutex = type { %struct.__std_parallelism_sync_Atomic* }
 %struct.__std_parallelism_sync_Atomic = type { i8* }
@@ -579,42 +579,46 @@ entry:
   %t2 = sext i32 8 to i64
   %t3 = call i8* @__azora_alloc_zeroed(i64 %t2, i64 8)
   call void @__azora_set_drop(i8* %t3, void (i8*, i64)* null, i64 %t2)
-  %t4 = getelementptr %struct.__std_container_queue_Queue, %struct.__std_container_queue_Queue* null, i32 1
-  %t5 = ptrtoint %struct.__std_container_queue_Queue* %t4 to i64
-  %t6 = call i8* @__azora_alloc(i64 %t5)
-  %t7 = bitcast i8* %t6 to %struct.__std_container_queue_Queue*
-  call void @__azora_set_drop(i8* %t6, void (i8*, i64)* @__azora_drop_pack_2, i64 1)
-  %t8 = getelementptr %struct.__std_container_queue_Queue, %struct.__std_container_queue_Queue* %t7, i32 0, i32 0
-  store i8* %t3, i8** %t8
-  %t9 = getelementptr %struct.__std_container_queue_Queue, %struct.__std_container_queue_Queue* %t7, i32 0, i32 1
-  store i32 0, i32* %t9
-  %t10 = getelementptr %struct.__std_container_queue_Queue, %struct.__std_container_queue_Queue* %t7, i32 0, i32 2
-  store i32 8, i32* %t10
-  %t11 = getelementptr %struct.__std_container_queue_Queue, %struct.__std_container_queue_Queue* %t7, i32 0, i32 3
-  store i32 0, i32* %t11
-  %t12 = call %struct.__std_parallelism_sync_Atomic* @__ctor_std_parallelism_sync_Atomic_1(i32 0)
-  %t13 = getelementptr %struct.__std_parallelism_sync_Mutex, %struct.__std_parallelism_sync_Mutex* null, i32 1
-  %t14 = ptrtoint %struct.__std_parallelism_sync_Mutex* %t13 to i64
-  %t15 = call i8* @__azora_alloc(i64 %t14)
-  %t16 = bitcast i8* %t15 to %struct.__std_parallelism_sync_Mutex*
-  call void @__azora_set_drop(i8* %t15, void (i8*, i64)* @__azora_drop_pack_3, i64 1)
-  %t17 = getelementptr %struct.__std_parallelism_sync_Mutex, %struct.__std_parallelism_sync_Mutex* %t16, i32 0, i32 0
-  store %struct.__std_parallelism_sync_Atomic* %t12, %struct.__std_parallelism_sync_Atomic** %t17
-  %t18 = getelementptr %struct.Channel, %struct.Channel* null, i32 1
-  %t19 = ptrtoint %struct.Channel* %t18 to i64
-  %t20 = call i8* @__azora_alloc(i64 %t19)
-  %t21 = bitcast i8* %t20 to %struct.Channel*
-  call void @__azora_set_drop(i8* %t20, void (i8*, i64)* @__azora_drop_pack_4, i64 1)
-  %t22 = getelementptr %struct.Channel, %struct.Channel* %t21, i32 0, i32 0
-  store %struct.__std_container_queue_Queue* %t7, %struct.__std_container_queue_Queue** %t22
-  %t23 = getelementptr %struct.Channel, %struct.Channel* %t21, i32 0, i32 1
-  store %struct.__std_parallelism_sync_Mutex* %t16, %struct.__std_parallelism_sync_Mutex** %t23
-  %t24 = getelementptr %struct.Channel, %struct.Channel* %t21, i32 0, i32 2
-  store i1 0, i1* %t24
-  store %struct.Channel* %t21, %struct.Channel** %loc0.__owner_return_0
-  %t25 = load %struct.Channel*, %struct.Channel** %loc0.__owner_return_0
+  %t4 = load i32, i32* %t0
+  %t5 = getelementptr %struct.__std_container_queue_Queue, %struct.__std_container_queue_Queue* null, i32 1
+  %t6 = ptrtoint %struct.__std_container_queue_Queue* %t5 to i64
+  %t7 = call i8* @__azora_alloc(i64 %t6)
+  %t8 = bitcast i8* %t7 to %struct.__std_container_queue_Queue*
+  call void @__azora_set_drop(i8* %t7, void (i8*, i64)* @__azora_drop_pack_2, i64 1)
+  %t9 = getelementptr %struct.__std_container_queue_Queue, %struct.__std_container_queue_Queue* %t8, i32 0, i32 0
+  store i8* %t3, i8** %t9
+  %t10 = getelementptr %struct.__std_container_queue_Queue, %struct.__std_container_queue_Queue* %t8, i32 0, i32 1
+  store i32 0, i32* %t10
+  %t11 = getelementptr %struct.__std_container_queue_Queue, %struct.__std_container_queue_Queue* %t8, i32 0, i32 2
+  store i32 8, i32* %t11
+  %t12 = getelementptr %struct.__std_container_queue_Queue, %struct.__std_container_queue_Queue* %t8, i32 0, i32 3
+  store i32 %t4, i32* %t12
+  %t13 = call %struct.__std_parallelism_sync_Atomic* @__ctor_std_parallelism_sync_Atomic_1(i32 0)
+  %t14 = getelementptr %struct.__std_parallelism_sync_Mutex, %struct.__std_parallelism_sync_Mutex* null, i32 1
+  %t15 = ptrtoint %struct.__std_parallelism_sync_Mutex* %t14 to i64
+  %t16 = call i8* @__azora_alloc(i64 %t15)
+  %t17 = bitcast i8* %t16 to %struct.__std_parallelism_sync_Mutex*
+  call void @__azora_set_drop(i8* %t16, void (i8*, i64)* @__azora_drop_pack_3, i64 1)
+  %t18 = getelementptr %struct.__std_parallelism_sync_Mutex, %struct.__std_parallelism_sync_Mutex* %t17, i32 0, i32 0
+  store %struct.__std_parallelism_sync_Atomic* %t13, %struct.__std_parallelism_sync_Atomic** %t18
+  %t19 = load i32, i32* %t0
+  %t20 = getelementptr %struct.Channel, %struct.Channel* null, i32 1
+  %t21 = ptrtoint %struct.Channel* %t20 to i64
+  %t22 = call i8* @__azora_alloc(i64 %t21)
+  %t23 = bitcast i8* %t22 to %struct.Channel*
+  call void @__azora_set_drop(i8* %t22, void (i8*, i64)* @__azora_drop_pack_4, i64 1)
+  %t24 = getelementptr %struct.Channel, %struct.Channel* %t23, i32 0, i32 0
+  store %struct.__std_container_queue_Queue* %t8, %struct.__std_container_queue_Queue** %t24
+  %t25 = getelementptr %struct.Channel, %struct.Channel* %t23, i32 0, i32 1
+  store %struct.__std_parallelism_sync_Mutex* %t17, %struct.__std_parallelism_sync_Mutex** %t25
+  %t26 = getelementptr %struct.Channel, %struct.Channel* %t23, i32 0, i32 2
+  store i1 0, i1* %t26
+  %t27 = getelementptr %struct.Channel, %struct.Channel* %t23, i32 0, i32 3
+  store i32 %t19, i32* %t27
+  store %struct.Channel* %t23, %struct.Channel** %loc0.__owner_return_0
+  %t28 = load %struct.Channel*, %struct.Channel** %loc0.__owner_return_0
   call void @__azora_scope_join_all(%azora.scope* %t1)
-  ret %struct.Channel* %t25
+  ret %struct.Channel* %t28
 }
 
 define void @__std_container_queue_Queue_dtor(%struct.__std_container_queue_Queue* %arg.self) {

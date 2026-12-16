@@ -316,7 +316,7 @@ Each lets a program be silently wrong. This list must be empty to ship.
   needed. A list built and destroyed inside generic code leaked its
   elements natively too, since the list's own `grow` allocates the buffer
   with no element drop. A pack's destructor now frees the slots of its
-  `T^` buffers first whenever its descriptor for `T` is non-zero. `leaks --atExit`
+  `T^` buffers first whenever its descriptor for `T` is positive. `leaks --atExit`
   at clang `-O0`, 1,000 iterations: boxes held, nested, churned and kept on
   one path, 3,000 leaks before, 0 now. A list built in generic code went from
   2,998 to 1,000; those 1,000 are the variadic argument arrays listed below.
@@ -326,11 +326,56 @@ Each lets a program be silently wrong. This list must be empty to ship.
   `aGenericFunctionDestroysWhatItDoesNotKeep`,
   `aBoxGenericCodeDestroysTakesItsItem`, `aBindingNamesWhatAMemberBuilt`,
   `aListGenericCodeBuiltFreesItsElements`.
+- ✅ *(2026-12-16)* **`==` on an unbounded type parameter compared bits in
+  compiled code**, so two equal texts built at run time differed natively and
+  on WebAssembly while `azora run` found them equal: `eq(name(0), name(0))`,
+  a `when` over a `T`, `ArrayList<String>.contains`/`indexOf`/`lastIndexOf`,
+  `containsValue`. All three now use the concrete type's `==`, its own one
+  included, through the drop descriptor (GENERICS_DIP §21.2). On the way: a
+  pack that holds a `T` only in a pack it holds has a drop field, so a list
+  built by a field's default, a ctor or a member destroys its elements; a
+  default value names its declaration's `T`, not the caller's; `.()` in
+  generic code is described by the type declared where it stands; and what a
+  position expects no longer reaches the arguments of the call there:
+  `var p: Box<Pt> = turned(Box(7))` described the `Box<Int>` as a `Box<Pt>`
+  and crashed. `tests/runs`: `generic-equality`, `generic-equality-places`,
+  `generic-equality-built`, `generic-equality-defaults`, `drops-held`.
+- ✅ *(2026-12-16)* **`==` on a payload-carrying `variant enum` compared
+  addresses in compiled code**, so `Shape.Circle(1) == Shape.Circle(1)` was
+  false natively and true under `azora run`, which in turn ignored a payload's
+  own `==`. Both now compare the case and then each payload by its own `==`
+  (VARIANTS_DIP §3), for `!=`, a value pattern in a `when`, an optional, a
+  tuple, an array, a `T` and `ArrayList.contains` too. Natively a case without
+  a payload never matched in a `when` (`Shape.Empty -> …`), and a `when` over
+  an absent `Shape?` crashed. `tests/runs/variant-equality`.
+- ⬜ **An optional pack or tuple is compared by address in compiled code**:
+  `P? == P?` where `P` has its own `==`, and a `when` over a `P` or a tuple with
+  a value pattern; `azora run` ignores `P`'s `==` for the optional. The helper a
+  variant enum's optional payload uses would do (found 2026-12-16).
+- ⬜ **A local passed to a payload without `take` is destroyed twice natively**:
+  `return Tree.Many(l)` is accepted and crashes; `.Many(take l)` works (found
+  2026-12-16).
+- ⬜ **A payload wider than 8 bytes does not compile natively**: `Int?`, `Quad`,
+  a SIMD vector and `Unit` give invalid LLVM, and a `Cent` is cut to 64 bits
+  (found 2026-12-16).
+- ⬜ **`is Case` in a `when` over a variant enum gives invalid LLVM**; `azora
+  run` takes it (found 2026-12-16).
+- ⬜ **Two `List<T>` values compare by identity**, natively and in `azora run`,
+  though the `ArrayList` each holds has an `==`; so do the payloads of
+  `SerialValue.Array` and `.Object` (found 2026-12-16).
+- ⬜ **A pack with no `==` compared through a `T` answers two ways**: `azora
+  run` compares its fields, compiled code its address. Concrete code refuses
+  that `==`; whether generic code should too is undecided (found 2026-12-16).
+- ⬜ **A generic pack's member that overwrites a field holding a `T` inside a
+  pack leaks the old one**: `self.items = .()` with `items: ArrayList<T>`. The
+  list now knows its `T`, so it could be destroyed (found 2026-12-16).
 - ⬜ **A member generic over its own type parameters takes no descriptor**:
   `func<U> &.rebox(x: U): Box<U>` builds a box the binding then stamps
   (`var b: Box<Pt> = seed.rebox(p)`), but one stored straight into a field
   (`Holder(seed.rebox(p))`) keeps 0 and its item leaks
-  (`anUnknownTypeDestroysNothing`; found 2026-12-08).
+  (`anUnknownTypeDestroysNothing`; found 2026-12-08). `==` on its `U` compares
+  bits in compiled code for the same reason, as it does on a type parameter
+  none of a pack's fields hold.
 - ⬜ **LLVM loses the item type of such a member's result in an unannotated
   binding**: `var b = seed.rebox(Pt(7))` then `b.item.x` is refused
   ("cannot read member '.x' of Any"); the interpreter prints 7 (found
@@ -567,9 +612,55 @@ Each lets a program be silently wrong. This list must be empty to ship.
   bytes, `.()` included): `alloc^ args` moves the elements out, but the
   array's own storage is never released; it needs a storage-only free
   (found 2026-12-07).
-- ⬜ **A string template leaks natively**: `var s = "x${i}"` in a loop of
-  1000 leaves 2000 blocks (48 and 32 bytes) under `leaks --atExit`, at clang
-  `-O0` and `-O1` alike (found 2026-12-10). `"a" + "b"` does not leak.
+- ✅ *(2026-12-16)* **A string template leaked natively, and on
+  WebAssembly**: `var s = "x${i}"` in a loop of 1000 left 2000 blocks, the
+  number's text and the joined string (found 2026-12-10). A template, a `+`
+  on strings and a vector's text now free each converted part and each
+  partial result once it is joined on, and `println`, `print` and `trace`
+  free text built only for them (`TextPiece` in both code generators). A
+  local whose initializer builds text, and which nothing keeps, is freed at
+  every way out of its block (`src/ir/text_cleanup.cpp`, run by both code
+  generators once constants are folded); a function that only reads its
+  `String` parameter counts as not keeping it, recursion included.
+  WebAssembly also frees the text of the reals, unsigned numbers and
+  characters it prints. `tests/runs/templates` (leak checker),
+  `templates-heap` (WebAssembly's heap stays put) and `templates-kept` (text
+  something still holds is not freed).
+- ⬜ **Other text has no owner and leaks**, since a `String` is `Copy` and
+  shares its pointer (M3: native `String`s freed). Measured 2026-12-16, 1000
+  rounds: text handed straight to a function, a `.length` or an `==`
+  (`f("x${i}")`), returned by a function, stored in a field, assigned over
+  (`s = s + "y"`), or bound inside a closure; also the digits of a printed
+  `Cent` or `UCent` natively. A `throw` or a failing call leaves a block
+  without freeing its text.
+- ✅ *(2026-12-16)* **A pack given to a parameter of spec type leaked the view
+  it was seen through**, natively and on WebAssembly: `a == b` on two
+  `ArrayList`s left 48 bytes (8 on WebAssembly) each time, since `oper
+  ==(rhs: List)` is given a `{ type, address }` box made at the call, which
+  nothing freed. `SpecViews` (`src/ir/spec_views.h`) finds the spec parameters
+  a callee only looks at - a function's, a member's called through a spec, a
+  closure's. Such a view is now a slot of the caller's frame, and on
+  WebAssembly a box freed after the call; the pack stays its owner's. A
+  package interface records the same (`looks`). 1,000 calls: 1,000 boxes
+  before, 0 now. `tests/runs/spec-views` (leak checker), `spec-views-heap`
+  (WebAssembly's heap stays put) and `spec-views-kept` (a view something still
+  holds is not taken back).
+- ⬜ **A view the callee may keep has no owner and leaks** (found 2026-12-16):
+  one it hands back (`pick(a, b): Shape&`) or stores, one given to a task, and
+  one a local names (`let s: Shape& = a`). In a package interface's own code
+  also one given to a closure or to a member called through a spec, whose
+  callee may be the program's; on WebAssembly also one whose call is given up
+  because a later argument fails (`f(a, g()?)`).
+- ⬜ **A `Copy` pack passed by value to a spec parameter that keeps or returns
+  it is freed twice**: `func same(s: Shape): Shape { return s }` crashes on
+  `same(b)` natively and traps on WebAssembly; `azora run` is right (found
+  2026-12-16).
+- ⬜ **A pack given to a generic parameter whose `T` is a spec is not seen
+  through it in compiled code**: `each<Shape>(a, { s -> s.area() })` is 0
+  natively and traps on WebAssembly (found 2026-12-16).
+- ⬜ **An `if` of two packs that share a spec takes its first branch's type in
+  compiled code**: `area(if big { square } else { circle })` reads the circle
+  as a square; `azora run` is right (found 2026-12-16).
 - ⬜ **WebAssembly never destroys a buffer's elements**, so lists and maps
   of owned values grow the heap for any element type (`HashMap<Int, Pt>`
   too). Neither does it free other call temporaries (packs and arrays lent to

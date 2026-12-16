@@ -1,0 +1,17 @@
+import std.io
+import std.traits
+pack Box { var value: Int }
+func spend(box: Box): Int = box.value
+func change(box: Box!) { box.value = 9 }
+func main() {
+    var a = Box(1)
+    var b = Box(2)
+    fin x = a.&
+    if b.value > 0 {
+        fin x = b.&
+        change(a)
+        println(spend(take a))
+        println(x.value)
+    }
+    println(x.value)
+}

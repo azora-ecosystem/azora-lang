@@ -6,6 +6,7 @@
 #include "base/failure.h"
 #include "base/text.h"
 #include "ir/mangling.h"
+#include "ir/text_cleanup.h"
 
 #include <algorithm>
 
@@ -28,7 +29,8 @@ std::string WasmCodegen::cat(std::initializer_list<std::string_view> pieces) {
     return text;
 }
 
-std::string WasmCodegen::generate(const IrProgram& program) {
+std::string WasmCodegen::generate(const IrProgram& source) {
+    const IrProgram program = TextCleanup::lower(arena, source);
     out.clear();
     indent = 0;
     structs.clear();
@@ -43,6 +45,7 @@ std::string WasmCodegen::generate(const IrProgram& program) {
     usesConcat = false;
     usesOwnForeign = false;
     usesStrEq = false;
+    usesNullableStrEq = false;
     usesStrCmp = false;
     usesStrHash = false;
     usesRepeat = false;
@@ -101,6 +104,7 @@ std::string WasmCodegen::generate(const IrProgram& program) {
     neededDispatchers.clear();
     for (const IrSpecTable& table : program.specTables) specTables[table.specName] = &table;
     elementReads = ElementReads(funcs);
+    specViews = SpecViews(program);
     declaredTypeNames.clear();
     for (const IrTopLevel& item : program.items) {
         if (const IrTopLevelStruct* s = as<IrTopLevelStruct>(item)) declaredTypeNames.insert(s->name);
@@ -297,6 +301,7 @@ std::string WasmCodegen::generate(const IrProgram& program) {
     if (usesOwnForeign) sb += rtOwnForeign();
     if (usesIsCheck) usesStrEq = true;
     if (usesStrEq) sb += rtStrEq();
+    if (usesNullableStrEq) sb += rtNullableStrEq();
     if (usesStrCmp) sb += rtStrCmp();
     if (usesStrHash) sb += rtStrHash();
     if (usesRepeat) sb += rtRepeat();

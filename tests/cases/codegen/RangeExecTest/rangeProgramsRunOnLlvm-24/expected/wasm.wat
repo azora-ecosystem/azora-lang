@@ -274,7 +274,7 @@
       (i32.store (i32.add (local.get $__t3) (i32.const 16)) (i32.const 1))
       (i32.store (i32.add (local.get $__t3) (i32.const 20)) (i32.const 0))
       (i32.store (i32.add (local.get $__t3) (i32.const 24)) (i32.const 1))
-      (i32.store (i32.add (local.get $__t3) (i32.const 28)) (i32.const 0))
+      (i32.store (i32.add (local.get $__t3) (i32.const 28)) (i32.const -2))
       (local.get $__t3)))) (i32.const 0)))
     (drop (block (result i32) (call $print_i32 (call $Range_size (block (result i32)
       (local.set $__t4 (call $__alloc (i32.const 32)))

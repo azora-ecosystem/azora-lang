@@ -65,7 +65,7 @@ arithmetic_valid.5:
   %t30 = call i32 @puts(i8* %t29)
   %t31 = bitcast double 0x3FD3333333333334 to i64
   %t32 = inttoptr i64 %t31 to i8*
-  %t33 = call i8* @same(i8* %t32, i32 0)
+  %t33 = call i8* @same(i8* %t32, i32 -1)
   %t34 = ptrtoint i8* %t33 to i64
   %t35 = bitcast i64 %t34 to double
   %t36 = fcmp oeq double %t35, 0x3FD3333333333334

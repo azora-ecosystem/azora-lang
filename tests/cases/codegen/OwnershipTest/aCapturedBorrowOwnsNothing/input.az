@@ -1,0 +1,26 @@
+import std.io
+import std.traits
+pack Box { var value: Int }
+func spend(box: Box): Int = box.value
+func<T> give(x: T): T = take x
+func<T> copied(a: T&): T {
+    fin x = a.&
+    fin use = [y = x] { give(take y) }
+    return use()
+}
+func main() {
+    var a = Box(1)
+    let x = a.&
+    fin named = [x.&] { spend(take x) }
+    fin renamed = [y = x.&] { spend(take y) }
+    fin inferred = [&] { spend(take x) }
+    fin written = [y = x.!] { y.value = 4 }
+    fin nested = [x.&] {
+        fin inner = [y = x.&] { spend(take y) }
+        inner()
+    }
+    written()
+    println(named() + renamed() + inferred() + nested())
+    fin taken = [y = take x] { spend(take y) }
+    println(taken() + copied(a).value)
+}

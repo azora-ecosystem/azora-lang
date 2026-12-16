@@ -1,7 +1,7 @@
 func main(): Unit {
     fin d: Double = 1.5
-    println(pow(2.0, 3, 0, 0))
-    println(pow(d, 3, 1, 0))
+    println(pow(2.0, 3, 0, -1))
+    println(pow(d, 3, 1, -2))
     fin i: Int = 3
     println(pow(i, 4, 2, 0))
 }

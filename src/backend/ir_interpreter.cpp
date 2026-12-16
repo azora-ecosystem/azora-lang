@@ -23,6 +23,7 @@
 #include <mutex>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace azora {
 
@@ -332,6 +333,8 @@ private:
     /** The one lock every synchronized block takes. */
     std::recursive_mutex sync;
     std::unordered_map<std::string, const IrFunction*> functions;
+    /** Bridges to a function outside the compiler (`bridge .C`), whatever they are named. */
+    std::unordered_set<std::string> foreign;
     std::unordered_map<std::string, const IrTopLevelStruct*> structs;
     std::map<std::string, Value> singletons;
     std::vector<std::pair<std::string, IrExpr>> threadLocalInits;
@@ -444,7 +447,7 @@ private:
     std::shared_ptr<Pointer> asPointer(const Value& value);
 
     bool isIntrinsic(const std::string& name, const std::string& local) {
-        if (!symbolDenotes(name, local)) return false;
+        if (!symbolDenotes(name, local) || foreign.count(name)) return false;
         auto found = functions.find(name);
         return found == functions.end() || found->second->isLibrary;
     }
@@ -471,6 +474,7 @@ private:
 ExecState Machine::resetFor() {
     output.clear();
     functions.clear();
+    foreign.clear();
     structs.clear();
     launchedTasks.clear();
     rememberedValues.clear();
@@ -495,6 +499,7 @@ void Machine::registerStructs(const IrProgram& program) {
 void Machine::registerFunctions(const IrProgram& program) {
     for (const IrTopLevel& item : program.items) {
         if (const IrTopLevelFunc* f = as<IrTopLevelFunc>(item)) functions[f->function.name] = &f->function;
+        if (const IrTopLevelExtern* e = as<IrTopLevelExtern>(item); e && e->foreign) foreign.insert(e->name);
     }
 }
 
@@ -2539,9 +2544,9 @@ std::optional<Value> Machine::callExtern(const std::string& name, const std::vec
         return false;
     };
     // `scope std` mangles its members (`sqrt` -> `__std_math_sqrt`), so a mangled
-    // call falls back to its final segment.
+    // call falls back to its name without the scope.
     if (isKnown(name)) return lookup(name);
-    std::string last = substringAfterLast(name, "_");
+    std::string last = unscopedName(name);
     if (last == "powr") last = "pow";
     if (isKnown(last)) return lookup(last);
     return std::nullopt;

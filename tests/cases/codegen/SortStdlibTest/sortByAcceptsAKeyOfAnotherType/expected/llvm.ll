@@ -245,7 +245,7 @@ for_end.17:
   store i8* %t128, i8** %t127
   %t129 = getelementptr %azora.closure, %azora.closure* %t126, i32 0, i32 1
   store i8* null, i8** %t129
-  %t130 = call i8* @sortBy(i8* %t122, %azora.closure* %t126, i32 0, i32 2, i32 1, i32 0)
+  %t130 = call i8* @sortBy(i8* %t122, %azora.closure* %t126, i32 0, i32 2, i32 1, i32 -3)
   call void @__azora_set_drop(i8* %t130, void (i8*, i64)* @__azora_drop_array_1, i64 1)
   store i8* %t130, i8** %loc4.byName
   %t131 = load i32, i32* %defer.2

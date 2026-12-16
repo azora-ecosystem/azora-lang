@@ -297,6 +297,20 @@ IrExpr IrGenerator::lowerBinary(const ExprBinary& expr) {
     IrExpr right = !outcome ? lowerExpr(expr.right) : narrowing(expr.left, *outcome, [&] { return lowerExpr(expr.right); });
     IrType leftType = typeOf(left);
     IrType rightType = typeOf(right);
+    // Two values of any other type parameter compare as the concrete type its drop descriptor names.
+    if (expr.op == TokenType::EQUAL_EQUAL || expr.op == TokenType::BANG_EQUAL) {
+        if (IrExpr equal = describedEqual(expr.left, expr.right, left, right)) {
+            if (expr.op == TokenType::EQUAL_EQUAL) return equal;
+            return make(arena, IrExprUnary{IrUnaryOp::NOT, equal, IrTypes::boolean()});
+        }
+    }
+    // Two values of a variant enum compare by their cases and payloads.
+    if (expr.op == TokenType::EQUAL_EQUAL || expr.op == TokenType::BANG_EQUAL) {
+        if (IrExpr equal = variantEqual(left, right)) {
+            if (expr.op == TokenType::EQUAL_EQUAL) return equal;
+            return make(arena, IrExprUnary{IrUnaryOp::NOT, equal, IrTypes::boolean()});
+        }
+    }
     // Lane-wise arithmetic on SIMD vectors.
     if (irIs<IrTypeVector>(leftType) || irIs<IrTypeVector>(rightType)) return lowerVectorBinary(expr.op, left, right);
     // A tuple or an array compares part by part, by each part's own `==`.

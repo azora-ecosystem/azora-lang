@@ -6,6 +6,7 @@ pack Vec {
 
 pack Holder {
     inner: Vec
+    __drop_T: Int
 }
 
 enum Compare {

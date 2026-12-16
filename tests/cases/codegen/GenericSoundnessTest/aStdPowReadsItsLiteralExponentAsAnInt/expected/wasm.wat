@@ -282,8 +282,8 @@
   (func $main
     (local $__t0 i32)
     (local $__t1 i32)
-    (drop (block (result i32) (block (call $print_str (local.tee $__t0 (call $_floatText (f32.reinterpret_i32 (i32.wrap_i64 (call $pow (i64.extend_i32_u (i32.reinterpret_f32 (f32.const 2.0))) (i32.const 3) (i32.const 0) (i32.const 0))))))) (call $__free (local.get $__t0))) (i32.const 0)))
-    (drop (block (result i32) (block (call $print_str (local.tee $__t1 (call $_doubleText (f64.reinterpret_i64 (call $pow (i64.reinterpret_f64 (f64.const 1.5)) (i32.const 3) (i32.const 1) (i32.const 0)))))) (call $__free (local.get $__t1))) (i32.const 0)))
+    (drop (block (result i32) (block (call $print_str (local.tee $__t0 (call $_floatText (f32.reinterpret_i32 (i32.wrap_i64 (call $pow (i64.extend_i32_u (i32.reinterpret_f32 (f32.const 2.0))) (i32.const 3) (i32.const 0) (i32.const -1))))))) (call $__free (local.get $__t0))) (i32.const 0)))
+    (drop (block (result i32) (block (call $print_str (local.tee $__t1 (call $_doubleText (f64.reinterpret_i64 (call $pow (i64.reinterpret_f64 (f64.const 1.5)) (i32.const 3) (i32.const 1) (i32.const -2)))))) (call $__free (local.get $__t1))) (i32.const 0)))
     (drop (block (result i32) (call $print_i32 (i32.wrap_i64 (call $pow (i64.extend_i32_s (i32.const 3)) (i32.const 4) (i32.const 2) (i32.const 0)))) (i32.const 0)))
   )
   (func $pow (param $value i64) (param $exp i32) (param $__witness_T i32) (param $__drop_T i32) (result i64)

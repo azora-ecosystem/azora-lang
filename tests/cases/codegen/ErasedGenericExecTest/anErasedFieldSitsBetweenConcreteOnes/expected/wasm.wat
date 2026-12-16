@@ -292,7 +292,7 @@
       (i32.store (i32.add (local.get $__t0) (i32.const 0)) (i32.const 7))
       (i64.store (i32.add (local.get $__t0) (i32.const 8)) (i64.reinterpret_f64 (f64.const 1.5)))
       (f64.store (i32.add (local.get $__t0) (i32.const 16)) (f64.const 0.25))
-      (i32.store (i32.add (local.get $__t0) (i32.const 24)) (i32.const 0))
+      (i32.store (i32.add (local.get $__t0) (i32.const 24)) (i32.const -1))
       (local.get $__t0)))
     (local.set $__defer_0 (i32.add (local.get $__defer_0) (i32.const 1)))
     (drop (block (result i32) (call $print_i32 (i32.load (i32.add (local.get $tagged) (i32.const 0)))) (i32.const 0)))

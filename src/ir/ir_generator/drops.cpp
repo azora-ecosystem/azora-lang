@@ -1,4 +1,5 @@
-// IrGenerator: drop descriptors - how generic code destroys a `T` it lets go of.
+// IrGenerator: drop descriptors - how generic code destroys a `T` it lets go of,
+// and compares two of them no bound says are `Equal`.
 //
 // Erased code cannot name the type of the value it destroys. A generic pack
 // that stores a type parameter itself (`T`, the slots of a `T^` or an
@@ -11,32 +12,73 @@
 // as the type `d` describes; 0 destroys nothing. A generic function knows its
 // type parameters' descriptors the way it knows their witnesses: each is a
 // hidden parameter its callers fill.
+//
+// An erased slot holds a value's bits, and two equal values may differ in
+// them: two texts are two addresses. `a == b` on a `T` no bound says is `Equal`
+// is therefore `__witness_same(d, a, b)`, the concrete type's own `==`. A type
+// with nothing to destroy whose `==` is not a comparison of bits is described
+// by the negative of one more than its witness descriptor: what destroys acts
+// on a positive descriptor alone. 0 compares the bits.
 #include "ir/ir_generator.h"
 
 #include "frontend/ast_util.h"
 #include "ir/mangling.h"
 #include "ir/ownership_cleanup.h"
+#include "semantic/comparison_dispatch.h"
 #include "semantic/program_passes.h"
 
 #include <algorithm>
 
 namespace azora {
 
-/** The type parameters [pack] stores itself, in declaration order: those its IR layout gives a drop field. */
-std::vector<std::string> IrGenerator::droppedParams(const TopLevelPack& pack) {
-    std::vector<std::string> stored;
-    if (pack.isBridge || pack.isUnion || pack.typeParams.empty()) return stored;
-    for (const PackField& f : pack.fields) {
-        // A borrow owns nothing.
-        if (is<TypeRefReference>(f.type)) continue;
-        std::optional<size_t> param = OwnershipCleanup::storedParameter(IrTypes::resolve(arena, f.type), pack.typeParams);
-        if (param) stored.push_back(pack.typeParams[*param]);
+/**
+ * Finds the type parameters each generic pack of [program] has a drop field
+ * for, in declaration order: those it stores itself, and those of the packs it
+ * holds that have one, for its own code builds and fills them.
+ */
+void IrGenerator::initPackDrops(const Program& program) {
+    packDropParams.clear();
+    // A pack may be declared before the one it holds, or hold itself: until no pack gains one.
+    for (bool grown = true; grown;) {
+        grown = false;
+        for (const TopLevel& item : program.items) {
+            const TopLevelPack* pack = as<TopLevelPack>(item);
+            if (!pack || pack->isBridge || pack->isUnion || pack->typeParams.empty()) continue;
+            std::vector<std::string> carried;
+            for (const std::string& tp : pack->typeParams) {
+                for (const PackField& f : pack->fields) {
+                    // A borrow owns nothing.
+                    if (is<TypeRefReference>(f.type)) continue;
+                    std::optional<size_t> stored = OwnershipCleanup::storedParameter(IrTypes::resolve(arena, f.type), pack->typeParams);
+                    if ((!stored || pack->typeParams[*stored] != tp) && !heldInside(f.type, tp)) continue;
+                    carried.push_back(tp);
+                    break;
+                }
+            }
+            auto known = packDropParams.find(pack->name);
+            if (carried.empty() || (known != packDropParams.end() && known->second == carried)) continue;
+            packDropParams[pack->name] = carried;
+            grown = true;
+        }
     }
-    std::vector<std::string> out;
-    for (const std::string& tp : pack.typeParams) {
-        if (std::find(stored.begin(), stored.end(), tp) != stored.end()) out.push_back(tp);
+}
+
+/** Whether a value of type [ref] holds a pack with a drop field for type parameter [param]. */
+bool IrGenerator::heldInside(const TypeRef& ref, const std::string& param) {
+    if (const TypeRefNullable* n = as<TypeRefNullable>(ref)) return heldInside(n->inner, param);
+    if (const TypeRefPointer* p = as<TypeRefPointer>(ref)) return heldInside(p->inner, param);
+    if (const TypeRefArray* a = as<TypeRefArray>(ref)) return heldInside(a->element, param);
+    const TypeRefNamed* n = as<TypeRefNamed>(ref);
+    if (!n) return false;
+    auto dropped = packDropParams.find(n->name);
+    auto params = packTypeParams.find(n->name);
+    for (size_t i = 0; i < n->args.size(); i++) {
+        if (heldInside(n->args[i], param)) return true;
+        const TypeRefNamed* arg = as<TypeRefNamed>(n->args[i]);
+        if (!arg || arg->name != param || dropped == packDropParams.end() || params == packTypeParams.end() || i >= params->second.size()) continue;
+        if (std::find(dropped->second.begin(), dropped->second.end(), params->second[i]) != dropped->second.end()) return true;
     }
-    return out;
+    return false;
 }
 
 /**
@@ -74,6 +116,57 @@ IrGenerator::DropKind IrGenerator::dropKind(const IrType& type) {
         if (s && !s->isBridge && !s->isUnion && !table.lookupEnum(named->name) && !table.lookupFail(named->name)) return DropKind::Purge;
     }
     return DropKind::None;
+}
+
+/** Whether [type] declares an `==` that takes another [type]. */
+bool IrGenerator::declaresEqual(const IrTypeNamed& type) {
+    std::optional<ComparisonPlan> plan = comparisonPlan(TokenType::EQUAL_EQUAL, type.name, operandKeyOf(IrType(const_cast<IrTypeNamed*>(&type))), table);
+    const FunctionSymbol* operation = plan ? table.lookupFunction(plan->mangled) : nullptr;
+    if (!operation || operation->params.size() < 2) return false;
+    const IrTypeNamed* operand = irAs<IrTypeNamed>(operation->params[1].second);
+    return operand && (operand->name == type.name || table.conformsTo(type.name, operand->name));
+}
+
+/** Whether `==` compares two values of [type], each part by its own `==`. */
+bool IrGenerator::comparable(const IrType& type) {
+    switch (type.kind()) {
+        case IrTypeKind::Any:
+        case IrTypeKind::Function:
+        case IrTypeKind::Map:
+        case IrTypeKind::Set:
+        case IrTypeKind::Task:
+        case IrTypeKind::Variant:
+            return false;
+        case IrTypeKind::Tuple: {
+            const std::vector<IrType>& elements = irCast<IrTypeTuple>(type).elements;
+            return std::all_of(elements.begin(), elements.end(), [&](const IrType& e) { return comparable(e); });
+        }
+        case IrTypeKind::Array: return comparable(irCast<IrTypeArray>(type).element);
+        case IrTypeKind::Nullable: return comparable(irCast<IrTypeNullable>(type).inner);
+        case IrTypeKind::Named: {
+            const IrTypeNamed& n = irCast<IrTypeNamed>(type);
+            return table.lookupEnum(n.name) || table.lookupFail(n.name) || table.lookupSlot(n.name) || declaresEqual(n);
+        }
+        default: return true;
+    }
+}
+
+/** Whether `==` on [type] asks more than whether two erased slots hold the same bits. */
+bool IrGenerator::comparedByValue(const IrType& type) {
+    const IrTypeNullable* nullable = irAs<IrTypeNullable>(type);
+    const IrType& inner = nullable ? nullable->inner : type;
+    switch (inner.kind()) {
+        case IrTypeKind::String: return true;
+        case IrTypeKind::Tuple:
+        case IrTypeKind::Array:
+            return comparable(inner);
+        case IrTypeKind::Named: {
+            const IrTypeNamed& n = irCast<IrTypeNamed>(inner);
+            return table.lookupSlot(n.name) || declaresEqual(n);
+        }
+        // `0.0 == -0.0`, and a NaN equals nothing; a 16-byte value's slot is the address of its cell.
+        default: return IrTypes::isFloat(inner) || dropKind(inner) == DropKind::Cell;
+    }
 }
 
 /** Whether [type] mentions a type the code here cannot name: `Any`, or one of its own type parameters. */
@@ -114,18 +207,27 @@ bool IrGenerator::dropUnknown(const IrType& type) {
 
 /**
  * What a drop field holds for type argument [type]: the enclosing code's own
- * descriptor for one of its type parameters it has one for, the concrete
- * type's descriptor plus one, or 0 - unknown, or nothing to destroy.
+ * descriptor for one of its type parameters it has one for; the concrete
+ * type's descriptor plus one, negative when it has nothing to destroy; or 0 -
+ * unknown, or nothing to destroy and compared by its bits.
  */
 IrExpr IrGenerator::dropDescriptor(const IrType& type) {
     if (const IrTypeNamed* n = irAs<IrTypeNamed>(type); n && n->args.empty()) {
         if (const IrExpr* source = dropSources.get(n->name)) return *source;
     }
-    if (dropUnknown(type) || dropKind(type) == DropKind::None) return make(arena, IrExprIntLiteral{0, IrTypes::intType()});
-    IrExpr id = descriptorOf(type, {Witnesses::DROP}, "", 0);
-    witnessDispatchers.add("__witness_drop");
-    return make(arena, IrExprIntLiteral{cast<IrExprIntLiteral>(id).value + 1, IrTypes::intType()});
+    OrderedSet<std::string> needs;
+    if (!dropUnknown(type)) {
+        if (dropKind(type) != DropKind::None) needs.add(Witnesses::DROP);
+        if (comparedByValue(type)) needs.add(Witnesses::SAME);
+    }
+    if (needs.empty()) return make(arena, IrExprIntLiteral{0, IrTypes::intType()});
+    if (needs.contains(Witnesses::DROP)) witnessDispatchers.add("__witness_drop");
+    int32_t id = (int32_t)cast<IrExprIntLiteral>(descriptorOf(type, needs, "", 0)).value;
+    return make(arena, IrExprIntLiteral{describedAs(id, type), IrTypes::intType()});
 }
+
+/** The drop descriptor of [type], whose witness descriptor is [id]. */
+int64_t IrGenerator::describedAs(int32_t id, const IrType& type) { return dropKind(type) == DropKind::None ? -((int64_t)id + 1) : (int64_t)id + 1; }
 
 /**
  * What a drop field or a drop parameter gets for the type argument written as
@@ -143,26 +245,53 @@ IrExpr IrGenerator::dropOf(const TypeRef& written) {
     return dropDescriptor(resolveType(ref, currentGenericTypeParams));
 }
 
-/**
- * A construction of [pack] given its drop fields: [names] and [values] gain
- * one each, read off the type arguments the construction wrote, else those of
- * the type it is expected to build, else those it was inferred to have.
- */
-void IrGenerator::appendDrops(const std::string& pack, std::vector<std::string>& names, std::vector<IrExpr>& values,
-                              const std::vector<TypeRef>& written, const std::optional<std::vector<TypeRef>>& inferred /*= std::nullopt*/) {
+/** What each type parameter [pack] has a drop field for is described with, given the type arguments [args]. */
+OrderedMap<std::string, IrExpr> IrGenerator::packDrops(const std::string& pack, const std::vector<TypeRef>& args) {
+    OrderedMap<std::string, IrExpr> drops;
     auto dropped = packDropParams.find(pack);
-    if (dropped == packDropParams.end()) return;
-    std::vector<std::string> params;
-    if (auto pp = packTypeParams.find(pack); pp != packTypeParams.end()) params = pp->second;
-    std::vector<TypeRef> args = written;
-    if (args.empty()) {
-        if (const TypeRefNamed* n = as<TypeRefNamed>(stripRef(expectedRef)); n && n->name == pack) args = n->args;
-    }
-    if (args.empty() && inferred) args = *inferred;
+    if (dropped == packDropParams.end()) return drops;
+    const std::vector<std::string>& params = packTypeParams[pack];
     for (const std::string& param : dropped->second) {
         size_t at = (size_t)(std::find(params.begin(), params.end(), param) - params.begin());
+        drops.set(param, dropOf(at < args.size() ? args[at] : TypeRef{}));
+    }
+    return drops;
+}
+
+/** As above for [value], declared as a [pack]; nothing for one no declaration tells the type of. */
+OrderedMap<std::string, IrExpr> IrGenerator::declaredDrops(const Expr& value, const std::string& pack) {
+    const TypeRefNamed* declared = as<TypeRefNamed>(stripRef(declaredRefOf(value)));
+    return declared && declared->name == pack ? packDrops(pack, declared->args) : OrderedMap<std::string, IrExpr>{};
+}
+
+/**
+ * As above for a construction of [pack]: the type arguments it wrote, else
+ * those of the type it is expected to build, else those it was inferred to
+ * have. `.()` writes what its position expects, where a type parameter of the
+ * code around it is only `Any`: the declared type names it.
+ */
+OrderedMap<std::string, IrExpr> IrGenerator::constructionDrops(const std::string& pack, const std::vector<TypeRef>& written,
+                                                              const std::optional<std::vector<TypeRef>>& inferred) {
+    auto erased = [](const TypeRef& ref) {
+        const TypeRefNamed* n = as<TypeRefNamed>(ref);
+        return n && n->name == "Any";
+    };
+    const TypeRefNamed* expected = as<TypeRefNamed>(stripRef(builtRef));
+    if (expected && expected->name != pack) expected = nullptr;
+    std::vector<TypeRef> args = written;
+    if (args.empty() && expected) args = expected->args;
+    for (size_t i = 0; expected && i < args.size() && i < expected->args.size(); i++) {
+        if (erased(args[i])) args[i] = expected->args[i];
+    }
+    if (args.empty() && inferred) args = *inferred;
+    return packDrops(pack, args);
+}
+
+/** A construction given its drop fields: [names] and [values] gain one each, as [drops] describes them. */
+void IrGenerator::appendDrops(const OrderedMap<std::string, IrExpr>& drops, std::vector<std::string>& names, std::vector<IrExpr>& values) {
+    for (const auto& [param, descriptor] : drops) {
         names.push_back(OwnershipCleanup::dropField(param));
-        values.push_back(dropOf(at < args.size() ? args[at] : TypeRef{}));
+        values.push_back(descriptor);
     }
 }
 
@@ -197,7 +326,8 @@ std::optional<std::vector<TypeRef>> IrGenerator::builtTypeArgs(const std::string
 /**
  * The drop descriptors a call to generic [callee] passes after its witnesses,
  * one per type parameter it takes one for, read off the type arguments the
- * call gives it ([typeParams] names them); 0 for one the caller cannot name.
+ * call gives it ([typeParams] names them), else off the type its result is
+ * expected to be; 0 for one the caller cannot name.
  */
 std::vector<IrExpr> IrGenerator::dropArgs(const std::string& callee, const ExprCall& callExpr, const std::vector<std::string>& typeParams,
                                           const std::vector<IrExpr>& arguments) {
@@ -209,12 +339,35 @@ std::vector<IrExpr> IrGenerator::dropArgs(const std::string& callee, const ExprC
     for (const std::string& param : dropped->second) {
         if (TypeRef ref = calledTypeArg(decl, callExpr, typeParams, param)) {
             out.push_back(dropOf(ref));
+        } else if (IrType type = fixedArgumentType(decl, param, arguments)) {
+            out.push_back(dropDescriptor(type));
         } else {
-            IrType type = fixedArgumentType(decl, param, arguments);
-            out.push_back(type ? dropDescriptor(type) : make(arena, IrExprIntLiteral{0, IrTypes::intType()}));
+            const TypeRefNamed* returned = decl ? as<TypeRefNamed>(decl->returnType.ref) : nullptr;
+            const TypeRefNamed* expected = as<TypeRefNamed>(builtRef);
+            bool told = returned && expected && returned->name == expected->name;
+            out.push_back(dropOf(told ? bindingIn(decl->returnType.ref, builtRef, param) : TypeRef{}));
         }
     }
     return out;
+}
+
+/**
+ * What a `.()` written as argument [index] of a [call] to generic [func] is
+ * expected to be: the parameter's type in the type arguments the call gives
+ * it. None for any other argument, or when the call does not tell them all.
+ */
+TypeRef IrGenerator::expectedArgument(const FunctionSymbol& func, const ExprCall& call, size_t index) {
+    auto found = functionDecls.find(func.name);
+    if (found == functionDecls.end() || !is<ExprInferredMember>(call.args[index])) return TypeRef{};
+    const FuncDecl& decl = *found->second;
+    if (decl.typeParams.empty() || index >= decl.params.size() || decl.params[index].variadic) return TypeRef{};
+    OrderedMap<std::string, TypeRef> by;
+    for (const std::string& param : decl.typeParams) {
+        TypeRef given = calledTypeArg(&decl, call, decl.typeParams, param);
+        if (!given) return TypeRef{};
+        by.set(param, given);
+    }
+    return substituteTypeParams(decl.params[index].type, by);
 }
 
 /** The drop descriptors a literal built for [target] passes to its generic factory [factory]. */
@@ -224,7 +377,7 @@ std::vector<IrExpr> IrGenerator::factoryDropArgs(const std::string& factory, con
     std::vector<std::string> params;
     if (auto it = functionDecls.find(factory); it != functionDecls.end()) params = it->second->typeParams;
     std::vector<TypeRef> expected;
-    if (const TypeRefNamed* n = as<TypeRefNamed>(stripRef(expectedRef))) expected = n->args;
+    if (const TypeRefNamed* n = as<TypeRefNamed>(stripRef(builtRef))) expected = n->args;
     std::vector<IrExpr> out;
     for (const std::string& param : dropped->second) {
         size_t at = (size_t)(std::find(params.begin(), params.end(), param) - params.begin());
@@ -389,6 +542,98 @@ std::vector<std::string> IrGenerator::heldTypeParams(const FuncDecl& func, const
         }
     }
     return any ? held : std::vector<std::string>{};
+}
+
+/** The type parameter in scope [operand] is declared to hold a value of (`T` or `T?`), or none. */
+std::optional<std::string> IrGenerator::describedParam(const Expr& operand) {
+    TypeRef ref = stripRef(declaredRefOf(operand));
+    if (const TypeRefNullable* n = as<TypeRefNullable>(ref)) ref = stripRef(n->inner);
+    const TypeRefNamed* n = as<TypeRefNamed>(ref);
+    if (!n || !n->args.empty() || !scopeTypeParams.contains(n->name)) return std::nullopt;
+    return n->name;
+}
+
+/**
+ * `a == b` ([left], [right], lowered to [l] and [r]) where either is a value of a
+ * type parameter, or an optional one: compared as the concrete type the code's
+ * drop descriptor for it names. None when neither is declared as one, they are
+ * not of the same one, or no descriptor says which type it is.
+ */
+IrExpr IrGenerator::describedEqual(const Expr& left, const Expr& right, const IrExpr& l, const IrExpr& r) {
+    auto erased = [](const IrExpr& value) {
+        const IrTypeNullable* n = irAs<IrTypeNullable>(typeOf(value));
+        return irIs<IrTypeAny>(n ? n->inner : typeOf(value));
+    };
+    auto isNull = [](const IrExpr& value) {
+        const IrExprVar* v = as<IrExprVar>(value);
+        return v && v->name == "__null";
+    };
+    if (!erased(l) || !erased(r) || isNull(l) || isNull(r)) return IrExpr{};
+    std::optional<std::string> param = describedParam(left);
+    std::optional<std::string> other = describedParam(right);
+    // An erased value no declaration tells the type of can only be of the one type parameter there is.
+    auto untold = [&](const Expr& operand) { return !declaredRefOf(operand) && scopeTypeParams.size() == 1; };
+    if (!param && untold(left)) param = other;
+    if (!other && untold(right)) other = param;
+    if (!param || param != other) return IrExpr{};
+    const IrExpr* source = dropSources.get(*param);
+    if (!source) return IrExpr{};
+    if (irIs<IrTypeAny>(typeOf(l)) && irIs<IrTypeAny>(typeOf(r))) return witnessCall("__witness_same", {*source, l, r}, IrTypes::boolean());
+    IrType optional = make(arena, IrTypeNullable{IrTypes::any()});
+    return witnessCall("__witness_same_optional", {*source, intoNullable(l, optional), intoNullable(r, optional)}, IrTypes::boolean());
+}
+
+/**
+ * `__witness_same(d, a, b)`: whether [a] equals [b], two values of the type drop
+ * descriptor [d] describes, by that type's own `==`; by their bits for a type no
+ * branch names. `__witness_same_optional` is the same for two `T?` ([optional]).
+ * An absent value equals only another absent one.
+ */
+IrTopLevel IrGenerator::sameDispatch(bool optional) {
+    table.pushScope();
+    pushNameScope();
+    struct Restore {
+        IrGenerator& self;
+        ~Restore() {
+            self.popNameScope();
+            self.table.popScope();
+        }
+    } restore{*this};
+    IrType slotType = optional ? IrType(make(arena, IrTypeNullable{IrTypes::any()})) : IrTypes::any();
+    IrExpr descriptor = var("__descriptor", IrTypes::intType());
+    std::vector<IrExpr> slots{var("__slot0", slotType), var("__slot1", slotType)};
+    auto equal = [&](const IrExpr& a, const IrExpr& b) -> IrExpr { return make(arena, IrExprBinary{a, IrBinaryOp::EQ, b, IrTypes::boolean()}); };
+    auto answer = [&](const IrExpr& value) -> IrStmt { return make(arena, IrStmtReturn{value}); };
+    std::vector<IrStmt> body;
+    for (size_t id = 0; id < witnessTypes.size(); id++) {
+        auto needs = witnessNeeds.find((int32_t)id);
+        if (needs == witnessNeeds.end() || !needs->second.contains(Witnesses::SAME)) continue;
+        IrType type = witnessTypes.entries[id].second;
+        const IrTypeNullable* nullable = irAs<IrTypeNullable>(type);
+        IrType held = nullable ? nullable->inner : type;
+        std::vector<IrStmt> branch;
+        std::vector<IrExpr> values = slots;
+        if (optional || nullable) {
+            IrType wrapped = nullable ? type : IrType(make(arena, IrTypeNullable{type}));
+            for (size_t i = 0; i < slots.size(); i++) {
+                std::string name = registerName("__optional" + std::to_string(id) + "_" + std::to_string(i));
+                branch.push_back(make(arena, IrStmtFinDecl{name, wrapped, optional ? intoNullable(slots[i], wrapped) : slots[i]}));
+                values[i] = var(name, wrapped);
+            }
+            answerAbsent(branch, values[0], values[1]);
+            for (IrExpr& value : values) value = make(arena, IrExprNumCast{value, held});
+        }
+        IrExpr same = equalAs(branch, held, values[0], values[1], "__typed" + std::to_string(id) + "_");
+        branch.push_back(answer(same));
+        IrExpr described = make(arena, IrExprIntLiteral{describedAs((int32_t)id, type), IrTypes::intType()});
+        body.push_back(make(arena, IrStmtIf{equal(descriptor, described), std::move(branch), std::nullopt}));
+    }
+    body.push_back(answer(equal(slots[0], slots[1])));
+    IrFunction function{optional ? "__witness_same_optional" : "__witness_same",
+                        {{"__descriptor", IrTypes::intType()}, {"__slot0", slotType}, {"__slot1", slotType}},
+                        IrTypes::boolean(),
+                        std::move(body)};
+    return make(arena, IrTopLevelFunc{std::move(function)});
 }
 
 /**

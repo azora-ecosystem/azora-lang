@@ -121,7 +121,7 @@
     (local.set $b (call $rewrap (i64.extend_i32_s (i32.const 9)) (i32.const 0) (i32.const 0)))
     (local.set $__defer_0 (i32.add (local.get $__defer_0) (i32.const 1)))
     (drop (block (result i32) (call $print_i32 (i32.wrap_i64 (i64.load (i32.add (local.get $b) (i32.const 0))))) (i32.const 0)))
-    (local.set $s (call $rewrap (i64.extend_i32_s (i32.const 1024)) (i32.const 1) (i32.const 0)))
+    (local.set $s (call $rewrap (i64.extend_i32_s (i32.const 1024)) (i32.const 1) (i32.const -2)))
     (local.set $__defer_1 (i32.add (local.get $__defer_1) (i32.const 1)))
     (drop (block (result i32) (call $print_str (i32.wrap_i64 (i64.load (i32.add (local.get $s) (i32.const 0))))) (i32.const 0)))
     (block $defer_done_0 (loop $defer_next_0

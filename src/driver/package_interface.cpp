@@ -263,6 +263,7 @@ std::string PackageInterface::render() const {
         record({"demand", name, words(demand.names), words(demand.members), words(demand.operators), words(demand.types)});
     }
     for (const auto& [name, reads] : sortedByKey(elementReads)) record({"reads", name, joinInts(reads)});
+    for (const auto& [name, looks] : sortedByKey(lookedAt)) record({"looks", name, joinInts(looks)});
     for (const auto& [type, id] : sortedByKey(typeIds)) record({"typeid", type, str(id)});
     for (const SpecImpl& impl : specImpls) {
         std::vector<std::string> fields = {"spec", impl.spec, impl.type};
@@ -323,6 +324,8 @@ std::optional<PackageInterface> PackageInterface::parse(Arena& arena, const std:
             out.demands.set(at(1), IrOptimizer::Demand{wordSet(at(2)), wordSet(at(3)), wordSet(at(4)), wordSet(at(5))});
         } else if (kind == "reads") {
             out.elementReads.set(at(1), ints(at(2)));
+        } else if (kind == "looks") {
+            out.lookedAt.set(at(1), ints(at(2)));
         } else if (kind == "typeid") {
             out.typeIds.set(at(1), parseIntStrict(at(2), 10));
         } else if (kind == "spec") {
@@ -417,6 +420,11 @@ std::pair<Program, OrderedSet<std::string>> PackageInterface::mark(Arena& arena,
 std::optional<OrderedSet<int32_t>> InterfaceContext::elementReads(const std::string& name) const {
     if (!codegen) return std::nullopt;
     return codegen->elementReadsOf(name);
+}
+
+std::optional<OrderedSet<int32_t>> InterfaceContext::lookedAt(const std::string& name) const {
+    if (!codegen) return std::nullopt;
+    return codegen->lookedAtOf(name);
 }
 
 // -- The build ----------------------------------------------------------------------------
@@ -523,6 +531,13 @@ struct Build {
                         facts.fresh.contains(name) == iface.expectations.fresh.contains(name);
             if (!same) return refused("@" + name + " keeps, returns or allocates otherwise than the interface's code assumes");
         }
+        for (const auto& [name, looks] : iface.lookedAt) {
+            if (!iface.imports.contains(name)) continue;
+            std::optional<OrderedSet<int32_t>> here = context.lookedAt(name);
+            for (int32_t index : looks) {
+                if (!here || !here->contains(index)) return refused("@" + name + " may keep a view the interface's code takes back");
+            }
+        }
 
         // The module against the interface's parts: signatures, what they use, types.
         LlvmUnits::Listing listing = LlvmUnits::listing(result.llvm);
@@ -572,12 +587,13 @@ struct Build {
      */
     std::optional<PackageInterface> makeInterface(const std::string& key, const std::string& entry, const std::vector<LibrarySource>& packageLibraries,
                                                   const OrderedSet<std::string>& programModules, const OrderedSet<std::string>& declared,
+                                                  const OrderedSet<std::string>& foreignSymbols,
                                                   const std::vector<std::pair<std::string, std::string>>& roots, const OrderedSet<std::string>& keep,
                                                   const OrderedMap<std::string, std::string>& defines, bool release, int32_t parts,
                                                   const OrderedSet<std::string>& keepFiles, std::vector<std::string>& notes) {
         Arena arena;
         InterfaceContext context;
-        context.packages = InterfaceContext::Packages{programModules, declared, roots, keep};
+        context.packages = InterfaceContext::Packages{programModules, declared, foreignSymbols, roots, keep};
         CompileResult result;
         try {
             result = compileWith(packageLibraries, entry, defines, release, context, arena);
@@ -677,6 +693,12 @@ struct Build {
         for (const std::string& name : precompiled) {
             if (std::optional<OrderedSet<int32_t>> found = context.elementReads(name)) reads.set(name, *found);
         }
+        OrderedMap<std::string, OrderedSet<int32_t>> looks;
+        for (const IrFunction* function : functions) {
+            if (!precompiled.contains(function->name) && !imports.contains(function->name)) continue;
+            std::optional<OrderedSet<int32_t>> found = context.lookedAt(function->name);
+            if (found && !found->empty()) looks.set(function->name, *found);
+        }
         std::vector<PackageInterface::SpecImpl> specImpls;
         for (const IrSpecTable& table : result.optimizedIr->specTables) {
             for (const IrSpecImpl& impl : table.impls) specImpls.push_back({table.specName, impl.typeName, impl.methodFuncs});
@@ -694,6 +716,7 @@ struct Build {
         iface.lowered = lowered;
         iface.demands = demands;
         iface.elementReads = reads;
+        iface.lookedAt = looks;
         iface.typeIds = context.typeIds;
         iface.specImpls = specImpls;
         iface.witnesses = context.witnessTable;
@@ -734,7 +757,7 @@ struct Build {
 
     /** Everything the interface's code follows from, hashed. */
     std::string key(const Program& program, const OrderedSet<std::string>& programModules, const OrderedSet<std::string>& declared,
-                    const std::vector<LibrarySource>& packages, const OrderedMap<std::string, std::string>& defines, bool release) {
+                    const OrderedSet<std::string>& foreignSymbols, const std::vector<LibrarySource>& packages, const OrderedMap<std::string, std::string>& defines, bool release) {
         Sha256 hash;
         auto field = [&](const std::string& text) {
             hash.update(text);
@@ -782,6 +805,7 @@ struct Build {
             field("import " + std::string(use->exported ? "true" : "false") + " " + condition + " " + text);
         }
         for (const std::string& name : sortedNames(declared)) field("declares " + name);
+        for (const std::string& name : sortedNames(foreignSymbols)) field("links " + name);
         return hash.hex();
     }
 
@@ -834,7 +858,21 @@ PackageBuild::Result PackageBuild::compile(const std::string& entry, const std::
     for (const std::string& name : programDeclared) {
         if (spelled.count(name)) declared.add(name);
     }
-    std::string key = build.key(*program, programModules, declared, packageLibraries, defines, release);
+    // So does a symbol its foreign bridges link to, in its own file or in a module of its own.
+    OrderedSet<std::string> foreignSymbols;
+    auto addForeignSymbols = [&](const Program& from) {
+        OrderedSet<std::string> symbols;
+        for (const TopLevel& item : from.items) collectForeignSymbols(item, symbols);
+        for (const std::string& name : symbols) {
+            if (spelled.count(name)) foreignSymbols.add(name);
+        }
+    };
+    addForeignSymbols(*program);
+    for (const LibrarySource& library : programLibraries) {
+        if (!contains(library.source, "bridge")) continue;
+        if (std::optional<Program> module = parsed(arena, library.source)) addForeignSymbols(*module);
+    }
+    std::string key = build.key(*program, programModules, declared, foreignSymbols, packageLibraries, defines, release);
     // Interfaces made for other states of the packages are not used again.
     for (const std::string& name : store.list("")) {
         if (name != key) store.remove(name);
@@ -870,7 +908,7 @@ PackageBuild::Result PackageBuild::compile(const std::string& entry, const std::
                 for (const std::string& name : built.functions) keep.add(name);
                 OrderedSet<std::string> keepFiles;
                 for (const std::string& part : existing->parts) keepFiles.add(part);
-                std::optional<PackageInterface> remade = build.makeInterface(key, entry, packageLibraries, programModules, declared, roots, keep,
+                std::optional<PackageInterface> remade = build.makeInterface(key, entry, packageLibraries, programModules, declared, foreignSymbols, roots, keep,
                                                                              defines, release, parts, keepFiles, notes);
                 if (remade) {
                     for (const std::string& part : remade->parts) prepare.push_back(key + "/" + part);
@@ -906,7 +944,7 @@ PackageBuild::Result PackageBuild::compile(const std::string& entry, const std::
         OrderedSet<std::string> keep;
         for (const IrFunction* function : result.optimizedIr->functions()) keep.add(function->name);
         std::optional<PackageInterface> made =
-            build.makeInterface(key, entry, packageLibraries, programModules, declared, roots, keep, defines, release, parts, {}, notes);
+            build.makeInterface(key, entry, packageLibraries, programModules, declared, foreignSymbols, roots, keep, defines, release, parts, {}, notes);
         if (made) {
             for (const std::string& part : made->parts) prepare.push_back(key + "/" + part);
         }

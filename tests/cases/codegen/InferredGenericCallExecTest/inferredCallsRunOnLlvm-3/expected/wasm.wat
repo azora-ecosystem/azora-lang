@@ -83,6 +83,20 @@
     (memory.copy (i32.add (local.get $p) (i32.add (i32.const 4) (local.get $la))) (i32.add (local.get $b) (i32.const 4)) (local.get $lb))
     (local.get $p))
 
+  (func $__str_eq (param $a i32) (param $b i32) (result i32)
+    (local $la i32) (local $i i32)
+    (local.set $la (i32.load (local.get $a)))
+    (if (i32.ne (local.get $la) (i32.load (local.get $b))) (then (return (i32.const 0))))
+    (local.set $i (i32.const 0))
+    (block $c (loop $l
+      (br_if $c (i32.ge_s (local.get $i) (local.get $la)))
+      (if (i32.ne (i32.load8_u (i32.add (i32.add (local.get $a) (i32.const 4)) (local.get $i)))
+                  (i32.load8_u (i32.add (i32.add (local.get $b) (i32.const 4)) (local.get $i))))
+        (then (return (i32.const 0))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $l)))
+    (i32.const 1))
+
   (func $__int_to_str (param $n i32) (result i32)
     (local $neg i32) (local $len i32) (local $x i32) (local $p i32) (local $i i32)
     (if (i32.eqz (local.get $n))
@@ -373,13 +387,13 @@
       (local.get $__t1)) (i32.const 0)))
     (local.set $__defer_1 (i32.add (local.get $__defer_1) (i32.const 1)))
     (drop (block (result i32) (call $print_i64 (i64.add (call $__dyn_List_get (local.get $longs) (i32.const 0)) (call $__dyn_List_get (local.get $longs) (i32.const 1)))) (i32.const 0)))
-    (local.set $words (call $twice (i64.extend_i32_s (i32.const 1024)) (i32.const 0) (i32.const 0)))
+    (local.set $words (call $twice (i64.extend_i32_s (i32.const 1024)) (i32.const 0) (i32.const -1)))
     (local.set $__defer_2 (i32.add (local.get $__defer_2) (i32.const 1)))
     (drop (block (result i32) (call $print_str (i32.wrap_i64 (call $__dyn_List_get (local.get $words) (i32.const 1)))) (i32.const 0)))
     (local.set $ns (call $twice (i64.extend_i32_s (i32.const 4)) (i32.const 1) (i32.const 0)))
     (local.set $__defer_3 (i32.add (local.get $__defer_3) (i32.const 1)))
     (drop (block (result i32) (call $print_i32 (i32.add (i32.wrap_i64 (call $__dyn_List_get (local.get $ns) (i32.const 0))) (i32.wrap_i64 (call $__dyn_List_get (local.get $ns) (i32.const 1))))) (i32.const 0)))
-    (local.set $ys (call $twice (i64.extend_i32_u (i32.reinterpret_f32 (f32.const 2.5))) (i32.const 2) (i32.const 0)))
+    (local.set $ys (call $twice (i64.extend_i32_u (i32.reinterpret_f32 (f32.const 2.5))) (i32.const 2) (i32.const -3)))
     (local.set $__defer_4 (i32.add (local.get $__defer_4) (i32.const 1)))
     (drop (block (result i32) (block (call $print_str (local.tee $__t2 (call $_floatText (f32.add (f32.reinterpret_i32 (i32.wrap_i64 (call $__dyn_List_get (local.get $ys) (i32.const 1)))) (f32.const 1.0))))) (call $__free (local.get $__t2))) (i32.const 0)))
     (block $defer_done_0 (loop $defer_next_0
@@ -693,7 +707,7 @@
       (loop $loop_1
         (br_if $brk_1 (i32.eqz (block (result i32) (local.set $i (i32.wrap_i64 (local.get $__range_cursor_0))) (i64.lt_s (local.get $__range_cursor_0) (local.get $__range_bound_0)))))
         (block $cont_1
-          (if (i64.eq (i64.load (i32.add (i32.load (i32.add (local.get $self) (i32.const 0))) (i32.mul (local.get $i) (i32.const 8)))) (local.get $element))
+          (if (call $__witness_same (i32.load (i32.add (local.get $self) (i32.const 12))) (i64.load (i32.add (i32.load (i32.add (local.get $self) (i32.const 0))) (i32.mul (local.get $i) (i32.const 8)))) (local.get $element))
             (then
               (return (i32.const 1))
             ))
@@ -717,7 +731,7 @@
       (loop $loop_1
         (br_if $brk_1 (i32.eqz (block (result i32) (local.set $i (i32.wrap_i64 (local.get $__range_cursor_0))) (i64.lt_s (local.get $__range_cursor_0) (local.get $__range_bound_0)))))
         (block $cont_1
-          (if (i64.eq (i64.load (i32.add (i32.load (i32.add (local.get $self) (i32.const 0))) (i32.mul (local.get $i) (i32.const 8)))) (local.get $element))
+          (if (call $__witness_same (i32.load (i32.add (local.get $self) (i32.const 12))) (i64.load (i32.add (i32.load (i32.add (local.get $self) (i32.const 0))) (i32.mul (local.get $i) (i32.const 8)))) (local.get $element))
             (then
               (return (local.get $i))
             ))
@@ -743,7 +757,7 @@
       (loop $loop_1
         (br_if $brk_1 (i32.eqz (block (result i32) (local.set $i (i32.wrap_i64 (local.get $__range_cursor_0))) (i64.lt_s (local.get $__range_cursor_0) (local.get $__range_bound_0)))))
         (block $cont_1
-          (if (i64.eq (i64.load (i32.add (i32.load (i32.add (local.get $self) (i32.const 0))) (i32.mul (local.get $i) (i32.const 8)))) (local.get $element))
+          (if (call $__witness_same (i32.load (i32.add (local.get $self) (i32.const 12))) (i64.load (i32.add (i32.load (i32.add (local.get $self) (i32.const 0))) (i32.mul (local.get $i) (i32.const 8)))) (local.get $element))
             (then
               (local.set $result (local.get $i))
             ))
@@ -2266,6 +2280,25 @@
     (drop (block (result i32) (drop (i32.const 1100)) unreachable))
     (return (i64.const 0 (; null ;)))
   )
+  (func $__witness_same (param $__descriptor i32) (param $__slot0 i64) (param $__slot1 i64) (result i32)
+    (local $__typed0_0 i32)
+    (local $__typed0_1 i32)
+    (local $__typed2_0 f32)
+    (local $__typed2_1 f32)
+    (if (i32.eq (local.get $__descriptor) (i32.const -1))
+      (then
+        (local.set $__typed0_0 (i32.wrap_i64 (local.get $__slot0)))
+        (local.set $__typed0_1 (i32.wrap_i64 (local.get $__slot1)))
+        (return (call $__str_eq (local.get $__typed0_0) (local.get $__typed0_1)))
+      ))
+    (if (i32.eq (local.get $__descriptor) (i32.const -3))
+      (then
+        (local.set $__typed2_0 (f32.reinterpret_i32 (i32.wrap_i64 (local.get $__slot0))))
+        (local.set $__typed2_1 (f32.reinterpret_i32 (i32.wrap_i64 (local.get $__slot1))))
+        (return (f32.eq (local.get $__typed2_0) (local.get $__typed2_1)))
+      ))
+    (return (i64.eq (local.get $__slot0) (local.get $__slot1)))
+  )
   (func $__dyn_List_get (param $box i32) (param $a0 i32) (result i64)
     (if (i32.eq (i32.load (local.get $box)) (i32.const 1)) (then (return (call $ArrayList_get (i32.load offset=4 (local.get $box)) (local.get $a0)))))
     unreachable)
@@ -2436,4 +2469,5 @@
   (export "_bigUse" (func $_bigUse))
   (export "__ctor_ArrayList_1" (func $__ctor_ArrayList_1))
   (export "__witness_clone" (func $__witness_clone))
+  (export "__witness_same" (func $__witness_same))
 )

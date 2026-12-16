@@ -336,7 +336,7 @@ IrType TypeResolver::resolveOwnershipOp(const ExprIsolated& expr) {
             std::optional<std::string> borrowed;
             if (borrowedNames.contains(*name)) {
                 borrowed = "'" + *name + "' is borrowed, so this function does not own it";
-            } else if (const ActiveBorrow* active = activeBorrows.get(*name)) {
+            } else if (const ActiveBorrow* active = borrowHeldBy(*name)) {
                 borrowed = "'" + *name + "' is a borrow of '" + active->owner + "', which owns nothing";
             }
             if (borrowed) {
@@ -521,7 +521,7 @@ void TypeResolver::resolveBinding(const std::string& name, const TypeAnnotation&
 }
 
 void TypeResolver::bindPendingBorrow(const std::string& name) {
-    if (!pendingBorrows.empty()) activeBorrows.set(name, pendingBorrows.back());
+    if (!pendingBorrows.empty()) activeBorrows.set(table.lookupVariable(name), pendingBorrows.back());
     pendingBorrows.clear();
 }
 

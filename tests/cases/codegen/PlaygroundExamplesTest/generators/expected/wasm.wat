@@ -190,17 +190,19 @@
     (local $__t10 i32)
     (local.set $__defer_0 (i32.add (local.get $__defer_0) (i32.const 1)))
     (local.set $builder (block (result i32)
-      (local.set $__t0 (call $__alloc (i32.const 4)))
+      (local.set $__t0 (call $__alloc (i32.const 8)))
       (i32.store (i32.add (local.get $__t0) (i32.const 0)) (call $__std_container_list_arrayListOf (block (result i32)
       (local.set $__t1 (call $__alloc (i32.const 4)))
       (i32.store (local.get $__t1) (i32.const 0))
       (local.get $__t1)) (local.get $__drop_T)))
+      (i32.store (i32.add (local.get $__t0) (i32.const 4)) (local.get $__drop_T))
       (local.get $__t0)))
     (local.set $__defer_1 (i32.add (local.get $__defer_1) (i32.const 1)))
     (drop (block (result i32) (block (local.set $__t2 (local.get $produce)) (call_indirect (type $__closure_type_0) (local.get $builder) (i32.load (i32.add (local.get $__t2) (i32.const 4))) (i32.load (local.get $__t2)))) (i32.const 0)))
     (local.set $__owner_return_0 (block (result i32)
-      (local.set $__t3 (call $__alloc (i32.const 4)))
+      (local.set $__t3 (call $__alloc (i32.const 8)))
       (i32.store (i32.add (local.get $__t3) (i32.const 0)) (block (result i32) (local.set $__t5 (i32.add (local.get $builder) (i32.const 0))) (local.set $__t4 (i32.load (local.get $__t5))) (i32.store (local.get $__t5) (i32.const 0)) (local.get $__t4)))
+      (i32.store (i32.add (local.get $__t3) (i32.const 4)) (local.get $__drop_T))
       (local.get $__t3)))
     (local.set $__t10 (local.get $__owner_return_0))
     (block $defer_done_0 (loop $defer_next_0
@@ -397,7 +399,7 @@
       (loop $loop_1
         (br_if $brk_1 (i32.eqz (block (result i32) (local.set $i (i32.wrap_i64 (local.get $__range_cursor_0))) (i64.lt_s (local.get $__range_cursor_0) (local.get $__range_bound_0)))))
         (block $cont_1
-          (if (i64.eq (i64.load (i32.add (i32.load (i32.add (local.get $self) (i32.const 0))) (i32.mul (local.get $i) (i32.const 8)))) (local.get $element))
+          (if (call $__witness_same (i32.load (i32.add (local.get $self) (i32.const 12))) (i64.load (i32.add (i32.load (i32.add (local.get $self) (i32.const 0))) (i32.mul (local.get $i) (i32.const 8)))) (local.get $element))
             (then
               (return (i32.const 1))
             ))
@@ -421,7 +423,7 @@
       (loop $loop_1
         (br_if $brk_1 (i32.eqz (block (result i32) (local.set $i (i32.wrap_i64 (local.get $__range_cursor_0))) (i64.lt_s (local.get $__range_cursor_0) (local.get $__range_bound_0)))))
         (block $cont_1
-          (if (i64.eq (i64.load (i32.add (i32.load (i32.add (local.get $self) (i32.const 0))) (i32.mul (local.get $i) (i32.const 8)))) (local.get $element))
+          (if (call $__witness_same (i32.load (i32.add (local.get $self) (i32.const 12))) (i64.load (i32.add (i32.load (i32.add (local.get $self) (i32.const 0))) (i32.mul (local.get $i) (i32.const 8)))) (local.get $element))
             (then
               (return (local.get $i))
             ))
@@ -447,7 +449,7 @@
       (loop $loop_1
         (br_if $brk_1 (i32.eqz (block (result i32) (local.set $i (i32.wrap_i64 (local.get $__range_cursor_0))) (i64.lt_s (local.get $__range_cursor_0) (local.get $__range_bound_0)))))
         (block $cont_1
-          (if (i64.eq (i64.load (i32.add (i32.load (i32.add (local.get $self) (i32.const 0))) (i32.mul (local.get $i) (i32.const 8)))) (local.get $element))
+          (if (call $__witness_same (i32.load (i32.add (local.get $self) (i32.const 12))) (i64.load (i32.add (i32.load (i32.add (local.get $self) (i32.const 0))) (i32.mul (local.get $i) (i32.const 8)))) (local.get $element))
             (then
               (local.set $result (local.get $i))
             ))
@@ -1042,6 +1044,9 @@
     (drop (block (result i32) (drop (i32.const 1048)) unreachable))
     (return (i64.const 0 (; null ;)))
   )
+  (func $__witness_same (param $__descriptor i32) (param $__slot0 i64) (param $__slot1 i64) (result i32)
+    (return (i64.eq (local.get $__slot0) (local.get $__slot1)))
+  )
   (func $__closure_0 (param $s i32) (param $__env i32)
     (local $__capture_ref_n i32)
     (local $i i32)
@@ -1186,4 +1191,5 @@
   (export "__std_container_list_arrayListOf" (func $__std_container_list_arrayListOf))
   (export "__ctor_std_container_list_ArrayList_1" (func $__ctor_std_container_list_ArrayList_1))
   (export "__witness_clone" (func $__witness_clone))
+  (export "__witness_same" (func $__witness_same))
 )

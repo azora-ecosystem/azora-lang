@@ -6,6 +6,7 @@
 #include "backend/wasm_utf8_runtime.h"
 #include "base/failure.h"
 #include "base/text.h"
+#include "ir/mangling.h"
 
 #include <algorithm>
 
@@ -451,7 +452,7 @@ bool takesDoubles(const IrTopLevelExtern& extern_, size_t arity) {
  */
 // static
 std::optional<RoundedMath::Function> WasmCodegen::wasmRoundedMathFor(const IrTopLevelExtern& extern_) {
-    std::optional<RoundedMath::Function> function = RoundedMath::named(substringAfterLast(extern_.name, "_"));
+    std::optional<RoundedMath::Function> function = RoundedMath::named(unscopedName(extern_.name));
     if (!function || !takesDoubles(extern_, (size_t)RoundedMath::arity(*function))) return std::nullopt;
     return function;
 }
@@ -463,7 +464,7 @@ std::optional<RoundedMath::Function> WasmCodegen::wasmRoundedMathFor(const IrTop
  */
 // static
 std::optional<std::string> WasmCodegen::wasmFloatOpFor(const IrTopLevelExtern& extern_) {
-    std::string last = substringAfterLast(extern_.name, "_");
+    std::string last = unscopedName(extern_.name);
     std::string op;
     if (last == "sqrt") {
         op = "f64.sqrt";
@@ -535,6 +536,10 @@ bool WasmCodegen::hasNullNiche(const IrType& type) {
     }
 }
 
+/** True when a value of [type] can be null: a nullable, an erased value or an address. */
+// static
+bool WasmCodegen::mayBeNull(const IrType& type) { return irIs<IrTypeNullable>(type) || irIs<IrTypeAny>(type) || hasNullNiche(type); }
+
 /** The zero value of [type]; for a nullable, its null. */
 std::string WasmCodegen::wasmZero(const IrType& type) {
     std::string wasm = wasmType(type);
@@ -561,6 +566,20 @@ std::string WasmCodegen::heldBits(const std::string& value) { return "(i64x2.ext
 bool WasmCodegen::isNullLiteral(const IrExpr& expr) {
     const IrExprVar* var = as<IrExprVar>(expr);
     return var != nullptr && var->name == "__null";
+}
+
+/** True for `String?`: the text's address, or 0. */
+// static
+bool WasmCodegen::isNullableText(const IrType& type) {
+    const IrTypeNullable* nullable = irAs<IrTypeNullable>(type);
+    return nullable != nullptr && irIs<IrTypeString>(nullableInner(*nullable));
+}
+
+/** Whether two texts are the same, by content. With [nullable] either may be null, which equals only null. */
+std::string WasmCodegen::textEq(const std::string& left, const std::string& right, bool nullable) {
+    usesStrEq = true;
+    if (nullable) usesNullableStrEq = true;
+    return cat({nullable ? "(call $__nullable_str_eq " : "(call $__str_eq ", left, " ", right, ")"});
 }
 
 /**

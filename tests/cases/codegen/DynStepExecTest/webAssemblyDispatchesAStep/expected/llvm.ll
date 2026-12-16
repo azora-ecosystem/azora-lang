@@ -266,6 +266,11 @@ entry:
 
 define i32 @main() {
 entry:
+  %view0 = alloca [2 x i64]
+  %view1 = alloca [2 x i64]
+  %view2 = alloca [2 x i64]
+  %view3 = alloca [2 x i64]
+  %view4 = alloca [2 x i64]
   %t0 = getelementptr %struct.Temp, %struct.Temp* null, i32 1
   %t1 = ptrtoint %struct.Temp* %t0 to i64
   %t2 = call i8* @__azora_alloc(i64 %t1)
@@ -273,14 +278,13 @@ entry:
   call void @__azora_set_drop(i8* %t2, void (i8*, i64)* @__azora_drop_pack_0, i64 1)
   %t4 = getelementptr %struct.Temp, %struct.Temp* %t3, i32 0, i32 0
   store double 0x4008000000000000, double* %t4
-  %t5 = call i8* @__azora_alloc(i64 16)
+  %t5 = bitcast [2 x i64]* %view0 to i8*
   %t6 = bitcast i8* %t5 to i32*
   store i32 2, i32* %t6
   %t7 = getelementptr i8, i8* %t5, i64 8
   %t8 = bitcast i8* %t7 to i8**
   %t9 = bitcast %struct.Temp* %t3 to i8*
   store i8* %t9, i8** %t8
-  call void @__azora_set_drop(i8* %t5, void (i8*, i64)* @__azora_drop_spec_2, i64 1)
   %t10 = call i1 @warm(i8* %t5, double 0x3FE0000000000000)
   %t11 = bitcast %struct.Temp* %t3 to i8*
   call void @__azora_free(i8* %t11)
@@ -295,14 +299,13 @@ entry:
   call void @__azora_set_drop(i8* %t18, void (i8*, i64)* @__azora_drop_pack_0, i64 1)
   %t20 = getelementptr %struct.Temp, %struct.Temp* %t19, i32 0, i32 0
   store double 0x4008000000000000, double* %t20
-  %t21 = call i8* @__azora_alloc(i64 16)
+  %t21 = bitcast [2 x i64]* %view1 to i8*
   %t22 = bitcast i8* %t21 to i32*
   store i32 2, i32* %t22
   %t23 = getelementptr i8, i8* %t21, i64 8
   %t24 = bitcast i8* %t23 to i8**
   %t25 = bitcast %struct.Temp* %t19 to i8*
   store i8* %t25, i8** %t24
-  call void @__azora_set_drop(i8* %t21, void (i8*, i64)* @__azora_drop_spec_2, i64 1)
   %t26 = call i1 @warm(i8* %t21, double 0x4034000000000000)
   %t27 = bitcast %struct.Temp* %t19 to i8*
   call void @__azora_free(i8* %t27)
@@ -317,14 +320,13 @@ entry:
   call void @__azora_set_drop(i8* %t34, void (i8*, i64)* @__azora_drop_pack_0, i64 1)
   %t36 = getelementptr %struct.Temp, %struct.Temp* %t35, i32 0, i32 0
   store double 0x4058E00000000000, double* %t36
-  %t37 = call i8* @__azora_alloc(i64 16)
+  %t37 = bitcast [2 x i64]* %view2 to i8*
   %t38 = bitcast i8* %t37 to i32*
   store i32 2, i32* %t38
   %t39 = getelementptr i8, i8* %t37, i64 8
   %t40 = bitcast i8* %t39 to i8**
   %t41 = bitcast %struct.Temp* %t35 to i8*
   store i8* %t41, i8** %t40
-  call void @__azora_set_drop(i8* %t37, void (i8*, i64)* @__azora_drop_spec_2, i64 1)
   %t42 = call i1 @warm(i8* %t37, double 0x3FA999999999999A)
   %t43 = bitcast %struct.Temp* %t35 to i8*
   call void @__azora_free(i8* %t43)
@@ -339,14 +341,13 @@ entry:
   call void @__azora_set_drop(i8* %t50, void (i8*, i64)* @__azora_drop_pack_1, i64 1)
   %t52 = getelementptr %struct.Day, %struct.Day* %t51, i32 0, i32 0
   store i32 3, i32* %t52
-  %t53 = call i8* @__azora_alloc(i64 16)
+  %t53 = bitcast [2 x i64]* %view3 to i8*
   %t54 = bitcast i8* %t53 to i32*
   store i32 1, i32* %t54
   %t55 = getelementptr i8, i8* %t53, i64 8
   %t56 = bitcast i8* %t55 to i8**
   %t57 = bitcast %struct.Day* %t51 to i8*
   store i8* %t57, i8** %t56
-  call void @__azora_set_drop(i8* %t53, void (i8*, i64)* @__azora_drop_spec_2, i64 1)
   %t58 = call i1 @soon(i8* %t53, i32 2)
   %t59 = bitcast %struct.Day* %t51 to i8*
   call void @__azora_free(i8* %t59)
@@ -361,14 +362,13 @@ entry:
   call void @__azora_set_drop(i8* %t66, void (i8*, i64)* @__azora_drop_pack_1, i64 1)
   %t68 = getelementptr %struct.Day, %struct.Day* %t67, i32 0, i32 0
   store i32 3, i32* %t68
-  %t69 = call i8* @__azora_alloc(i64 16)
+  %t69 = bitcast [2 x i64]* %view4 to i8*
   %t70 = bitcast i8* %t69 to i32*
   store i32 1, i32* %t70
   %t71 = getelementptr i8, i8* %t69, i64 8
   %t72 = bitcast i8* %t71 to i8**
   %t73 = bitcast %struct.Day* %t67 to i8*
   store i8* %t73, i8** %t72
-  call void @__azora_set_drop(i8* %t69, void (i8*, i64)* @__azora_drop_spec_2, i64 1)
   %t74 = call i1 @soon(i8* %t69, i32 4)
   %t75 = bitcast %struct.Day* %t67 to i8*
   call void @__azora_free(i8* %t75)
@@ -762,15 +762,6 @@ entry:
   ret void
 }
 
-define void @__azora_drop_spec_2(i8* %raw, i64 %count) {
-entry:
-  %slot.raw = getelementptr i8, i8* %raw, i64 8
-  %slot = bitcast i8* %slot.raw to i8**
-  %value = load i8*, i8** %slot
-  store i8* null, i8** %slot
-  call void @__azora_free(i8* %value)
-  ret void
-}
 ; runtime: allocation headers retain the concrete destructor across erased generic calls.
 ; Header alignment is sixteen bytes and the payload keeps malloc alignment.
 define i8* @__azora_alloc_raw(i64 %size) {

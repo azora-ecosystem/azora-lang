@@ -17,7 +17,7 @@ entry:
   %t0 = bitcast float 0x4000000000000000 to i32
   %t1 = zext i32 %t0 to i64
   %t2 = inttoptr i64 %t1 to i8*
-  %t3 = call i8* @pow(i8* %t2, i32 3, i32 0, i32 0)
+  %t3 = call i8* @pow(i8* %t2, i32 3, i32 0, i32 -1)
   %t4 = ptrtoint i8* %t3 to i64
   %t5 = trunc i64 %t4 to i32
   %t6 = bitcast i32 %t5 to float
@@ -27,7 +27,7 @@ entry:
   call void @__azora_free(i8* %t7)
   %t10 = bitcast double 0x3FF8000000000000 to i64
   %t11 = inttoptr i64 %t10 to i8*
-  %t12 = call i8* @pow(i8* %t11, i32 3, i32 1, i32 0)
+  %t12 = call i8* @pow(i8* %t11, i32 3, i32 1, i32 -2)
   %t13 = ptrtoint i8* %t12 to i64
   %t14 = bitcast i64 %t13 to double
   %t15 = call i8* @_doubleText(double %t14)

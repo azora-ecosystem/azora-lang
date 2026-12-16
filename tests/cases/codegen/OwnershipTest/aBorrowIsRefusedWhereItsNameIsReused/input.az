@@ -1,0 +1,30 @@
+import std.io
+import std.traits
+pack Box { var value: Int }
+func spend(box: Box): Int = box.value
+func<T> give(x: T): T = take x
+func pass(x: Box): Int = spend(take x)
+func steal(a: Box&): Int {
+    fin x = a.&
+    return spend(take x)
+}
+func passAgain(x: Box): Int = spend(take x)
+func<T> stealErased(a: T&): T {
+    fin x = a.&
+    return give(take x)
+}
+func stealAfterABlock(a: Box&): Int {
+    fin x = a.&
+    if a.value > 0 {
+        fin x = Box(2)
+        println(spend(take x))
+    } else {
+        return spend(take x)
+    }
+    return 0
+}
+func main() {
+    fin box = Box(1)
+    println(pass(Box(1)) + steal(box) + passAgain(Box(2)) + stealAfterABlock(box))
+    println(stealErased(box).value)
+}

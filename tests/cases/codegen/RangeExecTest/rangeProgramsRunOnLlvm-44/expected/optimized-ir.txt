@@ -152,7 +152,7 @@ func between(a: Any, b: Any, __witness_T: Int, __drop_T: Int): Int {
 func main(): Unit {
     println(rows(__temporary(Range(0, 4, false, false, 0, 0)), 0, 0))
     fin start: Double = 0.0
-    println(rows(__temporary(Range(start, 1.0, true, false, 1, 0)), 1, 0))
+    println(rows(__temporary(Range(start, 1.0, true, false, 1, -2)), 1, -2))
     println(rows(__temporary(Range('a', 'c', true, false, 2, 0)), 2, 0))
     println(everyOther(__temporary(Range('a', 'e', true, false, 2, 0)), 2, 0))
     println(between(3, 7, 3, 0))

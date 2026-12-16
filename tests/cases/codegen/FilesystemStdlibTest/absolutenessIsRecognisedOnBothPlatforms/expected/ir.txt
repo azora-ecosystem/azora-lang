@@ -125,7 +125,7 @@ func __std_container_list_ArrayList_get(self: __std_container_list_ArrayList, in
 
 func __std_container_list_ArrayList_contains(self: __std_container_list_ArrayList, element: Any): Bool {
     for i in 0..<self._size {
-        if (self._data[i] == element) {
+        if __witness_same(self.__drop_T, self._data[i], element) {
             return true
         }
     }
@@ -134,7 +134,7 @@ func __std_container_list_ArrayList_contains(self: __std_container_list_ArrayLis
 
 func __std_container_list_ArrayList_indexOf(self: __std_container_list_ArrayList, element: Any): Int {
     for i in 0..<self._size {
-        if (self._data[i] == element) {
+        if __witness_same(self.__drop_T, self._data[i], element) {
             return i
         }
     }
@@ -144,7 +144,7 @@ func __std_container_list_ArrayList_indexOf(self: __std_container_list_ArrayList
 func __std_container_list_ArrayList_lastIndexOf(self: __std_container_list_ArrayList, element: Any): Int {
     var result: Int = -1
     for i in 0..<self._size {
-        if (self._data[i] == element) {
+        if __witness_same(self.__drop_T, self._data[i], element) {
             result = i
         }
     }
@@ -377,4 +377,13 @@ bridge func ord(value: Char): Int
 func __witness_clone(__descriptor: Int, __slot0: Any): Any {
     __panic("no Clone witness for this generic value")
     return __null
+}
+
+func __witness_same(__descriptor: Int, __slot0: Any, __slot1: Any): Bool {
+    if (__descriptor == -1) {
+        fin __typed0_0: String = __slot0
+        fin __typed0_1: String = __slot1
+        return (__typed0_0 == __typed0_1)
+    }
+    return (__slot0 == __slot1)
 }

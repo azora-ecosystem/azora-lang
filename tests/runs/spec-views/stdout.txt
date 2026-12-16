@@ -1,0 +1,6 @@
+1999000
+1000
+10
+3 4 more
+square 30 gone
+square 2 gone

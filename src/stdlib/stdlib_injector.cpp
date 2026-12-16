@@ -938,6 +938,12 @@ std::vector<TopLevelUseImport*> StdlibInjector::writtenImportsOf(const Program& 
     return writtenImports(arena, program);
 }
 
+void collectForeignSymbols(const TopLevel& item, OrderedSet<std::string>& into) {
+    const TopLevelBridge* bridge = as<TopLevelBridge>(item);
+    if (bridge == nullptr || !isForeign(*bridge)) return;
+    for (const BridgeSig& sig : bridge->funcs) into.add(sig.name);
+}
+
 OrderedSet<std::string> programDeclaredNames(const Program& program) {
     OrderedSet<std::string> names;
     for (const TopLevel& item : program.items) {

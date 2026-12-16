@@ -1,0 +1,89 @@
+import std.io
+import std.container.list
+
+// A pack given to a parameter of spec type is seen through a view the call
+// site makes: the pack's type and its address. A view the callee only looks at
+// goes when the call returns, and the pack stays its owner's. However many
+// calls run, nothing is left behind, and each pack is destroyed once.
+
+spec Shape {
+    func &.area(): Int
+    func &.covers(other: Shape&): Bool
+}
+
+pack Square { var side: Int }
+impl Square {
+    dtor .() { println("square ${self.side} gone") }
+    func &.tops(other: Shape&, also: Shape): Bool = self.side > other.area() && self.side > also.area()
+}
+impl Shape for Square {
+    func &.area(): Int = self.side * self.side
+    func &.covers(other: Shape&): Bool = self.area() >= other.area()
+}
+
+pack Circle { var radius: Int }
+impl Shape for Circle {
+    func &.area(): Int = 3 * self.radius * self.radius
+    func &.covers(other: Shape&): Bool = other.covers(self) == false
+}
+
+error TooSmall { Tiny }
+
+func lent(shape: Shape&): Int = shape.area()
+func given(shape: Shape): Int = shape.area()
+func renamed(shape: Shape&): Int {
+    let same = shape.&
+    return same.area() + lent(same)
+}
+func deeper(shape: Shape&, depth: Int): Int {
+    if depth == 0 { return shape.area() }
+    return deeper(shape, depth - 1)
+}
+func either(first: Shape&, second: Shape&, yes: Bool): Int = (if yes { first } else { second }).area()
+func covers(first: Shape&, second: Square&): Bool = first.covers(second)
+func apply(measure: (Shape&) -> Int, square: Square&): Int = measure(square)
+func checked(shape: Shape&): Int ?! TooSmall {
+    if shape.area() < 5 { return .Tiny }
+    return shape.area()
+}
+
+func equal(first: ArrayList<String>&, second: ArrayList<String>&): Int {
+    var n = 0
+    if first == second { n += 1 }
+    if first != second { n += 10 }
+    return n
+}
+
+func round(small: Square&, big: Square&, circle: Circle&): Int {
+    var n = lent(small) + lent(circle) + renamed(small) + deeper(circle, 3)
+    n += either(small, big, n % 2 == 0)
+    if covers(circle, big) { n += 1 }
+    n += apply({ shape: Shape& -> shape.area() + 1 }, big)
+    n += checked(small) catch 100
+    n += checked(big) catch 100
+    return n
+}
+
+func main() {
+    var small = Square(2)
+    var big = Square(30)
+    var circle = Circle(3)
+    var one: ArrayList<String> = .()
+    var two: ArrayList<String> = .()
+    for i in 0..<3 {
+        one.add("item")
+        two.add("item")
+    }
+    var total = 0
+    var same = 0
+    for i in 0..<1000 {
+        total += round(small, big, circle) + given(circle)
+        if big.tops(small, circle) { total += 1 }
+        same += equal(one, two)
+    }
+    println(total)
+    println(same)
+    two.add("more")
+    println(equal(one, two))
+    println("${one.size} ${two.size} ${two.get(3)}")
+}

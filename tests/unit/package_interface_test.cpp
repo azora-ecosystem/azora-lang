@@ -267,6 +267,111 @@ TEST(anInterfaceThatDisagreesWithTheProgramIsNotUsed) {
     EXPECT_EQ(run(whole(program()), memory, {}), run(refused.parts, memory, refused.link));
 }
 
+TEST(aSymbolTheProgramsForeignFunctionLinksToIsLeftToItByTheInterface) {
+    // A Double's text is made with the standard `chr`, which a package's code
+    // would otherwise carry under the very symbol the foreign function has.
+    const LibrarySource report{"pkg/report.az", "module pkg.report\n\nfunc shown(x: Double): String = \"<${x}>\"\n", true};
+    const LibrarySource sound{"game/sound.az",
+                              "module game.sound\n\nbridge .C {\n    func chr(s: String): Int\n}\n\nfunc weighed(s: String): Int = chr(s)\n",
+                              true};
+    std::string start = "import std.io\nimport pkg.report\n";
+    std::string main = "func main() {\n    println(weighed(\"ab\"))\n    println(shown(1.5))\n}\n";
+    std::vector<std::pair<std::string, std::vector<LibrarySource>>> programs = {
+        {start + "bridge .C {\n    func \"chr\" weighed(s: String): Int\n}\n" + main, {report}},
+        {start + "import game.sound::weighed\n" + main, {report, sound}},
+    };
+    for (const auto& [source, libraries] : programs) {
+        Memory memory;
+        PackageBuild builder(memory.store(), "test", [](const LibrarySource& library) { return startsWith(library.path, "pkg/"); });
+        PackageBuild::Result first = builder.compile(source, libraries, 2, {}, true);
+        for (const std::string& error : first.errors) unit::failed(__FILE__, __LINE__, error);
+        PackageBuild::Outcome second = builder.compile(source, libraries, 2, {}, true).outcome.value_or(PackageBuild::Outcome{});
+        EXPECT(noted(second, "package interface used"));
+        EXPECT(!second.link.empty());
+        for (const std::string& path : second.link) EXPECT(!has(memory.files.at(path), "define", "chr"));
+        EXPECT(has(text(second.parts), "declare", "chr"));
+        std::vector<LlvmUnits::Part> parts = second.parts;
+        parts.push_back({"foreign.ll", "define i32 @chr(i8* %s) {\n  ret i32 4200\n}\n"});
+        EXPECT_EQ("4200\n<1.5>", run(parts, memory, second.link));
+    }
+}
+
+TEST(aViewAPrecompiledFunctionOnlyLooksAtIsTheCallers) {
+    // `described` enumerates the program, so it is the program's: the package's
+    // `twice` calls it by name, and counts on what it does with the view.
+    const LibrarySource shapes{"pkg/shapes.az", R"az(module pkg.shapes
+
+import std.io
+
+annot @Unit for (.Func) {
+    fin order: Int = 0
+}
+
+spec Shape {
+    func &.area(): Int
+}
+
+pack Tile { var count: Int }
+impl Shape for Tile {
+    func &.area(): Int = self.count
+}
+
+pack Frame { var shape: Shape& }
+
+func areaOf(shape: Shape&): Int = shape.area()
+func framed(shape: Shape&): Frame = Frame(shape)
+func described(shape: Shape&, times: Int): Int {
+    inline for U in reflect<*>.withAnnot<Unit> {
+        println(reflect<U>.declName)
+    }
+    return shape.area() * times
+}
+func twice(shape: Shape&): Int = described(shape, 2)
+)az", true};
+    const std::string source = R"az(import std.io
+import pkg.shapes
+
+@Unit
+func metre() { println("m") }
+
+pack Square { var side: Int }
+impl Shape for Square {
+    func &.area(): Int = self.side * self.side
+}
+
+func main() {
+    fin square = Square(3)
+    println(areaOf(square))
+    println(framed(square).shape.area())
+    println(twice(square))
+    println(areaOf(Tile(4)))
+}
+)az";
+    Memory memory;
+    PackageBuild builder(memory.store(), "test", [](const LibrarySource& library) { return startsWith(library.path, "pkg/"); });
+    PackageBuild::Result first = builder.compile(source, {shapes}, 2, {}, true);
+    for (const std::string& error : first.errors) unit::failed(__FILE__, __LINE__, error);
+    EXPECT(first.outcome && noted(*first.outcome, "package interface made"));
+    std::string path = memory.list("").at(0) + "/" + PackageBuild::INTERFACE;
+    EXPECT_IN("\nlooks\tareaOf\t0\n", memory.files.at(path));
+    EXPECT_IN("\nlooks\tdescribed\t0\n", memory.files.at(path));
+    EXPECT_IN("\nlooks\ttwice\t0\n", memory.files.at(path));
+    EXPECT(!contains(memory.files.at(path), "\nlooks\tframed\t"));
+
+    PackageBuild::Outcome second = builder.compile(source, {shapes}, 2, {}, true).outcome.value_or(PackageBuild::Outcome{});
+    EXPECT(noted(second, "package interface used"));
+    // Three of the four views are `main`'s own; the frame keeps the other.
+    EXPECT_IN("%view2 = alloca [2 x i64]", text(second.parts));
+    EXPECT(!contains(text(second.parts), "%view3 = alloca"));
+    EXPECT_EQ("9\n9\nmetre\n18\n4", run(second.parts, memory, second.link));
+
+    // Code that counts on more than the program's `described` does is not linked with it.
+    std::string& kept = memory.files.at(path);
+    kept = replaceAll(kept, "\nlooks\tdescribed\t0\n", "\nlooks\tdescribed\t0,1\n");
+    PackageBuild::Outcome refused = builder.compile(source, {shapes}, 2, {}, true).outcome.value_or(PackageBuild::Outcome{});
+    EXPECT(noted(refused, "package interface not used", "@described"));
+}
+
 TEST(theInterfaceReadsBackAsItWasWritten) {
     Memory memory;
     build(memory, program());

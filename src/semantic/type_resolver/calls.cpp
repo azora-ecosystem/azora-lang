@@ -603,7 +603,8 @@ IrType TypeResolver::resolveFunctionCall(ExprCall& expr) {
         errors.push_back("line " + str(expr.line) + ": call to unsafe '" + expr.callee + "' requires an unsafe block or unsafe function");
         return IrType{};
     }
-    bool printCall = func->isBridge && (symbolDenotes(expr.callee, Intrinsics::PRINTLN) || symbolDenotes(expr.callee, Intrinsics::PRINT));
+    bool printCall = func->isBridge && !func->isForeign &&
+                     (symbolDenotes(expr.callee, Intrinsics::PRINTLN) || symbolDenotes(expr.callee, Intrinsics::PRINT));
     if (!requireReactiveCaller(*func, expr.line)) return IrType{};
     if (!requireTestCaller(func->name, expr.line)) return IrType{};
     // Named and positional arguments mix freely at a call, as they do at a

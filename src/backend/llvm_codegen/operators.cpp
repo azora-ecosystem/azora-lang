@@ -5,7 +5,6 @@
 
 #include "base/failure.h"
 #include "base/text.h"
-#include "ir/mangling.h"
 
 namespace azora {
 
@@ -47,6 +46,53 @@ std::string LlvmCodegen::emitIncDec(const IrExprIncDec& expr) {
     return expr.prefix ? updated : old;
 }
 
+/** The `i1` of the flagged nullable [value] holding nothing. */
+std::string LlvmCodegen::emitAbsent(const std::string& value, const IrTypeNullable& type) {
+    std::string present = presentFlag(value, type);
+    std::string absent = nextTmp();
+    emit("  " + absent + " = xor i1 " + present + ", true");
+    return absent;
+}
+
+/** [value] as a side of a flagged equality. A plain value is always present. */
+LlvmCodegen::EqualitySide LlvmCodegen::equalitySide(const std::string& value, const IrType& type) {
+    if (!isFlagged(type)) return EqualitySide{"true", value, type};
+    const IrTypeNullable& nullable = irCast<IrTypeNullable>(type);
+    std::string present = presentFlag(value, nullable);
+    std::string held = heldValue(value, nullable);
+    return EqualitySide{present, held, nullableInner(nullable)};
+}
+
+/** The `i1` of two sides being equal: neither holds a value, or both hold equal ones. */
+std::string LlvmCodegen::emitSidesEqual(const EqualitySide& left, const EqualitySide& right) {
+    std::string same = nextTmp();
+    if (isNumericLike(left.type) && isNumericLike(right.type)) {
+        IrType common = commonNumeric(left.type, right.type);
+        std::string a = coerceNumeric(left.value, left.type, common);
+        std::string b = coerceNumeric(right.value, right.type, common);
+        std::string compare = IrTypes::isFloat(common) ? "fcmp oeq" : "icmp eq";
+        emit("  " + same + " = " + compare + " " + mapType(common) + " " + a + ", " + b);
+    } else if (irIs<IrTypeBool>(left.type) && irIs<IrTypeBool>(right.type)) {
+        emit("  " + same + " = icmp eq i1 " + left.value + ", " + right.value);
+    } else {
+        // An erased value compares by its bits, as erased `==` does.
+        std::string a = erasedBits(left.value, left.type);
+        std::string b = erasedBits(right.value, right.type);
+        emit("  " + same + " = icmp eq i8* " + a + ", " + b);
+    }
+    std::string both = nextTmp();
+    emit("  " + both + " = and i1 " + left.present + ", " + right.present);
+    std::string held = nextTmp();
+    emit("  " + held + " = and i1 " + both + ", " + same);
+    std::string either = nextTmp();
+    emit("  " + either + " = or i1 " + left.present + ", " + right.present);
+    std::string neither = nextTmp();
+    emit("  " + neither + " = xor i1 " + either + ", true");
+    std::string equal = nextTmp();
+    emit("  " + equal + " = or i1 " + held + ", " + neither);
+    return equal;
+}
+
 /** `==` or `!=` with a flagged nullable on a side. */
 std::string LlvmCodegen::emitFlaggedEquality(const IrExprBinary& expr) {
     std::string equal;
@@ -54,53 +100,13 @@ std::string LlvmCodegen::emitFlaggedEquality(const IrExprBinary& expr) {
         const IrExpr& side = isNullLiteral(expr.right) ? expr.left : expr.right;
         std::string value = emitExpr(side);
         IrType sideType = typeOf(side);
-        std::string present = presentFlag(value, irCast<IrTypeNullable>(sideType));
-        equal = nextTmp();
-        emit("  " + equal + " = xor i1 " + present + ", true");
+        equal = emitAbsent(value, irCast<IrTypeNullable>(sideType));
     } else {
-        struct Parts {
-            std::string present;
-            std::string value;
-            IrType type;
-        };
-        auto parts = [&](const IrExpr& side) {
-            std::string value = emitExpr(side);
-            IrType type = typeOf(side);
-            if (irIs<IrTypeNullable>(type) && isFlagged(type)) {
-                const IrTypeNullable& nullable = irCast<IrTypeNullable>(type);
-                std::string present = presentFlag(value, nullable);
-                std::string held = heldValue(value, nullable);
-                return Parts{present, held, nullableInner(nullable)};
-            }
-            return Parts{"true", value, type};
-        };
-        Parts left = parts(expr.left);
-        Parts right = parts(expr.right);
-        std::string same = nextTmp();
-        if (isNumericLike(left.type) && isNumericLike(right.type)) {
-            IrType common = commonNumeric(left.type, right.type);
-            std::string a = coerceNumeric(left.value, left.type, common);
-            std::string b = coerceNumeric(right.value, right.type, common);
-            std::string compare = IrTypes::isFloat(common) ? "fcmp oeq" : "icmp eq";
-            emit("  " + same + " = " + compare + " " + mapType(common) + " " + a + ", " + b);
-        } else if (irIs<IrTypeBool>(left.type) && irIs<IrTypeBool>(right.type)) {
-            emit("  " + same + " = icmp eq i1 " + left.value + ", " + right.value);
-        } else {
-            // An erased value compares by its bits, as erased `==` does.
-            std::string a = erasedBits(left.value, left.type);
-            std::string b = erasedBits(right.value, right.type);
-            emit("  " + same + " = icmp eq i8* " + a + ", " + b);
-        }
-        std::string both = nextTmp();
-        emit("  " + both + " = and i1 " + left.present + ", " + right.present);
-        std::string held = nextTmp();
-        emit("  " + held + " = and i1 " + both + ", " + same);
-        std::string either = nextTmp();
-        emit("  " + either + " = or i1 " + left.present + ", " + right.present);
-        std::string neither = nextTmp();
-        emit("  " + neither + " = xor i1 " + either + ", true");
-        equal = nextTmp();
-        emit("  " + equal + " = or i1 " + held + ", " + neither);
+        std::string leftValue = emitExpr(expr.left);
+        EqualitySide left = equalitySide(leftValue, typeOf(expr.left));
+        std::string rightValue = emitExpr(expr.right);
+        EqualitySide right = equalitySide(rightValue, typeOf(expr.right));
+        equal = emitSidesEqual(left, right);
     }
     if (expr.op == IrBinaryOp::EQ) return equal;
     std::string result = nextTmp();
@@ -129,6 +135,17 @@ std::string LlvmCodegen::emitBinary(const IrExprBinary& expr) {
         IrExprBinary* narrowed = make(arena, IrExprBinary{narrowedLeft, expr.op, narrowedRight, computed});
         std::string value = emitBinary(*narrowed);
         return coerceNumeric(value, computed, resultType);
+    }
+    // Text that may be null compares by content when both sides hold some.
+    bool equality = expr.op == IrBinaryOp::EQ || expr.op == IrBinaryOp::NEQ;
+    if (equality && (isNullableText(leftType) || isNullableText(rightType)) && !isNullLiteral(expr.left) && !isNullLiteral(expr.right)) {
+        std::string left = emitExpr(expr.left);
+        std::string right = emitExpr(expr.right);
+        std::string equal = emitNullableTextEq(left, right);
+        if (expr.op == IrBinaryOp::EQ) return equal;
+        std::string different = nextTmp();
+        emit("  " + different + " = xor i1 " + equal + ", true");
+        return different;
     }
     // String-typed operations are routed to runtime helpers.
     if (irIs<IrTypeString>(leftType) || irIs<IrTypeString>(rightType)) return emitStringBinary(expr);
@@ -389,6 +406,15 @@ std::string LlvmCodegen::emitShortCircuit(const IrExprBinary& expr) {
     return tmp;
 }
 
+/** The `i1` of two texts, either of which may be null: equal when both are null, or both hold the same text. */
+std::string LlvmCodegen::emitNullableTextEq(const std::string& left, const std::string& right) {
+    usesNullableStrEq = true;
+    usesStrcmp = true;
+    std::string equal = nextTmp();
+    emit("  " + equal + " = call i1 @__azora_nullable_str_eq(i8* " + left + ", i8* " + right + ")");
+    return equal;
+}
+
 std::string LlvmCodegen::emitStringBinary(const IrExprBinary& expr) {
     switch (expr.op) {
     case IrBinaryOp::ADD: return concatText(expr).text;
@@ -444,17 +470,6 @@ bool LlvmCodegen::concatenates(const IrExprBinary& expr) {
     IrType leftType = typeOf(expr.left);
     IrType rightType = typeOf(expr.right);
     if (irIs<IrTypeVector>(leftType) && irIs<IrTypeVector>(rightType)) return false;
-    return irIs<IrTypeString>(leftType) || irIs<IrTypeString>(rightType);
-}
-
-/** Whether [expr] always builds a new string, apart from a concatenation: a String repeated, or a vector's text. */
-bool LlvmCodegen::buildsText(const IrExpr& expr) {
-    if (const IrExprCall* call = as<IrExprCall>(expr)) return call->name == Intrinsics::SIMD_TEXT;
-    const IrExprBinary* binary = as<IrExprBinary>(expr);
-    if (!binary || binary->op != IrBinaryOp::MUL) return false;
-    IrType leftType = typeOf(binary->left);
-    IrType rightType = typeOf(binary->right);
-    if (isFlagged(leftType) || isFlagged(rightType) || (irIs<IrTypeVector>(leftType) && irIs<IrTypeVector>(rightType))) return false;
     return irIs<IrTypeString>(leftType) || irIs<IrTypeString>(rightType);
 }
 

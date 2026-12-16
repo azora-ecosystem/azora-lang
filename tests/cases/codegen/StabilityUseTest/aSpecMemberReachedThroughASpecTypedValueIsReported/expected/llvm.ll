@@ -47,6 +47,7 @@ entry:
 define i32 @main() {
 entry:
   %loc0.a = alloca i32
+  %view0 = alloca [2 x i64]
   %t0 = getelementptr %struct.Square, %struct.Square* null, i32 1
   %t1 = ptrtoint %struct.Square* %t0 to i64
   %t2 = call i8* @__azora_alloc(i64 %t1)
@@ -54,14 +55,13 @@ entry:
   call void @__azora_set_drop(i8* %t2, void (i8*, i64)* @__azora_drop_pack_0, i64 1)
   %t4 = getelementptr %struct.Square, %struct.Square* %t3, i32 0, i32 0
   store i32 2, i32* %t4
-  %t5 = call i8* @__azora_alloc(i64 16)
+  %t5 = bitcast [2 x i64]* %view0 to i8*
   %t6 = bitcast i8* %t5 to i32*
   store i32 1, i32* %t6
   %t7 = getelementptr i8, i8* %t5, i64 8
   %t8 = bitcast i8* %t7 to i8**
   %t9 = bitcast %struct.Square* %t3 to i8*
   store i8* %t9, i8** %t8
-  call void @__azora_set_drop(i8* %t5, void (i8*, i64)* @__azora_drop_spec_1, i64 1)
   %t10 = call i32 @measure(i8* %t5)
   %t11 = bitcast %struct.Square* %t3 to i8*
   call void @__azora_free(i8* %t11)
@@ -107,15 +107,6 @@ entry:
   ret void
 }
 
-define void @__azora_drop_spec_1(i8* %raw, i64 %count) {
-entry:
-  %slot.raw = getelementptr i8, i8* %raw, i64 8
-  %slot = bitcast i8* %slot.raw to i8**
-  %value = load i8*, i8** %slot
-  store i8* null, i8** %slot
-  call void @__azora_free(i8* %value)
-  ret void
-}
 ; runtime: allocation headers retain the concrete destructor across erased generic calls.
 ; Header alignment is sixteen bytes and the payload keeps malloc alignment.
 define i8* @__azora_alloc_raw(i64 %size) {

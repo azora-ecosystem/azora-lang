@@ -1,0 +1,59 @@
+import std.io
+import std.container.list
+
+// The spec-views/ program's calls under WebAssembly: the view a call site makes
+// of a pack goes when a callee that only looked at it returns, so a hundred
+// thousand rounds later the heap is still the size it started at.
+
+bridge .C {
+    func heapPages(): Int
+}
+
+spec Shape {
+    func &.area(): Int
+    func &.covers(other: Shape&): Bool
+}
+
+pack Square { var side: Int }
+impl Shape for Square {
+    func &.area(): Int = self.side * self.side
+    func &.covers(other: Shape&): Bool = self.area() >= other.area()
+}
+
+func lent(shape: Shape&): Int = shape.area()
+func given(shape: Shape): Int = shape.area()
+func deeper(shape: Shape&, depth: Int): Int {
+    if depth == 0 { return shape.area() }
+    return deeper(shape, depth - 1)
+}
+func covers(first: Shape&, second: Square&): Bool = first.covers(second)
+func apply(measure: (Shape&) -> Int, square: Square&): Int = measure(square)
+
+func round(small: Square&, big: Square&): Int {
+    var n = lent(small) + deeper(big, 2)
+    if covers(big, small) { n += 1 }
+    return n
+}
+
+func main() {
+    var small = Square(2)
+    var big = Square(3)
+    var one: ArrayList<Int> = .()
+    var two: ArrayList<Int> = .()
+    for i in 0..<3 {
+        one.add(i)
+        two.add(i)
+    }
+    let measure = { shape: Shape& -> shape.area() + 1 }
+    var total = round(small, big)
+    print("${total} ")
+    println("")
+    fin start = heapPages()
+    for i in 0..<100000 {
+        total += round(small, big) + given(small) + apply(measure, big)
+        if one == two { total += 1 }
+        if one != two { total += 1000 }
+    }
+    println(total)
+    println(heapPages() == start)
+}

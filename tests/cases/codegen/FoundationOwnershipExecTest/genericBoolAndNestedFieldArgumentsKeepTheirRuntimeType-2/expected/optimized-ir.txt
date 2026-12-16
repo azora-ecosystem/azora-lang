@@ -5,6 +5,7 @@ pack Box {
 
 pack Holder {
     nested: Box
+    __drop_T: Int
 }
 
 func main(): Unit {
@@ -19,7 +20,7 @@ func main(): Unit {
     if (!Shared_get(active)) {
         println(2)
     }
-    var holder: Holder = Holder(Box(Box(true, 0), 1))
+    var holder: Holder = Holder(Box(Box(true, 0), 1), 1)
     defer {
         __purge(holder)
     }

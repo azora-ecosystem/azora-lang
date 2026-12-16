@@ -57,6 +57,8 @@ struct FunctionSymbol {
     int32_t contextualParams = 0;
     /** Declared by `bridge func`. */
     bool isBridge = false;
+    /** A bridge to a function outside the compiler (`bridge .C`): its name never means a builtin. */
+    bool isForeign = false;
 };
 
 /** A variable registered during type resolution (globals during collection). */
@@ -274,6 +276,8 @@ struct SymbolTable {
     const VariableSymbol* lookupVariableInUpperScope(const std::string& name, int32_t depth = 1) const;
     std::optional<int32_t> variableScopeIndexInUpperScope(const std::string& name, int32_t depth = 1) const;
     const VariableSymbol* lookupVariable(const std::string& name) const;
+    /** Whether [symbol] is bound in a scope still open, shadowed or not. */
+    bool isInScope(const VariableSymbol& symbol) const;
     int32_t scopeDepth() const { return (int32_t)scopes.size(); }
     std::optional<int32_t> variableScopeIndex(const std::string& name) const;
 

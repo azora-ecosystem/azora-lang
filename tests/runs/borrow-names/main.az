@@ -1,0 +1,114 @@
+// A binding borrows only while it is in scope: another binding with its name,
+// in a later function or block or in a lambda, owns its value and may give it away.
+import std.io
+import std.traits
+
+pack Box { var value: Int }
+derive Clone for Box
+
+pack Point { var x: Int }
+derive Copy for Point
+
+func<T> give(x: T): T = take x
+
+func<T> same(a: T&, b: T&): Bool {
+    fin x = a.&
+    return x == b
+}
+
+func<T> pass(x: T): T = give(take x)
+
+func spend(box: Box): Int = box.value
+
+func spendPoint(point: Point): Int = point.x
+
+func peek(a: Box&): Int {
+    fin x = a.&
+    return x.value
+}
+
+func passBox(x: Box): Int = spend(take x)
+
+func change(x: Box!) { x.value += 10 }
+
+// `a` is what `peek` borrowed from, and `x` what it borrowed through.
+func both(a: Box, x: Box): Int = spend(take a) + spend(take x)
+
+pack Shelf { var box: Box }
+impl Shelf {
+    func &.peeked(a: Box&): Int {
+        fin x = a.&
+        return x.value + self.box.value
+    }
+    func &.passed(x: Box): Int = spend(take x) + self.box.value
+}
+
+func afterABlock(a: Box&): Int {
+    if a.value > 0 {
+        fin x = a.&
+        println(x.value)
+    }
+    var x = Box(20)
+    x.value += 1
+    return spend(take x)
+}
+
+func insideABlock(a: Box&): Int {
+    fin x = a.&
+    if a.value > 0 {
+        fin x = Box(30)
+        println(spend(take x))
+    }
+    return x.value
+}
+
+func afterALambda(a: Box&): Int {
+    fin look = { b: Box& ->
+        fin x = b.&
+        x.value
+    }
+    fin x = Box(40)
+    return look(a) + spend(take x)
+}
+
+func insideALambda(a: Box&): Int {
+    fin x = a.&
+    fin use = { b: Int ->
+        fin x = Box(b)
+        spend(take x)
+    }
+    return a.value + use(50)
+}
+
+// A closure that captures by copy or by clone has a value of its own.
+func copied(a: Point&): Int {
+    fin x = a.&
+    fin use = [x] {
+        x.x = 60
+        spendPoint(take x)
+    }
+    return use() + a.x
+}
+
+func cloned(a: Box&): Int {
+    fin x = a.&
+    fin use = [x.clone()] { spend(take x) }
+    return use() + a.value
+}
+
+func main() {
+    println("${same(1, 1)} ${pass(2)}")
+    fin box = Box(1)
+    println("${peek(box)} ${passBox(Box(2))} ${both(Box(3), Box(4))}")
+    var x = Box(5)
+    change(x)
+    println(x.value)
+    fin shelf = Shelf(Box(100))
+    println("${shelf.peeked(box)} ${shelf.passed(Box(6))}")
+    println(afterABlock(box))
+    println(insideABlock(box))
+    println(afterALambda(box))
+    println(insideALambda(box))
+    println(copied(Point(7)))
+    println(cloned(box))
+}

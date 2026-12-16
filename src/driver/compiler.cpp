@@ -234,6 +234,7 @@ FrontendResult Compiler::frontend(Arena& arena, const SourceUnit& unit, bool deb
     std::vector<std::pair<std::string, std::string>> rootDeclarations;
     if (packages) {
         libraries->shadowedByProgram = packages->shadowed;
+        libraries->foreignToProgram = packages->foreignSymbols;
         rootDeclarations = packages->roots;
     }
     // LLVM and WebAssembly write every Float and Double through these core functions (the
@@ -792,7 +793,9 @@ CompileResult Compiler::compile(Arena& arena, const std::string& source, bool re
     const PackageInterface* use = context ? context->use : nullptr;
     auto codegen = std::make_shared<LlvmCodegen>(!exports.empty(), lowered.exported,
                                                  use ? use->typeIds : OrderedMap<std::string, int32_t>{},
-                                                 use ? use->elementReads : OrderedMap<std::string, OrderedSet<int32_t>>{});
+                                                 use ? use->elementReads : OrderedMap<std::string, OrderedSet<int32_t>>{},
+                                                 use ? use->lookedAt : OrderedMap<std::string, OrderedSet<int32_t>>{},
+                                                 context && context->packages);
     try {
         result.llvm = codegen->generate(*lowered.optimizedIr);
     } catch (const CompileFailure& failure) {

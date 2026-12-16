@@ -12,4 +12,4 @@ llvm error:
 - LLVM cannot apply ADD to Any yet (in 'greater')
 digest ast 4feff462f91646cf3ccc774dbb71cd25e29a849519f16b9d8e19d9058f39108b
 digest wasm-host 5ba5c0cea6fdf7faf74fe39d014141d8b304cde2ddbf25e24529569ef0e6a37a
-digest wasm-binary ff2a52075bff5ad34f91422e095f2c5a646ce31f0abb9d95d3d4eef92cb8f62f
+digest wasm-binary 33c85ed049a87e8ae11a9ef41f4da0830225a3d1642ee21681ec11210d8a9b02

@@ -71,7 +71,7 @@ spread_body.1:
   br label %spread_cond.0
 spread_end.2:
   call void @__azora_free(i8* %t2)
-  %t33 = call i32 @count(i8* %t1, i8* %t17, i32 0)
+  %t33 = call i32 @count(i8* %t1, i8* %t17, i32 -1)
   %t34 = getelementptr [4 x i8], [4 x i8]* @.str.0, i64 0, i64 0
   %t35 = call i32 (i8*, ...) @printf(i8* %t34, i32 %t33)
   ret i32 0

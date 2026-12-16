@@ -11,10 +11,10 @@ func main(): Unit {
         zero = (zero + 0.0)
     }
     fin nan: Double = (zero / zero)
-    println(Range_isEmpty(__temporary(Range(0.0, nan, true, false, 1, 0))))
-    println(Range_contains(__temporary(Range(nan, 1.0, true, false, 1, 0)), 0.5))
-    println(Range_contains(__temporary(Range(0.0, 1.0, true, false, 1, 0)), nan))
-    println(Range_contains(__temporary(Range(0.0, 1.0, true, false, 1, 0)), 0.5))
+    println(Range_isEmpty(__temporary(Range(0.0, nan, true, false, 1, -2))))
+    println(Range_contains(__temporary(Range(nan, 1.0, true, false, 1, -2)), 0.5))
+    println(Range_contains(__temporary(Range(0.0, 1.0, true, false, 1, -2)), nan))
+    println(Range_contains(__temporary(Range(0.0, 1.0, true, false, 1, -2)), 0.5))
 }
 
 func Int_unit(self: Int): Int {

@@ -35,6 +35,8 @@ entry:
   %t12 = call i32 @__azora_str_length(i8* %t11)
   %t13 = getelementptr [4 x i8], [4 x i8]* @.str.4, i64 0, i64 0
   %t14 = call i32 (i8*, ...) @printf(i8* %t13, i32 %t12)
+  %t15 = load i8*, i8** %loc2.combined
+  call void @__azora_free(i8* %t15)
   ret i32 0
 }
 

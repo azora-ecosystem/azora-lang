@@ -1,0 +1,40 @@
+import std.io
+
+// The templates/ program's texts under WebAssembly: what a template builds
+// goes with the print, the template or the local that alone holds it, so a
+// hundred thousand rounds later the heap is still the size it started at.
+
+bridge .C {
+    func heapPages(): Int
+}
+
+func measure(s: String, depth: Int): Int {
+    if depth == 0 then return s.length
+    return measure(s, depth - 1)
+}
+
+func round(i: Int, some: Int?, none: Int?): Int {
+    var s = "x${i % 10}"
+    fin all = "${s}|${1.5}|${'z'}|${true}|${some}|${none}|${"n" + "${i % 10}"}"
+    if i % 2 == 0 { return measure(all, 2) + s.length }
+    fin more = all + s + "${"-" * 3}"
+    return measure(more, 1)
+}
+
+func main() {
+    var total = round(0, 5, null) + round(1, 5, null)
+    print("${total} ")
+    print(2.5)
+    println("")
+    fin start = heapPages()
+    for i: Int in 0..<100000 {
+        total += round(i, 5, null)
+        if i % 25000 == 0 {
+            print("${i} ")
+            print(2.5)
+            println("")
+        }
+    }
+    println(total)
+    println(heapPages() == start)
+}

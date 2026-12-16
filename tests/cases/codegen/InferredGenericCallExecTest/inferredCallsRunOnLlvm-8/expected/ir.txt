@@ -27,7 +27,7 @@ func main(): Unit {
         __purge(b)
     }
     println(b.item)
-    fin s: Box = rewrap("deep", 1, 0)
+    fin s: Box = rewrap("deep", 1, -2)
     defer {
         __purge(s)
     }

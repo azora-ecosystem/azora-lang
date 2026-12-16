@@ -54,40 +54,40 @@ func chooseWhen(n: Int, a: Any, b: Any, d: Any, __drop_T: Int): Any {
 }
 
 func main(): Unit {
-    fin p: Two = pair(Handle(listOf(["a"], 0)), Handle(listOf(["b", "c"], 0)), 1)
+    fin p: Two = pair(Handle(listOf(["a"], -1)), Handle(listOf(["b", "c"], -1)), 2)
     defer {
         __purge(p)
     }
     println((p.a.tags.size + p.b.tags.size))
-    fin n: Two = both(21, 1, 0)
+    fin n: Two = both(21, 2, 0)
     defer {
         __purge(n)
     }
     println((n.a + n.b))
-    var names: ArrayList = __ctor_ArrayList_1(ArrayList(__null, 0, 0, 0), [])
+    var names: ArrayList = __ctor_ArrayList_1(ArrayList(__null, 0, 0, -1), [])
     defer {
         __purge(names)
     }
     ArrayList_add(names, "x")
     ArrayList_add(names, "y")
-    fin c: Two = cloned(names, 2, 3)
+    fin c: Two = cloned(names, 3, 4)
     defer {
         __purge(c)
     }
     println(((ArrayList_size(c.a) + ArrayList_size(c.b)) + ArrayList_size(names)))
-    var acc: Two = Two(Handle(listOf(["1"], 0)), Handle(listOf(["2", "2"], 0)), 1)
+    var acc: Two = Two(Handle(listOf(["1"], -1)), Handle(listOf(["2", "2"], -1)), 2)
     defer {
         __purge(acc)
     }
-    fin __owner_replace_0: Two = shift(__take(acc), Handle(listOf(["3", "3", "3"], 0)), 1)
+    fin __owner_replace_0: Two = shift(__take(acc), Handle(listOf(["3", "3", "3"], -1)), 2)
     __purge(acc)
     acc = __owner_replace_0
-    fin __owner_replace_1: Two = shift(__take(acc), Handle(listOf(["4", "4", "4", "4"], 0)), 1)
+    fin __owner_replace_1: Two = shift(__take(acc), Handle(listOf(["4", "4", "4", "4"], -1)), 2)
     __purge(acc)
     acc = __owner_replace_1
     println(((acc.a.tags.size * 10) + acc.b.tags.size))
-    println(choose(false, Handle(listOf(["p"], 0)), Handle(listOf(["q", "q"], 0)), 1).tags.size)
-    println((chooseWhen(1, "zero", "one", "other", 0) + chooseWhen(7, "zero", "one", "other", 0)))
+    println(choose(false, Handle(listOf(["p"], -1)), Handle(listOf(["q", "q"], -1)), 2).tags.size)
+    println((chooseWhen(1, "zero", "one", "other", -1) + chooseWhen(7, "zero", "one", "other", -1)))
 }
 
 func listOf(elements: Array<Any>, __drop_T: Int): List {
@@ -188,7 +188,7 @@ func ArrayList_get(self: ArrayList, index: Int): Any {
 
 func ArrayList_contains(self: ArrayList, element: Any): Bool {
     for i in 0..<self._size {
-        if (self._data[i] == element) {
+        if __witness_same(self.__drop_T, self._data[i], element) {
             return true
         }
     }
@@ -197,7 +197,7 @@ func ArrayList_contains(self: ArrayList, element: Any): Bool {
 
 func ArrayList_indexOf(self: ArrayList, element: Any): Int {
     for i in 0..<self._size {
-        if (self._data[i] == element) {
+        if __witness_same(self.__drop_T, self._data[i], element) {
             return i
         }
     }
@@ -207,7 +207,7 @@ func ArrayList_indexOf(self: ArrayList, element: Any): Int {
 func ArrayList_lastIndexOf(self: ArrayList, element: Any): Int {
     var result: Int = -1
     for i in 0..<self._size {
-        if (self._data[i] == element) {
+        if __witness_same(self.__drop_T, self._data[i], element) {
             result = i
         }
     }
@@ -421,6 +421,20 @@ func ArrayList_into(self: ArrayList): String {
     return (s + "]")
 }
 
+func ArrayList_oper_eq_eq_atList(self: ArrayList, rhs: List): Bool {
+    if (self._size != rhs.size) {
+        return false
+    }
+    scope {
+        for i in 0..<self._size {
+            if (!__witness_same(self.__drop_T, ArrayList_get(self, i), rhs.get(i))) {
+                return false
+            }
+        }
+        return true
+    }
+}
+
 enum Compare {
     Less
     Equal
@@ -459,29 +473,43 @@ bridge func chr(value: Int): Char
 bridge func ord(value: Char): Int
 
 func __witness_clone(__descriptor: Int, __slot0: Any): Any {
-    if (__descriptor == 1) {
-        fin __typed1_0: Int = __slot0
-        return __isolated(__typed1_0)
+    if (__descriptor == 0) {
+        fin __typed0_0: String = __slot0
+        return __isolated(__typed0_0)
     }
     if (__descriptor == 2) {
-        fin __typed2_0: ArrayList = __slot0
-        return ArrayList_clone(__typed2_0, 3)
+        fin __typed2_0: Int = __slot0
+        return __isolated(__typed2_0)
     }
     if (__descriptor == 3) {
-        fin __typed3_0: String = __slot0
-        return __isolated(__typed3_0)
+        fin __typed3_0: ArrayList = __slot0
+        return ArrayList_clone(__typed3_0, 0)
     }
     __panic("no Clone witness for this generic value")
     return __null
 }
 
 func __witness_drop(__descriptor: Int, __slot0: Any?): Unit {
-    if (__descriptor == 1) {
-        fin __typed0: Handle = __slot0
-        __purge(__typed0)
+    if (__descriptor == 2) {
+        fin __typed1: Handle = __slot0
+        __purge(__typed1)
     }
-    if (__descriptor == 3) {
-        fin __typed2: ArrayList = __slot0
-        __purge(__typed2)
+    if (__descriptor == 4) {
+        fin __typed3: ArrayList = __slot0
+        __purge(__typed3)
     }
+}
+
+func __witness_same(__descriptor: Int, __slot0: Any, __slot1: Any): Bool {
+    if (__descriptor == -1) {
+        fin __typed0_0: String = __slot0
+        fin __typed0_1: String = __slot1
+        return (__typed0_0 == __typed0_1)
+    }
+    if (__descriptor == 4) {
+        fin __typed3_0: ArrayList = __slot0
+        fin __typed3_1: ArrayList = __slot1
+        return ArrayList_oper_eq_eq_atList(__typed3_0, __typed3_1)
+    }
+    return (__slot0 == __slot1)
 }

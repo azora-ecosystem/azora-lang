@@ -1,0 +1,56 @@
+import std.io
+import std.container.list
+
+// A list generic code builds compares its elements as the type the caller
+// names, wherever `.()` stands: declared, assigned, returned, passed on, held
+// by another list.
+
+func name(i: Int): String = "k${i}"
+func<T> filled(xs: ArrayList<T>, x: T, y: T): Bool {
+    var l = take xs
+    l.add(take x)
+    return l.contains(take y)
+}
+func<T> declared(x: T, y: T): Bool {
+    var l: ArrayList<T> = .()
+    l.add(take x)
+    return l.contains(take y)
+}
+func<T> assigned(x: T, y: T): Bool {
+    var l = ArrayList<T>()
+    l = .()
+    l.add(take x)
+    return l.contains(take y)
+}
+func<T> returned(): ArrayList<T> { return .() }
+func<T> argued(x: T, y: T): Bool = filled(.(), take x, take y)
+func<T> arguedTyped(x: T, y: T): Bool = filled<T>(.(), take x, take y)
+func<T> nested(x: T, y: T): Bool {
+    var ls = ArrayList<ArrayList<T>>()
+    ls.add(.())
+    ls[0].add(take x)
+    return ls[0].contains(take y)
+}
+func<T> element(x: T, y: T): Bool {
+    var ls = ArrayList<ArrayList<T>>()
+    ls.add(ArrayList<T>())
+    ls[0] = .()
+    ls[0].add(take x)
+    return ls[0].contains(take y)
+}
+func<T> literal(x: T&, y: T&): Bool where T: Clone {
+    var l: ArrayList<T> = [x.clone(), y.clone()]
+    return l.contains(y.clone())
+}
+func<T> listed(x: T, y: T): Bool = listOf(take x).contains(take y)
+func main() {
+    println("declared ${declared(name(0), name(0))}")
+    println("assigned ${assigned(name(0), name(0))}")
+    var r: ArrayList<String> = returned()
+    r.add(name(0))
+    println("returned ${r.contains(name(0))}")
+    println("argued ${argued(name(0), name(0))} ${arguedTyped(name(0), name(0))}")
+    println("nested ${nested(name(0), name(0))}")
+    println("element ${element(name(0), name(0))}")
+    println("literal ${literal(name(0), name(1))} listed ${listed(name(0), name(0))}")
+}

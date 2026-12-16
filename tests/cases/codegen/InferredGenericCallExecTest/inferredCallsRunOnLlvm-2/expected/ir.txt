@@ -14,7 +14,7 @@ func main(): Unit {
         __purge(b)
     }
     println(b.item)
-    fin s: Box = wrap("hey", 0)
+    fin s: Box = wrap("hey", -1)
     defer {
         __purge(s)
     }

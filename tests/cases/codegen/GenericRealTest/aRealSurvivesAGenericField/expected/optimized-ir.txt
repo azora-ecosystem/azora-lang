@@ -4,7 +4,7 @@ pack Box {
 }
 
 func main(): Unit {
-    fin b: Box = Box(2.5, 0)
+    fin b: Box = Box(2.5, -1)
     defer {
         __purge(b)
     }

@@ -4,19 +4,19 @@ func same(value: Any, __drop_T: Int): Any {
 }
 
 func third(): Double {
-    return same(0.3333333333333333, 0)
+    return same(0.3333333333333333, -1)
 }
 
 func main(): Unit {
-    fin a: Double = same(0.30000000000000004, 0)
+    fin a: Double = same(0.30000000000000004, -1)
     fin b: Long = same((1 << 40), 0)
     fin c: Double? = 0.3333333333333333
-    fin d: Float = same(0.3333333333333333, 0)
+    fin d: Float = same(0.3333333333333333, -2)
     var e: Double = 0.0
-    e = same(0.6666666666666666, 0)
-    fin f: Float = same(0.30000000000000004, 0)
+    e = same(0.6666666666666666, -1)
+    fin f: Float = same(0.30000000000000004, -2)
     println("${a} ${b} ${c} ${d} ${e} ${f} ${third()}")
-    println(same(0.3333333333333333, 0))
+    println(same(0.3333333333333333, -1))
 }
 
 func _doubleText(value: Double): String {

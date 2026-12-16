@@ -14,12 +14,26 @@
   (memory (export "memory") 16)
   (global $__free_lists i32 (i32.const 1056))
   (global $__heap (mut i32) (i32.const 1184))
+
+  (func $__str_eq (param $a i32) (param $b i32) (result i32)
+    (local $la i32) (local $i i32)
+    (local.set $la (i32.load (local.get $a)))
+    (if (i32.ne (local.get $la) (i32.load (local.get $b))) (then (return (i32.const 0))))
+    (local.set $i (i32.const 0))
+    (block $c (loop $l
+      (br_if $c (i32.ge_s (local.get $i) (local.get $la)))
+      (if (i32.ne (i32.load8_u (i32.add (i32.add (local.get $a) (i32.const 4)) (local.get $i)))
+                  (i32.load8_u (i32.add (i32.add (local.get $b) (i32.const 4)) (local.get $i))))
+        (then (return (i32.const 0))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $l)))
+    (i32.const 1))
   (func $main
     (local $s i32)
     (local $__t0 i32)
     (local.set $s (i32.const 1024))
     (local.set $__t0 (local.get $s))
-    (if (i32.eq (local.get $__t0) (i32.const 1032))
+    (if (call $__str_eq (local.get $__t0) (i32.const 1032))
       (then
         (drop (block (result i32) (call $print_str (i32.const 1040)) (i32.const 0)))
       )

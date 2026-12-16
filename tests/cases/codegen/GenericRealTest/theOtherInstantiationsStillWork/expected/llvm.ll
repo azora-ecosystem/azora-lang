@@ -36,7 +36,7 @@ entry:
   %t17 = getelementptr %struct.Box, %struct.Box* %t16, i32 0, i32 0
   store i8* %t12, i8** %t17
   %t18 = getelementptr %struct.Box, %struct.Box* %t16, i32 0, i32 1
-  store i32 0, i32* %t18
+  store i32 -1, i32* %t18
   %t19 = getelementptr %struct.Box, %struct.Box* %t16, i32 0, i32 0
   %t20 = load i8*, i8** %t19
   %t21 = call i32 @puts(i8* %t20)

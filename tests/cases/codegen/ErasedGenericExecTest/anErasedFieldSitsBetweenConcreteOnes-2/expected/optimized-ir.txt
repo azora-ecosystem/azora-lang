@@ -6,7 +6,7 @@ pack Tagged {
 }
 
 func main(): Unit {
-    fin tagged: Tagged = Tagged(7, 1.5, 0.25, 0)
+    fin tagged: Tagged = Tagged(7, 1.5, 0.25, -1)
     defer {
         __purge(tagged)
     }

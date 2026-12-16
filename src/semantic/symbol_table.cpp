@@ -550,6 +550,14 @@ const VariableSymbol* SymbolTable::lookupVariable(const std::string& name) const
     return nullptr;
 }
 
+bool SymbolTable::isInScope(const VariableSymbol& symbol) const {
+    for (size_t i = scopes.size(); i-- > 0;) {
+        const std::shared_ptr<VariableSymbol>* found = scopes[i].get(symbol.name);
+        if (found && found->get() == &symbol) return true;
+    }
+    return false;
+}
+
 std::optional<int32_t> SymbolTable::variableScopeIndex(const std::string& name) const {
     for (size_t i = scopes.size(); i-- > 0;) {
         if (scopes[i].contains(name)) return (int32_t)i;
@@ -695,6 +703,7 @@ void dumpValue(Dumper& d, const FunctionSymbol& v, int ind) {
     d.field("returnedParams", ind), dumpValue(d, v.returnedParams, ind + 2);
     d.field("contextualParams", ind), dumpValue(d, v.contextualParams, ind + 2);
     d.field("isBridge", ind), dumpValue(d, v.isBridge, ind + 2);
+    d.field("isForeign", ind), dumpValue(d, v.isForeign, ind + 2);
     d.close(ind);
 }
 

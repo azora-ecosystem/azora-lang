@@ -1,0 +1,48 @@
+import std.io
+
+// Functions from outside named like the compiler's own: each call reaches the
+// one declared here, with its signature, and std's still reach the compiler's.
+// The ones that keep their text keep it: it is never freed under them.
+bridge (.C, .WebAssembly) {
+    func ord(s: String): Int
+    func chr(n: Int): Int
+    func toChars(s: String): Int
+    func stringLength(s: String, unit: Int): Long
+    func print(x: Double)
+    func toString(n: Int): Int
+    func envVar(name: String): Int
+    func "wave_sin" waveSin(x: Double): Double
+    func "tile_floor" tileFloor(x: Double): Double
+    func cos(x: Double): Double
+    func contains(s: String)
+    func kept(): String
+}
+
+func keep(i: Int) {
+    fin s = "kept ${i}"
+    contains(s)
+}
+
+func main() {
+    println(ord("a"))
+    println(chr(5))
+    println(toChars("abc"))
+    println(stringLength("abc", 2))
+    print(3)
+    println(toString(7))
+    println(envVar("HOME"))
+    println(waveSin(0.5))
+    println(tileFloor(1.5))
+    println(cos(0.0))
+    println("${1.25} ${"abc".length}")
+    for i: Int in 0..<200 {
+        keep(i)
+        // New text, the size of what was kept: it would land on anything freed too early.
+        for j: Int in 0..<4 {
+            fin noise = "#### ${j}"
+            if noise.length == 0 { println("never") }
+        }
+        if kept() != "kept ${i}" { println("lost ${kept()}") }
+    }
+    println(kept())
+}

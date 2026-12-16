@@ -36,7 +36,7 @@ entry:
   %t8 = getelementptr %struct.Pair, %struct.Pair* %t3, i32 0, i32 1
   store i8* %t7, i8** %t8
   %t9 = getelementptr %struct.Pair, %struct.Pair* %t3, i32 0, i32 2
-  store i32 0, i32* %t9
+  store i32 -1, i32* %t9
   %t10 = getelementptr %struct.Pair, %struct.Pair* %t3, i32 0, i32 3
   store i32 0, i32* %t10
   store %struct.Pair* %t3, %struct.Pair** %loc0.p
@@ -78,7 +78,7 @@ entry:
   %t38 = getelementptr %struct.Pair, %struct.Pair* %t32, i32 0, i32 2
   store i32 0, i32* %t38
   %t39 = getelementptr %struct.Pair, %struct.Pair* %t32, i32 0, i32 3
-  store i32 0, i32* %t39
+  store i32 -1, i32* %t39
   store %struct.Pair* %t32, %struct.Pair** %loc1.q
   %t40 = load i32, i32* %defer.1
   %t41 = add i32 %t40, 1

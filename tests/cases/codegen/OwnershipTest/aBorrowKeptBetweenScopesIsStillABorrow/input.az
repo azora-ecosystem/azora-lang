@@ -1,0 +1,13 @@
+import std.io
+import std.traits
+pack Box { var value: Int }
+func spend(box: Box): Int = box.value
+func main() {
+    fin a = Box(1)
+    scope {
+        fin x = a.&
+        println(x.value)
+    }
+    println(a.value)
+    scope { println(spend(take x)) }
+}

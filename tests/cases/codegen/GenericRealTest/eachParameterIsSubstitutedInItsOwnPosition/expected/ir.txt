@@ -6,12 +6,12 @@ pack Pair {
 }
 
 func main(): Unit {
-    fin p: Pair = Pair(1.5, 3, 0, 0)
+    fin p: Pair = Pair(1.5, 3, -1, 0)
     defer {
         __purge(p)
     }
     println("${p.first} ${p.second}")
-    fin q: Pair = Pair(3, 1.5, 0, 0)
+    fin q: Pair = Pair(3, 1.5, 0, -1)
     defer {
         __purge(q)
     }

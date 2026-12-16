@@ -1978,6 +1978,7 @@ void dumpValue(Dumper& d, const IrTopLevel& v, int ind) {
             d.field("name", ind), dumpValue(d, t.name, in);
             d.field("params", ind), dumpValue(d, t.params, in);
             d.field("returnType", ind), dumpValue(d, t.returnType, in);
+            d.field("foreign", ind), dumpValue(d, t.foreign, in);
             break;
         }
     }

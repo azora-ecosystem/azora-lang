@@ -102,14 +102,15 @@ IrExpr IrGenerator::lowerCall(const ExprCall& expr) {
         bool anyNamed = false;
         for (const Expr& a : expr.args) anyNamed = anyNamed || is<ExprNamedArg>(a);
         std::vector<Expr> supplied = anyNamed ? mapNamedArguments(expr.args, fieldNames) : expr.args;
+        OrderedMap<std::string, IrExpr> drops =
+            constructionDrops(actualCallee, expr.typeArgs, expr.inferredTypeArgs ? expr.inferredTypeArgs : builtTypeArgs(actualCallee, fieldNames, supplied));
         std::vector<IrExpr> args =
-            withDescriptors(actualCallee, fieldNames, loweredFieldValues(*structType, supplied, resolvedTypeArgs()), expr.typeArgs, expr.line,
+            withDescriptors(actualCallee, fieldNames, loweredFieldValues(*structType, supplied, resolvedTypeArgs(), drops), expr.typeArgs, expr.line,
                             expr.inferredTypeArgs);
         // Only the built value carries the drop fields: they follow what the call wrote.
         std::vector<std::string> builtNames = fieldNames;
         std::vector<IrExpr> builtArgs = args;
-        appendDrops(actualCallee, builtNames, builtArgs, expr.typeArgs,
-                    expr.inferredTypeArgs ? expr.inferredTypeArgs : builtTypeArgs(actualCallee, fieldNames, supplied));
+        appendDrops(drops, builtNames, builtArgs);
         // `ctor .()` is the constructor of a call that writes no arguments: build, then run the ctor on it.
         std::optional<std::string> zeroCtor = expr.args.empty() ? receiverOnlyCtorSymbol(actualCallee, table) : std::nullopt;
         if (zeroCtor) {
@@ -205,6 +206,11 @@ IrExpr IrGenerator::lowerCall(const ExprCall& expr) {
                 }
                 std::vector<IrExpr> callArgs = builtSelf;
                 for (const IrExpr& s : scopeArgs) callArgs.push_back(s);
+                auto argument = [&](const Expr& value, bool left, size_t parameter) {
+                    if (!left) return lowerExpr(value);
+                    TypeRef declared = parameter < physicalCtor.paramTypeRefs.size() ? physicalCtor.paramTypeRefs[parameter] : TypeRef{};
+                    return defaulting(declared, drops, [&] { return lowerExpr(value); });
+                };
                 // `.(1, 2, 3)` into `ctor .(...args: T)`: the fixed parameters take theirs, the rest one array.
                 if (ctor.isVariadic) {
                     size_t fixedCount = written.size() - 1;
@@ -216,7 +222,7 @@ IrExpr IrGenerator::lowerCall(const ExprCall& expr) {
                             if (const Expr* d = ctor.defaults.get((int32_t)parameterIndex)) value = *d;
                         }
                         if (!value) fail("'" + actualCallee + "' has no value for a fixed parameter");
-                        callArgs.push_back(coerceToFloat(lowerExpr(value), slot));
+                        callArgs.push_back(coerceToFloat(argument(value, !slots[i], parameterIndex), slot));
                     }
                     const IrType& logicalElement = irCast<IrTypeArray>(ctor.params.back().second).element;
                     std::vector<IrExpr> rest;
@@ -252,7 +258,8 @@ IrExpr IrGenerator::lowerCall(const ExprCall& expr) {
                         if (const Expr* d = ctor.defaults.get((int32_t)parameterIndex)) value = *d;
                     }
                     if (!value) fail("'" + actualCallee + "' has no value for '" + written[i] + "'");
-                    callArgs.push_back(slot ? coerceToFloat(lowerExpr(value), slot) : lowerExpr(value));
+                    IrExpr lowered = argument(value, !slots[i], parameterIndex);
+                    callArgs.push_back(slot ? coerceToFloat(lowered, slot) : lowered);
                 }
                 for (const IrExpr& d : ctorDescriptors(ctor.name)) callArgs.push_back(d);
                 return call(ctor.name, std::move(callArgs), ctor.returnType);
@@ -264,9 +271,10 @@ IrExpr IrGenerator::lowerCall(const ExprCall& expr) {
     if (const FunctionSymbol* func = table.lookupFunction(expr.callee)) {
         // Lower args, flattening any Spread expressions.
         std::vector<IrExpr> loweredArgs;
-        for (const Expr& arg : expr.args) {
+        for (size_t i = 0; i < expr.args.size(); i++) {
+            const Expr& arg = expr.args[i];
             if (const ExprSpread* s = as<ExprSpread>(arg)) loweredArgs.push_back(make(arena, IrExprSpread{lowerExpr(s->array)}));
-            else loweredArgs.push_back(lowerExpr(arg));
+            else loweredArgs.push_back(expecting(expectedArgument(*func, expr, i), [&] { return lowerExpr(arg); }));
         }
         // Named arguments are reordered to parameter order (pre-spread only).
         std::vector<Expr> callArgs = func->isVariadic ? expr.args : bindTrailingLambda(expr.args, func->params, 0);
@@ -276,6 +284,15 @@ IrExpr IrGenerator::lowerCall(const ExprCall& expr) {
             anySpread = anySpread || is<ExprSpread>(a);
         }
         std::vector<IrExpr> args;
+        // A default value the call leaves to [func] names [func]'s type parameters: what this call gives them.
+        auto defaultDrops = [&] {
+            OrderedMap<std::string, IrExpr> drops;
+            auto dropped = functionDropParams.find(func->name);
+            if (dropped == functionDropParams.end()) return drops;
+            std::vector<IrExpr> given = dropArgs(func->name, expr, func->typeParams, args);
+            for (size_t i = 0; i < given.size(); i++) drops.set(dropped->second[i], given[i]);
+            return drops;
+        };
         if (anyNamed && !func->paramNames.empty()) {
             std::vector<Expr> slots = mapNamedArguments(callArgs, func->paramNames);
             if (func->isVariadic || anySpread) {
@@ -284,7 +301,7 @@ IrExpr IrGenerator::lowerCall(const ExprCall& expr) {
                 }
             } else {
                 // A named argument can leave an earlier parameter unfilled: that gap is its default.
-                args = fillArgumentGaps(slots, *func, expr.callee);
+                args = fillArgumentGaps(slots, *func, expr.callee, defaultDrops);
             }
         } else {
             args = loweredArgs;
@@ -345,7 +362,7 @@ IrExpr IrGenerator::lowerCall(const ExprCall& expr) {
                     if (const Expr* d = func->defaults.get((int32_t)i)) defaultValue = *d;
                 }
                 if (!defaultValue) fail("Missing arg " + func->params[i].first + " of '" + expr.callee + "'");
-                effectiveArgs.push_back(lowerDefaultArgument(defaultValue, func->params[i].second));
+                effectiveArgs.push_back(lowerDefaultArgument(defaultValue, *func, i, defaultDrops()));
             }
         } else {
             effectiveArgs = args;
@@ -379,7 +396,8 @@ IrExpr IrGenerator::lowerCall(const ExprCall& expr) {
             callType = func->returnType;
         }
         std::vector<IrExpr> displayArgs;
-        if (func->isBridge && (symbolDenotes(func->name, Intrinsics::PRINTLN) || symbolDenotes(func->name, Intrinsics::PRINT))) {
+        if (func->isBridge && !func->isForeign &&
+            (symbolDenotes(func->name, Intrinsics::PRINTLN) || symbolDenotes(func->name, Intrinsics::PRINT))) {
             // What is printed is what `"${value}"` would read.
             for (const IrExpr& a : effectiveArgs) displayArgs.push_back(rendered(a));
         } else {

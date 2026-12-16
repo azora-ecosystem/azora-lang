@@ -83,6 +83,18 @@ func area(s: Shape): Int {
 - `when` over a variant is exhaustive; the compiler expects every case (or an
   `else`).
 
+Two values are equal when they are the same case and each part of one's payload
+equals the other's by that part's own `==`:
+
+```azora
+Shape.Circle(5) == Shape.Circle(5)   // true
+Shape.Circle(5) == Shape.Rect(4, 6)  // false
+```
+
+A pattern that is a value (`Shape.Circle(5) -> …`) matches by the same `==`, and
+so do `ArrayList<Shape>.contains` and a generic function that compares its `T`.
+An `==` the enum declares itself is called instead.
+
 ## 4. Generic variants
 
 ```azora

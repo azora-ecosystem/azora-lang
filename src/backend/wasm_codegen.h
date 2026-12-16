@@ -27,6 +27,7 @@
 #include "base/ordered.h"
 #include "ir/element_reads.h"
 #include "ir/ir.h"
+#include "ir/spec_views.h"
 
 #include <cstdint>
 #include <functional>
@@ -127,7 +128,7 @@ struct WasmCodegen {
         bool fresh = false;
         std::string built;
     };
-    /** One side of a flagged equality: its set-up, its presence, its value and the value's type. */
+    /** One side of a flagged equality: its set-up, if it needs any, its presence, its value and the value's type. */
     struct EqualitySide {
         std::string set;
         std::string present;
@@ -189,6 +190,8 @@ struct WasmCodegen {
     /** A host import returns a `String`, which `__str_own_foreign` copies. */
     bool usesOwnForeign = false;
     bool usesStrEq = false;
+    /** `__nullable_str_eq`, text equality where a side may be null, is referenced. */
+    bool usesNullableStrEq = false;
     /** `__str_cmp`, the code-point order of two strings, is referenced. */
     bool usesStrCmp = false;
     bool usesStrHash = false;
@@ -253,6 +256,8 @@ struct WasmCodegen {
     std::unordered_set<std::string> declaredTypeNames;
     /** Set while an argument is converted for a parameter whose callee reads only its length. */
     bool lengthOnlyArgument = false;
+    /** Which callees are done with a spec view they are given when they return (see emitArgument). */
+    SpecViews specViews;
 
     // MEMBERS BEGIN
     // aggregates.cpp
@@ -277,15 +282,15 @@ struct WasmCodegen {
     TextPiece joinText(const TextPiece& left, const TextPiece& right);
     TextPiece templateText(const IrExprStringTemplate& expr);
     bool concatenates(const IrExprBinary& expr);
-    bool buildsText(const IrExpr& expr);
     std::string printText(const std::string& operation, const TextPiece& text);
     std::string emitNumCast(const IrExprNumCast& expr);
     // calls.cpp
+    bool isForeign(const std::string& symbol);
     bool callDenotesBuiltin(const std::string& name, const std::string& local);
     std::string emitCall(const IrExprCall& expr);
     std::string emitCall(const IrExprCall& expr, bool cellResult);
     bool isLentCell(const IrExpr& arg, const IrType& result);
-    std::string freeLentCells(const std::string& value, const IrType& type, const std::vector<std::string>& cells);
+    std::string freeLent(const std::string& value, const IrType& type, const std::vector<std::string>& lent);
     std::string emitInject(const IrExprCall& expr);
     std::string emitNullCoalesce(const IrExprCall& expr);
     std::string printValue(const std::string& operation, const std::string& value, const IrType& type);
@@ -307,7 +312,9 @@ struct WasmCodegen {
     // expressions.cpp
     std::string emitExpr(const IrExpr& expr);
     std::string emitRawExpr(const IrExpr& expr);
+    WasmCodegen::EqualitySide equalitySide(const std::string& value, const IrType& type);
     WasmCodegen::EqualitySide equalitySide(const IrExpr& e);
+    std::string sidesEqual(const EqualitySide& l, const EqualitySide& r);
     std::string emitFlaggedEquality(const IrExprBinary& expr);
     std::string emitBinary(const IrExprBinary& expr);
     static bool isWide(const IrType& type);
@@ -315,11 +322,13 @@ struct WasmCodegen {
     std::string wideConversion(const std::string& value, const IrType& from, const IrType& to);
     static bool isNumericWasm(const IrType& t);
     IrType commonNumericWasm(const IrType& a, const IrType& b);
+    bool seenThroughView(const IrType& from, const IrType& to);
     std::string coerceWasm(const std::string& value, const IrType& from, const IrType& to);
     std::string erase(const std::string& value, const IrType& from);
     std::string realToInteger(const std::string& value, const IrType& from, const IrType& to);
     std::string unerase(const std::string& value, const IrType& to);
-    std::string boxForSpec(const std::string& value, const std::string& implementer);
+    std::string boxForSpec(const std::string& value, const std::string& implementer, std::string& box);
+    std::string emitArgument(const std::string& value, const IrType& from, const IrType& to, bool looksOnly, std::vector<std::string>& lent);
     std::optional<std::pair<const IrSpecTable*, const IrSpecMethod*>> specMember(const IrType& type, const std::string& name);
     std::string emitMethodCall(const IrExprMethodCall& expr);
     std::string emitDispatch(const IrExpr& target, const std::string& name, const std::vector<IrExpr>& args, const IrType& type);
@@ -339,6 +348,7 @@ struct WasmCodegen {
     static const std::string& rtStrHash();
     static const std::string& rtStrCmp();
     static const std::string& rtStrEq();
+    static const std::string& rtNullableStrEq();
     static const std::string& rtIsCheck();
     static const std::string& rtRepeat();
     static const std::string& rtFmod();
@@ -368,6 +378,9 @@ struct WasmCodegen {
     OrderedSet<std::string> invalidateLazyDependents(const std::string& changed, std::unordered_set<std::string>& seen);
     void emitIf(const IrStmtIf& stmt);
     void emitTrace(const IrStmtTrace& stmt);
+    std::string whenTest(const std::string& scrutinee, const IrType& scrutineeType, const IrExpr& pattern);
+    static bool isConstantPattern(const IrExpr& pattern);
+    std::string emitBranchTest(const std::string& scrutinee, const IrType& scrutineeType, const std::vector<IrExpr>& patterns);
     void emitWhen(const IrStmtWhen& stmt);
     void emitWhile(const std::optional<std::string>& label, const std::string& cond, const std::vector<IrStmt>& body, bool isFor, const std::function<void()>& bindIteration, const std::function<void()>& forInc);
     void emitForEach(const IrStmtForEach& stmt);
@@ -404,11 +417,14 @@ struct WasmCodegen {
     static IrType nullableInner(const IrTypeNullable& type);
     static bool isFlagged(const IrType& type);
     static bool hasNullNiche(const IrType& type);
+    static bool mayBeNull(const IrType& type);
     std::string wasmZero(const IrType& type);
     static std::string presentNullable(const std::string& bits);
     static std::string presenceOf(const std::string& value);
     static std::string heldBits(const std::string& value);
     static bool isNullLiteral(const IrExpr& expr);
+    static bool isNullableText(const IrType& type);
+    std::string textEq(const std::string& left, const std::string& right, bool nullable);
     int32_t sharedWidth(const IrType& type);
     std::string asArgument(const std::string& callee, int32_t index, const std::function<std::string()>& convert);
     void checkSharedElements(const IrType& from, const IrType& to);

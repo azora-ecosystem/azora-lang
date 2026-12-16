@@ -5,7 +5,7 @@ pack Box {
 
 func main(): Unit {
     println(Box(42, 0).value)
-    println(Box("ok", 0).value)
+    println(Box("ok", -1).value)
 }
 
 enum Compare {

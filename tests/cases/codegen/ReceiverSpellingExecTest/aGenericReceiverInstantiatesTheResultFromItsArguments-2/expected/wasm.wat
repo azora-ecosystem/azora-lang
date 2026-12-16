@@ -115,7 +115,7 @@
       (i64.store (i32.add (local.get $__t1) (i32.const 0)) (i64.extend_i32_s (i32.const 1)))
       (i64.store (i32.add (local.get $__t1) (i32.const 8)) (i64.extend_i32_s (i32.const 1032)))
       (i32.store (i32.add (local.get $__t1) (i32.const 16)) (i32.const 0))
-      (i32.store (i32.add (local.get $__t1) (i32.const 20)) (i32.const 0))
+      (i32.store (i32.add (local.get $__t1) (i32.const 20)) (i32.const -2))
       (local.get $__t1)) (i32.const 1)))))) (call $__free (local.get $__t2))) (i32.const 0)))
     (block $defer_done_0 (loop $defer_next_0
     (br_if $defer_done_0 (i32.eqz (local.get $__defer_0)))

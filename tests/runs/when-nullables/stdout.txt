@@ -1,0 +1,70 @@
+10 10 0 -1
+10 20 20 0 0
+1 0 1
+10 10 0 -1
+false true null
+a other null
+zero, one and a half, none
+zero
+true false false
+true false false false true
+0 1 2 2 0
+1 0 0 -1
+key 1
+key 0
+key 1
+first
+key 4
+key 0
+key 1
+key 2
+key 3
+second
+key 5
+key 0
+key 1
+key 2
+key 3
+key 5
+second
+key 6
+key 0
+key 1
+key 2
+key 3
+key 5
+neither
+maybe 0
+maybe 0
+matched
+maybe -1
+maybe 0
+matched
+maybe 1
+maybe 0
+maybe 1
+matched
+maybe 2
+maybe 0
+maybe 1
+not matched
+word 0
+word 0
+matched
+word 1
+word 0
+matched
+word 2
+word 0
+word 2
+matched
+word 3
+word 0
+word 2
+not matched
+matched
+key 1
+matched
+key 1
+not matched
+true true false

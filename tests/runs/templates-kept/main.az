@@ -1,0 +1,113 @@
+import std.io
+import std.container.list
+
+// Text a template built and something else still holds when its local goes: a
+// result, another name, a field, a list, a closure or a function that
+// keeps or hands back its argument. None of it may be freed with the local.
+// (Such text has no owner yet, so this program is not one for the leak checker.)
+
+pack Named { var name: String }
+
+// A method may share a builtin's name and still keep what it is given.
+spec Sink { func !.print(s: String) }
+
+pack Log { var lines: ArrayList<String> }
+
+impl Sink for Log {
+    func !.print(s: String) { self.lines.add(s) }
+}
+
+func feed(sink: Sink!, i: Int) {
+    fin line = "line ${i}"
+    sink.print(line)
+}
+
+func keep(into: Named!, s: String, depth: Int) {
+    if depth == 0 {
+        into.name = s
+        return
+    }
+    keep(into!, s, depth - 1)
+}
+
+func same(s: String, depth: Int): String = if depth == 0 then s else same(s, depth - 1)
+
+func longer(a: String, b: String): String = if a.length > b.length then a else b
+
+func result(i: Int): String {
+    var s = "result ${i}"
+    return s
+}
+
+func chosen(i: Int): String {
+    fin a = "a${i}"
+    fin b = "bb${i}"
+    return if i % 2 == 0 then a else b
+}
+
+func alone(i: Int): String {
+    fin s = "alone ${i}"
+    return "${s}"
+}
+
+func named(i: Int): Named {
+    fin s = "named ${i}"
+    return Named(s)
+}
+
+func later(i: Int): () -> Int {
+    fin s = "later ${i}"
+    return [s] { s.length }
+}
+
+func changed(i: Int): String {
+    var s = "first ${i}"
+    fin before = s
+    s = "second ${i}"
+    return before + "/" + s
+}
+
+func main() {
+    var names: ArrayList<String> = .()
+    var packs: ArrayList<Named> = .()
+    var last = Named("")
+    var log = Log(.())
+    for i: Int in 0..<200 {
+        fin item = "item ${i}"
+        names.add(item)
+        var p = Named("old")
+        fin field = "field ${i}"
+        p.name = field
+        packs.add(take p)
+        fin stored = "stored ${i}"
+        keep(last!, stored, 2)
+        feed(log!, i)
+        fin other = "other ${i}"
+        fin back = same(other, 2)
+        names.add(back)
+        fin one = "one ${i}"
+        fin two = "two two ${i}"
+        names.add(longer(one, two))
+        names.add(result(i))
+        names.add(chosen(i))
+        names.add(alone(i))
+        names.add(named(i).name)
+        names.add(changed(i))
+        fin shown = later(i)
+        names.add("${shown()}")
+        // New text, the size of what was let go: it would land on anything freed too early.
+        for j: Int in 0..<4 {
+            fin noise = "#### ${j}"
+            if noise.length == 0 { println("never") }
+        }
+        if last.name != "stored ${i}" { println("lost ${last.name}") }
+    }
+    var total = 0
+    for name: String in names { total += name.length }
+    println(total)
+    println(names.size)
+    println("${names[0]} ${names[1]} ${names[2]} ${names[3]} ${names[4]} ${names[5]} ${names[6]} ${names[7]} ${names[8]}")
+    println("${names[names.size - 8]} ${names[names.size - 2]}")
+    println(packs[0].name + " " + packs[199].name + " " + last.name)
+    println("${log.lines[0]} ${log.lines[199]}")
+}

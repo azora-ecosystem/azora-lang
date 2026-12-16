@@ -179,7 +179,7 @@ entry:
   %t30 = inttoptr i64 %t29 to i8*
   %t31 = getelementptr i8*, i8** %t25, i64 1
   store i8* %t30, i8** %t31, align 1
-  %t32 = call i8* @__Stack_ctor.brackets(i8* %t22, i32 0)
+  %t32 = call i8* @__Stack_ctor.brackets(i8* %t22, i32 -2)
   store i8* %t32, i8** %loc1.halves
   %t33 = load i32, i32* %defer.1
   %t34 = add i32 %t33, 1
@@ -3598,7 +3598,7 @@ entry:
   %self = bitcast i8* %raw to %struct.ArrayStack*
   %described.1 = getelementptr %struct.ArrayStack, %struct.ArrayStack* %self, i32 0, i32 2
   %descriptor.1 = load i32, i32* %described.1
-  %known.1 = icmp ne i32 %descriptor.1, 0
+  %known.1 = icmp sgt i32 %descriptor.1, 0
   br i1 %known.1, label %free.1, label %kept.1
 free.1:
   %field.1 = getelementptr %struct.ArrayStack, %struct.ArrayStack* %self, i32 0, i32 1

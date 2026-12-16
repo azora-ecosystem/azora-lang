@@ -22,6 +22,7 @@ pack Free {
 
 pack Shelf {
     slot: Box?
+    __drop_U: Int
 }
 
 func held(b: Box, __drop_U: Int): Box {
@@ -29,7 +30,7 @@ func held(b: Box, __drop_U: Int): Box {
 }
 
 func main(): Unit {
-    fin shelf: Shelf = Shelf(__null)
+    fin shelf: Shelf = Shelf(__null, 1)
     defer {
         __purge(shelf)
     }

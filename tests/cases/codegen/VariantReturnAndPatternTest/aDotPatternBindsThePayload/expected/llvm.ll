@@ -19,58 +19,57 @@ entry:
   %loc1.n = alloca i32
   %t1 = load i8*, i8** %t0
   %t2 = getelementptr [8 x i8], [8 x i8]* @.str.0, i64 0, i64 0
-  %t3 = call i8* @__azora_alloc(i64 8)
-  call void @__azora_set_drop(i8* %t3, void (i8*, i64)* @__azora_drop_variant_0, i64 1)
-  %t4 = bitcast i8* %t3 to i8**
-  store i8* %t2, i8** %t4
-  %t5 = icmp eq i8* %t1, %t3
-  br i1 %t5, label %when_body.1, label %when_next.2
+  %t3 = bitcast i8* %t1 to i8**
+  %t4 = load i8*, i8** %t3
+  %t5 = call i32 @strcmp(i8* %t4, i8* %t2)
+  %t6 = icmp eq i32 %t5, 0
+  br i1 %t6, label %when_body.1, label %when_next.2
 when_body.1:
-  %t6 = getelementptr [8 x i8], [8 x i8]* @.str.1, i64 0, i64 0
-  ret i8* %t6
+  %t7 = getelementptr [8 x i8], [8 x i8]* @.str.1, i64 0, i64 0
+  ret i8* %t7
 when_next.2:
-  %t7 = getelementptr [5 x i8], [5 x i8]* @.str.2, i64 0, i64 0
-  %t8 = bitcast i8* %t1 to i8**
-  %t9 = load i8*, i8** %t8
-  %t10 = call i32 @strcmp(i8* %t9, i8* %t7)
-  %t11 = icmp eq i32 %t10, 0
-  br i1 %t11, label %when_body.3, label %when_next.4
+  %t8 = getelementptr [5 x i8], [5 x i8]* @.str.2, i64 0, i64 0
+  %t9 = bitcast i8* %t1 to i8**
+  %t10 = load i8*, i8** %t9
+  %t11 = call i32 @strcmp(i8* %t10, i8* %t8)
+  %t12 = icmp eq i32 %t11, 0
+  br i1 %t12, label %when_body.3, label %when_next.4
 when_body.3:
-  %t12 = getelementptr i8, i8* %t1, i64 8
-  %t13 = bitcast i8* %t12 to i64*
-  %t14 = load i64, i64* %t13
-  %t15 = trunc i64 %t14 to i1
-  store i1 %t15, i1* %loc0.on
-  %t16 = load i1, i1* %loc0.on
-  br i1 %t16, label %then.5, label %else.6
+  %t13 = getelementptr i8, i8* %t1, i64 8
+  %t14 = bitcast i8* %t13 to i64*
+  %t15 = load i64, i64* %t14
+  %t16 = trunc i64 %t15 to i1
+  store i1 %t16, i1* %loc0.on
+  %t17 = load i1, i1* %loc0.on
+  br i1 %t17, label %then.5, label %else.6
 then.5:
-  %t17 = getelementptr [3 x i8], [3 x i8]* @.str.3, i64 0, i64 0
-  ret i8* %t17
-else.6:
-  %t18 = getelementptr [4 x i8], [4 x i8]* @.str.4, i64 0, i64 0
+  %t18 = getelementptr [3 x i8], [3 x i8]* @.str.3, i64 0, i64 0
   ret i8* %t18
+else.6:
+  %t19 = getelementptr [4 x i8], [4 x i8]* @.str.4, i64 0, i64 0
+  ret i8* %t19
 merge.7:
   br label %when_end.0
 when_next.4:
-  %t19 = getelementptr [4 x i8], [4 x i8]* @.str.5, i64 0, i64 0
-  %t20 = bitcast i8* %t1 to i8**
-  %t21 = load i8*, i8** %t20
-  %t22 = call i32 @strcmp(i8* %t21, i8* %t19)
-  %t23 = icmp eq i32 %t22, 0
-  br i1 %t23, label %when_body.8, label %when_next.9
+  %t20 = getelementptr [4 x i8], [4 x i8]* @.str.5, i64 0, i64 0
+  %t21 = bitcast i8* %t1 to i8**
+  %t22 = load i8*, i8** %t21
+  %t23 = call i32 @strcmp(i8* %t22, i8* %t20)
+  %t24 = icmp eq i32 %t23, 0
+  br i1 %t24, label %when_body.8, label %when_next.9
 when_body.8:
-  %t24 = getelementptr i8, i8* %t1, i64 8
-  %t25 = bitcast i8* %t24 to i64*
-  %t26 = load i64, i64* %t25
-  %t28 = trunc i64 %t26 to i32
-  store i32 %t28, i32* %loc1.n
-  %t29 = getelementptr [5 x i8], [5 x i8]* @.str.6, i64 0, i64 0
-  %t30 = load i32, i32* %loc1.n
-  %t31 = sext i32 %t30 to i64
-  %t32 = call i8* @__azora_int_to_str(i64 %t31)
-  %t33 = call i8* @__azora_str_concat(i8* %t29, i8* %t32)
-  call void @__azora_free(i8* %t32)
-  ret i8* %t33
+  %t25 = getelementptr i8, i8* %t1, i64 8
+  %t26 = bitcast i8* %t25 to i64*
+  %t27 = load i64, i64* %t26
+  %t29 = trunc i64 %t27 to i32
+  store i32 %t29, i32* %loc1.n
+  %t30 = getelementptr [5 x i8], [5 x i8]* @.str.6, i64 0, i64 0
+  %t31 = load i32, i32* %loc1.n
+  %t32 = sext i32 %t31 to i64
+  %t33 = call i8* @__azora_int_to_str(i64 %t32)
+  %t34 = call i8* @__azora_str_concat(i8* %t30, i8* %t33)
+  call void @__azora_free(i8* %t33)
+  ret i8* %t34
 when_next.9:
   br label %when_end.0
 when_end.0:

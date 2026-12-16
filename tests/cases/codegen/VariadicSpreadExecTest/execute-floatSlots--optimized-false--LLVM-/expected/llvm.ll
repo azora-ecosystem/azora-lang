@@ -94,7 +94,7 @@ spread_body.1:
   br label %spread_cond.0
 spread_end.2:
   call void @__azora_free(i8* %t8)
-  %t36 = call i8* @second(i8* %t18, i32 0)
+  %t36 = call i8* @second(i8* %t18, i32 -1)
   %t37 = ptrtoint i8* %t36 to i64
   %t38 = trunc i64 %t37 to i32
   %t39 = bitcast i32 %t38 to float

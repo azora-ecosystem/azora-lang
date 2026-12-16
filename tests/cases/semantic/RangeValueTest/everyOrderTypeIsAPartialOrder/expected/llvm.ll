@@ -110,7 +110,7 @@ for_end.5:
   %t40 = call i32 (i8*, ...) @printf(i8* %t39, i8* %t38)
   %t41 = getelementptr [2 x i8], [2 x i8]* @.str.4, i64 0, i64 0
   %t42 = getelementptr [2 x i8], [2 x i8]* @.str.5, i64 0, i64 0
-  %t43 = call i8* @lesser(i8* %t41, i8* %t42, i32 3, i32 0)
+  %t43 = call i8* @lesser(i8* %t41, i8* %t42, i32 3, i32 -4)
   %t44 = getelementptr [3 x i8], [3 x i8]* @.str.2, i64 0, i64 0
   %t45 = call i32 (i8*, ...) @printf(i8* %t44, i8* %t43)
   %t46 = getelementptr [2 x i8], [2 x i8]* @.str.1, i64 0, i64 0

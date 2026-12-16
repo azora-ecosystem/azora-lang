@@ -339,7 +339,7 @@ owner.qualified.17:
   %t111 = getelementptr %struct.Box, %struct.Box* %t109, i32 0, i32 1
   store i32 0, i32* %t111
   %t112 = getelementptr %struct.Box, %struct.Box* %t109, i32 0, i32 2
-  store i32 0, i32* %t112
+  store i32 -1, i32* %t112
   %t113 = icmp ne %struct.Box* %t109, null
   br i1 %t113, label %owner.qualify.20, label %owner.qualified.21
 owner.qualify.20:
@@ -534,7 +534,7 @@ entry:
   %field.0 = getelementptr %struct.Box, %struct.Box* %self, i32 0, i32 0
   %described.0 = getelementptr %struct.Box, %struct.Box* %self, i32 0, i32 2
   %descriptor.0 = load i32, i32* %described.0
-  %known.0 = icmp ne i32 %descriptor.0, 0
+  %known.0 = icmp sgt i32 %descriptor.0, 0
   br i1 %known.0, label %slots.0, label %kept.0
 slots.0:
   %buffer.0 = load i8*, i8** %field.0
@@ -565,7 +565,7 @@ entry:
   %field.0 = getelementptr %struct.Box, %struct.Box* %self, i32 0, i32 0
   %described.0 = getelementptr %struct.Box, %struct.Box* %self, i32 0, i32 2
   %descriptor.0 = load i32, i32* %described.0
-  %known.0 = icmp ne i32 %descriptor.0, 0
+  %known.0 = icmp sgt i32 %descriptor.0, 0
   br i1 %known.0, label %slots.0, label %kept.0
 slots.0:
   %buffer.0 = load i8*, i8** %field.0
@@ -585,7 +585,7 @@ entry:
   %field.0 = getelementptr %struct.Box, %struct.Box* %self, i32 0, i32 0
   %described.0 = getelementptr %struct.Box, %struct.Box* %self, i32 0, i32 2
   %descriptor.0 = load i32, i32* %described.0
-  %known.0 = icmp ne i32 %descriptor.0, 0
+  %known.0 = icmp sgt i32 %descriptor.0, 0
   br i1 %known.0, label %slots.0, label %kept.0
 slots.0:
   %buffer.0 = load i8*, i8** %field.0

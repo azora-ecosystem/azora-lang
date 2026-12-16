@@ -95,6 +95,12 @@ int ctorCount(const std::vector<std::string>& names);
  */
 bool symbolDenotes(const std::string& symbol, const std::string& local);
 
+/**
+ * [symbol] without its scope: `sin` for `__std_math_sin`. A name with
+ * underscores of its own has none to drop: a library's `wave_sin` is not `sin`.
+ */
+std::string unscopedName(const std::string& symbol);
+
 /** The symbol of [typeName]'s `ctor .()` (the ctor taking only its receiver), or none. */
 std::optional<std::string> receiverOnlyCtorSymbol(const std::string& typeName, const SymbolTable& table);
 

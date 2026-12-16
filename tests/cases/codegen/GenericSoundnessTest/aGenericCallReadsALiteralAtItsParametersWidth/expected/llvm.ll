@@ -108,7 +108,7 @@ define i32 @main() {
 entry:
   %t0 = bitcast double 0x3FF8000000000000 to i64
   %t1 = inttoptr i64 %t0 to i8*
-  %t2 = call i8* @twice(i8* %t1, i32 3, i32 0)
+  %t2 = call i8* @twice(i8* %t1, i32 3, i32 -1)
   %t3 = ptrtoint i8* %t2 to i64
   %t4 = bitcast i64 %t3 to double
   %t5 = call i8* @_doubleText(double %t4)
@@ -144,7 +144,7 @@ entry:
   store i32 2, i32* %t30, align 1
   %t31 = getelementptr i32, i32* %t28, i64 2
   store i32 3, i32* %t31, align 1
-  %t32 = call i8* @sumAll(i8* %t24, i8* %t25, i32 0)
+  %t32 = call i8* @sumAll(i8* %t24, i8* %t25, i32 -1)
   %t33 = ptrtoint i8* %t32 to i64
   %t34 = bitcast i64 %t33 to double
   call void @__azora_free(i8* %t25)
@@ -154,7 +154,7 @@ entry:
   call void @__azora_free(i8* %t35)
   %t38 = bitcast double 0x3FF8000000000000 to i64
   %t39 = inttoptr i64 %t38 to i8*
-  %t40 = call i8* @narrowBy(i8* %t39, i16 70, i32 0)
+  %t40 = call i8* @narrowBy(i8* %t39, i16 70, i32 -1)
   %t41 = ptrtoint i8* %t40 to i64
   %t42 = bitcast i64 %t41 to double
   %t43 = call i8* @_doubleText(double %t42)

@@ -108,7 +108,7 @@ func ArrayList_get(self: ArrayList, index: Int): Any {
 
 func ArrayList_contains(self: ArrayList, element: Any): Bool {
     for i in 0..<self._size {
-        if (self._data[i] == element) {
+        if __witness_same(self.__drop_T, self._data[i], element) {
             return true
         }
     }
@@ -117,7 +117,7 @@ func ArrayList_contains(self: ArrayList, element: Any): Bool {
 
 func ArrayList_indexOf(self: ArrayList, element: Any): Int {
     for i in 0..<self._size {
-        if (self._data[i] == element) {
+        if __witness_same(self.__drop_T, self._data[i], element) {
             return i
         }
     }
@@ -127,7 +127,7 @@ func ArrayList_indexOf(self: ArrayList, element: Any): Int {
 func ArrayList_lastIndexOf(self: ArrayList, element: Any): Int {
     var result: Int = -1
     for i in 0..<self._size {
-        if (self._data[i] == element) {
+        if __witness_same(self.__drop_T, self._data[i], element) {
             result = i
         }
     }
@@ -392,4 +392,8 @@ func __witness_drop(__descriptor: Int, __slot0: Any?): Unit {
         fin __typed1: (Int) -> Int = __slot0
         __purge(__typed1)
     }
+}
+
+func __witness_same(__descriptor: Int, __slot0: Any, __slot1: Any): Bool {
+    return (__slot0 == __slot1)
 }

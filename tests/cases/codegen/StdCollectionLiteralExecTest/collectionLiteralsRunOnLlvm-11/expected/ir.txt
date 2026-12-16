@@ -1,14 +1,14 @@
 fin seen: Set = __Set_ctor.brackets([1, 2, 2], 0, 0)
 
 func main(): Unit {
-    fin names: MutableSet = __MutableSet_ctor.brackets(["Ada", "Grace", "Ada"], 1, 0)
+    fin names: MutableSet = __MutableSet_ctor.brackets(["Ada", "Grace", "Ada"], 1, -2)
     defer {
         __purge(names)
     }
     println(names.size)
     println(names.get(1))
     println(names.contains("Grace"))
-    fin hashed: HashSet = HashSet__ctor.brackets(["x", "y", "x"], 1, 0)
+    fin hashed: HashSet = HashSet__ctor.brackets(["x", "y", "x"], 1, -2)
     defer {
         __purge(hashed)
     }

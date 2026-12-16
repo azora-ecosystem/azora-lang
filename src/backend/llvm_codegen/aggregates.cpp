@@ -7,6 +7,7 @@
 #include "base/failure.h"
 #include "base/numbers.h"
 #include "base/text.h"
+#include "ir/mangling.h"
 
 #include <map>
 
@@ -80,6 +81,42 @@ int32_t LlvmCodegen::integerBitWidth(const IrType& type) {
     return parseIntStrict(removePrefix(mapType(type), "i"), 10);
 }
 
+/** Whether a value of type [from], a pack, reaches type [to], a spec it implements, through a view of it. */
+bool LlvmCodegen::seenThroughView(const IrType& from, const IrType& to) {
+    const IrTypeNamed* toNamed = irAs<IrTypeNamed>(to);
+    const IrTypeNamed* fromNamed = irAs<IrTypeNamed>(from);
+    return !irEquals(from, to) && toNamed && specDispatch.contains(toNamed->name) && fromNamed && specTypeIds.contains(fromNamed->name);
+}
+
+/** Writes the view of [value], a pack, into the 16 bytes at [view]: its type id, then its address. */
+void LlvmCodegen::storeSpecView(const std::string& view, const std::string& value, const IrType& from) {
+    std::string tidPtr = nextTmp();
+    emit("  " + tidPtr + " = bitcast i8* " + view + " to i32*");
+    emit("  store i32 " + str(*specTypeIds.get(irCast<IrTypeNamed>(from).name)) + ", i32* " + tidPtr);
+    std::string slotRaw = nextTmp();
+    emit("  " + slotRaw + " = getelementptr i8, i8* " + view + ", i64 8");
+    std::string slot = nextTmp();
+    emit("  " + slot + " = bitcast i8* " + slotRaw + " to i8**");
+    std::string dataI8 = nextTmp();
+    emit("  " + dataI8 + " = bitcast " + mapType(from) + " " + value + " to i8*");
+    emit("  store i8* " + dataI8 + ", i8** " + slot);
+}
+
+/**
+ * Coerces argument [value] to the parameter type [to]. A callee that
+ * [looksOnly] is done with a spec's view when it returns, so the view is this
+ * frame's and the pack it shows stays its owner's. Any other callee may keep
+ * the view, which is then an allocation of its own.
+ */
+std::string LlvmCodegen::emitArgument(const std::string& value, const IrType& from, const IrType& to, bool looksOnly) {
+    if (!looksOnly || !seenThroughView(from, to)) return coerceNumeric(value, from, to);
+    std::string slot = emitEntrySlot("[2 x i64]");
+    std::string view = nextTmp();
+    emit("  " + view + " = bitcast [2 x i64]* " + slot + " to i8*");
+    storeSpecView(view, value, from);
+    return view;
+}
+
 /** Coerces a [value] of IR type [from] to IR type [to]. */
 std::string LlvmCodegen::coerceNumeric(const std::string& value, const IrType& from, const IrType& to) {
     if (irEquals(from, to)) return value;
@@ -88,20 +125,9 @@ std::string LlvmCodegen::coerceNumeric(const std::string& value, const IrType& f
     checkSharedElements(from, to);
     // Upcast a concrete `pack` to a spec it implements: box into a fat pointer
     // `{ i32 typeId, i8* data }`.
-    const IrTypeNamed* toNamed = irAs<IrTypeNamed>(to);
-    const IrTypeNamed* fromNamed = irAs<IrTypeNamed>(from);
-    if (toNamed && specDispatch.contains(toNamed->name) && fromNamed && specTypeIds.contains(fromNamed->name)) {
+    if (seenThroughView(from, to)) {
         std::string box = emitHeapAlloc("16");
-        std::string tidPtr = nextTmp();
-        emit("  " + tidPtr + " = bitcast i8* " + box + " to i32*");
-        emit("  store i32 " + str(*specTypeIds.get(fromNamed->name)) + ", i32* " + tidPtr);
-        std::string slotRaw = nextTmp();
-        emit("  " + slotRaw + " = getelementptr i8, i8* " + box + ", i64 8");
-        std::string slot = nextTmp();
-        emit("  " + slot + " = bitcast i8* " + slotRaw + " to i8**");
-        std::string dataI8 = nextTmp();
-        emit("  " + dataI8 + " = bitcast " + mapType(from) + " " + value + " to i8*");
-        emit("  store i8* " + dataI8 + ", i8** " + slot);
+        storeSpecView(box, value, from);
         registerSpecDrop(box);
         return box;
     }
@@ -534,6 +560,7 @@ std::string LlvmCodegen::coerceToField(const std::string& raw, const IrType& fro
 
 /** A native definition for one of `std.os` / `std.filesystem`'s bridges, or none. */
 std::optional<std::string> LlvmCodegen::osIntrinsicBody(const IrTopLevelExtern& item) {
+    if (item.foreign) return std::nullopt;
     std::string local = substringAfterLast(item.name, "_");
     const std::string& symbol = item.name;
 
@@ -678,10 +705,10 @@ std::optional<std::string> LlvmCodegen::osIntrinsicBody(const IrTopLevelExtern& 
     return std::nullopt;
 }
 
-/** The libm function a `bridge func` stands for (all-`Double` signature of the right arity), or none. */
+/** The libm function a `bridge func` stands for (its name, with an all-`Double` signature of the right arity), or none. */
 std::optional<std::string> LlvmCodegen::mathIntrinsicOf(const IrTopLevelExtern& item) {
     // `powr` is Azora's real-exponent power; libm spells it `pow`.
-    std::string name = substringAfterLast(item.name, "_");
+    std::string name = unscopedName(item.name);
     if (name == "powr") name = "pow";
     int arity = libmArityOf(name);
     if (arity < 0) return std::nullopt;

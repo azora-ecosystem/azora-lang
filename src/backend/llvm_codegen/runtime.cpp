@@ -61,6 +61,25 @@ std::string LlvmCodegen::buildRuntimeHelpers() {
         sb += "\n";
     }
 
+    if (usesNullableStrEq) {
+        sb += "; runtime: text equality where a side may be null\n";
+        sb += "define i1 @__azora_nullable_str_eq(i8* %a, i8* %b) {\n";
+        sb += "entry:\n";
+        sb += "  %noa = icmp eq i8* %a, null\n";
+        sb += "  %nob = icmp eq i8* %b, null\n";
+        sb += "  %missing = or i1 %noa, %nob\n";
+        sb += "  br i1 %missing, label %absent, label %check\n";
+        sb += "check:\n";
+        sb += "  %c = call i32 @strcmp(i8* %a, i8* %b)\n";
+        sb += "  %eq = icmp eq i32 %c, 0\n";
+        sb += "  ret i1 %eq\n";
+        sb += "absent:\n";
+        sb += "  %neither = and i1 %noa, %nob\n";
+        sb += "  ret i1 %neither\n";
+        sb += "}\n";
+        sb += "\n";
+    }
+
     if (usesAllocatorRuntime) {
         usesMalloc = true;
         usesFree = true;

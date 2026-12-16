@@ -1,6 +1,6 @@
 func show(value: Value): String {
     when value {
-        Value("Nothing") -> {
+        Value.Nothing() -> {
             return "nothing"
         }
         Value.Flag(on) -> {

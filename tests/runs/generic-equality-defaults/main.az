@@ -1,0 +1,41 @@
+import std.io
+import std.container.list
+
+// A default value is its declaration's own code: the `T` a default argument
+// names is the callee's, not one the calling code has by the same name.
+
+func name(i: Int): String = "k${i}"
+func<T> filled(x: T, y: T, xs: ArrayList<T> = .()): Bool {
+    var l = take xs
+    l.add(take x)
+    return l.contains(take y)
+}
+func<T> outer(t: T): Bool = filled<Int>(1, 1)
+pack Bag<T> {
+    var items: ArrayList<T>
+}
+impl Bag<T> {
+    ctor .(first: T, items: ArrayList<T> = .()) {
+        self.items = take items
+        self.items.add(take first)
+    }
+    func &.has(x: T): Bool = self.items.contains(take x)
+    func !.swapIn(x: T, items: ArrayList<T> = .()) {
+        self.items = take items
+        self.items.add(take x)
+    }
+}
+func<T> bagged(t: T): Bool {
+    var b = Bag<Int>(1)
+    fin first = b.has(1)
+    b.swapIn(2)
+    return first && b.has(2)
+}
+func main() {
+    println("function ${filled(name(0), name(0))} ${outer(name(0))}")
+    var b = Bag<String>(name(0))
+    println("ctor ${b.has(name(0))}")
+    b.swapIn(name(1))
+    println("method ${b.has(name(1))}")
+    println("inside ${bagged(name(0))}")
+}

@@ -594,6 +594,8 @@ struct IrTopLevelExtern {
     std::string name;
     std::vector<IrParam> params;
     IrType returnType;
+    /** Linked or imported from outside (`bridge .C`): its name never means a builtin. */
+    bool foreign = false;
 };
 
 /** The root of an IR program. */

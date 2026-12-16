@@ -30,7 +30,7 @@ func _encodeSerialValueAtDepth(value: SerialValue, options: SerializerOptions, d
         throw "MaxDepthExceeded"
     }
     when value {
-        SerialValue("Null") -> {
+        SerialValue.Null() -> {
             return "null"
         }
         SerialValue.Bool(v) -> {
@@ -74,7 +74,7 @@ func _encodeSerialValueAtDepth(value: SerialValue, options: SerializerOptions, d
             while (i < fields.size) {
                 fin field: SerialField = serialFieldAt(fields, i)
                 var include: Bool = true
-                if (field.value == SerialValue("Null")) {
+                if __structural_equal_0(field.value, SerialValue("Null")) {
                     include = options.encodeNulls
                 }
                 if include {
@@ -320,7 +320,7 @@ func __std_container_list_ArrayList_get(self: __std_container_list_ArrayList, in
 
 func __std_container_list_ArrayList_contains(self: __std_container_list_ArrayList, element: Any): Bool {
     for i in 0..<self._size {
-        if (self._data[i] == element) {
+        if __witness_same(self.__drop_T, self._data[i], element) {
             return true
         }
     }
@@ -329,7 +329,7 @@ func __std_container_list_ArrayList_contains(self: __std_container_list_ArrayLis
 
 func __std_container_list_ArrayList_indexOf(self: __std_container_list_ArrayList, element: Any): Int {
     for i in 0..<self._size {
-        if (self._data[i] == element) {
+        if __witness_same(self.__drop_T, self._data[i], element) {
             return i
         }
     }
@@ -339,7 +339,7 @@ func __std_container_list_ArrayList_indexOf(self: __std_container_list_ArrayList
 func __std_container_list_ArrayList_lastIndexOf(self: __std_container_list_ArrayList, element: Any): Int {
     var result: Int = -1
     for i in 0..<self._size {
-        if (self._data[i] == element) {
+        if __witness_same(self.__drop_T, self._data[i], element) {
             result = i
         }
     }
@@ -565,4 +565,56 @@ bridge func isDigit(value: Char): Bool
 func __witness_clone(__descriptor: Int, __slot0: Any): Any {
     __panic("no Clone witness for this generic value")
     return __null
+}
+
+func __witness_same(__descriptor: Int, __slot0: Any, __slot1: Any): Bool {
+    return (__slot0 == __slot1)
+}
+
+func __structural_equal_0(__left: SerialValue, __right: SerialValue): Bool {
+    when __left {
+        SerialValue.Null() -> {
+            when __right {
+                SerialValue.Null() -> {
+                    return true
+                }
+            }
+        }
+        SerialValue.Bool(__left1_0) -> {
+            when __right {
+                SerialValue.Bool(__right1_0) -> {
+                    return (__left1_0 == __right1_0)
+                }
+            }
+        }
+        SerialValue.Number(__left2_0) -> {
+            when __right {
+                SerialValue.Number(__right2_0) -> {
+                    return (__left2_0 == __right2_0)
+                }
+            }
+        }
+        SerialValue.Text(__left3_0) -> {
+            when __right {
+                SerialValue.Text(__right3_0) -> {
+                    return (__left3_0 == __right3_0)
+                }
+            }
+        }
+        SerialValue.Array(__left4_0) -> {
+            when __right {
+                SerialValue.Array(__right4_0) -> {
+                    return (__left4_0 == __right4_0)
+                }
+            }
+        }
+        SerialValue.Object(__left5_0) -> {
+            when __right {
+                SerialValue.Object(__right5_0) -> {
+                    return (__left5_0 == __right5_0)
+                }
+            }
+        }
+    }
+    return false
 }

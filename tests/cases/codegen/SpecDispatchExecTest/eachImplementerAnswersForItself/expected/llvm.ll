@@ -75,6 +75,8 @@ entry:
 define i32 @main() {
 entry:
   %loc0.shape = alloca i8*
+  %view0 = alloca [2 x i64]
+  %view1 = alloca [2 x i64]
   %defer.0 = alloca i32
   store i32 0, i32* %defer.0
   %t0 = getelementptr %struct.Square, %struct.Square* null, i32 1
@@ -84,31 +86,29 @@ entry:
   call void @__azora_set_drop(i8* %t2, void (i8*, i64)* @__azora_drop_pack_0, i64 1)
   %t4 = getelementptr %struct.Square, %struct.Square* %t3, i32 0, i32 0
   store double 0x4000000000000000, double* %t4
-  %t5 = call i8* @__azora_alloc(i64 16)
+  %t5 = bitcast [2 x i64]* %view0 to i8*
   %t6 = bitcast i8* %t5 to i32*
   store i32 1, i32* %t6
   %t7 = getelementptr i8, i8* %t5, i64 8
   %t8 = bitcast i8* %t7 to i8**
   %t9 = bitcast %struct.Square* %t3 to i8*
   store i8* %t9, i8** %t8
-  call void @__azora_set_drop(i8* %t5, void (i8*, i64)* @__azora_drop_spec_1, i64 1)
   %t10 = getelementptr %struct.Rect, %struct.Rect* null, i32 1
   %t11 = ptrtoint %struct.Rect* %t10 to i64
   %t12 = call i8* @__azora_alloc(i64 %t11)
   %t13 = bitcast i8* %t12 to %struct.Rect*
-  call void @__azora_set_drop(i8* %t12, void (i8*, i64)* @__azora_drop_pack_2, i64 1)
+  call void @__azora_set_drop(i8* %t12, void (i8*, i64)* @__azora_drop_pack_1, i64 1)
   %t14 = getelementptr %struct.Rect, %struct.Rect* %t13, i32 0, i32 0
   store double 0x3FF8000000000000, double* %t14
   %t15 = getelementptr %struct.Rect, %struct.Rect* %t13, i32 0, i32 1
   store double 0x4010000000000000, double* %t15
-  %t16 = call i8* @__azora_alloc(i64 16)
+  %t16 = bitcast [2 x i64]* %view1 to i8*
   %t17 = bitcast i8* %t16 to i32*
   store i32 2, i32* %t17
   %t18 = getelementptr i8, i8* %t16, i64 8
   %t19 = bitcast i8* %t18 to i8**
   %t20 = bitcast %struct.Rect* %t13 to i8*
   store i8* %t20, i8** %t19
-  call void @__azora_set_drop(i8* %t16, void (i8*, i64)* @__azora_drop_spec_1, i64 1)
   %t21 = call double @total(i8* %t5, i8* %t16)
   %t22 = bitcast %struct.Rect* %t13 to i8*
   call void @__azora_free(i8* %t22)
@@ -122,7 +122,7 @@ entry:
   %t28 = ptrtoint %struct.Rect* %t27 to i64
   %t29 = call i8* @__azora_alloc(i64 %t28)
   %t30 = bitcast i8* %t29 to %struct.Rect*
-  call void @__azora_set_drop(i8* %t29, void (i8*, i64)* @__azora_drop_pack_2, i64 1)
+  call void @__azora_set_drop(i8* %t29, void (i8*, i64)* @__azora_drop_pack_1, i64 1)
   %t31 = getelementptr %struct.Rect, %struct.Rect* %t30, i32 0, i32 0
   store double 0x3FF0000000000000, double* %t31
   %t32 = getelementptr %struct.Rect, %struct.Rect* %t30, i32 0, i32 1
@@ -134,7 +134,7 @@ entry:
   %t36 = bitcast i8* %t35 to i8**
   %t37 = bitcast %struct.Rect* %t30 to i8*
   store i8* %t37, i8** %t36
-  call void @__azora_set_drop(i8* %t33, void (i8*, i64)* @__azora_drop_spec_1, i64 1)
+  call void @__azora_set_drop(i8* %t33, void (i8*, i64)* @__azora_drop_spec_2, i64 1)
   store i8* %t33, i8** %loc0.shape
   %t38 = load i32, i32* %defer.0
   %t39 = add i32 %t38, 1
@@ -3475,7 +3475,13 @@ entry:
   ret void
 }
 
-define void @__azora_drop_spec_1(i8* %raw, i64 %count) {
+define void @__azora_drop_pack_1(i8* %raw, i64 %count) {
+entry:
+  %self = bitcast i8* %raw to %struct.Rect*
+  ret void
+}
+
+define void @__azora_drop_spec_2(i8* %raw, i64 %count) {
 entry:
   %slot.raw = getelementptr i8, i8* %raw, i64 8
   %slot = bitcast i8* %slot.raw to i8**
@@ -3484,12 +3490,6 @@ entry:
   call void @__azora_free(i8* %value)
   ret void
 }
-define void @__azora_drop_pack_2(i8* %raw, i64 %count) {
-entry:
-  %self = bitcast i8* %raw to %struct.Rect*
-  ret void
-}
-
 define i32 @chr(i32 %i) {
 entry:
   ret i32 %i

@@ -195,7 +195,7 @@ for_end.13:
   %t34 = bitcast float 0x4008000000000000 to i32
   %t35 = zext i32 %t34 to i64
   %t36 = inttoptr i64 %t35 to i8*
-  %t37 = call i1 @within(i8* %t29, i8* %t33, i8* %t36, i32 0, i32 0)
+  %t37 = call i1 @within(i8* %t29, i8* %t33, i8* %t36, i32 0, i32 -1)
   %t38 = getelementptr [5 x i8], [5 x i8]* @.str.0, i64 0, i64 0
   %t39 = getelementptr [6 x i8], [6 x i8]* @.str.1, i64 0, i64 0
   %t40 = select i1 %t37, i8* %t38, i8* %t39
@@ -203,7 +203,7 @@ for_end.13:
   %t42 = getelementptr [2 x i8], [2 x i8]* @.str.2, i64 0, i64 0
   %t43 = getelementptr [2 x i8], [2 x i8]* @.str.3, i64 0, i64 0
   %t44 = getelementptr [2 x i8], [2 x i8]* @.str.4, i64 0, i64 0
-  %t45 = call i1 @within(i8* %t42, i8* %t43, i8* %t44, i32 1, i32 0)
+  %t45 = call i1 @within(i8* %t42, i8* %t43, i8* %t44, i32 1, i32 -2)
   %t46 = getelementptr [5 x i8], [5 x i8]* @.str.0, i64 0, i64 0
   %t47 = getelementptr [6 x i8], [6 x i8]* @.str.1, i64 0, i64 0
   %t48 = select i1 %t45, i8* %t46, i8* %t47
@@ -276,7 +276,7 @@ for_end.13:
   %t104 = bitcast float 0x3FF0000000000000 to i32
   %t105 = zext i32 %t104 to i64
   %t106 = inttoptr i64 %t105 to i8*
-  %t107 = call i1 @after(i8* %t103, i8* %t106, i32 0, i32 0)
+  %t107 = call i1 @after(i8* %t103, i8* %t106, i32 0, i32 -1)
   %t108 = getelementptr [5 x i8], [5 x i8]* @.str.0, i64 0, i64 0
   %t109 = getelementptr [6 x i8], [6 x i8]* @.str.1, i64 0, i64 0
   %t110 = select i1 %t107, i8* %t108, i8* %t109

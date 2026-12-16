@@ -115,6 +115,26 @@ kept in step by hand; the mirror carries a comment saying so.
 - ⬜ Derive the parser's set from `std/core.az` instead of mirroring it, or add
   a test that fails when the two drift
 
+### 2.3 A foreign name is the symbol, whatever it is
+
+A function under any target but `Compiler` is the one that is linked or
+imported, even when the compiler has a builtin of the same name:
+
+```azora
+bridge .C {
+    func ord(s: String): Int      // calls C's `ord`, not the compiler's
+}
+```
+
+The standard library's own uses of `ord` still reach the compiler's. The same
+holds when a module the program imports declares the function, and when only its
+symbol has the name (`func "ord" measured(s: String): Int`); there `ord` itself
+is the standard one wherever the foreign one is not in scope. Text
+passed to such a function is never taken to be only read: the callee may keep
+it, so the caller does not free it after the call. The math functions are the
+exception: one declared by its C name, with C's all-`Double` signature, is the
+routine every backend runs (§5).
+
 ---
 
 ## 3. The block form
@@ -260,8 +280,8 @@ link-time symbol natively and a host import in the browser.
 
 ### 5.1 Interpreter
 
-A table of built-in implementations, looked up by name and then by the name's
-last underscore-separated segment - so `std__math__sqrt` finds `sqrt`. It covers
+A table of built-in implementations, looked up by name and then by the name
+without its scope - so `std__math__sqrt` finds `sqrt`. It covers
 the C-math surface (`sin`, `sqrt`, `pow`, …) and the libm spellings (`fabs`,
 `fmod`, `atan2`, `hypot`, …) so that a `bridge .C` naming the C function still
 runs under the interpreter. The eighteen correctly rounded functions of
@@ -276,8 +296,8 @@ the call.
   a call to it. `sqrt` therefore needs no hand-written C shim. The eighteen
   correctly rounded functions are not declared: their calls go to
   `@rm.<name>`, defined in the module from the shared routine.
-- The string primitives (`stringLength`, `charAt`, `substring`, …) are emitted as
-  runtime helpers, so their `declare` is skipped.
+- The `Compiler` target's string primitives (`stringLength`, `charAt`,
+  `substring`, …) are emitted as runtime helpers, so their `declare` is skipped.
 - Everything else becomes a plain `declare`, left to the linker.
 
 ### 5.3 WebAssembly

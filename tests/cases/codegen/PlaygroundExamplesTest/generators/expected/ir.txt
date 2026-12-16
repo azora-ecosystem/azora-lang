@@ -12,6 +12,7 @@ func main(): Unit {
 
 pack Sequence {
     items: __std_container_list_ArrayList
+    __drop_T: Int
 }
 
 func Sequence_size(self: Sequence): Int {
@@ -29,19 +30,20 @@ func sequence(produce: SequenceScope.() -> Unit, __drop_T: Int): Sequence {
     defer {
         __purge(produce)
     }
-    var builder: SequenceScope = SequenceScope(__std_container_list_arrayListOf([], __drop_T))
+    var builder: SequenceScope = SequenceScope(__std_container_list_arrayListOf([], __drop_T), __drop_T)
     defer {
         __purge(builder)
     }
     scope {
         produce(builder)
     }
-    fin __owner_return_0: Sequence = Sequence(__take(builder.items))
+    fin __owner_return_0: Sequence = Sequence(__take(builder.items), __drop_T)
     return __owner_return_0
 }
 
 pack SequenceScope {
     items: __std_container_list_ArrayList
+    __drop_T: Int
 }
 
 func SequenceScope_yield(builder: SequenceScope, value: Any): Unit {
@@ -134,7 +136,7 @@ func __std_container_list_ArrayList_get(self: __std_container_list_ArrayList, in
 
 func __std_container_list_ArrayList_contains(self: __std_container_list_ArrayList, element: Any): Bool {
     for i in 0..<self._size {
-        if (self._data[i] == element) {
+        if __witness_same(self.__drop_T, self._data[i], element) {
             return true
         }
     }
@@ -143,7 +145,7 @@ func __std_container_list_ArrayList_contains(self: __std_container_list_ArrayLis
 
 func __std_container_list_ArrayList_indexOf(self: __std_container_list_ArrayList, element: Any): Int {
     for i in 0..<self._size {
-        if (self._data[i] == element) {
+        if __witness_same(self.__drop_T, self._data[i], element) {
             return i
         }
     }
@@ -153,7 +155,7 @@ func __std_container_list_ArrayList_indexOf(self: __std_container_list_ArrayList
 func __std_container_list_ArrayList_lastIndexOf(self: __std_container_list_ArrayList, element: Any): Int {
     var result: Int = -1
     for i in 0..<self._size {
-        if (self._data[i] == element) {
+        if __witness_same(self.__drop_T, self._data[i], element) {
             result = i
         }
     }
@@ -398,4 +400,8 @@ bridge func ord(value: Char): Int
 func __witness_clone(__descriptor: Int, __slot0: Any): Any {
     __panic("no Clone witness for this generic value")
     return __null
+}
+
+func __witness_same(__descriptor: Int, __slot0: Any, __slot1: Any): Bool {
+    return (__slot0 == __slot1)
 }

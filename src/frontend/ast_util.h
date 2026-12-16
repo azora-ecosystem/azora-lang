@@ -27,6 +27,9 @@ std::string displayName(const TypeRef& type);
 /** TypeAnnotation.Explicit.name. */
 inline std::string annotationName(const TypeAnnotation& a) { return displayName(a.ref); }
 
+/** Whether [bridge] is provided from outside - a C library, the host - and not by the compiler. */
+bool isForeign(const TopLevelBridge& bridge);
+
 /** The one variadic parameter of [decl], or none. */
 std::optional<std::string> variadicParamOf(const TypeFunctionDecl& decl);
 

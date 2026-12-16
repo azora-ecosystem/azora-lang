@@ -8,7 +8,7 @@ func area(s: Shape): Int {
         Shape.Rect(w,h) -> {
             return (w * h)
         }
-        Shape("Empty") -> {
+        Shape.Empty() -> {
             return 0
         }
     }

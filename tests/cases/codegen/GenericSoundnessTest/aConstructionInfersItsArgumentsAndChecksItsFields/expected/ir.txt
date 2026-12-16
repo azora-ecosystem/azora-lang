@@ -15,7 +15,7 @@ func first(b: Box, __witness_T: Int, __drop_T: Int): Any {
 }
 
 func main(): Unit {
-    fin p: Pair = Pair(1, ["s"], 0, 0)
+    fin p: Pair = Pair(1, ["s"], 0, -1)
     defer {
         __purge(p)
     }

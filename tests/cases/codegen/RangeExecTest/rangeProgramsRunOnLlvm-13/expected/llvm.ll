@@ -242,7 +242,7 @@ owner.qualified.5:
   %t74 = getelementptr %struct.Range, %struct.Range* %t63, i32 0, i32 4
   store i32 3, i32* %t74
   %t75 = getelementptr %struct.Range, %struct.Range* %t63, i32 0, i32 5
-  store i32 0, i32* %t75
+  store i32 -4, i32* %t75
   %t76 = icmp ne %struct.Range* %t63, null
   br i1 %t76, label %owner.qualify.6, label %owner.qualified.7
 owner.qualify.6:
@@ -278,7 +278,7 @@ owner.qualified.7:
   %t97 = getelementptr %struct.Range, %struct.Range* %t92, i32 0, i32 4
   store i32 4, i32* %t97
   %t98 = getelementptr %struct.Range, %struct.Range* %t92, i32 0, i32 5
-  store i32 0, i32* %t98
+  store i32 -5, i32* %t98
   %t99 = icmp ne %struct.Range* %t92, null
   br i1 %t99, label %owner.qualify.8, label %owner.qualified.9
 owner.qualify.8:
@@ -449,7 +449,7 @@ owner.qualified.19:
   %t202 = getelementptr %struct.Range, %struct.Range* %t197, i32 0, i32 4
   store i32 4, i32* %t202
   %t203 = getelementptr %struct.Range, %struct.Range* %t197, i32 0, i32 5
-  store i32 0, i32* %t203
+  store i32 -5, i32* %t203
   %t204 = icmp ne %struct.Range* %t197, null
   br i1 %t204, label %owner.qualify.20, label %owner.qualified.21
 owner.qualify.20:

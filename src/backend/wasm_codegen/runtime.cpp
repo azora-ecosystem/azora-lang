@@ -203,6 +203,17 @@ const std::string& WasmCodegen::rtStrEq() {
 }
 
 // static
+const std::string& WasmCodegen::rtNullableStrEq() {
+    static const std::string text = R"WAT(
+  (func $__nullable_str_eq (param $a i32) (param $b i32) (result i32)
+    (if (result i32) (i32.or (i32.eqz (local.get $a)) (i32.eqz (local.get $b)))
+      (then (i32.eq (local.get $a) (local.get $b)))
+      (else (call $__str_eq (local.get $a) (local.get $b)))))
+)WAT";
+    return text;
+}
+
+// static
 const std::string& WasmCodegen::rtIsCheck() {
     static const std::string text = R"WAT(
   (func $__isCheck (param $slot i32) (param $tag i32) (result i32)

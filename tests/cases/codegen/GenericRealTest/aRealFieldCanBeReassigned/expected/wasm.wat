@@ -289,7 +289,7 @@
     (local.set $b (block (result i32)
       (local.set $__t0 (call $__alloc (i32.const 16)))
       (i64.store (i32.add (local.get $__t0) (i32.const 0)) (i64.reinterpret_f64 (f64.const 0.0)))
-      (i32.store (i32.add (local.get $__t0) (i32.const 8)) (i32.const 0))
+      (i32.store (i32.add (local.get $__t0) (i32.const 8)) (i32.const -1))
       (local.get $__t0)))
     (local.set $__defer_0 (i32.add (local.get $__defer_0) (i32.const 1)))
     (i64.store (i32.add (local.get $b) (i32.const 0)) (i64.reinterpret_f64 (f64.const 7.25)))

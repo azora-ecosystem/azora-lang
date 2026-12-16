@@ -103,6 +103,20 @@
     (memory.copy (i32.add (local.get $p) (i32.const 4)) (i32.add (local.get $s) (i32.const 4)) (local.get $len))
     (local.get $p))
 
+  (func $__str_eq (param $a i32) (param $b i32) (result i32)
+    (local $la i32) (local $i i32)
+    (local.set $la (i32.load (local.get $a)))
+    (if (i32.ne (local.get $la) (i32.load (local.get $b))) (then (return (i32.const 0))))
+    (local.set $i (i32.const 0))
+    (block $c (loop $l
+      (br_if $c (i32.ge_s (local.get $i) (local.get $la)))
+      (if (i32.ne (i32.load8_u (i32.add (i32.add (local.get $a) (i32.const 4)) (local.get $i)))
+                  (i32.load8_u (i32.add (i32.add (local.get $b) (i32.const 4)) (local.get $i))))
+        (then (return (i32.const 0))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $l)))
+    (i32.const 1))
+
   (func $__digits_to_str (param $x i64) (param $neg i32) (result i32)
     (local $len i32) (local $y i64) (local $p i32) (local $i i32)
     (if (i64.eqz (local.get $x))
@@ -736,63 +750,63 @@
   (func $_fail (param $name i32)
     (local $__t0 i32)
     (local.set $__t0 (local.get $name))
-    (if (i32.eq (local.get $__t0) (i32.const 1172))
+    (if (call $__str_eq (local.get $__t0) (i32.const 1172))
       (then
         (global.set $__azora_err (i64.extend_i32_s (i32.const 1172)))
         (global.set $__azora_failed (i32.const 1))
         (return)
       )
       (else
-        (if (i32.eq (local.get $__t0) (i32.const 1184))
+        (if (call $__str_eq (local.get $__t0) (i32.const 1184))
           (then
             (global.set $__azora_err (i64.extend_i32_s (i32.const 1184)))
             (global.set $__azora_failed (i32.const 1))
             (return)
           )
           (else
-            (if (i32.eq (local.get $__t0) (i32.const 1204))
+            (if (call $__str_eq (local.get $__t0) (i32.const 1204))
               (then
                 (global.set $__azora_err (i64.extend_i32_s (i32.const 1204)))
                 (global.set $__azora_failed (i32.const 1))
                 (return)
               )
               (else
-                (if (i32.eq (local.get $__t0) (i32.const 1224))
+                (if (call $__str_eq (local.get $__t0) (i32.const 1224))
                   (then
                     (global.set $__azora_err (i64.extend_i32_s (i32.const 1224)))
                     (global.set $__azora_failed (i32.const 1))
                     (return)
                   )
                   (else
-                    (if (i32.eq (local.get $__t0) (i32.const 1244))
+                    (if (call $__str_eq (local.get $__t0) (i32.const 1244))
                       (then
                         (global.set $__azora_err (i64.extend_i32_s (i32.const 1244)))
                         (global.set $__azora_failed (i32.const 1))
                         (return)
                       )
                       (else
-                        (if (i32.eq (local.get $__t0) (i32.const 1260))
+                        (if (call $__str_eq (local.get $__t0) (i32.const 1260))
                           (then
                             (global.set $__azora_err (i64.extend_i32_s (i32.const 1260)))
                             (global.set $__azora_failed (i32.const 1))
                             (return)
                           )
                           (else
-                            (if (i32.eq (local.get $__t0) (i32.const 1284))
+                            (if (call $__str_eq (local.get $__t0) (i32.const 1284))
                               (then
                                 (global.set $__azora_err (i64.extend_i32_s (i32.const 1284)))
                                 (global.set $__azora_failed (i32.const 1))
                                 (return)
                               )
                               (else
-                                (if (i32.eq (local.get $__t0) (i32.const 1300))
+                                (if (call $__str_eq (local.get $__t0) (i32.const 1300))
                                   (then
                                     (global.set $__azora_err (i64.extend_i32_s (i32.const 1300)))
                                     (global.set $__azora_failed (i32.const 1))
                                     (return)
                                   )
                                   (else
-                                    (if (i32.eq (local.get $__t0) (i32.const 1316))
+                                    (if (call $__str_eq (local.get $__t0) (i32.const 1316))
                                       (then
                                         (global.set $__azora_err (i64.extend_i32_s (i32.const 1316)))
                                         (global.set $__azora_failed (i32.const 1))
@@ -1035,7 +1049,7 @@
       (loop $loop_1
         (br_if $brk_1 (i32.eqz (block (result i32) (local.set $i (i32.wrap_i64 (local.get $__range_cursor_0))) (i64.lt_s (local.get $__range_cursor_0) (local.get $__range_bound_0)))))
         (block $cont_1
-          (if (i64.eq (i64.load (i32.add (i32.load (i32.add (local.get $self) (i32.const 0))) (i32.mul (local.get $i) (i32.const 8)))) (local.get $element))
+          (if (call $__witness_same (i32.load (i32.add (local.get $self) (i32.const 12))) (i64.load (i32.add (i32.load (i32.add (local.get $self) (i32.const 0))) (i32.mul (local.get $i) (i32.const 8)))) (local.get $element))
             (then
               (return (i32.const 1))
             ))
@@ -1059,7 +1073,7 @@
       (loop $loop_1
         (br_if $brk_1 (i32.eqz (block (result i32) (local.set $i (i32.wrap_i64 (local.get $__range_cursor_0))) (i64.lt_s (local.get $__range_cursor_0) (local.get $__range_bound_0)))))
         (block $cont_1
-          (if (i64.eq (i64.load (i32.add (i32.load (i32.add (local.get $self) (i32.const 0))) (i32.mul (local.get $i) (i32.const 8)))) (local.get $element))
+          (if (call $__witness_same (i32.load (i32.add (local.get $self) (i32.const 12))) (i64.load (i32.add (i32.load (i32.add (local.get $self) (i32.const 0))) (i32.mul (local.get $i) (i32.const 8)))) (local.get $element))
             (then
               (return (local.get $i))
             ))
@@ -1085,7 +1099,7 @@
       (loop $loop_1
         (br_if $brk_1 (i32.eqz (block (result i32) (local.set $i (i32.wrap_i64 (local.get $__range_cursor_0))) (i64.lt_s (local.get $__range_cursor_0) (local.get $__range_bound_0)))))
         (block $cont_1
-          (if (i64.eq (i64.load (i32.add (i32.load (i32.add (local.get $self) (i32.const 0))) (i32.mul (local.get $i) (i32.const 8)))) (local.get $element))
+          (if (call $__witness_same (i32.load (i32.add (local.get $self) (i32.const 12))) (i64.load (i32.add (i32.load (i32.add (local.get $self) (i32.const 0))) (i32.mul (local.get $i) (i32.const 8)))) (local.get $element))
             (then
               (local.set $result (local.get $i))
             ))
@@ -1655,6 +1669,17 @@
     (drop (block (result i32) (drop (i32.const 1356)) unreachable))
     (return (i64.const 0 (; null ;)))
   )
+  (func $__witness_same (param $__descriptor i32) (param $__slot0 i64) (param $__slot1 i64) (result i32)
+    (local $__typed0_0 i32)
+    (local $__typed0_1 i32)
+    (if (i32.eq (local.get $__descriptor) (i32.const -1))
+      (then
+        (local.set $__typed0_0 (i32.wrap_i64 (local.get $__slot0)))
+        (local.set $__typed0_1 (i32.wrap_i64 (local.get $__slot1)))
+        (return (call $__str_eq (local.get $__typed0_0) (local.get $__typed0_1)))
+      ))
+    (return (i64.eq (local.get $__slot0) (local.get $__slot1)))
+  )
   (func $__closure_0 (param $__env i32)
   )
   (func $__closure_1 (param $__env i32)
@@ -1819,4 +1844,5 @@
   (export "_lastAtMost" (func $_lastAtMost))
   (export "__ctor_std_container_list_ArrayList_1" (func $__ctor_std_container_list_ArrayList_1))
   (export "__witness_clone" (func $__witness_clone))
+  (export "__witness_same" (func $__witness_same))
 )

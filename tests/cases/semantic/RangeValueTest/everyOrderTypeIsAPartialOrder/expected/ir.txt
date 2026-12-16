@@ -18,7 +18,7 @@ func main(): Unit {
     print(" ")
     print(lesser('a', 'b', 2, 0))
     print(" ")
-    print(lesser("b", "c", 3, 0))
+    print(lesser("b", "c", 3, -4))
     print(" ")
     print(lesser(__temporaryUnlessReturned(P(one)), __temporaryUnlessReturned(P(2)), 4, 5).v)
     print(" ")

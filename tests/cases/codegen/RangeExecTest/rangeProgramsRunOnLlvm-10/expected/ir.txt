@@ -11,8 +11,8 @@ func main(): Unit {
         zero = (zero + 0.0)
     }
     fin nan: Double = (zero / zero)
-    println(Range_oper_eq_eq_atRange(__temporary(Range(nan, 1.0, true, false, 1, 0)), __temporary(Range(nan, 1.0, true, false, 1, 0))))
-    println(Range_oper_eq_eq_atRange(__temporary(Range("a", "m", true, false, 2, 0)), __temporary(Range("a", "m", true, false, 2, 0))))
+    println(Range_oper_eq_eq_atRange(__temporary(Range(nan, 1.0, true, false, 1, -2)), __temporary(Range(nan, 1.0, true, false, 1, -2))))
+    println(Range_oper_eq_eq_atRange(__temporary(Range("a", "m", true, false, 2, -3)), __temporary(Range("a", "m", true, false, 2, -3))))
 }
 
 func Int_unit(self: Int): Int {

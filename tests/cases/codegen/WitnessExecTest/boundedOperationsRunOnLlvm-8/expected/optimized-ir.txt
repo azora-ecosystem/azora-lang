@@ -25,8 +25,8 @@ func main(): Unit {
     }
     fin nan: Float = (zero / zero)
     println(true)
-    println(within(1.0, nan, 3.0, 0, 0))
-    println(within("a", "m", "z", 1, 0))
+    println(within(1.0, nan, 3.0, 0, -1))
+    println(within("a", "m", "z", 1, -2))
     println(false)
     fin bigger: P = P((one + 1))
     defer {
@@ -38,7 +38,7 @@ func main(): Unit {
     }
     println(lesser(__isolated(bigger), __isolated(smaller), 2, 3).v)
     println(lesser('b', 'a', 3, 0))
-    println(after(nan, 1.0, 0, 0))
+    println(after(nan, 1.0, 0, -1))
     println(true)
 }
 

@@ -20,7 +20,7 @@ func main(): Unit {
         __purge(b)
     }
     println((first(b, 0, 0) + first(__temporary(Box(7, 0)), 0, 0)))
-    println((first(__temporary(Box(2.5, 0)), 1, 0) + 1.0))
+    println((first(__temporary(Box(2.5, -2)), 1, -2) + 1.0))
 }
 
 func _doubleText(value: Double): String {

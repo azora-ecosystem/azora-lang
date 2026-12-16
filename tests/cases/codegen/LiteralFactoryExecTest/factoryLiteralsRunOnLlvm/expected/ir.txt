@@ -20,7 +20,7 @@ func width(bag: Bag): Int {
 }
 
 func halves(): Bag {
-    return Bag__ctor.brackets([0.5, 1.5, 2.5], 0, 0)
+    return Bag__ctor.brackets([0.5, 1.5, 2.5], 0, -1)
 }
 
 func main(): Unit {

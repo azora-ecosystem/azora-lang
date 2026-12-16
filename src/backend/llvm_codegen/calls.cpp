@@ -7,6 +7,7 @@
 #include "base/failure.h"
 #include "base/text.h"
 #include "ir/mangling.h"
+#include "ir/text_cleanup.h"
 
 namespace azora {
 
@@ -224,7 +225,8 @@ std::string LlvmCodegen::emitCallValue(const IrExprCall& expr) {
             const IrExpr& argument = expr.args[index];
             IrType type = index < expected.size() ? expected[index] : typeOf(argument);
             std::string emitted = emitExpr(argument);
-            std::string value = coerceNumeric(emitted, typeOf(argument), type);
+            bool looksOnly = seenThroughView(typeOf(argument), type) && specViews.closuresLookOnly((int32_t)index);
+            std::string value = emitArgument(emitted, typeOf(argument), type, looksOnly);
             callArgs += ", " + mapType(type) + " " + value;
         }
         if (irIs<IrTypeUnit>(expr.type) || irIs<IrTypeNothing>(expr.type)) {
@@ -380,6 +382,11 @@ std::string LlvmCodegen::emitCallValue(const IrExprCall& expr) {
         return emitStructCtor(*ctor);
     }
     if (expr.name == "__take") return emitOwnershipTake(single(expr.args));
+    if (expr.name == TextCleanup::FREE_TEXT) {
+        std::string text = emitExpr(single(expr.args));
+        freeBuilt(text);
+        return "void";
+    }
     if (expr.name == "__purge") {
         const IrExpr& value = single(expr.args);
         IrType type = typeOf(value);
@@ -453,7 +460,9 @@ std::string LlvmCodegen::emitCallValue(const IrExprCall& expr) {
         } else {
             std::string emitted = emitExpr(arg);
             if (!native) qualifyConcreteOwnership(emitted, argType);
-            std::string value = asArgument(expr.name, (int32_t)i, [&] { return coerceNumeric(emitted, argType, paramType); });
+            std::string value = asArgument(expr.name, (int32_t)i, [&] {
+                return emitArgument(emitted, argType, paramType, !native && specViews.looksOnly(expr.name, (int32_t)i));
+            });
             piece = (native ? nativeParameterType(paramType) : mapType(paramType)) + " " + value;
         }
         if (i > 0) args += ", ";
@@ -1039,7 +1048,7 @@ std::string LlvmCodegen::stringifyValue(const std::string& raw, const IrType& ty
 LlvmCodegen::TextPiece LlvmCodegen::textOf(const IrExpr& expr) {
     if (const IrExprStringTemplate* t = as<IrExprStringTemplate>(expr)) return templateText(*t);
     if (const IrExprBinary* b = as<IrExprBinary>(expr); b && concatenates(*b)) return concatText(*b);
-    if (buildsText(expr)) {
+    if (TextCleanup::buildsText(expr)) {
         std::string text = emitExpr(expr);
         return TextPiece{text, text};
     }

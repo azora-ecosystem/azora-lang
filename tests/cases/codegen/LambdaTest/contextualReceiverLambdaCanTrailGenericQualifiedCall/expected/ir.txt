@@ -18,7 +18,7 @@ func run(fallback: Any, action: Context.() -> Any, __drop_T: Int): Any {
 }
 
 func main(): Unit {
-    println(run("", { context: Context -> ... }, 0))
+    println(run("", { context: Context -> ... }, -1))
 }
 
 enum Compare {

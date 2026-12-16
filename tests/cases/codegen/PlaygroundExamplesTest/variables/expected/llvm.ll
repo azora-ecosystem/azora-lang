@@ -41,6 +41,8 @@ entry:
   call void @__azora_free(i8* %t15)
   %t17 = call i32 @puts(i8* %t16)
   call void @__azora_free(i8* %t16)
+  %t18 = load i8*, i8** %loc2.greeting
+  call void @__azora_free(i8* %t18)
   ret i32 0
 }
 

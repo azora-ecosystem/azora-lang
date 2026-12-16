@@ -1,0 +1,6 @@
+failure
+errors:
+- line 12: cannot take 'x' - 'x' is a borrow of 'a', which owns nothing; take the owner instead, or declare 'x' by ownership so there is something to give away
+diagnostics:
+- AZ-CMP-9000 ERROR BORROWING memory-main:246-247
+  cannot take 'x' - 'x' is a borrow of 'a', which owns nothing; take the owner instead, or declare 'x' by ownership so there is something to give away

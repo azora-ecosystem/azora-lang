@@ -1,0 +1,13 @@
+import std.io
+
+scope host {
+    bridge .C {
+        func sqrt(x: Double): Double
+        func sin(x: Double): Double
+    }
+}
+
+func main() {
+    println(host::sqrt(16.0))
+    println(host::sin(0.0))
+}

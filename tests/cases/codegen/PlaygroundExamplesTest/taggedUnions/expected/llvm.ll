@@ -56,12 +56,11 @@ when_body.3:
   ret i32 %t33
 when_next.4:
   %t34 = getelementptr [6 x i8], [6 x i8]* @.str.2, i64 0, i64 0
-  %t35 = call i8* @__azora_alloc(i64 8)
-  call void @__azora_set_drop(i8* %t35, void (i8*, i64)* @__azora_drop_variant_0, i64 1)
-  %t36 = bitcast i8* %t35 to i8**
-  store i8* %t34, i8** %t36
-  %t37 = icmp eq i8* %t1, %t35
-  br i1 %t37, label %when_body.5, label %when_next.6
+  %t35 = bitcast i8* %t1 to i8**
+  %t36 = load i8*, i8** %t35
+  %t37 = call i32 @strcmp(i8* %t36, i8* %t34)
+  %t38 = icmp eq i32 %t37, 0
+  br i1 %t38, label %when_body.5, label %when_next.6
 when_body.5:
   ret i32 0
 when_next.6:

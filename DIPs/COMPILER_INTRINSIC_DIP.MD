@@ -131,9 +131,10 @@ The LLVM path matters: `scope std { bridge func sqrt(…) }` mangles to
 shim, the compiler declares the libm function and *defines* the mangled name as
 a call to it. Nothing has to be linked beyond libm.
 
-Matching is by the name's last underscore-separated segment, its arity, and an
-all-`Double` signature. An unrelated user extern called `log` with a different
-signature keeps its own linkage. `powr` is Azora's real-exponent power, the
+Matching is by the name without its scope (`std__math__sqrt` is `sqrt`), its
+arity, and an all-`Double` signature. An unrelated user extern called `log`
+with a different signature keeps its own linkage, and so does one with
+underscores of its own: a library's `wave_sin` is not `sin`. `powr` is Azora's real-exponent power, the
 correctly rounded `pow`. A correctly rounded function is never declared: calls
 go to `@rm.<name>`, which the compiler defines from the shared routine, and the
 mangled symbol calls the same routine.
@@ -322,8 +323,10 @@ has no fields the compiler owns, so field-wise reasoning would be a guess.
 
 ## 7. Rules
 
-1. An intrinsic is recognised by name. It is not resolved through a module and
-   cannot be shadowed.
+1. An intrinsic is recognised by name, not resolved through a module. A
+   function the program writes under that name, or declares in a foreign bridge
+   (`BRIDGE_DIP.MD` §2.3), is the program's. A foreign bridge to a math function
+   by its C name and signature is the one exception: it gets the routine of §2.2.
 2. A declared intrinsic is a `bridge func` targeting `Compiler`, carrying a full
    signature and documentation.
 3. An internal intrinsic is `__`-prefixed and never appears in source.

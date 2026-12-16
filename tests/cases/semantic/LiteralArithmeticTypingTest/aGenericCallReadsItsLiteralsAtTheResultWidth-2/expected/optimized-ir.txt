@@ -7,7 +7,7 @@ func main(): Unit {
     println((same(7, 0) + same((1 << 40), 0)))
     println((same((1 << 40), 0) > 7))
     println((7 < same(5000000000, 0)))
-    println((same(0.30000000000000004, 0) == 0.30000000000000004))
+    println((same(0.30000000000000004, -1) == 0.30000000000000004))
 }
 
 enum Compare {

@@ -23,13 +23,13 @@ func apply(value: Any, f: (Any) -> Any, __drop_T: Int, __drop_R: Int): Any {
 
 func main(): Unit {
     fin d: Double = 1.5
-    println(twice(d, 3, 0))
+    println(twice(d, 3, -1))
     println(1.5)
     fin wide: Long = 5
     println(same(wide, 3, 0))
     println(same(3, wide, 0))
-    println(sumAll(d, __temporary([1, 2, 3]), 0))
-    println(narrowBy(d, 70, 0))
+    println(sumAll(d, __temporary([1, 2, 3]), -1))
+    println(narrowBy(d, 70, -1))
     println(apply(3, { x: Int -> ... }, 0, 0))
 }
 

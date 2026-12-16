@@ -39,7 +39,7 @@ entry:
   %t7 = getelementptr %struct.Keyframe, %struct.Keyframe* %t3, i32 0, i32 1
   store i8* %t6, i8** %t7
   %t8 = getelementptr %struct.Keyframe, %struct.Keyframe* %t3, i32 0, i32 2
-  store i32 0, i32* %t8
+  store i32 -1, i32* %t8
   %t9 = getelementptr %struct.Keyframe, %struct.Keyframe* null, i32 1
   %t10 = ptrtoint %struct.Keyframe* %t9 to i64
   %t11 = call i8* @__azora_alloc(i64 %t10)
@@ -52,7 +52,7 @@ entry:
   %t16 = getelementptr %struct.Keyframe, %struct.Keyframe* %t12, i32 0, i32 1
   store i8* %t15, i8** %t16
   %t17 = getelementptr %struct.Keyframe, %struct.Keyframe* %t12, i32 0, i32 2
-  store i32 0, i32* %t17
+  store i32 -1, i32* %t17
   %t18 = call i8* @__azora_alloc(i64 24)
   call void @__azora_set_drop(i8* %t18, void (i8*, i64)* @__azora_drop_array_1, i64 1)
   %t19 = bitcast i8* %t18 to i64*
@@ -92,7 +92,7 @@ index_ok.0:
   %t41 = getelementptr %struct.Keyframe, %struct.Keyframe* %t37, i32 0, i32 1
   store i8* %t40, i8** %t41
   %t42 = getelementptr %struct.Keyframe, %struct.Keyframe* %t37, i32 0, i32 2
-  store i32 0, i32* %t42
+  store i32 -1, i32* %t42
   %t43 = load %struct.Keyframe*, %struct.Keyframe** %t33, align 1
   %t44 = load i8*, i8** %loc0.keys
   %t45 = getelementptr i8, i8* %t44, i64 -16
@@ -133,7 +133,7 @@ index_ok.4:
   %t67 = getelementptr %struct.Keyframe, %struct.Keyframe* %t63, i32 0, i32 1
   store i8* %t66, i8** %t67
   %t68 = getelementptr %struct.Keyframe, %struct.Keyframe* %t63, i32 0, i32 2
-  store i32 0, i32* %t68
+  store i32 -1, i32* %t68
   %t69 = load %struct.Keyframe*, %struct.Keyframe** %t59, align 1
   %t70 = load i8*, i8** %loc0.keys
   %t71 = getelementptr i8, i8* %t70, i64 -16

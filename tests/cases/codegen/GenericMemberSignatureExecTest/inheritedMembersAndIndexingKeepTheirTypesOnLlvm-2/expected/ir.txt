@@ -16,19 +16,19 @@ func Slot_index(self: Slot, index: Int, __member_witness_0: Int): Any {
 }
 
 func main(): Unit {
-    var text: Sink = Slot("hi", 0)
+    var text: Sink = Slot("hi", -1)
     defer {
         __purge(text)
     }
     println(text.read(0))
     text.write("bye")
     println(text.read(0))
-    fin number: Slot = Slot(2.5, 0)
+    fin number: Slot = Slot(2.5, -2)
     defer {
         __purge(number)
     }
     println(Slot_index(number, 0, 1))
-    fin word: Slot = Slot("indexed", 0)
+    fin word: Slot = Slot("indexed", -1)
     defer {
         __purge(word)
     }

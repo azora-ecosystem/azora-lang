@@ -30,19 +30,19 @@ func forwarded(a: Any, b: Any, __witness_T: Int, __drop_T: Int): Bool {
 }
 
 func main(): Unit {
-    fin b: Box = Box("ab", 0, 0)
+    fin b: Box = Box("ab", 0, -1)
     defer {
         __purge(b)
     }
     println(Box_same(b, "ab"))
     println((Box_code(b) == "ab".hash))
-    println(sameHash("xy", "xy", 0, 0))
+    println(sameHash("xy", "xy", 0, -1))
     println(sameHash(3, 4, 1, 0))
     println(true)
     println(equalAll(__temporary(Key(1, 2)), __temporary(Key(1, 2)), 2, 3))
     println(equalAll(__temporary(Key(1, 2)), __temporary(Key(2, 1)), 2, 3))
     println(Box_same(__temporary(Box(Key(5, 6), 2, 3)), __temporary(Key(5, 6))))
-    println(forwarded("mn", "mn", 0, 0))
+    println(forwarded("mn", "mn", 0, -1))
 }
 
 enum Compare {

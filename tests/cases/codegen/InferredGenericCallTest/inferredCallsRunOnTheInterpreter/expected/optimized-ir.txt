@@ -11,11 +11,11 @@ func pairOf(a: Any, b: Any, __drop_A: Int, __drop_B: Int): Pair {
 }
 
 func main(): Unit {
-    fin p: Pair = pairOf(1, "two", 0, 0)
+    fin p: Pair = pairOf(1, "two", 0, -1)
     defer {
         __purge(p)
     }
-    fin q: Pair = pairOf(3, "four", 0, 0)
+    fin q: Pair = pairOf(3, "four", 0, -1)
     defer {
         __purge(q)
     }

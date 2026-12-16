@@ -435,9 +435,10 @@ IrType IrGenerator::resolveTypeAnnotation(const TypeAnnotation& ann, const IrExp
 /**
  * The value of every field of [structType], in field order: what [supplied] gave
  * it, or its own default, lowered with the earlier fields bound to their values.
+ * A default is the pack's own code: [drops] describes the pack's type parameters.
  */
 std::vector<IrExpr> IrGenerator::loweredFieldValues(const StructType& structType, const std::vector<Expr>& supplied,
-                                                    const std::vector<IrType>& typeArgs /*= {}*/) {
+                                                    const std::vector<IrType>& typeArgs /*= {}*/, const OrderedMap<std::string, IrExpr>& drops /*= {}*/) {
     std::optional<OrderedMap<std::string, IrExpr>> saved = constructionBindings;
     struct Restore {
         IrGenerator& self;
@@ -454,7 +455,8 @@ std::vector<IrExpr> IrGenerator::loweredFieldValues(const StructType& structType
         // A field declared as a type parameter takes the call's argument for it.
         IrType type = field.typeParamIndex >= 0 && (size_t)field.typeParamIndex < typeArgs.size() ? typeArgs[(size_t)field.typeParamIndex] : field.type;
         Expr source = given ? given : field.default_ ? field.default_ : Expr(make(arena, ExprNullLiteral{}));
-        IrExpr lowered = coerceToFloat(lowerExpr(source), type);
+        IrExpr held = given ? lowerExpr(source) : defaulting(field.typeRef, drops, [&] { return lowerExpr(source); });
+        IrExpr lowered = coerceToFloat(held, type);
         IrExpr value = is<TypeRefReference>(field.typeRef) ? lowered : withImplicitCopy(source, lowered);
         values.push_back(value);
         bindings.set(field.name, value);
@@ -500,8 +502,15 @@ IrExpr IrGenerator::lowerInferredMember(const ExprInferredMember& expr, const st
     return lowerExpr(make(arena, std::move(m)));
 }
 
-/** Lowers a default-argument expression at a call site; a bare name of a literal constant becomes that literal. */
-IrExpr IrGenerator::lowerDefaultArgument(const Expr& defaultValue, const IrType& paramType) {
+/**
+ * Lowers the default of [func]'s parameter [parameter] at a call that leaves it
+ * out; a bare name of a literal constant becomes that literal. [drops]
+ * describes the type parameters the declaration names.
+ */
+IrExpr IrGenerator::lowerDefaultArgument(const Expr& defaultValue, const FunctionSymbol& func, size_t parameter,
+                                         const OrderedMap<std::string, IrExpr>& drops) {
+    const IrType& paramType = func.params[parameter].second;
+    TypeRef declared = func.paramTypeRefs.size() == func.params.size() ? func.paramTypeRefs[parameter] : TypeRef{};
     // `phase: Phase = .Render` - the parameter's own type is what the dot meant.
     if (const ExprInferredMember* m = as<ExprInferredMember>(defaultValue)) {
         std::optional<std::string> owner;
@@ -509,12 +518,12 @@ IrExpr IrGenerator::lowerDefaultArgument(const Expr& defaultValue, const IrType&
         else if (const IrTypeNullable* nl = irAs<IrTypeNullable>(paramType)) {
             if (const IrTypeNamed* inner = irAs<IrTypeNamed>(nl->inner)) owner = inner->name;
         }
-        if (owner) return lowerInferredMember(*m, owner);
+        if (owner) return defaulting(declared, drops, [&] { return lowerInferredMember(*m, owner); });
     }
     if (const ExprIdentifier* id = as<ExprIdentifier>(defaultValue)) {
         if (const IrExpr* constant = constantLiterals.get(id->name)) return *constant;
     }
-    IrExpr lowered = lowerExpr(defaultValue);
+    IrExpr lowered = defaulting(declared, drops, [&] { return lowerExpr(defaultValue); });
     // A default that still came out untyped would be emitted as an opaque pointer.
     if (const IrExprVar* v = as<IrExprVar>(lowered); v && irIs<IrTypeAny>(v->type) && !irIs<IrTypeAny>(paramType)) {
         if (const IrExpr* constant = constantLiterals.get(v->name)) return *constant;

@@ -1,0 +1,37 @@
+circle true false false true
+case true true false true false
+size true false false
+real true false
+zero true nan false
+float true false
+text true false true
+mixed true false
+own true false
+derived true false
+nested true false true
+tuple true false
+array true false
+list true false
+maybe text true false true
+maybe own true false true
+maybe inner true false
+tree true false
+declared true false true
+optional true false false true false
+optional and not true true false true false
+when dot circle 2 blank other
+when value nothing wanted circle 2 other
+when maybe absent dot circle 2 other
+when late circle 2 dot first absent other
+when expression 1 2 3
+generic true false false true false
+generic optional true false true
+generic declared true false
+option text true false false
+option int true false true
+contains true false true false true
+index 1 2 -1
+options true false true false
+pack true false
+tuple of true false
+array of true

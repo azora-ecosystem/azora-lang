@@ -22,7 +22,7 @@
     (drop (block (result i32) (call $print_i64 (i64.add (call $same (i64.const 7) (i32.const 0)) (call $same (i64.shl (i64.const 1) (i64.const 40)) (i32.const 0)))) (i32.const 0)))
     (drop (block (result i32) (call $print_bool (i64.gt_s (call $same (i64.shl (i64.const 1) (i64.const 40)) (i32.const 0)) (i64.const 7))) (i32.const 0)))
     (drop (block (result i32) (call $print_bool (i64.lt_s (i64.const 7) (call $same (i64.const 5000000000) (i32.const 0)))) (i32.const 0)))
-    (drop (block (result i32) (call $print_bool (f64.eq (f64.reinterpret_i64 (call $same (i64.reinterpret_f64 (f64.const 0.30000000000000004)) (i32.const 0))) (f64.const 0.30000000000000004))) (i32.const 0)))
+    (drop (block (result i32) (call $print_bool (f64.eq (f64.reinterpret_i64 (call $same (i64.reinterpret_f64 (f64.const 0.30000000000000004)) (i32.const -1))) (f64.const 0.30000000000000004))) (i32.const 0)))
   )
   (data (i32.const 1024) "\00\00\00\00")
   (export "same" (func $same))

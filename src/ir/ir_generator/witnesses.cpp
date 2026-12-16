@@ -1,4 +1,4 @@
-// IrGenerator: valued-enum helpers, structural (tuple and array)
+// IrGenerator: valued-enum helpers, structural (tuple, array and variant enum)
 // `==`/`hash`, witness descriptors and their dispatch functions (see Witnesses).
 #include "ir/ir_generator.h"
 
@@ -122,7 +122,7 @@ bool IrGenerator::isStructural(const IrType& type) { return irIs<IrTypeTuple>(ty
 
 /** A call to the helper that applies [kind] to a value of [type] part by part, registering it to be emitted. */
 IrExpr IrGenerator::structuralCall(StructuralKind kind, const IrType& type, const std::vector<IrExpr>& args, const IrType& result) {
-    std::string key = std::string(kindText(kind)) + ":" + toString(type);
+    std::string key = std::string(kindText(kind)) + ":" + typeKey(type);
     if (!structuralHelpers.contains(key)) {
         std::string lower = kind == StructuralKind::EQUAL ? "equal" : "hash";
         structuralHelpers.set(key, StructuralHelper{"__structural_" + lower + "_" + std::to_string(structuralHelpers.size()), kind, type});
@@ -140,7 +140,7 @@ void IrGenerator::initWitnesses(const Program& program) {
     packWitnessBounds.clear();
     packTypeParams.clear();
     packFieldRefs.clear();
-    packDropParams.clear();
+    variantDecls.clear();
     dropSources = {};
     functionWitnessBounds.clear();
     witnessTypes.clear();
@@ -151,7 +151,7 @@ void IrGenerator::initWitnesses(const Program& program) {
     structuralHelpers.clear();
     for (size_t id = 0; id < interfaceWitnesses.size(); id++) {
         const auto& [type, needs] = interfaceWitnesses[id];
-        witnessTypes.set(toString(type), type);
+        witnessTypes.set(typeKey(type), type);
         if (!needs.empty()) witnessNeeds[(int32_t)id] = needs;
     }
     for (const std::string& d : interfaceWitnessDispatchers) witnessDispatchers.add(d);
@@ -160,8 +160,10 @@ void IrGenerator::initWitnesses(const Program& program) {
     scopeTypeParams = {};
     declaredRefs = {};
     expectedRef = TypeRef{};
+    builtRef = TypeRef{};
     currentReturnRef = TypeRef{};
     for (const TopLevel& item : program.items) {
+        if (const TopLevelSlot* variant = as<TopLevelSlot>(item)) variantDecls[variant->name] = variant;
         const TopLevelPack* pack = as<TopLevelPack>(item);
         if (!pack || pack->isBridge) continue;
         packTypeParams[pack->name] = pack->typeParams;
@@ -170,9 +172,8 @@ void IrGenerator::initWitnesses(const Program& program) {
         packFieldRefs[pack->name] = fields;
         OrderedMap<std::string, OrderedSet<std::string>> bounds = Witnesses::bounds(*pack);
         if (!bounds.empty()) packWitnessBounds[pack->name] = bounds;
-        std::vector<std::string> dropped = droppedParams(*pack);
-        if (!dropped.empty()) packDropParams[pack->name] = dropped;
     }
+    initPackDrops(program);
     for (const TopLevel& item : program.items) {
         const TopLevelFunc* func = as<TopLevelFunc>(item);
         if (!func) continue;
@@ -731,7 +732,7 @@ IrExpr IrGenerator::descriptorOf(const IrType& type, const OrderedSet<std::strin
         param.name = n->name;
         return descriptorOf(TypeRef(make(arena, std::move(param))), needs, what, line);
     }
-    std::string key = toString(type);
+    std::string key = typeKey(type);
     int32_t id = -1;
     for (size_t i = 0; i < witnessTypes.size(); i++) {
         if (witnessTypes.entries[i].first == key) {
@@ -781,7 +782,7 @@ std::vector<IrExpr> IrGenerator::withDescriptors(const std::string& pack, const 
     if (auto pp = packTypeParams.find(pack); pp != packTypeParams.end()) params = pp->second;
     std::vector<TypeRef> args = written;
     if (args.empty()) {
-        if (const TypeRefNamed* n = as<TypeRefNamed>(stripRef(expectedRef)); n && n->name == pack) args = n->args;
+        if (const TypeRefNamed* n = as<TypeRefNamed>(stripRef(builtRef)); n && n->name == pack) args = n->args;
     }
     if (args.empty() && inferred) args = *inferred;
     std::vector<IrExpr> filled = values;
@@ -896,7 +897,7 @@ std::vector<IrExpr> IrGenerator::factoryDescriptorArgs(const std::string& factor
     std::vector<std::string> params;
     if (auto it = functionDecls.find(factory); it != functionDecls.end()) params = it->second->typeParams;
     std::vector<TypeRef> expected;
-    if (const TypeRefNamed* n = as<TypeRefNamed>(stripRef(expectedRef))) expected = n->args;
+    if (const TypeRefNamed* n = as<TypeRefNamed>(stripRef(builtRef))) expected = n->args;
     std::vector<IrExpr> out;
     for (const auto& [param, needs] : bounds->second) {
         int64_t index = -1;
@@ -1084,6 +1085,9 @@ std::vector<IrTopLevel> IrGenerator::witnessDispatchPass() {
         return returning(make(arena, std::move(c)));
     }));
     all.push_back(dropDispatch());
+    // Built only when lowered code calls it: it lowers the `==` of every type it describes.
+    if (witnessDispatchers.contains("__witness_same")) all.push_back(sameDispatch(false));
+    if (witnessDispatchers.contains("__witness_same_optional")) all.push_back(sameDispatch(true));
     std::vector<IrTopLevel> out;
     for (const IrTopLevel& t : all) {
         if (witnessDispatchers.contains(cast<IrTopLevelFunc>(t).function.name)) out.push_back(t);
@@ -1186,8 +1190,9 @@ IrType IrGenerator::strideOf(const IrType& type) {
 }
 
 /**
- * `==` and `hash` for each tuple and array type a program compares or hashes. A
- * helper's body may ask for another (a tuple of tuples), so this runs until none is new.
+ * `==` and `hash` for each tuple and array type a program compares or hashes,
+ * and `==` for each variant enum. A helper's body may ask for another (a tuple
+ * of tuples), so this runs until none is new.
  */
 std::vector<IrTopLevel> IrGenerator::structuralFunctions() {
     std::vector<IrTopLevel> emitted;
@@ -1239,6 +1244,10 @@ IrTopLevel IrGenerator::structuralFunction(const StructuralHelper& helper) {
                 all = all ? IrExpr(make(arena, IrExprBinary{all, IrBinaryOp::AND, next, IrTypes::boolean()})) : next;
             }
             body.push_back(make(arena, IrStmtReturn{all ? all : IrExpr(make(arena, IrExprBoolLiteral{true}))}));
+        } else if (const IrTypeNullable* optional = irAs<IrTypeNullable>(type)) {
+            body = optionalEqualBody(*optional, var(left, type), var(right, type));
+        } else if (const IrTypeNamed* variant = irAs<IrTypeNamed>(type)) {
+            body = variantEqualBody(*variant, var(left, type), var(right, type));
         } else {
             std::string index = local("__index", IrTypes::intType(), true);
             auto size = [&](const std::string& name) -> IrExpr { return make(arena, IrExprMember{var(name, type), "size", IrTypes::intType()}); };

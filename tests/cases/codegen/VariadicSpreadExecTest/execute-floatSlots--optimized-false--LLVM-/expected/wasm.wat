@@ -325,7 +325,7 @@
 (br $__t7_copy)))
 (call $__free (local.get $__t1))
 (local.set $__t1 (local.get $__t6))
-(local.get $__t1)) (i32.const 0))))))) (call $__free (local.get $__t8))) (i32.const 0)))
+(local.get $__t1)) (i32.const -1))))))) (call $__free (local.get $__t8))) (i32.const 0)))
     (block $defer_done_0 (loop $defer_next_0
     (br_if $defer_done_0 (i32.eqz (local.get $__defer_0)))
     (local.set $__defer_0 (i32.sub (local.get $__defer_0) (i32.const 1)))

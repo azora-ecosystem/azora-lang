@@ -5,6 +5,7 @@
 #include "base/failure.h"
 #include "base/text.h"
 #include "ir/mangling.h"
+#include "ir/text_cleanup.h"
 
 #include <algorithm>
 
@@ -383,17 +384,6 @@ bool WasmCodegen::concatenates(const IrExprBinary& expr) {
     return irIs<IrTypeAny>(leftType) == irIs<IrTypeAny>(rightType);
 }
 
-/** Whether [expr] always builds a new string, apart from a concatenation: a String repeated, or a vector's text. */
-bool WasmCodegen::buildsText(const IrExpr& expr) {
-    if (const IrExprCall* call = as<IrExprCall>(expr)) return call->name == Intrinsics::SIMD_TEXT;
-    const IrExprBinary* binary = as<IrExprBinary>(expr);
-    if (!binary || binary->op != IrBinaryOp::MUL) return false;
-    IrType leftType = typeOf(binary->left);
-    IrType rightType = typeOf(binary->right);
-    return (irIs<IrTypeString>(leftType) && irEquals(rightType, IrTypes::intType())) ||
-           (irEquals(leftType, IrTypes::intType()) && irIs<IrTypeString>(rightType));
-}
-
 /** Converts [expr] to a string pointer for interpolation; the caller keeps it (textOf). */
 std::string WasmCodegen::stringify(const IrExpr& expr) { return textOf(expr).text; }
 
@@ -405,7 +395,7 @@ std::string WasmCodegen::stringify(const IrExpr& expr) { return textOf(expr).tex
 WasmCodegen::TextPiece WasmCodegen::textOf(const IrExpr& expr) {
     if (const IrExprStringTemplate* t = as<IrExprStringTemplate>(expr)) return templateText(*t);
     if (const IrExprBinary* b = as<IrExprBinary>(expr); b && concatenates(*b)) return joinText(textOf(b->left), textOf(b->right));
-    if (buildsText(expr)) return TextPiece{emitExpr(expr), true};
+    if (TextCleanup::buildsText(expr)) return TextPiece{emitExpr(expr), true};
     IrType type = typeOf(expr);
     if (!irIs<IrTypeNullable>(type)) return textOfValue(emitExpr(expr), type);
     // A nullable renders as what it holds, or as `null`, as it prints.

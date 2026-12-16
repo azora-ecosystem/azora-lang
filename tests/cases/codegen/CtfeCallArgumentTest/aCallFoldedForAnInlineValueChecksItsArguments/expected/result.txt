@@ -1,9 +1,0 @@
-failure
-errors:
-- line 5: integer literal 70000 does not fit Short
-- line 6: arg 1 of 'plainI': expected Int, got Float
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:90-127
-  integer literal 70000 does not fit Short
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:142-148
-  arg 1 of 'plainI': expected Int, got Float

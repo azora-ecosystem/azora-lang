@@ -22,7 +22,7 @@ entry:
   store i8* %t5, i8** %t4
   %t6 = getelementptr %azora.closure, %azora.closure* %t3, i32 0, i32 1
   store i8* null, i8** %t6
-  %t7 = call i8* @untracked(%azora.closure* %t3, i32 0)
+  %t7 = call i8* @untracked(%azora.closure* %t3, i32 -1)
   %t8 = call i32 @puts(i8* %t7)
   ret i32 0
 }

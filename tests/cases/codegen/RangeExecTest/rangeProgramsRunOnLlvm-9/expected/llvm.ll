@@ -304,7 +304,7 @@ for_end.29:
   %t152 = getelementptr %struct.Range, %struct.Range* %t143, i32 0, i32 4
   store i32 1, i32* %t152
   %t153 = getelementptr %struct.Range, %struct.Range* %t143, i32 0, i32 5
-  store i32 0, i32* %t153
+  store i32 -2, i32* %t153
   %t154 = icmp ne %struct.Range* %t143, null
   br i1 %t154, label %owner.qualify.32, label %owner.qualified.33
 owner.qualify.32:
@@ -333,7 +333,7 @@ owner.qualified.33:
   %t169 = getelementptr %struct.Range, %struct.Range* %t160, i32 0, i32 4
   store i32 1, i32* %t169
   %t170 = getelementptr %struct.Range, %struct.Range* %t160, i32 0, i32 5
-  store i32 0, i32* %t170
+  store i32 -2, i32* %t170
   %t171 = icmp ne %struct.Range* %t160, null
   br i1 %t171, label %owner.qualify.34, label %owner.qualified.35
 owner.qualify.34:
@@ -368,7 +368,7 @@ owner.qualified.35:
   %t190 = getelementptr %struct.Range, %struct.Range* %t185, i32 0, i32 4
   store i32 2, i32* %t190
   %t191 = getelementptr %struct.Range, %struct.Range* %t185, i32 0, i32 5
-  store i32 0, i32* %t191
+  store i32 -3, i32* %t191
   %t192 = icmp ne %struct.Range* %t185, null
   br i1 %t192, label %owner.qualify.36, label %owner.qualified.37
 owner.qualify.36:
@@ -394,7 +394,7 @@ owner.qualified.37:
   %t204 = getelementptr %struct.Range, %struct.Range* %t199, i32 0, i32 4
   store i32 2, i32* %t204
   %t205 = getelementptr %struct.Range, %struct.Range* %t199, i32 0, i32 5
-  store i32 0, i32* %t205
+  store i32 -3, i32* %t205
   %t206 = icmp ne %struct.Range* %t199, null
   br i1 %t206, label %owner.qualify.38, label %owner.qualified.39
 owner.qualify.38:
@@ -1189,7 +1189,7 @@ entry:
   %self = bitcast i8* %raw to %struct.Range*
   %described.1 = getelementptr %struct.Range, %struct.Range* %self, i32 0, i32 5
   %descriptor.1 = load i32, i32* %described.1
-  %known.1 = icmp ne i32 %descriptor.1, 0
+  %known.1 = icmp sgt i32 %descriptor.1, 0
   br i1 %known.1, label %free.1, label %kept.1
 free.1:
   %field.1 = getelementptr %struct.Range, %struct.Range* %self, i32 0, i32 1
@@ -1200,7 +1200,7 @@ free.1:
 kept.1:
   %described.0 = getelementptr %struct.Range, %struct.Range* %self, i32 0, i32 5
   %descriptor.0 = load i32, i32* %described.0
-  %known.0 = icmp ne i32 %descriptor.0, 0
+  %known.0 = icmp sgt i32 %descriptor.0, 0
   br i1 %known.0, label %free.0, label %kept.0
 free.0:
   %field.0 = getelementptr %struct.Range, %struct.Range* %self, i32 0, i32 0

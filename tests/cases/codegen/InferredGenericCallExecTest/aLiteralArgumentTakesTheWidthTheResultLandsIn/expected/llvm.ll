@@ -29,7 +29,7 @@ define double @third() {
 entry:
   %t0 = bitcast double 0x3FD5555555555555 to i64
   %t1 = inttoptr i64 %t0 to i8*
-  %t2 = call i8* @same(i8* %t1, i32 0)
+  %t2 = call i8* @same(i8* %t1, i32 -1)
   %t3 = ptrtoint i8* %t2 to i64
   %t4 = bitcast i64 %t3 to double
   ret double %t4
@@ -45,7 +45,7 @@ entry:
   %loc5.f = alloca float
   %t0 = bitcast double 0x3FD3333333333334 to i64
   %t1 = inttoptr i64 %t0 to i8*
-  %t2 = call i8* @same(i8* %t1, i32 0)
+  %t2 = call i8* @same(i8* %t1, i32 -1)
   %t3 = ptrtoint i8* %t2 to i64
   %t4 = bitcast i64 %t3 to double
   store double %t4, double* %loc0.a
@@ -70,7 +70,7 @@ arithmetic_valid.2:
   %t15 = bitcast float 0x3FD5555560000000 to i32
   %t16 = zext i32 %t15 to i64
   %t17 = inttoptr i64 %t16 to i8*
-  %t18 = call i8* @same(i8* %t17, i32 0)
+  %t18 = call i8* @same(i8* %t17, i32 -2)
   %t19 = ptrtoint i8* %t18 to i64
   %t20 = trunc i64 %t19 to i32
   %t21 = bitcast i32 %t20 to float
@@ -78,14 +78,14 @@ arithmetic_valid.2:
   store double 0x0000000000000000, double* %loc4.e
   %t22 = bitcast double 0x3FE5555555555555 to i64
   %t23 = inttoptr i64 %t22 to i8*
-  %t24 = call i8* @same(i8* %t23, i32 0)
+  %t24 = call i8* @same(i8* %t23, i32 -1)
   %t25 = ptrtoint i8* %t24 to i64
   %t26 = bitcast i64 %t25 to double
   store double %t26, double* %loc4.e
   %t27 = bitcast float 0x3FD3333340000000 to i32
   %t28 = zext i32 %t27 to i64
   %t29 = inttoptr i64 %t28 to i8*
-  %t30 = call i8* @same(i8* %t29, i32 0)
+  %t30 = call i8* @same(i8* %t29, i32 -2)
   %t31 = ptrtoint i8* %t30 to i64
   %t32 = trunc i64 %t31 to i32
   %t33 = bitcast i32 %t32 to float
@@ -158,7 +158,7 @@ template.done.5:
   call void @__azora_free(i8* %t73)
   %t75 = bitcast double 0x3FD5555555555555 to i64
   %t76 = inttoptr i64 %t75 to i8*
-  %t77 = call i8* @same(i8* %t76, i32 0)
+  %t77 = call i8* @same(i8* %t76, i32 -1)
   %t78 = ptrtoint i8* %t77 to i64
   %t79 = bitcast i64 %t78 to double
   %t80 = call i8* @_doubleText(double %t79)

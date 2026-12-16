@@ -106,6 +106,7 @@ entry:
   %loc5.narrowed = alloca double
   %loc6.b = alloca %struct.Box*
   %loc7.paired = alloca double
+  %view0 = alloca [2 x i64]
   %defer.0 = alloca i32
   store i32 0, i32* %defer.0
   %defer.1 = alloca i32
@@ -216,14 +217,13 @@ owner.qualified.1:
   call void @__azora_set_drop(i8* %t77, void (i8*, i64)* @__azora_drop_pack_2, i64 1)
   %t79 = getelementptr %struct.Doubler, %struct.Doubler* %t78, i32 0, i32 0
   store i32 2, i32* %t79
-  %t80 = call i8* @__azora_alloc(i64 16)
+  %t80 = bitcast [2 x i64]* %view0 to i8*
   %t81 = bitcast i8* %t80 to i32*
   store i32 1, i32* %t81
   %t82 = getelementptr i8, i8* %t80, i64 8
   %t83 = bitcast i8* %t82 to i8**
   %t84 = bitcast %struct.Doubler* %t78 to i8*
   store i8* %t84, i8** %t83
-  call void @__azora_set_drop(i8* %t80, void (i8*, i64)* @__azora_drop_spec_3, i64 1)
   call void @scaleWith(i8* %t80, double 0x3FF8000000000000)
   %t85 = bitcast %struct.Doubler* %t78 to i8*
   call void @__azora_free(i8* %t85)
@@ -3553,15 +3553,6 @@ entry:
   ret void
 }
 
-define void @__azora_drop_spec_3(i8* %raw, i64 %count) {
-entry:
-  %slot.raw = getelementptr i8, i8* %raw, i64 8
-  %slot = bitcast i8* %slot.raw to i8**
-  %value = load i8*, i8** %slot
-  store i8* null, i8** %slot
-  call void @__azora_free(i8* %value)
-  ret void
-}
 define i32 @chr(i32 %i) {
 entry:
   ret i32 %i

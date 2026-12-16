@@ -1,0 +1,4 @@
+function true true
+ctor true
+method true
+inside true

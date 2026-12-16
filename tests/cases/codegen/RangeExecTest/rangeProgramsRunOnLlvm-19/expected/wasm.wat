@@ -102,7 +102,7 @@
   )
   (func $main
     (drop (block (result i32) (call $print_bool (call $Range_contains (call $make (i64.extend_i32_s (i32.const 1)) (i64.extend_i32_s (i32.const 3)) (i32.const 0) (i32.const 0)) (i64.extend_i32_s (i32.const 2)))) (i32.const 0)))
-    (drop (block (result i32) (call $print_bool (call $Range_contains (call $make (i64.extend_i32_s (i32.const 1024)) (i64.extend_i32_s (i32.const 1032)) (i32.const 1) (i32.const 0)) (i64.extend_i32_s (i32.const 1040)))) (i32.const 0)))
+    (drop (block (result i32) (call $print_bool (call $Range_contains (call $make (i64.extend_i32_s (i32.const 1024)) (i64.extend_i32_s (i32.const 1032)) (i32.const 1) (i32.const -2)) (i64.extend_i32_s (i32.const 1040)))) (i32.const 0)))
   )
   (func $Range_lower (param $self i32) (result i64)
     (return (if (result i64) (i32.load (i32.add (local.get $self) (i32.const 20))) (then (i64.load (i32.add (local.get $self) (i32.const 8)))) (else (i64.load (i32.add (local.get $self) (i32.const 0))))))

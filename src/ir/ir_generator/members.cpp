@@ -16,6 +16,35 @@ namespace azora {
 
 IrExpr IrGenerator::lowerExpr(const Expr& expr) {
     switch (expr.kind()) {
+        // What is expected of one of these is expected of the value it hands on.
+        case ExprKind::InferredMember:
+        case ExprKind::NamedArg:
+        case ExprKind::Grouping:
+        case ExprKind::Isolated:
+        case ExprKind::NullCoalesce:
+        case ExprKind::IfExpr:
+        case ExprKind::CatchExpr:
+        case ExprKind::TryPropagate:
+        case ExprKind::Seal:
+            return lowerExprInner(expr);
+        default: break;
+    }
+    // Of any other nothing more is: its parts stand elsewhere.
+    struct Saved {
+        IrGenerator& self;
+        TypeRef expected;
+        TypeRef built;
+        ~Saved() {
+            self.expectedRef = expected;
+            self.builtRef = built;
+        }
+    } saved{*this, expectedRef, builtRef};
+    builtRef = std::exchange(expectedRef, TypeRef{});
+    return lowerExprInner(expr);
+}
+
+IrExpr IrGenerator::lowerExprInner(const Expr& expr) {
+    switch (expr.kind()) {
         case ExprKind::None: AZORA_UNREACHABLE();
         // The resolver already decided which type the dot meant; lowering reads that answer.
         case ExprKind::InferredMember: {
@@ -500,7 +529,7 @@ IrExpr IrGenerator::lowerMethodCall(const ExprMethodCall& expr) {
             FunctionSymbol func = instantiateMember(arena, table, *n, *f);
             if (func.memberCallStyle == MemberCallStyle::PROPERTY) fail("property '" + expr.name + "' must be accessed without parentheses");
             std::vector<IrExpr> args{target};
-            for (const IrExpr& a : lowerMethodArguments(expr.args, func, *mangled)) args.push_back(a);
+            for (const IrExpr& a : lowerMethodArguments(expr.args, func, *mangled, [&] { return declaredDrops(expr.target, n->name); })) args.push_back(a);
             for (const IrExpr& d : memberDescriptorArgs(*n, expr.name, expr.target, expr.line)) args.push_back(d);
             return call(*mangled, std::move(args), func.returnType);
         }
@@ -527,7 +556,7 @@ IrExpr IrGenerator::lowerMethodCall(const ExprMethodCall& expr) {
             const FunctionSymbol* func = table.lookupFunction(*mangled);
             if (!func) failWith(FailureKind::NullPointer, "");
             std::vector<IrExpr> args{target};
-            for (const IrExpr& a : lowerMethodArguments(expr.args, *func, *mangled)) args.push_back(a);
+            for (const IrExpr& a : lowerMethodArguments(expr.args, *func, *mangled, [] { return OrderedMap<std::string, IrExpr>{}; })) args.push_back(a);
             return call(*mangled, std::move(args), func->returnType);
         }
     }

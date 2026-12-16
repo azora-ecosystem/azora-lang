@@ -55,6 +55,12 @@ OrderedMap<std::string, std::string>& usesFor(ImportUses& uses, const StmtImport
     return uses.back().second;
 }
 
+/** Whether [item] is a function the compiler itself provides. */
+bool isCompilerFunction(const TopLevel& item) {
+    const TopLevelBridge* bridge = as<TopLevelBridge>(item);
+    return bridge != nullptr && !isForeign(*bridge) && !bridge->funcs.empty();
+}
+
 }  // namespace
 
 /** A library declaration's identity; a declaration without a module keeps its name. */
@@ -291,7 +297,14 @@ Program StdlibInjector::inject(const Program& program, const OrderedSet<std::str
     append(allFunctions, walk.blockTypeFunctions);
     std::vector<TypeFunctionDecl> typeFunctions = distinctByStructure(allFunctions);
     bool typeFunctionsChanged = typeFunctions.size() != program.typeFunctions.size();
-    Identified identified = identifiedDeclarations(walk, visible, shadowed);
+    // A foreign function is its symbol, so a compiler function of that name is the one to move -
+    // also while the program can only name the foreign one, which a later injection may bring in.
+    OrderedSet<std::string> foreignSymbols = foreignToProgram;
+    for (const TopLevel& item : program.items) collectForeignSymbols(item, foreignSymbols);
+    for (const auto& [key, item] : walk.injected.entries) collectForeignSymbols(item, foreignSymbols);
+    for (const auto& [name, item] : walk.externs.entries) collectForeignSymbols(item, foreignSymbols);
+    for (const auto& [name, item] : visible.entries) collectForeignSymbols(item, foreignSymbols);
+    Identified identified = identifiedDeclarations(walk, visible, shadowed, foreignSymbols);
     // A type macro's template is its module's code, under the identities it was injected with.
     std::vector<TypeTypeArm> allMacros = program.typeMacroRules;
     append(allMacros, idx.alwaysTypeMacros);
@@ -317,14 +330,33 @@ Program StdlibInjector::inject(const Program& program, const OrderedSet<std::str
         !typeMacrosChanged) {
         return program;
     }
+    // Where the program means the compiler function a foreign symbol moved, it names it as moved.
+    DeclarationRenamer::Names movedNames;
+    if (!foreignSymbols.empty()) {
+        OrderedSet<std::string> ownForeign;
+        for (const TopLevel& item : program.items) {
+            if (TopLevelBridge* bridge = as<TopLevelBridge>(item); bridge && isForeign(*bridge)) {
+                for (const BridgeSig& sig : bridge->funcs) ownForeign.add(sig.localName ? *sig.localName : sig.name);
+            }
+        }
+        for (const std::string& name : programNames.items) {
+            if (!foreignSymbols.contains(name) || shadowed.contains(name) || ownForeign.contains(name)) continue;
+            const TopLevel* meant = visible.get(name);
+            if (meant == nullptr || !isCompilerFunction(*meant)) continue;
+            auto identity = identified.hidden.find(identityKey(declaringModule(*meant, name), name));
+            if (identity != identified.hidden.end()) movedNames.set(name, identity->second);
+        }
+    }
+    std::vector<TopLevel> programItems = rewriteBodyImports(program, bodyImports, identified.hidden, movedNames);
     // Deduplicated by the identity each declaration now has.
     std::unordered_set<std::string> existingIdentities;
-    for (const TopLevel& item : program.items) existingIdentities.insert(itemIdentity(item));
+    for (const TopLevel& item : movedNames.empty() ? program.items : programItems) {
+        existingIdentities.insert(itemIdentity(item));
+    }
     std::vector<std::pair<TopLevel, TopLevel>> kept;
     for (const auto& [original, renamed] : identified.declarations) {
         if (existingIdentities.insert(itemIdentity(renamed)).second) kept.push_back({original, renamed});
     }
-    std::vector<TopLevel> programItems = rewriteBodyImports(program, bodyImports, identified.hidden);
     std::vector<TopLevel> declarations;
     for (const auto& [original, renamed] : kept) declarations.push_back(renamed);
     std::vector<TopLevel> externValues;
@@ -493,10 +525,12 @@ void StdlibInjector::bindLibraryBlockImports(const TopLevel& item, const std::st
 /**
  * Gives each injected library declaration its identity: one the program can
  * name keeps its name; any other becomes `module__path__Name`, and every
- * reference its module made is renamed to match.
+ * reference its module made is renamed to match. A compiler function whose
+ * name is one of [foreignSymbols] never keeps it.
  */
 StdlibInjector::Identified StdlibInjector::identifiedDeclarations(Walk& walk, const OrderedMap<std::string, TopLevel>& visible,
-                                                                  const OrderedSet<std::string>& shadowed) {
+                                                                  const OrderedSet<std::string>& shadowed,
+                                                                  const OrderedSet<std::string>& foreignSymbols) {
     std::unordered_set<std::string> nameable;
     for (const auto& [name, item] : visible.entries) {
         if (shadowed.contains(name)) continue;
@@ -512,8 +546,9 @@ StdlibInjector::Identified StdlibInjector::identifiedDeclarations(Walk& walk, co
         std::string name = substringAfter(key, "::");
         // A name the program declares is the program's, even for a compiler-known declaration.
         bool known = isCompilerKnown(item, name) && !shadowed.contains(name);
-        if (name.find("__") != std::string::npos || nameable.count(key) || index().scopeTypesByShortName.contains(name) ||
-            known) {
+        bool moved = foreignSymbols.contains(name) && isCompilerFunction(item);
+        if (!moved && (name.find("__") != std::string::npos || nameable.count(key) ||
+                       index().scopeTypesByShortName.contains(name) || known)) {
             continue;
         }
         std::string identity = replaceAll(module, ".", "__") + "__" + name;
@@ -646,11 +681,14 @@ std::vector<StdlibInjector::Ref> StdlibInjector::seedBodyImports(
     return next;
 }
 
-/** The program's items with each body import resolved in place. */
+/**
+ * The program's items with each body import resolved in place, and each name
+ * of [movedNames] replaced by the identity it maps to.
+ */
 std::vector<TopLevel> StdlibInjector::rewriteBodyImports(
     const Program& program, const std::vector<std::pair<TopLevel, std::vector<BodyImportBlock>>>& blocks,
-    const std::unordered_map<std::string, std::string>& hidden) {
-    if (blocks.empty()) return program.items;
+    const std::unordered_map<std::string, std::string>& hidden, const OrderedMap<std::string, std::string>& movedNames) {
+    if (blocks.empty() && movedNames.empty()) return program.items;
     DeclarationRenamer::BodyImports bound;
     for (const auto& [item, list] : blocks) {
         for (const BodyImportBlock& block : list) {
@@ -658,14 +696,15 @@ std::vector<TopLevel> StdlibInjector::rewriteBodyImports(
             for (const auto& [name, key] : block.used.entries) {
                 auto identity = hidden.find(key);
                 if (identity != hidden.end()) renames.set(name, identity->second);
+                else if (movedNames.contains(name)) renames.set(name, name);
             }
             for (StmtImport* import : block.imports) bound[import] = renames;
         }
     }
-    DeclarationRenamer renamer(arena, {}, std::move(bound));
+    DeclarationRenamer renamer(arena, movedNames, std::move(bound));
     std::vector<TopLevel> out;
     for (const TopLevel& item : program.items) {
-        bool importing = false;
+        bool importing = !movedNames.empty();
         for (const auto& [blockItem, list] : blocks) {
             if (same(blockItem, item)) {
                 importing = true;

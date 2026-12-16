@@ -88,7 +88,7 @@ spread_body.1:
   br label %spread_cond.0
 spread_end.2:
   call void @__azora_free(i8* %t10)
-  %t35 = call i8* @second(i8* %t20, i32 0)
+  %t35 = call i8* @second(i8* %t20, i32 -1)
   %t36 = call i32 @puts(i8* %t35)
   br label %defer.check.4
 defer.check.4:

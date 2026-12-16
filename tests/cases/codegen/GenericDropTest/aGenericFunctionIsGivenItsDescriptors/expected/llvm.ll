@@ -422,7 +422,7 @@ entry:
   %self = bitcast i8* %raw to %struct.Box*
   %described.0 = getelementptr %struct.Box, %struct.Box* %self, i32 0, i32 1
   %descriptor.0 = load i32, i32* %described.0
-  %known.0 = icmp ne i32 %descriptor.0, 0
+  %known.0 = icmp sgt i32 %descriptor.0, 0
   br i1 %known.0, label %free.0, label %kept.0
 free.0:
   %field.0 = getelementptr %struct.Box, %struct.Box* %self, i32 0, i32 0
@@ -439,7 +439,7 @@ entry:
   %self = bitcast i8* %raw to %struct.Two*
   %described.1 = getelementptr %struct.Two, %struct.Two* %self, i32 0, i32 2
   %descriptor.1 = load i32, i32* %described.1
-  %known.1 = icmp ne i32 %descriptor.1, 0
+  %known.1 = icmp sgt i32 %descriptor.1, 0
   br i1 %known.1, label %free.1, label %kept.1
 free.1:
   %field.1 = getelementptr %struct.Two, %struct.Two* %self, i32 0, i32 1

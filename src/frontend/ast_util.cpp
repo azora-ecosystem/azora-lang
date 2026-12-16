@@ -139,6 +139,14 @@ std::string capitalizeFirst(const std::string& name) {
     return head + encodeUtf8(u.substr(1));
 }
 
+bool isForeign(const TopLevelBridge& bridge) {
+    // The parser joins a list of targets with commas; a bare `bridge` is the compiler's.
+    for (const std::string& target : split(bridge.target, ",")) {
+        if (target == "Compiler") return false;
+    }
+    return true;
+}
+
 std::optional<std::string> variadicParamOf(const TypeFunctionDecl& decl) {
     std::optional<std::string> found;
     int count = 0;

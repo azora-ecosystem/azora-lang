@@ -78,7 +78,7 @@ for_end.5:
   %t16 = call i8* @__azora_int_to_str(i64 %t15)
   %t17 = call i8* @__azora_str_concat(i8* %t13, i8* %t16)
   call void @__azora_free(i8* %t16)
-  %t18 = call i8* @tag(i8* %t17, i32 1, i32 0)
+  %t18 = call i8* @tag(i8* %t17, i32 1, i32 -2)
   %t19 = call i32 @puts(i8* %t18)
   store float 0x0000000000000000, float* %loc2.half
   %t20 = load i32, i32* %loc0.n
@@ -113,7 +113,7 @@ for_end.13:
   %t31 = bitcast float %t30 to i32
   %t32 = zext i32 %t31 to i64
   %t33 = inttoptr i64 %t32 to i8*
-  %t34 = call i8* @tag(i8* %t33, i32 2, i32 0)
+  %t34 = call i8* @tag(i8* %t33, i32 2, i32 -3)
   %t35 = call i32 @puts(i8* %t34)
   %t36 = inttoptr i32 99 to i8*
   %t37 = call i8* @tag(i8* %t36, i32 3, i32 0)

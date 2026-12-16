@@ -490,6 +490,7 @@ struct Collector {
                     symbol.sharedParams = indicesWith(sig.params, ParamModifier::SHARED);
                     symbol.returnedParams = returned(sig.params, 0);
                     symbol.isBridge = true;
+                    symbol.isForeign = isForeign(*bridge);
                     table.defineFunction(std::move(symbol));
                 });
             }

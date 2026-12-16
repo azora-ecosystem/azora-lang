@@ -125,6 +125,11 @@ bool symbolDenotes(const std::string& symbol, const std::string& local) {
            (startsWith(symbol, "__") && endsWith(symbol, "_" + local));
 }
 
+std::string unscopedName(const std::string& symbol) {
+    std::string last = substringAfterLast(symbol, "_");
+    return symbolDenotes(symbol, last) ? last : symbol;
+}
+
 std::optional<std::string> receiverOnlyCtorSymbol(const std::string& typeName, const SymbolTable& table) {
     for (bool overloaded : {false, true}) {
         std::string symbol = ctorSymbol(typeName, 0, false, overloaded);

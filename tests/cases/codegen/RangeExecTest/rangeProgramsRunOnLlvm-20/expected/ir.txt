@@ -5,7 +5,7 @@ func make(a: Any, b: Any, __witness_U: Int, __drop_U: Int): Range {
 
 func main(): Unit {
     println(Range_contains(__temporary(make(1, 3, 0, 0)), 2))
-    println(Range_contains(__temporary(make("a", "c", 1, 0)), "d"))
+    println(Range_contains(__temporary(make("a", "c", 1, -2)), "d"))
 }
 
 pack Range {

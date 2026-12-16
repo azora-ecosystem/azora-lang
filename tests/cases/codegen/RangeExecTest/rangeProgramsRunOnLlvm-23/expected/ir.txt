@@ -7,7 +7,7 @@ func main(): Unit {
     println(Range_size(__temporary(Range(ten, 0, false, true, 0, 0))))
     println(Range_size(__temporary(Range((ten - 5), 0, true, false, 0, 0))))
     fin low: Double = 0.5
-    println(Range_size(__temporary(Range(low, 2.2, true, false, 1, 0))))
+    println(Range_size(__temporary(Range(low, 2.2, true, false, 1, -2))))
     println(Range_size(__temporary(Range('a', 'e', true, false, 2, 0))))
     println(Range_size(__temporary(Range(chr((55284 + ten)), chr((57335 + ten)), true, false, 2, 0))))
     fin top: UByte = ((245 + ten) as UByte)

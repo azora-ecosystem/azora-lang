@@ -895,7 +895,7 @@ owner.qualified.1:
   %t31 = getelementptr %struct.Range, %struct.Range* %t22, i32 0, i32 4
   store i32 1, i32* %t31
   %t32 = getelementptr %struct.Range, %struct.Range* %t22, i32 0, i32 5
-  store i32 0, i32* %t32
+  store i32 -2, i32* %t32
   %t33 = icmp ne %struct.Range* %t22, null
   br i1 %t33, label %owner.qualify.2, label %owner.qualified.3
 owner.qualify.2:
@@ -903,7 +903,7 @@ owner.qualify.2:
   call void @__azora_set_drop(i8* %t34, void (i8*, i64)* @__azora_drop_pack_3, i64 1)
   br label %owner.qualified.3
 owner.qualified.3:
-  %t35 = call i32 @rows(%struct.Range* %t22, i32 1, i32 0)
+  %t35 = call i32 @rows(%struct.Range* %t22, i32 1, i32 -2)
   %t36 = bitcast %struct.Range* %t22 to i8*
   call void @__azora_free(i8* %t36)
   %t37 = getelementptr [4 x i8], [4 x i8]* @.str.3, i64 0, i64 0
@@ -5805,7 +5805,7 @@ entry:
   %self = bitcast i8* %raw to %struct.Range*
   %described.1 = getelementptr %struct.Range, %struct.Range* %self, i32 0, i32 5
   %descriptor.1 = load i32, i32* %described.1
-  %known.1 = icmp ne i32 %descriptor.1, 0
+  %known.1 = icmp sgt i32 %descriptor.1, 0
   br i1 %known.1, label %free.1, label %kept.1
 free.1:
   %field.1 = getelementptr %struct.Range, %struct.Range* %self, i32 0, i32 1
@@ -5816,7 +5816,7 @@ free.1:
 kept.1:
   %described.0 = getelementptr %struct.Range, %struct.Range* %self, i32 0, i32 5
   %descriptor.0 = load i32, i32* %described.0
-  %known.0 = icmp ne i32 %descriptor.0, 0
+  %known.0 = icmp sgt i32 %descriptor.0, 0
   br i1 %known.0, label %free.0, label %kept.0
 free.0:
   %field.0 = getelementptr %struct.Range, %struct.Range* %self, i32 0, i32 0

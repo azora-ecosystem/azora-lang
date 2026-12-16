@@ -4,7 +4,7 @@ pack Box {
 }
 
 func main(): Unit {
-    var ratio: Box = Box(1.5, 0)
+    var ratio: Box = Box(1.5, -1)
     defer {
         __purge(ratio)
     }
@@ -16,7 +16,7 @@ func main(): Unit {
         __purge(big)
     }
     println(big.value)
-    fin name: Box = Box("boxed", 0)
+    fin name: Box = Box("boxed", -2)
     defer {
         __purge(name)
     }

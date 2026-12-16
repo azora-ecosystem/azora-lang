@@ -3,4 +3,4 @@ llvm error:
 - LLVM native ABI does not support Array<String> in return of '_fsPathQuery'; use scalar values or an explicit pointer and a C layout adapter
 digest ast 748b66a7a75bcb58648470f1ac9f1d74454d3024a17cc6341e77231a608881d5
 digest wasm-host 3c76242baf6fa825de86404a558e42f9097ad3e34a73007867dcd577121bbfa4
-digest wasm-binary b08bbbfba73fac2f9635944e3e2df883dd336f8e78a0aa7f01dc0888f8ec105b
+digest wasm-binary 860ae4e876673f031c09e26ebc9cae0405f50f3a9b506a4a457228538b03d598

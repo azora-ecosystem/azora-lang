@@ -6,6 +6,7 @@
 #include "base/failure.h"
 #include "base/text.h"
 #include "ir/mangling.h"
+#include "ir/text_cleanup.h"
 
 namespace azora {
 
@@ -49,13 +50,20 @@ bool LlvmCodegen::passesBySlot(const IrType& type) {
     }
 }
 
+/** Whether [symbol] is linked from outside (`bridge .C`), whatever it is named. */
+bool LlvmCodegen::isForeign(const std::string& symbol) {
+    auto found = nativeExterns.find(symbol);
+    return found != nativeExterns.end() && found->second->foreign;
+}
+
 /** True when a call to [name] is the compiler's builtin [local]. */
 bool LlvmCodegen::callDenotesBuiltin(const std::string& name, const std::string& local) {
-    return !programFunctions.count(name) && symbolDenotes(name, local);
+    return !programFunctions.count(name) && !isForeign(name) && symbolDenotes(name, local);
 }
 
 /** The string intrinsic [symbol] denotes, or none. */
 std::optional<std::string> LlvmCodegen::stringIntrinsicOf(const std::string& symbol) {
+    if (isForeign(symbol)) return std::nullopt;
     // `trim`, `split`, `replace`, `toUpper` and `toLower` are written in Azora.
     static const char* const stringIntrinsics[] = {"stringLength", "charAt", "ord", "chr", "isDigit", "isAlpha", "substring",
                                                    "startsWith", "endsWith", "contains", "indexOf", "toChars", "fromChars"};
@@ -65,7 +73,8 @@ std::optional<std::string> LlvmCodegen::stringIntrinsicOf(const std::string& sym
     return std::nullopt;
 }
 
-std::string LlvmCodegen::generate(const IrProgram& program) {
+std::string LlvmCodegen::generate(const IrProgram& source) {
+    const IrProgram program = TextCleanup::lower(arena, source);
     out.clear();
     tmpCounter = 0;
     labelCounter = 0;
@@ -96,6 +105,7 @@ std::string LlvmCodegen::generate(const IrProgram& program) {
     usesStrConcat = false;
     usesStrCopy = false;
     usesStrRepeat = false;
+    usesNullableStrEq = false;
     usesStrHash = false;
     usesArrayGrow = false;
     usesMapGrow = false;
@@ -172,6 +182,7 @@ std::string LlvmCodegen::generate(const IrProgram& program) {
         }
     }
     elementReads = ElementReads(functions, interfaceElementReads);
+    specViews = SpecViews(program, interfaceLookedAt, open);
     for (const IrTopLevel& item : program.items) {
         switch (item.kind()) {
         case IrTopLevelKind::Func: {
@@ -629,6 +640,7 @@ void LlvmCodegen::emitGlobalInitializerFunction(const std::string& name, const s
 
     line("define void @" + name + "() {");
     line("entry:");
+    emitEntryAllocas({});
     for (const DynamicGlobalInitializer& init : initializers) {
         std::string value = emitInitializerForDeclaredType(init.type, init.initializer);
         std::string llvmType = mapType(init.type);
@@ -677,6 +689,17 @@ void LlvmCodegen::emitEntryAllocas(const std::vector<IrStmt>& body) {
         emit("  " + reg + " = alloca " + type);
         setAllocaSlot(name, type, reg);
     }
+    entrySlotsEnd = out.size();
+    viewCounter = 0;
+}
+
+/** Another slot of [type] for one value at a time, in the entry block: a call in a loop does not grow the stack. */
+std::string LlvmCodegen::emitEntrySlot(const std::string& type) {
+    std::string reg = "%view" + str(viewCounter++);
+    std::string slot = "  " + reg + " = alloca " + type + "\n";
+    out.insert(entrySlotsEnd, slot);
+    entrySlotsEnd += slot.size();
+    return reg;
 }
 
 /** Collects every (name, llvm type) local slot declared in [stmts], recursively. */

@@ -65,7 +65,7 @@ owner.qualified.1:
   %t10 = getelementptr [4 x i8], [4 x i8]* @.str.0, i64 0, i64 0
   %t11 = call i32 (i8*, ...) @printf(i8* %t10, i32 %t9)
   %t12 = getelementptr [4 x i8], [4 x i8]* @.str.1, i64 0, i64 0
-  %t13 = call %struct.Box* @wrap(i8* %t12, i32 0)
+  %t13 = call %struct.Box* @wrap(i8* %t12, i32 -1)
   %t14 = icmp ne %struct.Box* %t13, null
   br i1 %t14, label %owner.qualify.2, label %owner.qualified.3
 owner.qualify.2:
@@ -155,7 +155,7 @@ entry:
   %self = bitcast i8* %raw to %struct.Box*
   %described.0 = getelementptr %struct.Box, %struct.Box* %self, i32 0, i32 1
   %descriptor.0 = load i32, i32* %described.0
-  %known.0 = icmp ne i32 %descriptor.0, 0
+  %known.0 = icmp sgt i32 %descriptor.0, 0
   br i1 %known.0, label %free.0, label %kept.0
 free.0:
   %field.0 = getelementptr %struct.Box, %struct.Box* %self, i32 0, i32 0

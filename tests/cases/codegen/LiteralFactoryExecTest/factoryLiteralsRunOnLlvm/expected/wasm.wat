@@ -309,7 +309,7 @@
       (i64.store (i32.add (local.get $__t0) (i32.const 4)) (i64.reinterpret_f64 (f64.const 0.5)))
       (i64.store (i32.add (local.get $__t0) (i32.const 12)) (i64.reinterpret_f64 (f64.const 1.5)))
       (i64.store (i32.add (local.get $__t0) (i32.const 20)) (i64.reinterpret_f64 (f64.const 2.5)))
-      (local.get $__t0)) (i32.const 0) (i32.const 0)))
+      (local.get $__t0)) (i32.const 0) (i32.const -1)))
   )
   (func $main
     (local $__defer_0 i32)

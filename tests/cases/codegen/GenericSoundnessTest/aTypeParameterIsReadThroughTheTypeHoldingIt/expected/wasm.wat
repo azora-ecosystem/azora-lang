@@ -305,8 +305,8 @@
     (drop (block (result i32) (block (call $print_str (local.tee $__t3 (call $_floatText (f32.add (f32.reinterpret_i32 (i32.wrap_i64 (call $first (block (result i32)
       (local.set $__t2 (call $__alloc (i32.const 16)))
       (i64.store (i32.add (local.get $__t2) (i32.const 0)) (i64.extend_i32_u (i32.reinterpret_f32 (f32.const 2.5))))
-      (i32.store (i32.add (local.get $__t2) (i32.const 8)) (i32.const 0))
-      (local.get $__t2)) (i32.const 1) (i32.const 0)))) (f32.const 1.0))))) (call $__free (local.get $__t3))) (i32.const 0)))
+      (i32.store (i32.add (local.get $__t2) (i32.const 8)) (i32.const -2))
+      (local.get $__t2)) (i32.const 1) (i32.const -2)))) (f32.const 1.0))))) (call $__free (local.get $__t3))) (i32.const 0)))
     (block $defer_done_0 (loop $defer_next_0
     (br_if $defer_done_0 (i32.eqz (local.get $__defer_0)))
     (local.set $__defer_0 (i32.sub (local.get $__defer_0) (i32.const 1)))

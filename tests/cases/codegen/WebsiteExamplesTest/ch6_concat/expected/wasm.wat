@@ -227,6 +227,7 @@
     (local.set $combined (block (result i32) (local.set $__t2 (call $__str_concat (block (result i32) (local.set $__t1 (call $__str_concat (local.tee $__t0 (call $__str_concat (local.get $first) (i32.const 1048))) (local.get $second))) (call $__free (local.get $__t0)) (local.get $__t1)) (i32.const 1056))) (call $__free (local.get $__t1)) (local.get $__t2)))
     (drop (block (result i32) (call $print_str (local.get $combined)) (i32.const 0)))
     (drop (block (result i32) (call $print_i32 (call $__str_length (local.get $combined))) (i32.const 0)))
+    (drop (block (result i32) (call $__free (local.get $combined)) (i32.const 0)))
   )
   (data (i32.const 1024) "\05\00\00\00Hello")
   (data (i32.const 1036) "\05\00\00\00World")

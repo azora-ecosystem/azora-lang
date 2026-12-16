@@ -331,7 +331,7 @@
     (drop (block (result i32) (call $write_str (i32.const 1024)) (i32.const 0)))
     (drop (block (result i32) (block (call $write_str (local.tee $__t0 (call $__char_to_str (i32.wrap_i64 (call $lesser (i64.extend_i32_u (i32.const 97)) (i64.extend_i32_u (i32.const 98)) (i32.const 2) (i32.const 0)))))) (call $__free (local.get $__t0))) (i32.const 0)))
     (drop (block (result i32) (call $write_str (i32.const 1024)) (i32.const 0)))
-    (drop (block (result i32) (call $write_str (i32.wrap_i64 (call $lesser (i64.extend_i32_s (i32.const 1032)) (i64.extend_i32_s (i32.const 1040)) (i32.const 3) (i32.const 0)))) (i32.const 0)))
+    (drop (block (result i32) (call $write_str (i32.wrap_i64 (call $lesser (i64.extend_i32_s (i32.const 1032)) (i64.extend_i32_s (i32.const 1040)) (i32.const 3) (i32.const -4)))) (i32.const 0)))
     (drop (block (result i32) (call $write_str (i32.const 1024)) (i32.const 0)))
     (drop (block (result i32) (call $write_i32 (i32.load (i32.add (i32.wrap_i64 (call $lesser (i64.extend_i32_s (block (result i32)
       (local.set $__t1 (call $__alloc (i32.const 4)))

@@ -4,6 +4,7 @@
 
 #include "base/failure.h"
 #include "base/text.h"
+#include "frontend/ast_util.h"
 #include "ir/ir_symbol_canonicalizer.h"
 #include "ir/mangling.h"
 #include "semantic/program_passes.h"
@@ -189,7 +190,7 @@ std::vector<Expr> IrGenerator::mapNamedArguments(const std::vector<Expr>& args, 
  * parameter's default. Filling stops at the first gap that has none.
  */
 std::vector<IrExpr> IrGenerator::fillArgumentGaps(const std::vector<Expr>& slots, const FunctionSymbol& func, const std::string& callee,
-                                                  int32_t selfOffset /*= 0*/) {
+                                                  const std::function<OrderedMap<std::string, IrExpr>()>& drops, int32_t selfOffset /*= 0*/) {
     std::vector<IrExpr> filled;
     for (size_t index = 0; index < slots.size(); index++) {
         if (slots[index]) {
@@ -210,12 +211,13 @@ std::vector<IrExpr> IrGenerator::fillArgumentGaps(const std::vector<Expr>& slots
             if (const Expr* d = func.defaults.get((int32_t)parameter)) defaultValue = *d;
         }
         if (!defaultValue) return filled;
-        filled.push_back(lowerDefaultArgument(defaultValue, func.params[parameter].second));
+        filled.push_back(lowerDefaultArgument(defaultValue, func, parameter, drops()));
     }
     return filled;
 }
 
-std::vector<IrExpr> IrGenerator::lowerMethodArguments(const std::vector<Expr>& rawArgs, const FunctionSymbol& func, const std::string& mangled) {
+std::vector<IrExpr> IrGenerator::lowerMethodArguments(const std::vector<Expr>& rawArgs, const FunctionSymbol& func, const std::string& mangled,
+                                                      const std::function<OrderedMap<std::string, IrExpr>()>& drops) {
     // A member may read receivers from the block the call sits in. They lead the written arguments.
     if (func.contextualParams > 0) {
         int32_t cp = func.contextualParams;
@@ -240,7 +242,7 @@ std::vector<IrExpr> IrGenerator::lowerMethodArguments(const std::vector<Expr>& r
             if (i > cp) rest.defaults.set(i - cp, e);
         }
         rest.contextualParams = 0;
-        std::vector<IrExpr> tail = lowerMethodArguments(rawArgs, rest, mangled);
+        std::vector<IrExpr> tail = lowerMethodArguments(rawArgs, rest, mangled, drops);
         fromScope.insert(fromScope.end(), tail.begin(), tail.end());
         return fromScope;
     }
@@ -265,7 +267,7 @@ std::vector<IrExpr> IrGenerator::lowerMethodArguments(const std::vector<Expr>& r
         slots = supplied;
         while (slots.size() < declared) slots.push_back(Expr{});
     }
-    std::vector<IrExpr> filled = fillArgumentGaps(slots, func, mangled, 1);
+    std::vector<IrExpr> filled = fillArgumentGaps(slots, func, mangled, drops, 1);
     for (size_t i = 0; i < filled.size(); i++) filled[i] = coerced(i, filled[i]);
     return filled;
 }
@@ -946,7 +948,7 @@ IrProgram IrGenerator::generate(const Program& program) {
         for (const BridgeSig& sig : bridge->funcs) {
             std::vector<IrParam> params;
             for (const Param& p : sig.params) params.emplace_back(p.name, resolveType(p.type));
-            items.push_back(make(arena, IrTopLevelExtern{sig.name, std::move(params), resolveType(sig.returnType)}));
+            items.push_back(make(arena, IrTopLevelExtern{sig.name, std::move(params), resolveType(sig.returnType), isForeign(*bridge)}));
         }
         for (const BridgeValue& value : bridge->values) {
             std::string irName = value.foreignName ? *value.foreignName : value.name;

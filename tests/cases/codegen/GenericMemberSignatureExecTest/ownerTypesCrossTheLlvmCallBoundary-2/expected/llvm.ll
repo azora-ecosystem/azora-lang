@@ -160,7 +160,7 @@ assert_pass.13:
   %t46 = getelementptr %struct.Cell, %struct.Cell* %t41, i32 0, i32 0
   store i8* %t45, i8** %t46
   %t47 = getelementptr %struct.Cell, %struct.Cell* %t41, i32 0, i32 1
-  store i32 0, i32* %t47
+  store i32 -2, i32* %t47
   %t48 = icmp ne %struct.Cell* %t41, null
   br i1 %t48, label %owner.qualify.14, label %owner.qualified.15
 owner.qualify.14:
@@ -243,7 +243,7 @@ assert_pass.27:
   %t86 = getelementptr %struct.Cell, %struct.Cell* %t85, i32 0, i32 0
   store i8* null, i8** %t86
   %t87 = getelementptr %struct.Cell, %struct.Cell* %t85, i32 0, i32 1
-  store i32 0, i32* %t87
+  store i32 -3, i32* %t87
   %t88 = icmp ne %struct.Cell* %t85, null
   br i1 %t88, label %owner.qualify.28, label %owner.qualified.29
 owner.qualify.28:
@@ -452,7 +452,7 @@ entry:
   %self = bitcast i8* %raw to %struct.Cell*
   %described.0 = getelementptr %struct.Cell, %struct.Cell* %self, i32 0, i32 1
   %descriptor.0 = load i32, i32* %described.0
-  %known.0 = icmp ne i32 %descriptor.0, 0
+  %known.0 = icmp sgt i32 %descriptor.0, 0
   br i1 %known.0, label %free.0, label %kept.0
 free.0:
   %field.0 = getelementptr %struct.Cell, %struct.Cell* %self, i32 0, i32 0

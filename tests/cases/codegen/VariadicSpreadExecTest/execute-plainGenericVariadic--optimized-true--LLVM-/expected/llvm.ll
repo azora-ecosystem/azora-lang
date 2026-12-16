@@ -67,7 +67,7 @@ entry:
   %t21 = inttoptr i64 %t20 to i8*
   %t22 = getelementptr i8*, i8** %t16, i64 1
   store i8* %t21, i8** %t22, align 1
-  %t23 = call i8* @second(i8* %t13, i32 0)
+  %t23 = call i8* @second(i8* %t13, i32 -1)
   %t24 = ptrtoint i8* %t23 to i64
   %t25 = bitcast i64 %t24 to double
   %t26 = call i8* @_doubleText(double %t25)
@@ -89,7 +89,7 @@ entry:
   %t39 = inttoptr i64 %t38 to i8*
   %t40 = getelementptr i8*, i8** %t32, i64 1
   store i8* %t39, i8** %t40, align 1
-  %t41 = call i8* @second(i8* %t29, i32 0)
+  %t41 = call i8* @second(i8* %t29, i32 -2)
   %t42 = ptrtoint i8* %t41 to i64
   %t43 = trunc i64 %t42 to i32
   %t44 = bitcast i32 %t43 to float
@@ -108,7 +108,7 @@ entry:
   store i8* %t48, i8** %t54, align 1
   %t55 = getelementptr i8*, i8** %t53, i64 1
   store i8* %t49, i8** %t55, align 1
-  %t56 = call i8* @second(i8* %t50, i32 0)
+  %t56 = call i8* @second(i8* %t50, i32 -3)
   %t57 = call i32 @puts(i8* %t56)
   ret i32 0
 }

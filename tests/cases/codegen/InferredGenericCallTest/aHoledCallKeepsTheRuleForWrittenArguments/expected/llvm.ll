@@ -54,14 +54,14 @@ entry:
   store i32 0, i32* %defer.1
   %t0 = inttoptr i32 1 to i8*
   %t1 = getelementptr [4 x i8], [4 x i8]* @.str.0, i64 0, i64 0
-  %t2 = call %struct.Pair* @pairOf(i8* %t0, i8* %t1, i32 0, i32 0)
+  %t2 = call %struct.Pair* @pairOf(i8* %t0, i8* %t1, i32 0, i32 -1)
   store %struct.Pair* %t2, %struct.Pair** %loc0.p
   %t3 = load i32, i32* %defer.0
   %t4 = add i32 %t3, 1
   store i32 %t4, i32* %defer.0
   %t5 = inttoptr i32 3 to i8*
   %t6 = getelementptr [5 x i8], [5 x i8]* @.str.1, i64 0, i64 0
-  %t7 = call %struct.Pair* @pairOf(i8* %t5, i8* %t6, i32 0, i32 0)
+  %t7 = call %struct.Pair* @pairOf(i8* %t5, i8* %t6, i32 0, i32 -1)
   store %struct.Pair* %t7, %struct.Pair** %loc1.q
   %t8 = load i32, i32* %defer.1
   %t9 = add i32 %t8, 1
@@ -106,7 +106,7 @@ entry:
   %self = bitcast i8* %raw to %struct.Pair*
   %described.1 = getelementptr %struct.Pair, %struct.Pair* %self, i32 0, i32 3
   %descriptor.1 = load i32, i32* %described.1
-  %known.1 = icmp ne i32 %descriptor.1, 0
+  %known.1 = icmp sgt i32 %descriptor.1, 0
   br i1 %known.1, label %free.1, label %kept.1
 free.1:
   %field.1 = getelementptr %struct.Pair, %struct.Pair* %self, i32 0, i32 1
@@ -117,7 +117,7 @@ free.1:
 kept.1:
   %described.0 = getelementptr %struct.Pair, %struct.Pair* %self, i32 0, i32 2
   %descriptor.0 = load i32, i32* %described.0
-  %known.0 = icmp ne i32 %descriptor.0, 0
+  %known.0 = icmp sgt i32 %descriptor.0, 0
   br i1 %known.0, label %free.0, label %kept.0
 free.0:
   %field.0 = getelementptr %struct.Pair, %struct.Pair* %self, i32 0, i32 0

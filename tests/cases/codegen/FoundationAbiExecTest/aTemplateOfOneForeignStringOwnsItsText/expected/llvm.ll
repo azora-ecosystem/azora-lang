@@ -50,6 +50,8 @@ arithmetic_valid.3:
   %t18 = call i32 @puts(i8* %t17)
   %t19 = load i8*, i8** %loc2.joined
   %t20 = call i32 @puts(i8* %t19)
+  %t21 = load i8*, i8** %loc2.joined
+  call void @__azora_free(i8* %t21)
   ret i32 0
 }
 

@@ -96,7 +96,7 @@ owner.qualified.3:
   %t36 = getelementptr %struct.Box, %struct.Box* %t32, i32 0, i32 0
   store i8* %t35, i8** %t36
   %t37 = getelementptr %struct.Box, %struct.Box* %t32, i32 0, i32 1
-  store i32 0, i32* %t37
+  store i32 -2, i32* %t37
   %t38 = icmp ne %struct.Box* %t32, null
   br i1 %t38, label %owner.qualify.4, label %owner.qualified.5
 owner.qualify.4:
@@ -104,7 +104,7 @@ owner.qualify.4:
   call void @__azora_set_drop(i8* %t39, void (i8*, i64)* @__azora_drop_pack_1, i64 1)
   br label %owner.qualified.5
 owner.qualified.5:
-  %t40 = call i8* @first(%struct.Box* %t32, i32 1, i32 0)
+  %t40 = call i8* @first(%struct.Box* %t32, i32 1, i32 -2)
   %t41 = ptrtoint i8* %t40 to i64
   %t42 = trunc i64 %t41 to i32
   %t43 = bitcast i32 %t42 to float

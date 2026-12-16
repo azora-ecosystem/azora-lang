@@ -343,7 +343,7 @@
       (i32.store (local.get $__t1) (i32.const 2))
       (i64.store (i32.add (local.get $__t1) (i32.const 4)) (i64.reinterpret_f64 (f64.const 0.5)))
       (i64.store (i32.add (local.get $__t1) (i32.const 12)) (i64.reinterpret_f64 (f64.const 2.5)))
-      (local.get $__t1)) (i32.const 0)))
+      (local.get $__t1)) (i32.const -2)))
     (local.set $__defer_1 (i32.add (local.get $__defer_1) (i32.const 1)))
     (drop (block (result i32) (block (call $print_str (local.tee $__t2 (call $_doubleText (f64.reinterpret_i64 (call $__dyn_Stack_top (local.get $halves) (i32.const 1)))))) (call $__free (local.get $__t2))) (i32.const 0)))
     (drop (block (result i32) (block (call $print_str (local.tee $__t3 (call $_doubleText (f64.reinterpret_i64 (call $__dyn_Stack_choose (local.get $halves) (i64.reinterpret_f64 (f64.const 1.25)) (i32.const 1) (i32.const 1)))))) (call $__free (local.get $__t3))) (i32.const 0)))

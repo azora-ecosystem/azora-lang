@@ -18,7 +18,7 @@
     (return (i64.add (local.get $a) (local.get $b)))
   )
   (func $main
-    (drop (f32.reinterpret_i32 (i32.wrap_i64 (call $greater (i64.extend_i32_s (i32.const 1)) (i64.extend_i32_u (i32.reinterpret_f32 (f32.const 2.5))) (i32.const 0) (i32.const 0)))))
+    (drop (f32.reinterpret_i32 (i32.wrap_i64 (call $greater (i64.extend_i32_s (i32.const 1)) (i64.extend_i32_u (i32.reinterpret_f32 (f32.const 2.5))) (i32.const 0) (i32.const -1)))))
   )
   (export "greater" (func $greater))
   (export "main" (func $main))

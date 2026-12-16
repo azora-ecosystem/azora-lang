@@ -1,0 +1,24 @@
+failure
+errors:
+- line 8: cannot take 'y' - 'y' is a borrow of 'a', which owns nothing; take the owner instead, or declare 'y' by ownership so there is something to give away
+- line 14: cannot take 'x' - 'x' is a borrow of 'a', which owns nothing; take the owner instead, or declare 'x' by ownership so there is something to give away
+- line 15: cannot take 'y' - 'y' is a borrow of 'a', which owns nothing; take the owner instead, or declare 'y' by ownership so there is something to give away
+- line 16: cannot take 'x' - 'x' is a borrow of 'a', which owns nothing; take the owner instead, or declare 'x' by ownership so there is something to give away
+- line 17: cannot assign to member 'value' through 'y' - 'y' is a shared borrow of 'a', which may not be changed
+- line 19: cannot take 'y' - 'y' is a borrow of 'a', which owns nothing; take the owner instead, or declare 'y' by ownership so there is something to give away
+- line 24: cannot take 'y' - 'y' is a borrow of 'a', which owns nothing; take the owner instead, or declare 'y' by ownership so there is something to give away
+diagnostics:
+- AZ-CMP-9000 ERROR BORROWING memory-main:187-188
+  cannot take 'y' - 'y' is a borrow of 'a', which owns nothing; take the owner instead, or declare 'y' by ownership so there is something to give away
+- AZ-CMP-9000 ERROR BORROWING memory-main:296-297
+  cannot take 'x' - 'x' is a borrow of 'a', which owns nothing; take the owner instead, or declare 'x' by ownership so there is something to give away
+- AZ-CMP-9000 ERROR BORROWING memory-main:338-339
+  cannot take 'y' - 'y' is a borrow of 'a', which owns nothing; take the owner instead, or declare 'y' by ownership so there is something to give away
+- AZ-CMP-9000 ERROR BORROWING memory-main:401-402
+  cannot take 'x' - 'x' is a borrow of 'a', which owns nothing; take the owner instead, or declare 'x' by ownership so there is something to give away
+- AZ-CMP-9000 ERROR TYPES memory-main:438-443
+  cannot assign to member 'value' through 'y' - 'y' is a shared borrow of 'a', which may not be changed
+- AZ-CMP-9000 ERROR BORROWING memory-main:496-497
+  cannot take 'y' - 'y' is a borrow of 'a', which owns nothing; take the owner instead, or declare 'y' by ownership so there is something to give away
+- AZ-CMP-9000 ERROR BORROWING memory-main:633-634
+  cannot take 'y' - 'y' is a borrow of 'a', which owns nothing; take the owner instead, or declare 'y' by ownership so there is something to give away

@@ -65,10 +65,11 @@ entry:
   store i8* %arg.b, i8** %t1
   %t2 = alloca i32
   store i32 %arg.__drop_T, i32* %t2
-  %t3 = load i8*, i8** %t0
-  %t4 = load i8*, i8** %t1
-  %t5 = icmp eq i8* %t3, %t4
-  ret i1 %t5
+  %t3 = load i32, i32* %t2
+  %t4 = load i8*, i8** %t0
+  %t5 = load i8*, i8** %t1
+  %t6 = call i1 @__witness_same(i32 %t3, i8* %t4, i8* %t5)
+  ret i1 %t6
 }
 
 define i1 @sameBare(i8* %arg.a, i8* %arg.b, i32 %arg.__drop_T) {
@@ -79,10 +80,11 @@ entry:
   store i8* %arg.b, i8** %t1
   %t2 = alloca i32
   store i32 %arg.__drop_T, i32* %t2
-  %t3 = load i8*, i8** %t0
-  %t4 = load i8*, i8** %t1
-  %t5 = icmp eq i8* %t3, %t4
-  ret i1 %t5
+  %t3 = load i32, i32* %t2
+  %t4 = load i8*, i8** %t0
+  %t5 = load i8*, i8** %t1
+  %t6 = call i1 @__witness_same(i32 %t3, i8* %t4, i8* %t5)
+  ret i1 %t6
 }
 
 define i32 @main() {
@@ -171,6 +173,37 @@ entry:
   %t4 = sext i32 %t3 to i64
   %t5 = add i64 527, %t4
   ret i64 %t5
+}
+
+define i1 @__witness_same(i32 %arg.__descriptor, i8* %arg.__slot0, i8* %arg.__slot1) {
+entry:
+  %t0 = alloca i32
+  store i32 %arg.__descriptor, i32* %t0
+  %t1 = alloca i8*
+  store i8* %arg.__slot0, i8** %t1
+  %t2 = alloca i8*
+  store i8* %arg.__slot1, i8** %t2
+  %loc0.__typed0_0 = alloca %struct.P*
+  %loc1.__typed0_1 = alloca %struct.P*
+  %t3 = load i32, i32* %t0
+  %t4 = icmp eq i32 %t3, 1
+  br i1 %t4, label %then.0, label %merge.2
+then.0:
+  %t5 = load i8*, i8** %t1
+  %t6 = bitcast i8* %t5 to %struct.P*
+  store %struct.P* %t6, %struct.P** %loc0.__typed0_0
+  %t7 = load i8*, i8** %t2
+  %t8 = bitcast i8* %t7 to %struct.P*
+  store %struct.P* %t8, %struct.P** %loc1.__typed0_1
+  %t9 = load %struct.P*, %struct.P** %loc0.__typed0_0
+  %t10 = load %struct.P*, %struct.P** %loc1.__typed0_1
+  %t11 = call i1 @P_oper_eq_eq(%struct.P* %t9, %struct.P* %t10)
+  ret i1 %t11
+merge.2:
+  %t12 = load i8*, i8** %t1
+  %t13 = load i8*, i8** %t2
+  %t14 = icmp eq i8* %t12, %t13
+  ret i1 %t14
 }
 
 define i32 @__dyn_Shape_area(i8* %box) {

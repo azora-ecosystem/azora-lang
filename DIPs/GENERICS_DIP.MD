@@ -1792,6 +1792,15 @@ ordinary generic packs erase must not remain if ordinary packs store `T` inline.
 > writes it; while it is 0 nothing is destroyed: the value leaks rather than
 > being freed as the wrong type. No program observes the field or the
 > parameter (§21.1).
+>
+> **Equality goes through the same descriptor (2026-12-16).** `a == b`, `!=`
+> and a `when` pattern on a `T` no bound says is `Equal` compare as the
+> concrete type's own `==` does, through `__witness_same`. A type with nothing
+> to destroy whose `==` is not a comparison of bits (`String`, a real, a pack
+> with its own `==`, a tuple of those) is described by the negative of one
+> more than its witness descriptor; only a positive descriptor destroys. While
+> it is 0 the bits are compared. A pack that holds a `T` only inside another
+> pack it holds (`items: ArrayList<T>`) carries the field too.
 
 ### 21.3 Optional code sharing
 

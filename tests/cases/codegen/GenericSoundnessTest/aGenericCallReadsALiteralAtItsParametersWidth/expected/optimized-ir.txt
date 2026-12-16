@@ -22,12 +22,12 @@ func apply(value: Any, f: (Any) -> Any, __drop_T: Int, __drop_R: Int): Any {
 }
 
 func main(): Unit {
-    println(twice(1.5, 3, 0))
+    println(twice(1.5, 3, -1))
     println(1.5)
     println(same(5, 3, 0))
     println(same(3, 5, 0))
-    println(sumAll(1.5, __temporary([1, 2, 3]), 0))
-    println(narrowBy(1.5, 70, 0))
+    println(sumAll(1.5, __temporary([1, 2, 3]), -1))
+    println(narrowBy(1.5, 70, -1))
     println(apply(3, { x: Int -> ... }, 0, 0))
 }
 

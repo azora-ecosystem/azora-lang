@@ -5,6 +5,7 @@ declare void @abort() noreturn
 declare i32 @fflush(i8*)
 declare i8* @malloc(i64)
 declare void @free(i8*)
+declare i32 @strcmp(i8*, i8*)
 
 define i32 @main() {
 entry:
@@ -22,32 +23,31 @@ entry:
   store i32 %t4, i32* %defer.0
   %t5 = load i8*, i8** %loc0.o
   %t6 = getelementptr [5 x i8], [5 x i8]* @.str.0, i64 0, i64 0
-  %t7 = call i8* @__azora_alloc(i64 8)
-  call void @__azora_set_drop(i8* %t7, void (i8*, i64)* @__azora_drop_variant_0, i64 1)
-  %t8 = bitcast i8* %t7 to i8**
-  store i8* %t6, i8** %t8
-  %t9 = icmp eq i8* %t5, %t7
-  br i1 %t9, label %when_body.1, label %when_next.2
+  %t7 = bitcast i8* %t5 to i8**
+  %t8 = load i8*, i8** %t7
+  %t9 = call i32 @strcmp(i8* %t8, i8* %t6)
+  %t10 = icmp eq i32 %t9, 0
+  br i1 %t10, label %when_body.1, label %when_next.2
 when_body.1:
-  %t10 = getelementptr [8 x i8], [8 x i8]* @.str.1, i64 0, i64 0
-  %t11 = call i32 @puts(i8* %t10)
+  %t11 = getelementptr [8 x i8], [8 x i8]* @.str.1, i64 0, i64 0
+  %t12 = call i32 @puts(i8* %t11)
   br label %when_end.0
 when_next.2:
-  %t12 = getelementptr [5 x i8], [5 x i8]* @.str.2, i64 0, i64 0
-  %t13 = call i32 @puts(i8* %t12)
+  %t13 = getelementptr [5 x i8], [5 x i8]* @.str.2, i64 0, i64 0
+  %t14 = call i32 @puts(i8* %t13)
   br label %when_end.0
 when_end.0:
   br label %defer.check.3
 defer.check.3:
-  %t14 = load i32, i32* %defer.0
-  %t15 = icmp sgt i32 %t14, 0
-  br i1 %t15, label %defer.run.4, label %defer.done.5
+  %t15 = load i32, i32* %defer.0
+  %t16 = icmp sgt i32 %t15, 0
+  br i1 %t16, label %defer.run.4, label %defer.done.5
 defer.run.4:
-  %t16 = sub i32 %t14, 1
-  store i32 %t16, i32* %defer.0
-  %t17 = load i8*, i8** %loc0.o, align 1
+  %t17 = sub i32 %t15, 1
+  store i32 %t17, i32* %defer.0
+  %t18 = load i8*, i8** %loc0.o, align 1
   store i8* null, i8** %loc0.o, align 1
-  call void @__azora_free(i8* %t17)
+  call void @__azora_free(i8* %t18)
   br label %defer.check.3
 defer.done.5:
   ret i32 0

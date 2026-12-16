@@ -1,0 +1,187 @@
+import std.io
+import std.traits
+import std.container.list::ArrayList
+
+// Two values of a `variant enum` are equal when they are the same case and
+// their payloads are, each by its own `==`: text by its characters, a real by
+// its value, a pack by the `==` it declares, a tuple or an array part by part,
+// an optional by what it holds, another variant enum the same way. Every value
+// is built at run time, so no two equal ones share an address.
+
+func name(i: Int): String = "k${i}"
+func real(i: Int): Double = (i as Double) / 2.0
+pack Own {
+    var n: Int
+    var noise: Int
+}
+impl PartialEqual for Own {
+    oper== &.(rhs: Self&): Bool = self.n == rhs.n
+}
+pack Derived {
+    var n: Int
+    var s: String
+}
+derive Equal for Derived
+enum Color { Red, Green }
+variant enum Inner {
+    Text(s: String)
+    Nothing
+}
+variant enum Shape {
+    Circle(r: Int)
+    Size(w: Int, h: Int)
+    Real(x: Double)
+    Small(x: Float)
+    Named(s: String)
+    Mixed(c: Color, b: Bool, ch: Char, l: ULong)
+    OwnEqual(o: Own)
+    DerivedEqual(d: Derived)
+    Nested(i: Inner)
+    Pair(t: (Int, String))
+    Items(a: Array<String>)
+    List(l: ArrayList<String>)
+    MaybeText(s: String?)
+    MaybeOwn(o: Own?)
+    MaybeInner(i: Inner?)
+    Tree(t: ArrayList<Shape>)
+    Dot
+    Blank
+}
+pack Holder {
+    var s: Shape
+    var n: Int
+}
+impl PartialEqual for Holder {
+    oper== &.(rhs: Self&): Bool = self.s == rhs.s && self.n == rhs.n
+}
+variant enum Parity { Number(n: Int) }
+impl PartialEqual for Parity {
+    oper== &.(rhs: Self&): Bool = half(self) == half(rhs)
+}
+func half(p: Parity&): Int {
+    return when p { .Number(n) -> n % 2 }
+}
+
+func circle(i: Int): Shape = .Circle(i)
+func named(i: Int): Shape = .Named(name(i))
+func dot(): Shape = .Dot
+func maybe(i: Int): Shape? = if i == 0 then null else circle(i)
+func maybeText(i: Int): String? = if i == 0 then null else name(i)
+func maybeOwn(i: Int): Own? = if i == 0 then null else Own(i, i)
+func maybeNoise(i: Int): Own? = Own(i, i + 1)
+func maybeInner(i: Int): Inner? = if i == 0 then null else Inner.Text(name(i))
+func list(i: Int): ArrayList<String> {
+    var l = ArrayList<String>()
+    l.add(name(i))
+    return l
+}
+func tree(i: Int): Shape {
+    var l = ArrayList<Shape>()
+    l.add(named(i))
+    l.add(dot())
+    return .Tree(take l)
+}
+
+func described(s: Shape): String {
+    return when s {
+        .Dot -> "dot"
+        .Circle(r) -> "circle ${r}"
+        .Blank -> "blank"
+        else -> "other"
+    }
+}
+func matched(s: Shape, wanted: Shape): String {
+    when s {
+        .Dot, .Blank -> return "nothing"
+        wanted -> return "wanted"
+        .Circle(r) -> return "circle ${r}"
+        else -> return "other"
+    }
+}
+func matchedMaybe(s: Shape?): String {
+    return when s {
+        null -> "absent"
+        Shape.Dot -> "dot"
+        Shape.Circle(r) -> "circle ${r}"
+        else -> "other"
+    }
+}
+func matchedLate(s: Shape?): String {
+    return when s {
+        Shape.Circle(r) -> "circle ${r}"
+        Shape.Dot -> "dot"
+        named(1) -> "first"
+        null -> "absent"
+        else -> "other"
+    }
+}
+func chosen(s: Shape): Int = when s {
+    circle(1) -> 1
+    .Dot -> 2
+    else -> 3
+}
+
+func<T> same(a: T, b: T): Bool = a == b
+func<T> differ(a: T, b: T): Bool = a != b
+func<T> matches(a: T, b: T): Bool {
+    when a {
+        b -> return true
+        else -> return false
+    }
+}
+func<T> some(value: T): Option<T> = .Some(value)
+func<T> none(): Option<T> = .None
+
+func main() {
+    println("circle ${circle(3) == circle(3)} ${circle(3) == circle(4)} ${circle(3) != circle(3)} ${circle(3) != circle(4)}")
+    println("case ${dot() == dot()} ${dot() == Shape.Dot} ${dot() == .Blank} ${dot() != .Blank} ${dot() == circle(0)}")
+    println("size ${Shape.Size(1, 2) == Shape.Size(1, 2)} ${Shape.Size(1, 2) == Shape.Size(1, 3)} ${Shape.Size(1, 2) == Shape.Size(3, 2)}")
+    println("real ${Shape.Real(real(3)) == Shape.Real(real(3))} ${Shape.Real(real(3)) == Shape.Real(real(5))}")
+    println("zero ${Shape.Real(real(0)) == Shape.Real(-real(0))} nan ${Shape.Real(real(0) / real(0)) == Shape.Real(real(0) / real(0))}")
+    println("float ${Shape.Small(1.5) == Shape.Small(1.5)} ${Shape.Small(1.5) == Shape.Small(2.5)}")
+    println("text ${named(1) == named(1)} ${named(1) == named(2)} ${named(1) != named(2)}")
+    println("mixed ${Shape.Mixed(Color.Red, true, 'a', 7) == Shape.Mixed(Color.Red, true, 'a', 7)} ${Shape.Mixed(Color.Red, true, 'a', 7) == Shape.Mixed(Color.Green, true, 'a', 7)}")
+    println("own ${Shape.OwnEqual(Own(1, 2)) == Shape.OwnEqual(Own(1, 3))} ${Shape.OwnEqual(Own(1, 2)) == Shape.OwnEqual(Own(2, 2))}")
+    println("derived ${Shape.DerivedEqual(Derived(1, name(1))) == Shape.DerivedEqual(Derived(1, name(1)))} ${Shape.DerivedEqual(Derived(1, name(1))) == Shape.DerivedEqual(Derived(1, name(2)))}")
+    println("nested ${Shape.Nested(Inner.Text(name(1))) == Shape.Nested(Inner.Text(name(1)))} ${Shape.Nested(Inner.Text(name(1))) == Shape.Nested(Inner.Text(name(2)))} ${Shape.Nested(Inner.Nothing) == Shape.Nested(Inner.Nothing)}")
+    println("tuple ${Shape.Pair((1, name(1))) == Shape.Pair((1, name(1)))} ${Shape.Pair((1, name(1))) == Shape.Pair((1, name(2)))}")
+    println("array ${Shape.Items([name(1)]) == Shape.Items([name(1)])} ${Shape.Items([name(1)]) == Shape.Items([name(1), name(2)])}")
+    println("list ${Shape.List(list(1)) == Shape.List(list(1))} ${Shape.List(list(1)) == Shape.List(list(2))}")
+    println("maybe text ${Shape.MaybeText(maybeText(1)) == Shape.MaybeText(maybeText(1))} ${Shape.MaybeText(maybeText(1)) == Shape.MaybeText(maybeText(0))} ${Shape.MaybeText(maybeText(0)) == Shape.MaybeText(maybeText(0))}")
+    println("maybe own ${Shape.MaybeOwn(maybeOwn(1)) == Shape.MaybeOwn(maybeNoise(1))} ${Shape.MaybeOwn(maybeOwn(0)) == Shape.MaybeOwn(maybeOwn(1))} ${Shape.MaybeOwn(maybeOwn(0)) == Shape.MaybeOwn(maybeOwn(0))}")
+    println("maybe inner ${Shape.MaybeInner(maybeInner(1)) == Shape.MaybeInner(maybeInner(1))} ${Shape.MaybeInner(maybeInner(1)) == Shape.MaybeInner(maybeInner(0))}")
+    println("tree ${tree(1) == tree(1)} ${tree(1) == tree(2)}")
+    println("declared ${Parity.Number(1) == Parity.Number(3)} ${Parity.Number(1) == Parity.Number(2)} ${Parity.Number(1) != Parity.Number(2)}")
+
+    println("optional ${maybe(1) == maybe(1)} ${maybe(1) == maybe(2)} ${maybe(1) == maybe(0)} ${maybe(0) == maybe(0)} ${maybe(1) != maybe(1)}")
+    println("optional and not ${maybe(1) == circle(1)} ${circle(1) == maybe(1)} ${circle(1) == maybe(0)} ${maybe(0) == null} ${maybe(1) == null}")
+
+    println("when ${described(dot())} ${described(circle(2))} ${described(Shape.Blank)} ${described(named(1))}")
+    println("when value ${matched(dot(), dot())} ${matched(named(1), named(1))} ${matched(circle(2), named(1))} ${matched(named(2), named(1))}")
+    println("when maybe ${matchedMaybe(maybe(0))} ${matchedMaybe(dot())} ${matchedMaybe(maybe(2))} ${matchedMaybe(named(1))}")
+    println("when late ${matchedLate(maybe(2))} ${matchedLate(dot())} ${matchedLate(named(1))} ${matchedLate(maybe(0))} ${matchedLate(named(2))}")
+    println("when expression ${chosen(circle(1))} ${chosen(dot())} ${chosen(circle(2))}")
+
+    println("generic ${same(named(1), named(1))} ${same(named(1), named(2))} ${differ(named(1), named(1))} ${matches(circle(1), circle(1))} ${matches(circle(1), dot())}")
+    println("generic optional ${same(maybe(1), maybe(1))} ${same(maybe(1), maybe(0))} ${same(maybe(0), maybe(0))}")
+    println("generic declared ${same(Parity.Number(1), Parity.Number(3))} ${same(Parity.Number(1), Parity.Number(2))}")
+    println("option text ${some<String>(name(1)) == some<String>(name(1))} ${some<String>(name(1)) == some<String>(name(2))} ${some<String>(name(1)) == none<String>()}")
+    println("option int ${some<Int>(1) == some<Int>(1)} ${some<Int>(1) == some<Int>(2)} ${none<Int>() == none<Int>()}")
+
+    var shapes = ArrayList<Shape>()
+    shapes.add(circle(1))
+    shapes.add(named(1))
+    shapes.add(dot())
+    println("contains ${shapes.contains(named(1))} ${shapes.contains(named(2))} ${shapes.contains(dot())} ${shapes.contains(.Blank)} ${named(1) in shapes}")
+    println("index ${shapes.indexOf(named(1))} ${shapes.indexOf(dot())} ${shapes.indexOf(circle(2))}")
+    var texts = ArrayList<Option<String>>()
+    texts.add(some<String>(name(1)))
+    var numbers = ArrayList<Option<Int>>()
+    numbers.add(some<Int>(1))
+    println("options ${texts.contains(some<String>(name(1)))} ${texts.contains(some<String>(name(2)))} ${numbers.contains(some<Int>(1))} ${numbers.contains(some<Int>(2))}")
+    println("pack ${Holder(named(1), 2) == Holder(named(1), 2)} ${Holder(named(1), 2) == Holder(named(2), 2)}")
+    println("tuple of ${(named(1), 2) == (named(1), 2)} ${(named(1), 2) == (named(2), 2)}")
+    fin some: Array<Shape> = [named(1), dot()]
+    fin more: Array<Shape> = [named(1), dot()]
+    println("array of ${some == more}")
+}

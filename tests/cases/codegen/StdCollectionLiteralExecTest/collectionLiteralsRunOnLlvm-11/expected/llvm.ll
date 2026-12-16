@@ -76,7 +76,7 @@ entry:
   store i8* %t1, i8** %t8, align 1
   %t9 = getelementptr i8*, i8** %t6, i64 2
   store i8* %t2, i8** %t9, align 1
-  %t10 = call i8* @__MutableSet_ctor.brackets(i8* %t3, i32 1, i32 0)
+  %t10 = call i8* @__MutableSet_ctor.brackets(i8* %t3, i32 1, i32 -2)
   store i8* %t10, i8** %loc0.names
   %t11 = load i32, i32* %defer.0
   %t12 = add i32 %t11, 1
@@ -109,7 +109,7 @@ entry:
   store i8* %t28, i8** %t35, align 1
   %t36 = getelementptr i8*, i8** %t33, i64 2
   store i8* %t29, i8** %t36, align 1
-  %t37 = call %struct.HashSet* @HashSet__ctor.brackets(i8* %t30, i32 1, i32 0)
+  %t37 = call %struct.HashSet* @HashSet__ctor.brackets(i8* %t30, i32 1, i32 -2)
   %t38 = icmp ne %struct.HashSet* %t37, null
   br i1 %t38, label %owner.qualify.0, label %owner.qualified.1
 owner.qualify.0:
@@ -5838,7 +5838,7 @@ entry:
   %field.0 = getelementptr %struct.HashSet, %struct.HashSet* %self, i32 0, i32 0
   %described.0 = getelementptr %struct.HashSet, %struct.HashSet* %self, i32 0, i32 4
   %descriptor.0 = load i32, i32* %described.0
-  %known.0 = icmp ne i32 %descriptor.0, 0
+  %known.0 = icmp sgt i32 %descriptor.0, 0
   br i1 %known.0, label %slots.0, label %kept.0
 slots.0:
   %buffer.0 = load i8*, i8** %field.0
@@ -5858,7 +5858,7 @@ entry:
   %field.0 = getelementptr %struct.TreeSet, %struct.TreeSet* %self, i32 0, i32 0
   %described.0 = getelementptr %struct.TreeSet, %struct.TreeSet* %self, i32 0, i32 4
   %descriptor.0 = load i32, i32* %described.0
-  %known.0 = icmp ne i32 %descriptor.0, 0
+  %known.0 = icmp sgt i32 %descriptor.0, 0
   br i1 %known.0, label %slots.0, label %kept.0
 slots.0:
   %buffer.0 = load i8*, i8** %field.0
@@ -5878,7 +5878,7 @@ entry:
   %field.0 = getelementptr %struct.LinkedHashSet, %struct.LinkedHashSet* %self, i32 0, i32 0
   %described.0 = getelementptr %struct.LinkedHashSet, %struct.LinkedHashSet* %self, i32 0, i32 4
   %descriptor.0 = load i32, i32* %described.0
-  %known.0 = icmp ne i32 %descriptor.0, 0
+  %known.0 = icmp sgt i32 %descriptor.0, 0
   br i1 %known.0, label %slots.0, label %kept.0
 slots.0:
   %buffer.0 = load i8*, i8** %field.0
@@ -5907,7 +5907,7 @@ entry:
   %field.0 = getelementptr %struct.HashSet, %struct.HashSet* %self, i32 0, i32 0
   %described.0 = getelementptr %struct.HashSet, %struct.HashSet* %self, i32 0, i32 4
   %descriptor.0 = load i32, i32* %described.0
-  %known.0 = icmp ne i32 %descriptor.0, 0
+  %known.0 = icmp sgt i32 %descriptor.0, 0
   br i1 %known.0, label %slots.0, label %kept.0
 slots.0:
   %buffer.0 = load i8*, i8** %field.0
@@ -5927,7 +5927,7 @@ entry:
   %field.0 = getelementptr %struct.HashSet, %struct.HashSet* %self, i32 0, i32 0
   %described.0 = getelementptr %struct.HashSet, %struct.HashSet* %self, i32 0, i32 4
   %descriptor.0 = load i32, i32* %described.0
-  %known.0 = icmp ne i32 %descriptor.0, 0
+  %known.0 = icmp sgt i32 %descriptor.0, 0
   br i1 %known.0, label %slots.0, label %kept.0
 slots.0:
   %buffer.0 = load i8*, i8** %field.0
@@ -5947,7 +5947,7 @@ entry:
   %field.0 = getelementptr %struct.TreeSet, %struct.TreeSet* %self, i32 0, i32 0
   %described.0 = getelementptr %struct.TreeSet, %struct.TreeSet* %self, i32 0, i32 4
   %descriptor.0 = load i32, i32* %described.0
-  %known.0 = icmp ne i32 %descriptor.0, 0
+  %known.0 = icmp sgt i32 %descriptor.0, 0
   br i1 %known.0, label %slots.0, label %kept.0
 slots.0:
   %buffer.0 = load i8*, i8** %field.0
@@ -5967,7 +5967,7 @@ entry:
   %field.0 = getelementptr %struct.TreeSet, %struct.TreeSet* %self, i32 0, i32 0
   %described.0 = getelementptr %struct.TreeSet, %struct.TreeSet* %self, i32 0, i32 4
   %descriptor.0 = load i32, i32* %described.0
-  %known.0 = icmp ne i32 %descriptor.0, 0
+  %known.0 = icmp sgt i32 %descriptor.0, 0
   br i1 %known.0, label %slots.0, label %kept.0
 slots.0:
   %buffer.0 = load i8*, i8** %field.0
@@ -5987,7 +5987,7 @@ entry:
   %field.0 = getelementptr %struct.LinkedHashSet, %struct.LinkedHashSet* %self, i32 0, i32 0
   %described.0 = getelementptr %struct.LinkedHashSet, %struct.LinkedHashSet* %self, i32 0, i32 4
   %descriptor.0 = load i32, i32* %described.0
-  %known.0 = icmp ne i32 %descriptor.0, 0
+  %known.0 = icmp sgt i32 %descriptor.0, 0
   br i1 %known.0, label %slots.0, label %kept.0
 slots.0:
   %buffer.0 = load i8*, i8** %field.0
@@ -6007,7 +6007,7 @@ entry:
   %field.0 = getelementptr %struct.LinkedHashSet, %struct.LinkedHashSet* %self, i32 0, i32 0
   %described.0 = getelementptr %struct.LinkedHashSet, %struct.LinkedHashSet* %self, i32 0, i32 4
   %descriptor.0 = load i32, i32* %described.0
-  %known.0 = icmp ne i32 %descriptor.0, 0
+  %known.0 = icmp sgt i32 %descriptor.0, 0
   br i1 %known.0, label %slots.0, label %kept.0
 slots.0:
   %buffer.0 = load i8*, i8** %field.0

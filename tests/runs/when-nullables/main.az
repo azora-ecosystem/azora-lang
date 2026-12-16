@@ -1,0 +1,221 @@
+// A `when` compares its patterns as `==` does, also where a nullable carries a
+// flag saying whether it holds a value: `0` and `false` are values, not null.
+// It reads its subject once, and tests patterns in order until one matches.
+import std.io
+
+enum Color { Red, Green, Blue }
+
+func make(i: Int): Int? {
+    if i < 0 { return null }
+    return i
+}
+
+func wide(i: Long): Long? {
+    if i < 0 { return null }
+    return i
+}
+
+func flag(i: Int): Bool? {
+    if i < 0 { return null }
+    return i == 1
+}
+
+func letter(i: Int): Char? {
+    if i < 0 { return null }
+    if i == 0 { return 'a' }
+    return 'b'
+}
+
+func real(i: Int): Double? {
+    if i < 0 { return null }
+    if i == 0 { return 0.0 }
+    return 1.5
+}
+
+func integers(i: Int): Int {
+    fin key = make(i)
+    when key {
+        null -> { return -1 }
+        0, 1 -> { return 10 }
+        else -> { return 0 }
+    }
+}
+
+// No branch for null: it matches no value.
+func withoutNull(i: Int): Int {
+    when make(i) {
+        0 -> { return 10 }
+        1, 2 -> { return 20 }
+        else -> { return 0 }
+    }
+}
+
+func valueAndNull(i: Int): Int {
+    when make(i) {
+        0, null -> { return 1 }
+        else -> { return 0 }
+    }
+}
+
+func value(i: Int): Int {
+    fin found = when make(i) {
+        null -> -1
+        0, 1 -> 10
+        else -> 0
+    }
+    return found
+}
+
+func flags(i: Int): String {
+    when flag(i) {
+        false -> { return "false" }
+        true -> { return "true" }
+        null -> { return "null" }
+    }
+    return "none"
+}
+
+func letters(i: Int): String {
+    when letter(i) {
+        null -> { return "null" }
+        'a' -> { return "a" }
+        else -> { return "other" }
+    }
+}
+
+func reals(i: Int): String {
+    when real(i) {
+        0.0 -> { return "zero" }
+        1.5 -> { return "one and a half" }
+        else -> { return "none" }
+    }
+}
+
+func always(i: Int): Int? = i
+
+// A subject known to hold a value is never null.
+func known(): String {
+    when always(0) {
+        null -> { return "null" }
+        0 -> { return "zero" }
+        else -> { return "other" }
+    }
+}
+
+// The pattern may be a nullable, and so may both sides.
+func nullablePattern(i: Int, want: Int): Bool {
+    fin wanted = make(want)
+    when i {
+        wanted -> { return true }
+        else -> { return false }
+    }
+}
+
+func bothNullable(i: Int, want: Int): Bool {
+    fin wanted = make(want)
+    when make(i) {
+        wanted -> { return true }
+        else -> { return false }
+    }
+}
+
+// Numbers of different widths compare by value.
+func widths(i: Long): Int {
+    when wide(i) {
+        make(1) -> { return 1 }
+        2, 3 -> { return 2 }
+        else -> { return 0 }
+    }
+}
+
+func<T> generic(a: T?, b: T?): Int {
+    when a {
+        null -> { return -1 }
+        b -> { return 1 }
+        else -> { return 0 }
+    }
+}
+
+func key(i: Int): Int {
+    println("key ${i}")
+    return i
+}
+
+func maybeKey(i: Int): Int? {
+    println("maybe ${i}")
+    return make(i)
+}
+
+func word(i: Int): String {
+    println("word ${i}")
+    return "w${i}"
+}
+
+func ordered(i: Int) {
+    when key(i) {
+        key(0), key(1), key(2) -> { println("first") }
+        key(3), 4, key(5) -> { println("second") }
+        else -> { println("neither") }
+    }
+}
+
+func orderedNullable(i: Int) {
+    when maybeKey(i) {
+        maybeKey(0), null, maybeKey(1) -> { println("matched") }
+        else -> { println("not matched") }
+    }
+}
+
+func orderedText(i: Int) {
+    when word(i) {
+        word(0), "w1", word(2) -> { println("matched") }
+        else -> { println("not matched") }
+    }
+}
+
+// A lazy pattern is computed when it is first tested.
+func lazyPattern(i: Int) {
+    lazy fin other = key(1)
+    when i {
+        0, other -> { println("matched") }
+        else -> { println("not matched") }
+    }
+}
+
+func warm(color: Color): Bool {
+    when color {
+        .Red, .Green -> { return true }
+        .Blue -> { return false }
+    }
+}
+
+func main() {
+    println("${integers(0)} ${integers(1)} ${integers(2)} ${integers(-1)}")
+    println("${withoutNull(0)} ${withoutNull(1)} ${withoutNull(2)} ${withoutNull(3)} ${withoutNull(-1)}")
+    println("${valueAndNull(0)} ${valueAndNull(1)} ${valueAndNull(-1)}")
+    println("${value(0)} ${value(1)} ${value(2)} ${value(-1)}")
+    println("${flags(0)} ${flags(1)} ${flags(-1)}")
+    println("${letters(0)} ${letters(1)} ${letters(-1)}")
+    println("${reals(0)}, ${reals(1)}, ${reals(-1)}")
+    println(known())
+    println("${nullablePattern(0, 0)} ${nullablePattern(0, 1)} ${nullablePattern(0, -1)}")
+    println("${bothNullable(0, 0)} ${bothNullable(0, 1)} ${bothNullable(0, -1)} ${bothNullable(-1, 0)} ${bothNullable(-1, -1)}")
+    println("${widths(0)} ${widths(1)} ${widths(2)} ${widths(3)} ${widths(-1)}")
+    println("${generic(make(0), make(0))} ${generic(make(0), make(1))} ${generic(make(0), make(-1))} ${generic(make(-1), make(0))}")
+    ordered(1)
+    ordered(4)
+    ordered(5)
+    ordered(6)
+    orderedNullable(0)
+    orderedNullable(-1)
+    orderedNullable(1)
+    orderedNullable(2)
+    orderedText(0)
+    orderedText(1)
+    orderedText(2)
+    orderedText(3)
+    lazyPattern(0)
+    lazyPattern(1)
+    lazyPattern(2)
+    println("${warm(.Red)} ${warm(.Green)} ${warm(.Blue)}")
+}

@@ -36,7 +36,7 @@ func main(): Unit {
     }
     println(ints.size)
     println(ints.top(0))
-    fin halves: Stack = __Stack_ctor.brackets([0.5, 2.5], 0)
+    fin halves: Stack = __Stack_ctor.brackets([0.5, 2.5], -2)
     defer {
         __purge(halves)
     }

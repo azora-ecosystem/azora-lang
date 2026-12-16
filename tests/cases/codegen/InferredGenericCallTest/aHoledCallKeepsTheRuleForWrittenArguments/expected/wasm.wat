@@ -91,9 +91,9 @@
     (local $__t1 i32)
     (local $__t2 i32)
     (local $__t3 i32)
-    (local.set $p (call $pairOf (i64.extend_i32_s (i32.const 1)) (i64.extend_i32_s (i32.const 1024)) (i32.const 0) (i32.const 0)))
+    (local.set $p (call $pairOf (i64.extend_i32_s (i32.const 1)) (i64.extend_i32_s (i32.const 1024)) (i32.const 0) (i32.const -1)))
     (local.set $__defer_0 (i32.add (local.get $__defer_0) (i32.const 1)))
-    (local.set $q (call $pairOf (i64.extend_i32_s (i32.const 3)) (i64.extend_i32_s (i32.const 1032)) (i32.const 0) (i32.const 0)))
+    (local.set $q (call $pairOf (i64.extend_i32_s (i32.const 3)) (i64.extend_i32_s (i32.const 1032)) (i32.const 0) (i32.const -1)))
     (local.set $__defer_1 (i32.add (local.get $__defer_1) (i32.const 1)))
     (drop (block (result i32) (call $print_str (i32.wrap_i64 (i64.load (i32.add (local.get $q) (i32.const 8))))) (i32.const 0)))
     (block $defer_done_0 (loop $defer_next_0

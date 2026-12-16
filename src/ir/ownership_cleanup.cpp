@@ -1726,7 +1726,7 @@ IrProgram lower(Arena& arena, const IrProgram& program, const std::function<bool
                     fresh,          returnsBorrow,
                     transferredByValue, variadic,
                     returnedOnlyParameters(functions, kept, returned)};
-    // Without `__witness_drop` no code described a type to destroy: every drop field holds 0.
+    // Without `__witness_drop` no code described a type to destroy: no drop field is positive.
     context.dropping = functions.contains("__witness_drop");
     if (context.dropping) context.handed = handedResults(functions, returned, returnsBorrow, fresh);
     for (const IrTopLevel& item : program.items) {

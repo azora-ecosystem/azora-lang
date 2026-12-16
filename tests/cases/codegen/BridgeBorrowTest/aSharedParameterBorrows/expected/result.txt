@@ -19,4 +19,4 @@ llvm error:
 - LLVM native ABI does not support Session in parameter 'session' of 'inspect'; use scalar values or an explicit pointer and a C layout adapter
 digest ast 54e5f7752e8e862040c5d4e0960f6a66a26221a22513f403cb0687b5ea5c6102
 digest wasm-host 4f3f02e6029e1d06adc348f5252841bd7dad87e39c116be16d69317a61f6777c
-digest wasm-binary 9bdbdef62316c40c0d701b6b16c50baeef337b11ffb916736ab9ea6a3c5f3d56
+digest wasm-binary 8d0354d3e484af531ff65f0dd5c7c289c1977873b2a53084ca09b704c76a86f6

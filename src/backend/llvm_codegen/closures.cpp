@@ -660,7 +660,8 @@ void LlvmCodegen::registerNamedDrop(const std::string& raw, const IrTypeNamed& t
             if (owned) fields.push_back(i);
         }
         // A `T` field this type leaves erased - the pack was built by generic
-        // code - is owned when the pack's drop descriptor for `T` says so.
+        // code - is owned when the pack's drop descriptor for `T` says so: a
+        // positive one, for a negative one describes a type that owns nothing.
         std::unordered_map<size_t, size_t> described;
         for (size_t i = 0; i < def.fields.size() && i < def.typeParamSlots.size(); i++) {
             int32_t slot = def.typeParamSlots[i];
@@ -705,7 +706,7 @@ void LlvmCodegen::registerNamedDrop(const std::string& raw, const IrTypeNamed& t
                 std::string dt = mapType(def.fields[d->second].type);
                 body += "  %described." + n + " = getelementptr " + st + ", " + st + "* %self, i32 0, i32 " + dn + "\n";
                 body += "  %descriptor." + n + " = load " + dt + ", " + dt + "* %described." + n + "\n";
-                body += "  %known." + n + " = icmp ne " + dt + " %descriptor." + n + ", 0\n";
+                body += "  %known." + n + " = icmp sgt " + dt + " %descriptor." + n + ", 0\n";
                 body += "  br i1 %known." + n + ", label %free." + n + ", label %kept." + n + "\n";
                 body += "free." + n + ":\n";
                 body += "  %field." + n + " = getelementptr " + st + ", " + st + "* %self, i32 0, i32 " + n + "\n";
@@ -722,7 +723,7 @@ void LlvmCodegen::registerNamedDrop(const std::string& raw, const IrTypeNamed& t
                 std::string dt = mapType(def.fields[d->second].type);
                 body += "  %described." + n + " = getelementptr " + st + ", " + st + "* %self, i32 0, i32 " + dn + "\n";
                 body += "  %descriptor." + n + " = load " + dt + ", " + dt + "* %described." + n + "\n";
-                body += "  %known." + n + " = icmp ne " + dt + " %descriptor." + n + ", 0\n";
+                body += "  %known." + n + " = icmp sgt " + dt + " %descriptor." + n + ", 0\n";
                 body += "  br i1 %known." + n + ", label %slots." + n + ", label %kept." + n + "\n";
                 body += "slots." + n + ":\n";
                 body += "  %buffer." + n + " = load " + stored + ", " + stored + "* %field." + n + "\n";
@@ -1204,6 +1205,8 @@ std::string LlvmCodegen::renderDeferredFunction(const std::function<void()>& blo
     int32_t savedTmp = tmpCounter;
     int32_t savedLabel = labelCounter;
     int32_t savedAlloca = allocaCounter;
+    size_t savedEntrySlots = entrySlotsEnd;
+    int32_t savedView = viewCounter;
     bool savedTerminated = terminated;
     std::string savedBlock = currentBlock;
     IrType savedReturnType = currentReturnType;
@@ -1223,6 +1226,8 @@ std::string LlvmCodegen::renderDeferredFunction(const std::function<void()>& blo
         tmpCounter = savedTmp;
         labelCounter = savedLabel;
         allocaCounter = savedAlloca;
+        entrySlotsEnd = savedEntrySlots;
+        viewCounter = savedView;
         terminated = savedTerminated;
         currentBlock = savedBlock;
         currentReturnType = savedReturnType;

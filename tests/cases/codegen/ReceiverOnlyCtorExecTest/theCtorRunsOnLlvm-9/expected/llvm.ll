@@ -800,7 +800,7 @@ entry:
   %field.1 = getelementptr %struct.Table, %struct.Table* %self, i32 0, i32 1
   %described.1 = getelementptr %struct.Table, %struct.Table* %self, i32 0, i32 4
   %descriptor.1 = load i32, i32* %described.1
-  %known.1 = icmp ne i32 %descriptor.1, 0
+  %known.1 = icmp sgt i32 %descriptor.1, 0
   br i1 %known.1, label %slots.1, label %kept.1
 slots.1:
   %buffer.1 = load i8*, i8** %field.1

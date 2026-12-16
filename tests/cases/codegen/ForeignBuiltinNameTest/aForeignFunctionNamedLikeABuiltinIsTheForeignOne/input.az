@@ -1,0 +1,26 @@
+import std.io
+
+// Each call reaches the function declared here, with its signature; the text
+// of 1.5 still comes from the compiler's own `chr`, `toChars` and `fromChars`.
+bridge (.C, .WebAssembly) {
+    func ord(s: String): Int
+    func chr(n: Int): Int
+    func toChars(s: String): Int
+    func stringLength(s: String, unit: Int): Long
+    func print(x: Double)
+    func toString(n: Int): Int
+    func envVar(name: String): Int
+    func uniqueOf(n: Int): Int
+}
+
+func main() {
+    println(ord("a"))
+    println(chr(5))
+    println(toChars("abc"))
+    println(stringLength("abc", 2))
+    print(3)
+    println(toString(7))
+    println(envVar("HOME"))
+    println(uniqueOf(4))
+    println(1.5)
+}

@@ -136,7 +136,7 @@ owner.qualified.5:
   %t42 = getelementptr %struct.Pair, %struct.Pair* %t38, i32 0, i32 2
   store i32 0, i32* %t42
   %t43 = getelementptr %struct.Pair, %struct.Pair* %t38, i32 0, i32 3
-  store i32 0, i32* %t43
+  store i32 -2, i32* %t43
   %t44 = icmp ne %struct.Pair* %t38, null
   br i1 %t44, label %owner.qualify.6, label %owner.qualified.7
 owner.qualify.6:

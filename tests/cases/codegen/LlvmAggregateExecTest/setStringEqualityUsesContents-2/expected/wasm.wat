@@ -143,7 +143,7 @@
       (i32.store (local.get $__t0) (i32.const 2))
       (i64.store (i32.add (local.get $__t0) (i32.const 4)) (i64.extend_i32_s (i32.const 1024)))
       (i64.store (i32.add (local.get $__t0) (i32.const 12)) (i64.extend_i32_s (i32.const 1032)))
-      (local.get $__t0)) (i32.const 0) (i32.const 0)))
+      (local.get $__t0)) (i32.const 0) (i32.const -1)))
     (local.set $__defer_0 (i32.add (local.get $__defer_0) (i32.const 1)))
     (local.set $dynamic (i32.const 1024))
     (drop (block (result i32) (call $print_i32 (call $__dyn_MutableSet_size (local.get $values))) (i32.const 0)))

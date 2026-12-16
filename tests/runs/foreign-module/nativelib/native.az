@@ -1,0 +1,12 @@
+module nativelib.native
+
+// Foreign functions named like the compiler's own, declared away from the
+// program that uses them.
+bridge .C {
+    func ord(s: String): Int
+    func print(n: Int): Int
+}
+
+func measured(s: String): Int = ord(s)
+
+func shifted(n: Int): Int = print(n)

@@ -5,12 +5,12 @@ pack Keyframe {
 }
 
 func main(): Unit {
-    var keys: Array<Keyframe> = [Keyframe(0.0, 0.0, 0), Keyframe(0.0, 0.0, 0)]
+    var keys: Array<Keyframe> = [Keyframe(0.0, 0.0, -1), Keyframe(0.0, 0.0, -1)]
     defer {
         __purge(keys)
     }
-    keys[0] = Keyframe(0.0, 10.0, 0)
-    keys[1] = Keyframe(1.0, 20.0, 0)
+    keys[0] = Keyframe(0.0, 10.0, -1)
+    keys[1] = Keyframe(1.0, 20.0, -1)
     fin a: Keyframe = __isolated(keys[0])
     defer {
         __purge(a)

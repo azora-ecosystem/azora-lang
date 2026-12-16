@@ -95,7 +95,8 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
             IrType declared = symbol ? symbol->type : IrTypes::any();
             const TypeRef* held = declaredRefs.get(s.name);
             IrExpr number = held ? numberLiteralAs(s.value, *held) : IrExpr{};
-            IrExpr value = number ? number : intoNullable(coerceToFloat(lowerExpr(s.value), declared), declared);
+            auto lowered = [&] { return expecting(held ? *held : TypeRef{}, [&] { return lowerExpr(s.value); }); };
+            IrExpr value = number ? number : intoNullable(coerceToFloat(lowered(), declared), declared);
             knownEnumValues.remove(name);
             if (!s.compoundOp) stampDrops(name, declared, s.value);
             return make(arena, IrStmtAssignment{name, value});
@@ -165,7 +166,8 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
             // A field declared as a type parameter holds the target's argument for it.
             IrType fieldType = field ? instantiateField(arena, *structType, *owner, *field) : IrType{};
             // As for an element: a field given a place of a `Copy` type gets a copy.
-            IrExpr value = withImplicitCopy(s.value, coerceToFloat(lowerExpr(s.value), fieldType ? fieldType : IrTypes::any()));
+            IrExpr value = withImplicitCopy(
+                s.value, coerceToFloat(expecting(fieldRefOf(s.target, s.name), [&] { return lowerExpr(s.value); }), fieldType ? fieldType : IrTypes::any()));
             return make(arena, IrStmtMemberAssign{target, s.name, value});
         }
         case StmtKind::Return: {
@@ -305,6 +307,8 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
         case StmtKind::Yield: return make(arena, IrStmtYield{lowerExpr(cast<StmtYield>(stmt).value)});
         case StmtKind::When: {
             const StmtWhen& s = cast<StmtWhen>(stmt);
+            // A type parameter's value is compared by its concrete type's `==`: each pattern becomes a condition.
+            if (describedParam(s.scrutinee)) return lowerDescribedWhen(s);
             IrExpr scrutinee = lowerExpr(s.scrutinee);
             std::optional<std::string> scrutineeSlot;
             if (const IrTypeNamed* n = irAs<IrTypeNamed>(typeOf(scrutinee)); n && table.lookupSlot(n->name)) scrutineeSlot = n->name;
@@ -333,7 +337,7 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
                         irPatterns.push_back(make(arena, IrExprSlotPattern{parts->slot, parts->variant, bindNames,
                                                                            variant ? variant->second : std::vector<IrType>{}}));
                     } else {
-                        irPatterns.push_back(lowerExpr(pat));
+                        irPatterns.push_back(casePattern(lowerExpr(pat), typeOf(scrutinee)));
                     }
                 }
                 std::vector<IrStmt> body;
@@ -359,6 +363,7 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
             }
             std::optional<std::vector<IrStmt>> elseBranch;
             if (s.elseBranch) elseBranch = lowerScopedBody(*s.elseBranch);
+            if (IrStmt inTurn = lowerVariantWhen(scrutinee, branches, elseBranch)) return inTurn;
             return make(arena, IrStmtWhen{scrutinee, std::move(branches), std::move(elseBranch)});
         }
         case StmtKind::Throw: return make(arena, IrStmtThrow{lowerExpr(cast<StmtThrow>(stmt).value)});
@@ -523,6 +528,44 @@ IrStmt IrGenerator::lowerFor(const StmtFor& stmt) {
     popNameScope();
     table.popScope();
     return make(arena, IrStmtForEach{elem, iterable, std::move(body), index, stmt.label});
+}
+
+/**
+ * A `when` over a value of a type parameter: `when { x == a, x == b -> … }`, each
+ * pattern compared by the concrete type's own `==`. The value is read once.
+ */
+IrStmt IrGenerator::lowerDescribedWhen(const StmtWhen& stmt) {
+    table.pushScope();
+    pushNameScope();
+    struct Restore {
+        IrGenerator& self;
+        ~Restore() {
+            self.popNameScope();
+            self.table.popScope();
+        }
+    } restore{*this};
+    std::vector<IrStmt> out;
+    Expr subject = stmt.scrutinee;
+    while (const ExprGrouping* g = as<ExprGrouping>(subject)) subject = g->expr;
+    if (!is<ExprIdentifier>(subject)) {
+        const std::string name = "__subject";
+        IrExpr value = lowerExpr(subject);
+        declaredRefs.set(name, declaredRefOf(subject));
+        out.push_back(make(arena, IrStmtFinDecl{registerLocal(name, typeOf(value)), typeOf(value), value}));
+        table.defineVariable(variable(name, typeOf(value), false));
+        subject = make(arena, ExprIdentifier{name, stmt.line, stmt.column});
+    }
+    StmtWhen conditions = stmt;
+    conditions.scrutinee = make(arena, ExprBoolLiteral{true, stmt.line, stmt.column});
+    for (WhenBranch& branch : conditions.branches) {
+        for (Expr& pattern : branch.patterns) {
+            if (!is<ExprIsCheck>(pattern)) pattern = make(arena, ExprBinary{subject, TokenType::EQUAL_EQUAL, pattern, stmt.line, stmt.column});
+        }
+    }
+    IrStmt lowered = lowerStmt(make(arena, std::move(conditions)));
+    if (out.empty()) return lowered;
+    out.push_back(lowered);
+    return make(arena, IrStmtScope{std::move(out)});
 }
 
 }  // namespace azora

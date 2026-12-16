@@ -1,0 +1,84 @@
+import std.io
+import std.simd::*
+
+// A string template builds new text: each part converted, each partial result,
+// and the whole. What was built along the way goes as soon as it is joined on,
+// and the whole goes with the print, the template or the local that alone holds
+// it, at every way out of the local's block. Each callee recurses, so the calls
+// stay real when the native way inlines. Linked natively, this program runs
+// under the leak checker (ways.txt).
+
+func measure(s: String, depth: Int): Int {
+    if depth == 0 then return s.length
+    return measure(s, depth - 1)
+}
+
+// Two functions that only read the text, each through the other.
+func even(s: String, depth: Int): Int = if depth == 0 then s.length else odd(s, depth - 1)
+func odd(s: String, depth: Int): Int = if depth == 0 then -s.length else even(s, depth - 1)
+
+func early(i: Int): Int {
+    var s = "early ${i}"
+    if i % 3 == 0 { return measure(s, 2) }
+    fin t = s + "!" + s
+    if i % 3 == 1 { return measure(t, 1) - s.length }
+    return 0
+}
+
+func loops(limit: Int): Int {
+    var total = 0
+    outer: for i: Int in 0..<limit {
+        fin row = "row ${i}"
+        for j: Int in 0..<5 {
+            var cell = "${row}:${j}"
+            if j == 1 { continue }
+            if j == 3 { break }
+            if i % 4 == 2 { continue:outer }
+            if i == limit - 1 { break:outer }
+            total += measure(cell, 1)
+        }
+        while total < 0 {
+            fin never = "never ${i}"
+            total += never.length
+        }
+        total += row.length
+    }
+    return total
+}
+
+func kind(i: Int): Int {
+    fin key = "k${i % 3}"
+    when i % 3 {
+        0 -> { return 10 }
+        1 -> {
+            fin more = key + "${i}"
+            return more.length
+        }
+        else -> {}
+    }
+    return if key == "k2" && key < "k3" then key.length else 0
+}
+
+func main() {
+    var total = 0
+    var some: Int? = 5
+    var none: Int? = null
+    fin lanes = Float4(1.0, 2.0, 3.0, 4.0)
+    for i: Int in 0..<1000 {
+        var s = "x${i}"
+        total += s.length
+        var all = "${i}|${1.5}|${'z'}|${true}|${some}|${none}|${lanes}|${"n${i}"}"
+        total += measure(all, 2) + even(s, 3)
+        var alone = "${i}"
+        total += measure(alone, 1)
+        total += early(i) + kind(i)
+        if i % 250 == 0 {
+            println("${s} ${all} ${alone}")
+            println("sum " + "${total}" + "${"-" * 3}")
+            print("${i}")
+            println("")
+        }
+    }
+    total += loops(40)
+    println(total)
+}

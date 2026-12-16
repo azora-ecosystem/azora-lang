@@ -176,19 +176,38 @@ std::string WasmCodegen::emitRawExpr(const IrExpr& expr) {
     }
 }
 
-/** One side of a flagged equality, held in a temporary. */
+/** [value], which is read more than once, as a side of a flagged equality. A plain value is always present. */
+WasmCodegen::EqualitySide WasmCodegen::equalitySide(const std::string& value, const IrType& type) {
+    if (!isFlagged(type)) return EqualitySide{"", "(i32.const 1)", value, type};
+    IrType inner = nullableInner(irCast<IrTypeNullable>(type));
+    return EqualitySide{"", presenceOf(value), unerase(heldBits(value), inner), inner};
+}
+
+/** [e] as a side of a flagged equality, held in a temporary. */
 WasmCodegen::EqualitySide WasmCodegen::equalitySide(const IrExpr& e) {
     IrType type = typeOf(e);
-    if (irIs<IrTypeNullable>(type) && isFlagged(type)) {
-        std::string t = newTemp("v128");
-        IrType inner = nullableInner(irCast<IrTypeNullable>(type));
-        std::string set = cat({"(local.set ", t, " ", emitExpr(e), ")"});
-        std::string present = presenceOf("(local.get " + t + ")");
-        std::string value = unerase(heldBits("(local.get " + t + ")"), inner);
-        return EqualitySide{set, present, value, inner};
-    }
     std::string t = newTemp(wasmType(type));
-    return EqualitySide{cat({"(local.set ", t, " ", emitExpr(e), ")"}), "(i32.const 1)", "(local.get " + t + ")", type};
+    std::string set = cat({"(local.set ", t, " ", emitExpr(e), ")"});
+    EqualitySide side = equalitySide("(local.get " + t + ")", type);
+    side.set = set;
+    return side;
+}
+
+/** Whether two sides that are set are equal, as an i32: neither holds a value, or both hold equal ones. */
+std::string WasmCodegen::sidesEqual(const EqualitySide& l, const EqualitySide& r) {
+    std::string same;
+    if (isNumericWasm(l.type) && isNumericWasm(r.type)) {
+        IrType common = commonNumericWasm(l.type, r.type);
+        same = cat({"(", numPrefix(common), ".eq ", coerceWasm(l.value, l.type, common), " ", coerceWasm(r.value, r.type, common), ")"});
+    } else if (irIs<IrTypeBool>(l.type) && irIs<IrTypeBool>(r.type)) {
+        same = "(i32.eq " + l.value + " " + r.value + ")";
+    } else {
+        // An erased value compares by its bits, as erased `==` does.
+        same = cat({"(i64.eq ", erase(l.value, l.type), " ", erase(r.value, r.type), ")"});
+    }
+    std::string held = "(i32.and (i32.and " + l.present + " " + r.present + ") " + same + ")";
+    std::string neither = "(i32.eqz (i32.or " + l.present + " " + r.present + "))";
+    return "(i32.or " + held + " " + neither + ")";
 }
 
 /**
@@ -205,19 +224,7 @@ std::string WasmCodegen::emitFlaggedEquality(const IrExprBinary& expr) {
     }
     EqualitySide l = equalitySide(expr.left);
     EqualitySide r = equalitySide(expr.right);
-    std::string same;
-    if (isNumericWasm(l.type) && isNumericWasm(r.type)) {
-        IrType common = commonNumericWasm(l.type, r.type);
-        same = cat({"(", numPrefix(common), ".eq ", coerceWasm(l.value, l.type, common), " ", coerceWasm(r.value, r.type, common), ")"});
-    } else if (irIs<IrTypeBool>(l.type) && irIs<IrTypeBool>(r.type)) {
-        same = "(i32.eq " + l.value + " " + r.value + ")";
-    } else {
-        // An erased value compares by its bits, as erased `==` does.
-        same = cat({"(i64.eq ", erase(l.value, l.type), " ", erase(r.value, r.type), ")"});
-    }
-    std::string held = "(i32.and (i32.and " + l.present + " " + r.present + ") " + same + ")";
-    std::string neither = "(i32.eqz (i32.or " + l.present + " " + r.present + "))";
-    std::string equal = "(i32.or " + held + " " + neither + ")";
+    std::string equal = sidesEqual(l, r);
     return "(block (result i32) " + l.set + " " + r.set + " " + (eq ? equal : "(i32.eqz " + equal + ")") + ")";
 }
 
@@ -243,6 +250,20 @@ std::string WasmCodegen::emitBinary(const IrExprBinary& expr) {
                                                                                    : resultType;
         IrExprBinary* narrowed = make(arena, IrExprBinary{held(expr.left), expr.op, held(expr.right), computed});
         return coerceWasm(emitBinary(*narrowed), computed, resultType);
+    }
+    // Text that may be null compares by content when both sides hold some. The
+    // `null` literal is an address, also once narrowed to the other side's type.
+    bool equality = expr.op == IrBinaryOp::EQ || expr.op == IrBinaryOp::NEQ;
+    auto isNull = [](const IrExpr& side) {
+        const IrExprNumCast* cast = as<IrExprNumCast>(side);
+        return isNullLiteral(cast != nullptr ? cast->value : side);
+    };
+    if (equality && (isNullableText(leftType) || isNullableText(rightType)) && !isNull(expr.left) && !isNull(expr.right)) {
+        const IrType& text = isNullableText(leftType) ? leftType : rightType;
+        std::string left = emitAs(expr.left, text);
+        std::string right = emitAs(expr.right, text);
+        std::string equal = textEq(left, right, true);
+        return expr.op == IrBinaryOp::EQ ? equal : "(i32.eqz " + equal + ")";
     }
     // An erased operand meets a concrete one as the concrete type, which is
     // what it holds; comparing `T` with `null` reads the reference width.
@@ -281,8 +302,8 @@ std::string WasmCodegen::emitBinary(const IrExprBinary& expr) {
         return cat({"(call $__str_repeat ", emitExpr(r), " ", emitExpr(l), ")"});
     }
     if (irIs<IrTypeString>(leftType) && (expr.op == IrBinaryOp::EQ || expr.op == IrBinaryOp::NEQ)) {
-        usesStrEq = true;
-        std::string eq = cat({"(call $__str_eq ", emitExpr(l), " ", emitExpr(r), ")"});
+        std::string left = emitExpr(l);
+        std::string eq = textEq(left, emitExpr(r), false);
         return expr.op == IrBinaryOp::EQ ? eq : "(i32.eqz " + eq + ")";
     }
     // Strings order by code point, which over UTF-8 is byte order.
@@ -433,13 +454,19 @@ IrType WasmCodegen::commonNumericWasm(const IrType& a, const IrType& b) {
     return aWide || !bWide ? a : b;
 }
 
-/** Emits a Wasm numeric conversion of [value] from [from] to [to] (no-op when the Wasm type is unchanged). */
-std::string WasmCodegen::coerceWasm(const std::string& value, const IrType& from, const IrType& to) {
+/** Whether a value of type [from], a pack, reaches type [to], a spec it implements, through a view of it. */
+bool WasmCodegen::seenThroughView(const IrType& from, const IrType& to) {
     const IrTypeNamed* toNamed = irAs<IrTypeNamed>(to);
     const IrTypeNamed* fromNamed = irAs<IrTypeNamed>(from);
-    if (toNamed && specTables.count(toNamed->name) && fromNamed && specTypeIds.count(fromNamed->name) &&
-        !specTables.count(fromNamed->name)) {
-        return boxForSpec(value, fromNamed->name);
+    return toNamed && specTables.count(toNamed->name) && fromNamed && specTypeIds.count(fromNamed->name) &&
+           !specTables.count(fromNamed->name);
+}
+
+/** Emits a Wasm numeric conversion of [value] from [from] to [to] (no-op when the Wasm type is unchanged). */
+std::string WasmCodegen::coerceWasm(const std::string& value, const IrType& from, const IrType& to) {
+    if (seenThroughView(from, to)) {
+        std::string box;
+        return boxForSpec(value, irCast<IrTypeNamed>(from).name, box);
     }
     if (std::optional<std::string> nullable = coerceNullable(value, from, to)) return *nullable;
     checkSharedElements(from, to);
@@ -516,14 +543,29 @@ std::string WasmCodegen::unerase(const std::string& value, const IrType& to) {
 /**
  * A pack seen through a spec it implements: `[type id, pack pointer]`, which
  * is what the spec's dispatchers switch on. A spec value passed on as a spec
- * keeps its box.
+ * keeps its box. [box] is the local that holds it.
  */
-std::string WasmCodegen::boxForSpec(const std::string& value, const std::string& implementer) {
+std::string WasmCodegen::boxForSpec(const std::string& value, const std::string& implementer, std::string& box) {
     usesAlloc = true;
-    std::string box = newTemp("i32");
+    box = newTemp("i32");
     return "(block (result i32) (local.set " + box + " (call $__alloc (i32.const 8))) " + "(i32.store (local.get " + box +
            ") (i32.const " + str(specTypeId(implementer)) + ")) " + "(i32.store offset=4 (local.get " + box + ") " + value +
            ") (local.get " + box + "))";
+}
+
+/**
+ * [value] as an argument for the parameter type [to]. A callee that
+ * [looksOnly] is done with a spec's box when it returns: the box is added to
+ * [lent], what the call site frees (see freeLent), and the pack in it stays its
+ * owner's. Any other callee may keep the box.
+ */
+std::string WasmCodegen::emitArgument(const std::string& value, const IrType& from, const IrType& to, bool looksOnly,
+                                      std::vector<std::string>& lent) {
+    if (!looksOnly || !seenThroughView(from, to)) return coerceWasm(value, from, to);
+    std::string box;
+    std::string view = boxForSpec(value, irCast<IrTypeNamed>(from).name, box);
+    lent.push_back("(local.get " + box + ")");
+    return view;
 }
 
 std::optional<std::pair<const IrSpecTable*, const IrSpecMethod*>> WasmCodegen::specMember(const IrType& type,
@@ -553,12 +595,16 @@ std::string WasmCodegen::emitDispatch(const IrExpr& target, const std::string& n
     std::string dispatcher = "__dyn_" + table->specName + "_" + name;
     neededDispatchers.getOrPut(dispatcher, {table, method});
     std::string operands = emitExpr(target);
+    std::vector<std::string> lent;
     for (size_t i = 0; i < args.size(); i++) {
-        operands += " ";
-        operands += i < method->paramTypes.size() ? emitAs(args[i], method->paramTypes[i]) : emitExpr(args[i]);
+        std::string value = emitExpr(args[i]);
+        if (i < method->paramTypes.size()) {
+            value = emitArgument(value, typeOf(args[i]), method->paramTypes[i], specViews.memberLooksOnly(table->specName, name, (int32_t)i), lent);
+        }
+        operands += " " + value;
     }
     std::string call = "(call $" + dispatcher + " " + operands + ")";
-    return wrapCallResult(type, callResult(call, method->returnType, type));
+    return freeLent(wrapCallResult(type, callResult(call, method->returnType, type)), type, lent);
 }
 
 /**

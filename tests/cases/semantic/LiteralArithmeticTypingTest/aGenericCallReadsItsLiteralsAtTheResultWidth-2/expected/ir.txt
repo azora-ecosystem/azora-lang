@@ -9,7 +9,7 @@ func main(): Unit {
     println((same((1 << 40), 0) > n))
     println((n < same(5000000000, 0)))
     fin d: Double = 0.1
-    println((same(0.30000000000000004, 0) == (d + 0.2)))
+    println((same(0.30000000000000004, -1) == (d + 0.2)))
 }
 
 enum Compare {

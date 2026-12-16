@@ -8,6 +8,7 @@
 #include "base/text.h"
 #include "ir/mangling.h"
 #include "ir/ownership_cleanup.h"
+#include "ir/text_cleanup.h"
 
 namespace azora {
 
@@ -53,9 +54,15 @@ std::string symbolSafe(const std::string& value) {
 
 }  // namespace
 
+/** Whether [symbol] is imported from outside (`bridge .WebAssembly`), whatever it is named. */
+bool WasmCodegen::isForeign(const std::string& symbol) {
+    const IrTopLevelExtern* const* extern_ = externs.get(symbol);
+    return extern_ != nullptr && (*extern_)->foreign;
+}
+
 /** True when a call to [name] is the compiler's builtin [local]. */
 bool WasmCodegen::callDenotesBuiltin(const std::string& name, const std::string& local) {
-    return !programFunctions.count(name) && symbolDenotes(name, local);
+    return !programFunctions.count(name) && !isForeign(name) && symbolDenotes(name, local);
 }
 
 std::string WasmCodegen::emitCall(const IrExprCall& expr) { return emitCall(expr, false); }
@@ -138,6 +145,10 @@ std::string WasmCodegen::emitCall(const IrExprCall& expr, bool cellResult) {
         return wrapCallResult(expr.type, cat({"(", wasmStore(pointee), " ", emitExpr(pointer), " ", stored, ")"}));
     }
     if (expr.name == "__take") return emitOwnershipTake(single(expr.args));
+    if (expr.name == TextCleanup::FREE_TEXT) {
+        usesAlloc = true;
+        return wrapCallResult(expr.type, "(call $__free " + emitExpr(single(expr.args)) + ")");
+    }
     if (expr.name == "__purge") return wrapCallResult(expr.type, emitPurge(single(expr.args)));
     if (expr.receiver) {
         IrType receiverType = typeOf(expr.receiver);
@@ -148,9 +159,16 @@ std::string WasmCodegen::emitCall(const IrExprCall& expr, bool cellResult) {
         std::vector<IrType> declared = callable.params;
         declared.insert(declared.end(), callable.receivers.begin(), callable.receivers.end());
         std::string args;
+        std::vector<std::string> lent;
         for (size_t i = 0; i < expr.args.size(); i++) {
+            IrType from = typeOf(expr.args[i]);
+            std::string value = emitExpr(expr.args[i]);
+            if (i < declared.size()) {
+                bool looksOnly = seenThroughView(from, declared[i]) && specViews.closuresLookOnly((int32_t)i);
+                value = emitArgument(value, from, declared[i], looksOnly, lent);
+            }
             if (i > 0) args += " ";
-            args += i < declared.size() ? emitAs(expr.args[i], declared[i]) : emitExpr(expr.args[i]);
+            args += value;
         }
         std::string environment = "(i32.load (i32.add (local.get " + closure + ") (i32.const 4)))";
         std::string tableIndex = "(i32.load (local.get " + closure + "))";
@@ -163,7 +181,7 @@ std::string WasmCodegen::emitCall(const IrExprCall& expr, bool cellResult) {
         std::string result = hasFunctionResult(callable.ret) ? cat({" (result ", wasmType(callable.ret), ")"}) : "";
         std::string call = cat({"(block", result, " ", "(local.set ", closure, " ", emitExpr(expr.receiver), ") ",
                                 "(call_indirect (type $", typeName, ") ", operands, "))"});
-        return wrapCallResult(expr.type, callResult(call, callable.ret, expr.type));
+        return freeLent(wrapCallResult(expr.type, callResult(call, callable.ret, expr.type)), expr.type, lent);
     }
     // `toString(x)` renders as interpolation does; an erased value carries no type to render it by.
     if (callDenotesBuiltin(expr.name, "toString") && expr.args.size() == 1) {
@@ -215,6 +233,7 @@ std::string WasmCodegen::emitCall(const IrExprCall& expr, bool cellResult) {
     auto declaredEntry = functionParams.find(expr.name);
     const std::vector<IrType>* declared = declaredEntry == functionParams.end() ? nullptr : &declaredEntry->second;
     std::vector<std::string> lentCells;
+    std::vector<std::string> lent;
     std::string args;
     for (size_t i = 0; i < expr.args.size(); i++) {
         const IrExpr& arg = expr.args[i];
@@ -226,7 +245,9 @@ std::string WasmCodegen::emitCall(const IrExprCall& expr, bool cellResult) {
         }
         if (declared != nullptr && i < declared->size()) {
             const IrType& param = (*declared)[i];
-            emitted = asArgument(expr.name, (int32_t)i, [&] { return coerceWasm(emitted, typeOf(arg), param); });
+            emitted = asArgument(expr.name, (int32_t)i, [&] {
+                return emitArgument(emitted, typeOf(arg), param, specViews.looksOnly(expr.name, (int32_t)i), lent);
+            });
         }
         if (i > 0) args += " ";
         args += emitted;
@@ -259,9 +280,11 @@ std::string WasmCodegen::emitCall(const IrExprCall& expr, bool cellResult) {
             frees += " (if (i64.ne (local.get " + cell + ") (local.get " + returned + ")) (then (call $__free (i32.wrap_i64 (local.get " + cell +
                      ")))))";
         }
+        for (const std::string& address : lent) frees += " (call $__free " + address + ")";
         value = "(block (result " + wasmType(expr.type) + ") (local.set " + held + " " + read + ") " + frees + " (local.get " + held + "))";
     } else {
-        value = freeLentCells(wrapCallResult(expr.type, callResult(call, physical, expr.type)), expr.type, lentCells);
+        for (const std::string& cell : lentCells) lent.push_back("(i32.wrap_i64 (local.get " + cell + "))");
+        value = freeLent(wrapCallResult(expr.type, callResult(call, physical, expr.type)), expr.type, lent);
     }
     return failableFunctions.count(expr.name) ? checkedCall(value, expr.type) : value;
 }
@@ -283,15 +306,15 @@ bool WasmCodegen::isLentCell(const IrExpr& arg, const IrType& result) {
     return irIs<IrTypeAny>(cast->type) && crossesInCell(typeOf(cast->value));
 }
 
-/** [value], a call's, with the [cells] it was lent freed once it has been computed. */
-std::string WasmCodegen::freeLentCells(const std::string& value, const IrType& type, const std::vector<std::string>& cells) {
-    if (cells.empty()) return value;
+/** [value], a call's, with the allocations it was [lent], each an address, freed once it has been computed. */
+std::string WasmCodegen::freeLent(const std::string& value, const IrType& type, const std::vector<std::string>& lent) {
+    if (lent.empty()) return value;
     std::string scalar = hasFunctionResult(type) ? wasmType(type) : "i32";
     std::string result = newTemp(scalar);
     std::string frees;
-    for (size_t i = 0; i < cells.size(); i++) {
+    for (size_t i = 0; i < lent.size(); i++) {
         if (i > 0) frees += " ";
-        frees += "(call $__free (i32.wrap_i64 (local.get " + cells[i] + ")))";
+        frees += "(call $__free " + lent[i] + ")";
     }
     return "(block (result " + scalar + ") (local.set " + result + " " + value + ") " + frees + " (local.get " + result + "))";
 }

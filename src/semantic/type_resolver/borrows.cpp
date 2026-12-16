@@ -12,15 +12,15 @@
 
 namespace azora {
 
+const TypeResolver::ActiveBorrow* TypeResolver::borrowHeldBy(const std::string& name) {
+    const VariableSymbol* holder = table.lookupVariable(name);
+    return holder ? activeBorrows.get(holder) : nullptr;
+}
+
 std::vector<TypeResolver::ActiveBorrow> TypeResolver::liveBorrowsOf(const std::string& owner) {
-    std::vector<std::string> gone;
-    for (const auto& [holder, borrow] : activeBorrows) {
-        if (!table.lookupVariable(holder)) gone.push_back(holder);
-    }
-    for (const std::string& holder : gone) activeBorrows.remove(holder);
     std::vector<ActiveBorrow> out;
     for (const auto& [holder, borrow] : activeBorrows) {
-        if (borrow.owner == owner) out.push_back(borrow);
+        if (borrow.owner == owner && table.isInScope(*holder)) out.push_back(borrow);
     }
     for (const ActiveBorrow& borrow : pendingBorrows) {
         if (borrow.owner == owner) out.push_back(borrow);
@@ -240,9 +240,9 @@ void TypeResolver::checkImplicitBorrowsFree(const std::vector<CallBorrow>& borro
         const std::string& root = places[i].front().front();
         std::optional<std::string> holder;
         const ActiveBorrow* shared = nullptr;
-        for (const auto& [name, active] : activeBorrows) {
-            if (active.owner == root && !active.exclusive && table.lookupVariable(name)) {
-                holder = name;
+        for (const auto& [binding, active] : activeBorrows) {
+            if (active.owner == root && !active.exclusive && table.isInScope(*binding)) {
+                holder = binding->name;
                 shared = &active;
                 break;
             }
@@ -355,7 +355,7 @@ void TypeResolver::checkFieldMoveAccess(const Expr& target, OwnershipOp op, int3
         reason = "'" + owner + "' is a shared borrow, which may not be changed";
     } else if (borrowedNames.contains(owner)) {
         reason = std::nullopt;
-    } else if (const ActiveBorrow* active = activeBorrows.get(owner); active && !active->exclusive) {
+    } else if (const ActiveBorrow* active = borrowHeldBy(owner); active && !active->exclusive) {
         reason = "'" + owner + "' is a shared borrow of '" + active->owner + "', which may not be changed";
     }
     if (!reason) return;

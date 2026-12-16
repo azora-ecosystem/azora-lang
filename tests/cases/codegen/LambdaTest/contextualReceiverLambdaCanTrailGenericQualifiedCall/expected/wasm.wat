@@ -117,7 +117,7 @@
       (local.set $__t0 (call $__alloc (i32.const 8)))
       (i32.store (local.get $__t0) (i32.const 0))
       (i32.store (i32.add (local.get $__t0) (i32.const 4)) (local.get $__t1))
-      (local.get $__t0)) (i32.const 0)))) (i32.const 0)))
+      (local.get $__t0)) (i32.const -1)))) (i32.const 0)))
   )
   (func $__closure_0 (param $context i32) (param $__env i32) (result i32)
     (return (i32.load (i32.add (local.get $context) (i32.const 0))))

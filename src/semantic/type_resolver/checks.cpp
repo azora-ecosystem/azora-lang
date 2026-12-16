@@ -294,7 +294,7 @@ void TypeResolver::resolveExchange(const StmtExchange& stmt) {
         if (!type) return IrType{};
         if (std::optional<std::string> owner = root(expr)) {
             checkBorrowConflict(*owner, true, stmt.line);
-            const ActiveBorrow* active = activeBorrows.get(*owner);
+            const ActiveBorrow* active = borrowHeldBy(*owner);
             if (sharedBorrowedNames.contains(*owner) || (active && !active->exclusive)) {
                 errors.push_back("line " + str(stmt.line) + ": cannot exchange through shared borrow '" + *owner + "'");
             }
@@ -302,7 +302,7 @@ void TypeResolver::resolveExchange(const StmtExchange& stmt) {
         if (const ExprIdentifier* id = as<ExprIdentifier>(expr)) {
             const VariableSymbol* variable = table.lookupVariable(id->name);
             if (!(variable && variable->mutable_)) errors.push_back("line " + str(stmt.line) + ": exchange requires mutable binding '" + id->name + "'");
-            if (borrowedNames.contains(id->name) || activeBorrows.contains(id->name)) {
+            if (borrowedNames.contains(id->name) || borrowHeldBy(id->name)) {
                 errors.push_back("line " + str(stmt.line) + ": exchanging a borrowed binding requires address-preserving borrow lowering");
             }
         } else if (const ExprMember* member = as<ExprMember>(expr)) {
@@ -416,7 +416,7 @@ std::optional<std::string> TypeResolver::sharedBorrowOf(const VariableSymbol& ro
     std::string fix = root.receiver ? "declare the member with a '!.' receiver to change it" : "borrow it exclusively ('!') to change it";
     std::string what = root.receiver ? "a shared receiver ('" + root.name + "&')" : std::string("a shared borrow");
     if (root.sharedBorrow) return "'" + root.name + "' is " + what + ", which may not be changed; " + fix;
-    const ActiveBorrow* active = activeBorrows.get(root.name);
+    const ActiveBorrow* active = activeBorrows.get(&root);
     if (active && !active->exclusive) return "'" + root.name + "' is a shared borrow of '" + active->owner + "', which may not be changed";
     return std::nullopt;
 }

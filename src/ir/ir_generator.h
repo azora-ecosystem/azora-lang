@@ -105,6 +105,8 @@ struct IrGenerator {
     std::unordered_map<std::string, std::vector<std::string>> packTypeParams;
     /** Pack name -> field name -> the field's declared type. */
     std::unordered_map<std::string, OrderedMap<std::string, TypeRef>> packFieldRefs;
+    /** Variant enum name -> its declaration. */
+    std::unordered_map<std::string, const TopLevelSlot*> variantDecls;
     /** Function name -> the witness bounds it takes a descriptor for, in parameter order. */
     std::unordered_map<std::string, OrderedMap<std::string, OrderedSet<std::string>>> functionWitnessBounds;
     /** One descriptor a member takes for a bound on its type's parameter. */
@@ -124,7 +126,7 @@ struct IrGenerator {
     std::unordered_map<int32_t, OrderedSet<std::string>> witnessNeeds;
     /** The dispatch functions lowered code calls, emitted even when no type reaches them. */
     OrderedSet<std::string> witnessDispatchers;
-    /** Pack name -> the type parameters whose values it stores itself, each with a drop field. */
+    /** Pack name -> the type parameters whose values it stores, itself or inside a pack it holds, each with a drop field. */
     std::unordered_map<std::string, std::vector<std::string>> packDropParams;
     /**
      * Function name -> the type parameters it takes a drop descriptor for, each
@@ -137,9 +139,9 @@ struct IrGenerator {
     /** How `__witness_drop` destroys a value of one type. */
     enum class DropKind : uint8_t { None, Purge, Cell };
 
-    /** What a generated structural helper does to its tuple or array. */
+    /** What a generated structural helper does to its value. */
     enum class StructuralKind : uint8_t { EQUAL, HASH };
-    /** A generated `==` or `hash` for one tuple or array type. */
+    /** A generated `==` or `hash` for one tuple or array type, or `==` for one variant enum or optional type. */
     struct StructuralHelper {
         std::string name;
         StructuralKind kind = StructuralKind::EQUAL;
@@ -161,7 +163,10 @@ struct IrGenerator {
     OrderedMap<std::string, IrExpr> witnessSources;
     OrderedSet<std::string> scopeTypeParams;
     OrderedMap<std::string, TypeRef> declaredRefs;
+    /** The type declared where the next expression lowered stands. */
     TypeRef expectedRef;
+    /** What the expression being lowered was expected to be: what a construction that wrote no type arguments builds. */
+    TypeRef builtRef;
     TypeRef currentReturnRef;
     std::optional<OrderedMap<std::string, IrExpr>> constructionBindings;
 
@@ -207,6 +212,22 @@ struct IrGenerator {
         } saved{*this, expectedRef};
         expectedRef = ref;
         return lower();
+    }
+
+    /**
+     * Runs [lower], a default value declared as [ref] and left out where the code
+     * being lowered stands: it is its declaration's own code, whose type
+     * parameters [drops] describes.
+     */
+    template <class F>
+    auto defaulting(const TypeRef& ref, const OrderedMap<std::string, IrExpr>& drops, F&& lower) -> decltype(lower()) {
+        struct Saved {
+            IrGenerator& self;
+            OrderedMap<std::string, IrExpr> sources;
+            ~Saved() { self.dropSources = std::move(sources); }
+        } saved{*this, dropSources};
+        dropSources = drops;
+        return expecting(ref, lower);
     }
 
     template <class F>
@@ -263,14 +284,23 @@ struct IrGenerator {
     void collectTraceCaptures(const IrExpr& expr, OrderedMap<std::string, IrType>& captures);
     IrStmt liftTrace(const IrExpr& level, const IrExpr& displayLevel, const IrExpr& message, const std::vector<std::string>& variants);
     // drops.cpp
-    std::vector<std::string> droppedParams(const TopLevelPack& pack);
+    void initPackDrops(const Program& program);
+    bool heldInside(const TypeRef& ref, const std::string& param);
     void initDropParams(const Program& program);
     IrGenerator::DropKind dropKind(const IrType& type);
+    bool declaresEqual(const IrTypeNamed& type);
+    bool comparable(const IrType& type);
+    bool comparedByValue(const IrType& type);
     bool dropUnknown(const IrType& type);
     IrExpr dropDescriptor(const IrType& type);
+    int64_t describedAs(int32_t id, const IrType& type);
     IrExpr dropOf(const TypeRef& written);
-    void appendDrops(const std::string& pack, std::vector<std::string>& names, std::vector<IrExpr>& values, const std::vector<TypeRef>& written, const std::optional<std::vector<TypeRef>>& inferred = std::nullopt);
+    OrderedMap<std::string, IrExpr> packDrops(const std::string& pack, const std::vector<TypeRef>& args);
+    OrderedMap<std::string, IrExpr> declaredDrops(const Expr& value, const std::string& pack);
+    OrderedMap<std::string, IrExpr> constructionDrops(const std::string& pack, const std::vector<TypeRef>& written, const std::optional<std::vector<TypeRef>>& inferred);
+    void appendDrops(const OrderedMap<std::string, IrExpr>& drops, std::vector<std::string>& names, std::vector<IrExpr>& values);
     std::optional<std::vector<TypeRef>> builtTypeArgs(const std::string& pack, const std::vector<std::string>& fieldNames, const std::vector<Expr>& supplied);
+    TypeRef expectedArgument(const FunctionSymbol& func, const ExprCall& call, size_t index);
     std::vector<IrExpr> dropArgs(const std::string& callee, const ExprCall& callExpr, const std::vector<std::string>& typeParams, const std::vector<IrExpr>& arguments);
     std::vector<IrExpr> factoryDropArgs(const std::string& factory, const IrTypeNamed& target);
     OrderedMap<std::string, IrExpr> dropSourcesOf(const FuncDecl& func, const std::vector<std::string>& typeParams, OrderedMap<std::string, IrExpr> sources);
@@ -280,7 +310,21 @@ struct IrGenerator {
     std::optional<std::string> droppedResult(const std::string& typeName, const TypeRef& ref);
     std::vector<std::string> droppedArguments(const std::string& typeName, const FuncDecl& method, const FunctionSymbol& symbol);
     std::vector<std::string> heldTypeParams(const FuncDecl& func, const FunctionSymbol& symbol, const OrderedMap<std::string, IrExpr>& drops);
+    std::optional<std::string> describedParam(const Expr& operand);
+    IrExpr describedEqual(const Expr& left, const Expr& right, const IrExpr& l, const IrExpr& r);
+    IrTopLevel sameDispatch(bool optional);
     IrTopLevel dropDispatch();
+    // variants.cpp
+    const IrTypeNamed* variantEnumOf(const IrType& type);
+    std::string typeKey(const IrType& type);
+    IrExpr variantEqual(const IrExpr& a, const IrExpr& b);
+    void answerAbsent(std::vector<IrStmt>& body, const IrExpr& a, const IrExpr& b);
+    IrExpr equalAs(std::vector<IrStmt>& body, const IrType& type, const IrExpr& a, const IrExpr& b, const std::string& name);
+    IrExpr equalLocals(const IrType& type, const std::string& a, const std::string& b);
+    std::vector<IrStmt> optionalEqualBody(const IrTypeNullable& type, const IrExpr& a, const IrExpr& b);
+    std::vector<IrStmt> variantEqualBody(const IrTypeNamed& type, const IrExpr& a, const IrExpr& b);
+    IrExpr casePattern(const IrExpr& pattern, const IrType& type);
+    IrStmt lowerVariantWhen(const IrExpr& scrutinee, const std::vector<IrWhenBranch>& branches, const std::optional<std::vector<IrStmt>>& elseBranch);
     // factories.cpp
     std::string ctorFactoryName(const std::string& typeName, int32_t arity);
     IrExpr lowerEntriesFactoryLiteral(const ExprMapLit& expr, const std::string& factoryName);
@@ -307,8 +351,8 @@ struct IrGenerator {
     std::string resolveUpperName(const std::string& name, int32_t depth);
     std::vector<IrExpr> contextualArguments(const IrTypeFunction& type, int32_t explicitCount);
     std::vector<Expr> mapNamedArguments(const std::vector<Expr>& args, const std::vector<std::string>& names);
-    std::vector<IrExpr> fillArgumentGaps(const std::vector<Expr>& slots, const FunctionSymbol& func, const std::string& callee, int32_t selfOffset = 0);
-    std::vector<IrExpr> lowerMethodArguments(const std::vector<Expr>& rawArgs, const FunctionSymbol& func, const std::string& mangled);
+    std::vector<IrExpr> fillArgumentGaps(const std::vector<Expr>& slots, const FunctionSymbol& func, const std::string& callee, const std::function<OrderedMap<std::string, IrExpr>()>& drops, int32_t selfOffset = 0);
+    std::vector<IrExpr> lowerMethodArguments(const std::vector<Expr>& rawArgs, const FunctionSymbol& func, const std::string& mangled, const std::function<OrderedMap<std::string, IrExpr>()>& drops);
     std::vector<Expr> bindTrailingLambda(const std::vector<Expr>& args, const std::vector<IrParam>& params, int32_t offset);
     std::optional<std::string> primitiveOwnerName(const IrType& type);
     OrderedSet<std::string> dependencyNames(const Expr& expr);
@@ -327,6 +371,7 @@ struct IrGenerator {
     bool declaredFailable(const FuncDecl& func);
     // members.cpp
     IrExpr lowerExpr(const Expr& expr);
+    IrExpr lowerExprInner(const Expr& expr);
     IrExpr lowerArrayLiteral(const ExprArrayLiteral& expr);
     IrExpr lowerMapLit(const ExprMapLit& expr);
     IrExpr lowerIsolated(const ExprIsolated& expr);
@@ -382,6 +427,7 @@ struct IrGenerator {
     // statements.cpp
     IrStmt lowerStmtInner(const Stmt& stmt);
     IrStmt lowerFor(const StmtFor& stmt);
+    IrStmt lowerDescribedWhen(const StmtWhen& stmt);
     // support.cpp
     bool typeRefMentionsAny(const TypeRef& ref, const OrderedSet<std::string>& names);
     IrExpr autoDerefMemberTarget(const IrExpr& target, const std::string& name, bool method);
@@ -405,9 +451,9 @@ struct IrGenerator {
     IrType numericResultType(const IrType& a, const IrType& b);
     IrBinaryOp lowerBinaryOp(TokenType op);
     IrType resolveTypeAnnotation(const TypeAnnotation& ann, const IrExpr& init);
-    std::vector<IrExpr> loweredFieldValues(const StructType& structType, const std::vector<Expr>& supplied, const std::vector<IrType>& typeArgs = {});
+    std::vector<IrExpr> loweredFieldValues(const StructType& structType, const std::vector<Expr>& supplied, const std::vector<IrType>& typeArgs = {}, const OrderedMap<std::string, IrExpr>& drops = {});
     IrExpr lowerInferredMember(const ExprInferredMember& expr, const std::optional<std::string>& owner);
-    IrExpr lowerDefaultArgument(const Expr& defaultValue, const IrType& paramType);
+    IrExpr lowerDefaultArgument(const Expr& defaultValue, const FunctionSymbol& func, size_t parameter, const OrderedMap<std::string, IrExpr>& drops);
     std::optional<std::pair<std::string, IrExpr>> literalConstant(const TopLevel& item);
     IrExpr lowerGlobalInitializer(const Expr& initializer, const TypeRef& declared);
     IrExpr literalAtDeclaredType(const Expr& expr, const IrType& declared);

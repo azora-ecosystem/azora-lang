@@ -32,7 +32,7 @@ func main(): Unit {
     println(Box_peek(box, 0))
     println((Box_swap(box, 9) + 1))
     println((Box_peek(box, 0) + 1))
-    println(("a" + Pair_right(__temporary(Pair(1, "b", 0, 0)), 1)))
+    println(("a" + Pair_right(__temporary(Pair(1, "b", 0, -2)), 1)))
 }
 
 enum Compare {

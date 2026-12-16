@@ -114,7 +114,7 @@ IrExpr IrGenerator::lowerRepeatedConstruction(const Expr& construct, const Expr&
         TypeRef elementRef;
         if (!callExpr->typeArgs.empty()) {
             elementRef = callExpr->typeArgs[0];
-        } else if (const TypeRefNamed* n = as<TypeRefNamed>(stripRef(expectedRef)); n && n->name == "Array" && !n->args.empty()) {
+        } else if (const TypeRefNamed* n = as<TypeRefNamed>(stripRef(builtRef)); n && n->name == "Array" && !n->args.empty()) {
             elementRef = n->args[0];
         }
         IrType element = elementRef ? resolveType(elementRef) : IrTypes::any();
@@ -147,8 +147,9 @@ IrExpr IrGenerator::boundedSelf(const std::string& pack, const std::vector<TypeR
     IrTypeNamed type;
     type.name = pack;
     type.args = resolved;
-    std::vector<IrExpr> values = withDescriptors(pack, names, loweredFieldValues(*structType, {}, resolved), typeArgs, line);
-    appendDrops(pack, names, values, typeArgs, inferred);
+    OrderedMap<std::string, IrExpr> drops = constructionDrops(pack, typeArgs, inferred);
+    std::vector<IrExpr> values = withDescriptors(pack, names, loweredFieldValues(*structType, {}, resolved, drops), typeArgs, line);
+    appendDrops(drops, names, values);
     return make(arena, IrExprStructCtor{pack, names, values, make(arena, std::move(type))});
 }
 
@@ -251,7 +252,7 @@ IrExpr IrGenerator::contextualCall(const ExprCall& expr, bool deliberateOnly /*=
             // Reached as a member, so its arguments bind as a member's do.
             IrExpr receiver = ctx;
             std::vector<IrExpr> args{receiver};
-            std::vector<IrExpr> rest = lowerMethodArguments(expr.args, *func, *mangled);
+            std::vector<IrExpr> rest = lowerMethodArguments(expr.args, *func, *mangled, [&] { return receiverDropSources(ct->name, receiver); });
             args.insert(args.end(), rest.begin(), rest.end());
             return call(*mangled, std::move(args), func->returnType);
         }

@@ -1,5 +1,5 @@
 func main(): Unit {
-    var values: MutableSet = __MutableSet_ctor.brackets(["ab", "cd"], 0, 0)
+    var values: MutableSet = __MutableSet_ctor.brackets(["ab", "cd"], 0, -1)
     defer {
         __purge(values)
     }

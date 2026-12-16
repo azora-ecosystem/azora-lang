@@ -357,6 +357,7 @@ std::vector<std::string> TypeResolver::resolve(const Program& source) {
         bool savedTestContext = testContext;
         testContext = true;
         for (const Stmt& stmt : test->body) resolveStmt(stmt, IrTypes::unit());
+        activeBorrows.clear();
         testContext = savedTestContext;
         table.popScope();
         table.stability.leave(std::move(stabilityOwner));
@@ -545,6 +546,7 @@ void TypeResolver::resolveMethod(const TopLevelImpl& item, const FuncDecl& metho
     OrderedSet<std::string> savedLent = std::exchange(lentNames, lentNamesOf(method));
     OrderedMap<std::string, int32_t> savedMethodMoves = movedBindings;
     movedBindings.clear();
+    OrderedMap<const VariableSymbol*, ActiveBorrow> savedBorrows = std::exchange(activeBorrows, {});
     OrderedSet<std::string> savedMethodTypeParams = currentFuncTypeParams;
     std::vector<std::string> ownerParams;
     if (const StructType* s = table.lookupStruct(item.typeName)) ownerParams = s->typeParams;
@@ -582,6 +584,7 @@ void TypeResolver::resolveMethod(const TopLevelImpl& item, const FuncDecl& metho
     currentFuncTypeParams = savedMethodTypeParams;
     currentTypeParamBounds = savedMethodBounds;
     movedBindings = savedMethodMoves;
+    activeBorrows = std::move(savedBorrows);
     borrowedNames = savedBorrowed;
     sharedBorrowedNames = savedShared;
     lentNames = savedLent;
@@ -755,6 +758,7 @@ void TypeResolver::resolveFunction(const FuncDecl& func) {
     std::optional<std::vector<std::string>> savedOrigins = declaredOrigins;
     OrderedMap<std::string, int32_t> savedMoves = movedBindings;
     movedBindings.clear();
+    OrderedMap<const VariableSymbol*, ActiveBorrow> savedBorrows = std::exchange(activeBorrows, {});
     undeclaredReturnOf = undeclaredReturnName(func);
     checkBorrowOrigins(func, std::nullopt);
     declaredOrigins = returnedBorrowOrigins(func.returnType.ref);
@@ -778,6 +782,7 @@ void TypeResolver::resolveFunction(const FuncDecl& func) {
     declaredOrigins = savedOrigins;
     undeclaredReturnOf = savedUndeclaredReturn;
     movedBindings = savedMoves;
+    activeBorrows = std::move(savedBorrows);
     currentReceiverType = savedReceiver;
     currentFuncTypeParams = savedFuncTypeParams;
     currentTypeParamBounds = savedTypeParamBounds;
@@ -1086,8 +1091,28 @@ std::optional<CaptureMode> TypeResolver::checkCapture(const std::string& name, i
         mode = *frame.defaultMode;
     }
     if (!mode) return std::nullopt;
-    table.defineVariable(capturedSymbol(Capture{name, name, *mode, line}, *outer));
+    defineCapture(Capture{name, name, *mode, line}, *outer);
     return mode;
+}
+
+void TypeResolver::defineCapture(const Capture& capture, const VariableSymbol& outer) {
+    table.defineVariable(capturedSymbol(capture, outer));
+    // `[x.&]`, `[x.!]` and `[take x]` of a borrow reach the same owner's value
+    // through the closure's own binding, which owns it no more than `x` does.
+    const ActiveBorrow* held = activeBorrows.get(&outer);
+    if (held && !captureOwnsItsValue(capture, outer)) activeBorrows.set(table.lookupVariable(capture.name), *held);
+}
+
+bool TypeResolver::captureOwnsItsValue(const Capture& capture, const VariableSymbol& outer) {
+    if (capture.mode != CaptureMode::COPY && capture.mode != CaptureMode::CLONE) return false;
+    // A type parameter's value is duplicated only when its bounds say it can be.
+    const TypeRefNamed* named = as<TypeRefNamed>(unborrowed(outer.declaredRef));
+    if (named && named->args.empty() && currentFuncTypeParams.contains(named->name)) {
+        return typeParamBoundBy(named->name, capture.mode == CaptureMode::COPY ? "Copy" : "Clone");
+    }
+    // A copied array, set, map, tuple or optional shares what it holds. A type
+    // with a name is copied whole, or checkCaptureMode has refused the capture.
+    return capture.mode == CaptureMode::CLONE || conformanceName(outer.type).has_value();
 }
 
 VariableSymbol TypeResolver::capturedSymbol(const Capture& capture, const VariableSymbol& outer) {

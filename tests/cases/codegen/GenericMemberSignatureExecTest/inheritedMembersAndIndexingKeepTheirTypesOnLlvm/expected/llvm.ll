@@ -79,7 +79,7 @@ entry:
   %t5 = getelementptr %struct.Slot, %struct.Slot* %t4, i32 0, i32 0
   store i8* %t0, i8** %t5
   %t6 = getelementptr %struct.Slot, %struct.Slot* %t4, i32 0, i32 1
-  store i32 0, i32* %t6
+  store i32 -1, i32* %t6
   %t7 = call i8* @__azora_alloc(i64 16)
   %t8 = bitcast i8* %t7 to i32*
   store i32 1, i32* %t8
@@ -111,7 +111,7 @@ entry:
   %t28 = getelementptr %struct.Slot, %struct.Slot* %t25, i32 0, i32 0
   store i8* %t27, i8** %t28
   %t29 = getelementptr %struct.Slot, %struct.Slot* %t25, i32 0, i32 1
-  store i32 0, i32* %t29
+  store i32 -2, i32* %t29
   store %struct.Slot* %t25, %struct.Slot** %loc1.number
   %t30 = load i32, i32* %defer.1
   %t31 = add i32 %t30, 1
@@ -140,7 +140,7 @@ owner.qualified.1:
   %t46 = getelementptr %struct.Slot, %struct.Slot* %t45, i32 0, i32 0
   store i8* %t41, i8** %t46
   %t47 = getelementptr %struct.Slot, %struct.Slot* %t45, i32 0, i32 1
-  store i32 0, i32* %t47
+  store i32 -1, i32* %t47
   store %struct.Slot* %t45, %struct.Slot** %loc2.word
   %t48 = load i32, i32* %defer.2
   %t49 = add i32 %t48, 1

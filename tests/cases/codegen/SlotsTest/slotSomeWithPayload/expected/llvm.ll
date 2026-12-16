@@ -46,30 +46,29 @@ when_body.1:
   br label %when_end.0
 when_next.2:
   %t22 = getelementptr [5 x i8], [5 x i8]* @.str.2, i64 0, i64 0
-  %t23 = call i8* @__azora_alloc(i64 8)
-  call void @__azora_set_drop(i8* %t23, void (i8*, i64)* @__azora_drop_variant_0, i64 1)
-  %t24 = bitcast i8* %t23 to i8**
-  store i8* %t22, i8** %t24
-  %t25 = icmp eq i8* %t8, %t23
-  br i1 %t25, label %when_body.3, label %when_next.4
+  %t23 = bitcast i8* %t8 to i8**
+  %t24 = load i8*, i8** %t23
+  %t25 = call i32 @strcmp(i8* %t24, i8* %t22)
+  %t26 = icmp eq i32 %t25, 0
+  br i1 %t26, label %when_body.3, label %when_next.4
 when_body.3:
-  %t26 = getelementptr [8 x i8], [8 x i8]* @.str.3, i64 0, i64 0
-  %t27 = call i32 @puts(i8* %t26)
+  %t27 = getelementptr [8 x i8], [8 x i8]* @.str.3, i64 0, i64 0
+  %t28 = call i32 @puts(i8* %t27)
   br label %when_end.0
 when_next.4:
   br label %when_end.0
 when_end.0:
   br label %defer.check.5
 defer.check.5:
-  %t28 = load i32, i32* %defer.0
-  %t29 = icmp sgt i32 %t28, 0
-  br i1 %t29, label %defer.run.6, label %defer.done.7
+  %t29 = load i32, i32* %defer.0
+  %t30 = icmp sgt i32 %t29, 0
+  br i1 %t30, label %defer.run.6, label %defer.done.7
 defer.run.6:
-  %t30 = sub i32 %t28, 1
-  store i32 %t30, i32* %defer.0
-  %t31 = load i8*, i8** %loc0.o, align 1
+  %t31 = sub i32 %t29, 1
+  store i32 %t31, i32* %defer.0
+  %t32 = load i8*, i8** %loc0.o, align 1
   store i8* null, i8** %loc0.o, align 1
-  call void @__azora_free(i8* %t31)
+  call void @__azora_free(i8* %t32)
   br label %defer.check.5
 defer.done.7:
   ret i32 0

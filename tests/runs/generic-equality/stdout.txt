@@ -1,0 +1,13 @@
+string true false false true
+int true false
+double true true false
+float true false
+derived true false
+own true false
+enum true false
+optional true true false false
+tuple true false
+array true false
+cent true false
+list true false
+char true false bool true false

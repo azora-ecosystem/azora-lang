@@ -154,101 +154,100 @@ then.0:
 merge.2:
   %t10 = load i8*, i8** %t0
   %t11 = getelementptr [5 x i8], [5 x i8]* @.str.5, i64 0, i64 0
-  %t12 = call i8* @__azora_alloc(i64 8)
-  call void @__azora_set_drop(i8* %t12, void (i8*, i64)* @__azora_drop_variant_0, i64 1)
-  %t13 = bitcast i8* %t12 to i8**
-  store i8* %t11, i8** %t13
-  %t14 = icmp eq i8* %t10, %t12
-  br i1 %t14, label %when_body.4, label %when_next.5
+  %t12 = bitcast i8* %t10 to i8**
+  %t13 = load i8*, i8** %t12
+  %t14 = call i32 @strcmp(i8* %t13, i8* %t11)
+  %t15 = icmp eq i32 %t14, 0
+  br i1 %t15, label %when_body.4, label %when_next.5
 when_body.4:
-  %t15 = getelementptr [5 x i8], [5 x i8]* @.str.6, i64 0, i64 0
-  ret i8* %t15
+  %t16 = getelementptr [5 x i8], [5 x i8]* @.str.6, i64 0, i64 0
+  ret i8* %t16
 when_next.5:
-  %t16 = getelementptr [5 x i8], [5 x i8]* @.str.7, i64 0, i64 0
-  %t17 = bitcast i8* %t10 to i8**
-  %t18 = load i8*, i8** %t17
-  %t19 = call i32 @strcmp(i8* %t18, i8* %t16)
-  %t20 = icmp eq i32 %t19, 0
-  br i1 %t20, label %when_body.6, label %when_next.7
+  %t17 = getelementptr [5 x i8], [5 x i8]* @.str.7, i64 0, i64 0
+  %t18 = bitcast i8* %t10 to i8**
+  %t19 = load i8*, i8** %t18
+  %t20 = call i32 @strcmp(i8* %t19, i8* %t17)
+  %t21 = icmp eq i32 %t20, 0
+  br i1 %t21, label %when_body.6, label %when_next.7
 when_body.6:
-  %t21 = getelementptr i8, i8* %t10, i64 8
-  %t22 = bitcast i8* %t21 to i64*
-  %t23 = load i64, i64* %t22
-  %t24 = trunc i64 %t23 to i1
-  store i1 %t24, i1* %loc0.v
-  %t25 = load i1, i1* %loc0.v
-  br i1 %t25, label %then.8, label %else.9
+  %t22 = getelementptr i8, i8* %t10, i64 8
+  %t23 = bitcast i8* %t22 to i64*
+  %t24 = load i64, i64* %t23
+  %t25 = trunc i64 %t24 to i1
+  store i1 %t25, i1* %loc0.v
+  %t26 = load i1, i1* %loc0.v
+  br i1 %t26, label %then.8, label %else.9
 then.8:
-  %t26 = getelementptr [5 x i8], [5 x i8]* @.str.8, i64 0, i64 0
-  ret i8* %t26
-else.9:
-  %t27 = getelementptr [6 x i8], [6 x i8]* @.str.9, i64 0, i64 0
+  %t27 = getelementptr [5 x i8], [5 x i8]* @.str.8, i64 0, i64 0
   ret i8* %t27
+else.9:
+  %t28 = getelementptr [6 x i8], [6 x i8]* @.str.9, i64 0, i64 0
+  ret i8* %t28
 merge.10:
   br label %when_end.3
 when_next.7:
-  %t28 = getelementptr [7 x i8], [7 x i8]* @.str.10, i64 0, i64 0
-  %t29 = bitcast i8* %t10 to i8**
-  %t30 = load i8*, i8** %t29
-  %t31 = call i32 @strcmp(i8* %t30, i8* %t28)
-  %t32 = icmp eq i32 %t31, 0
-  br i1 %t32, label %when_body.11, label %when_next.12
+  %t29 = getelementptr [7 x i8], [7 x i8]* @.str.10, i64 0, i64 0
+  %t30 = bitcast i8* %t10 to i8**
+  %t31 = load i8*, i8** %t30
+  %t32 = call i32 @strcmp(i8* %t31, i8* %t29)
+  %t33 = icmp eq i32 %t32, 0
+  br i1 %t33, label %when_body.11, label %when_next.12
 when_body.11:
-  %t33 = getelementptr i8, i8* %t10, i64 8
-  %t34 = bitcast i8* %t33 to i64*
-  %t35 = load i64, i64* %t34
-  %t36 = inttoptr i64 %t35 to i8*
-  store i8* %t36, i8** %loc1.v
-  %t37 = load i8*, i8** %loc1.v
-  %t38 = call i1 @isValidSerialNumber(i8* %t37)
-  %t39 = xor i1 %t38, 1
-  br i1 %t39, label %then.13, label %merge.15
+  %t34 = getelementptr i8, i8* %t10, i64 8
+  %t35 = bitcast i8* %t34 to i64*
+  %t36 = load i64, i64* %t35
+  %t37 = inttoptr i64 %t36 to i8*
+  store i8* %t37, i8** %loc1.v
+  %t38 = load i8*, i8** %loc1.v
+  %t39 = call i1 @isValidSerialNumber(i8* %t38)
+  %t40 = xor i1 %t39, 1
+  br i1 %t40, label %then.13, label %merge.15
 then.13:
-  %t40 = getelementptr [14 x i8], [14 x i8]* @.str.11, i64 0, i64 0
-  %t41 = bitcast i8* %t40 to i8*
-  store i8* %t41, i8** @__azora_err
+  %t41 = getelementptr [14 x i8], [14 x i8]* @.str.11, i64 0, i64 0
+  %t42 = bitcast i8* %t41 to i8*
+  store i8* %t42, i8** @__azora_err
   ret i8* null
 merge.15:
-  %t42 = load i8*, i8** %loc1.v
-  ret i8* %t42
+  %t43 = load i8*, i8** %loc1.v
+  ret i8* %t43
 when_next.12:
-  %t43 = getelementptr [5 x i8], [5 x i8]* @.str.0, i64 0, i64 0
-  %t44 = bitcast i8* %t10 to i8**
-  %t45 = load i8*, i8** %t44
-  %t46 = call i32 @strcmp(i8* %t45, i8* %t43)
-  %t47 = icmp eq i32 %t46, 0
-  br i1 %t47, label %when_body.16, label %when_next.17
+  %t44 = getelementptr [5 x i8], [5 x i8]* @.str.0, i64 0, i64 0
+  %t45 = bitcast i8* %t10 to i8**
+  %t46 = load i8*, i8** %t45
+  %t47 = call i32 @strcmp(i8* %t46, i8* %t44)
+  %t48 = icmp eq i32 %t47, 0
+  br i1 %t48, label %when_body.16, label %when_next.17
 when_body.16:
-  %t48 = getelementptr i8, i8* %t10, i64 8
-  %t49 = bitcast i8* %t48 to i64*
-  %t50 = load i64, i64* %t49
-  %t51 = inttoptr i64 %t50 to i8*
-  store i8* %t51, i8** %loc1.v
-  %t52 = load i8*, i8** %loc1.v
-  %t53 = call i8* @_quoteSerialString(i8* %t52)
-  ret i8* %t53
+  %t49 = getelementptr i8, i8* %t10, i64 8
+  %t50 = bitcast i8* %t49 to i64*
+  %t51 = load i64, i64* %t50
+  %t52 = inttoptr i64 %t51 to i8*
+  store i8* %t52, i8** %loc1.v
+  %t53 = load i8*, i8** %loc1.v
+  %t54 = call i8* @_quoteSerialString(i8* %t53)
+  ret i8* %t54
 when_next.17:
-  %t54 = getelementptr [6 x i8], [6 x i8]* @.str.12, i64 0, i64 0
-  %t55 = bitcast i8* %t10 to i8**
-  %t56 = load i8*, i8** %t55
-  %t57 = call i32 @strcmp(i8* %t56, i8* %t54)
-  %t58 = icmp eq i32 %t57, 0
-  br i1 %t58, label %when_body.18, label %when_next.19
+  %t55 = getelementptr [6 x i8], [6 x i8]* @.str.12, i64 0, i64 0
+  %t56 = bitcast i8* %t10 to i8**
+  %t57 = load i8*, i8** %t56
+  %t58 = call i32 @strcmp(i8* %t57, i8* %t55)
+  %t59 = icmp eq i32 %t58, 0
+  br i1 %t59, label %when_body.18, label %when_next.19
 when_body.18:
-  %t59 = getelementptr i8, i8* %t10, i64 8
-  %t60 = bitcast i8* %t59 to i64*
-  %t61 = load i64, i64* %t60
-  %t62 = inttoptr i64 %t61 to i8*
-  store i8* %t62, i8** %loc2.values
-  %t63 = getelementptr [2 x i8], [2 x i8]* @.str.13, i64 0, i64 0
-  store i8* %t63, i8** %loc3.result
-  %t64 = load i8*, i8** %loc2.values
-  %t65 = call i32 @__dyn_List_size(i8* %t64)
-  %t66 = sext i32 0 to i64
-  %t67 = sext i32 %t65 to i64
-  %t68 = sext i32 1 to i64
-  %t69 = icmp sgt i64 %t68, 0
-  br i1 %t69, label %for_step_valid.20, label %for_step_invalid.21
+  %t60 = getelementptr i8, i8* %t10, i64 8
+  %t61 = bitcast i8* %t60 to i64*
+  %t62 = load i64, i64* %t61
+  %t63 = inttoptr i64 %t62 to i8*
+  store i8* %t63, i8** %loc2.values
+  %t64 = getelementptr [2 x i8], [2 x i8]* @.str.13, i64 0, i64 0
+  store i8* %t64, i8** %loc3.result
+  %t65 = load i8*, i8** %loc2.values
+  %t66 = call i32 @__dyn_List_size(i8* %t65)
+  %t67 = sext i32 0 to i64
+  %t68 = sext i32 %t66 to i64
+  %t69 = sext i32 1 to i64
+  %t70 = icmp sgt i64 %t69, 0
+  br i1 %t70, label %for_step_valid.20, label %for_step_invalid.21
 for_step_invalid.21:
   call void @__azora_abort()
   unreachable
@@ -257,253 +256,253 @@ for_step_valid.20:
 for_entry.26:
   br label %for_cond.22
 for_cond.22:
-  %t70 = phi i64 [ %t66, %for_entry.26 ], [ %for_next.27, %for_inc.24 ]
-  %t71 = icmp slt i64 %t70, %t67
-  br i1 %t71, label %for_body.23, label %for_end.25
+  %t71 = phi i64 [ %t67, %for_entry.26 ], [ %for_next.27, %for_inc.24 ]
+  %t72 = icmp slt i64 %t71, %t68
+  br i1 %t72, label %for_body.23, label %for_end.25
 for_body.23:
-  %t72 = trunc i64 %t70 to i32
-  store i32 %t72, i32* %loc4.i
-  %t73 = load i32, i32* %loc4.i
-  %t74 = icmp sgt i32 %t73, 0
-  br i1 %t74, label %then.28, label %merge.30
+  %t73 = trunc i64 %t71 to i32
+  store i32 %t73, i32* %loc4.i
+  %t74 = load i32, i32* %loc4.i
+  %t75 = icmp sgt i32 %t74, 0
+  br i1 %t75, label %then.28, label %merge.30
 then.28:
-  %t75 = load i8*, i8** %loc3.result
-  %t76 = getelementptr [2 x i8], [2 x i8]* @.str.14, i64 0, i64 0
-  %t77 = call i8* @__azora_str_concat(i8* %t75, i8* %t76)
-  store i8* %t77, i8** %loc3.result
+  %t76 = load i8*, i8** %loc3.result
+  %t77 = getelementptr [2 x i8], [2 x i8]* @.str.14, i64 0, i64 0
+  %t78 = call i8* @__azora_str_concat(i8* %t76, i8* %t77)
+  store i8* %t78, i8** %loc3.result
   br label %merge.30
 merge.30:
-  %t78 = load %struct.SerializerOptions*, %struct.SerializerOptions** %t1
-  %t79 = getelementptr %struct.SerializerOptions, %struct.SerializerOptions* %t78, i32 0, i32 0
-  %t80 = load i1, i1* %t79
-  br i1 %t80, label %then.31, label %merge.33
+  %t79 = load %struct.SerializerOptions*, %struct.SerializerOptions** %t1
+  %t80 = getelementptr %struct.SerializerOptions, %struct.SerializerOptions* %t79, i32 0, i32 0
+  %t81 = load i1, i1* %t80
+  br i1 %t81, label %then.31, label %merge.33
 then.31:
-  %t81 = load i8*, i8** %loc3.result
-  %t82 = getelementptr [2 x i8], [2 x i8]* @.str.15, i64 0, i64 0
-  %t83 = load %struct.SerializerOptions*, %struct.SerializerOptions** %t1
-  %t84 = getelementptr %struct.SerializerOptions, %struct.SerializerOptions* %t83, i32 0, i32 1
-  %t85 = load i8*, i8** %t84
-  %t86 = load i32, i32* %t2
-  %t87 = add i32 %t86, 1
-  %t88 = call i8* @_repeatIndent(i8* %t85, i32 %t87)
-  %t89 = call i8* @__azora_str_concat(i8* %t82, i8* %t88)
-  %t90 = call i8* @__azora_str_concat(i8* %t81, i8* %t89)
-  call void @__azora_free(i8* %t89)
-  store i8* %t90, i8** %loc3.result
+  %t82 = load i8*, i8** %loc3.result
+  %t83 = getelementptr [2 x i8], [2 x i8]* @.str.15, i64 0, i64 0
+  %t84 = load %struct.SerializerOptions*, %struct.SerializerOptions** %t1
+  %t85 = getelementptr %struct.SerializerOptions, %struct.SerializerOptions* %t84, i32 0, i32 1
+  %t86 = load i8*, i8** %t85
+  %t87 = load i32, i32* %t2
+  %t88 = add i32 %t87, 1
+  %t89 = call i8* @_repeatIndent(i8* %t86, i32 %t88)
+  %t90 = call i8* @__azora_str_concat(i8* %t83, i8* %t89)
+  %t91 = call i8* @__azora_str_concat(i8* %t82, i8* %t90)
+  call void @__azora_free(i8* %t90)
+  store i8* %t91, i8** %loc3.result
   br label %merge.33
 merge.33:
-  %t91 = load i8*, i8** %loc3.result
-  %t92 = load i8*, i8** %loc2.values
-  %t93 = load i32, i32* %loc4.i
-  %t94 = call i8* @__dyn_List_index(i8* %t92, i32 %t93)
-  %t95 = load %struct.SerializerOptions*, %struct.SerializerOptions** %t1
-  %t96 = load i32, i32* %t2
-  %t97 = add i32 %t96, 1
-  %t98 = call i8* @_encodeSerialValueAtDepth(i8* %t94, %struct.SerializerOptions* %t95, i32 %t97)
-  %t99 = load i8*, i8** @__azora_err
-  %t100 = icmp ne i8* %t99, null
-  br i1 %t100, label %err.34, label %ok.35
+  %t92 = load i8*, i8** %loc3.result
+  %t93 = load i8*, i8** %loc2.values
+  %t94 = load i32, i32* %loc4.i
+  %t95 = call i8* @__dyn_List_index(i8* %t93, i32 %t94)
+  %t96 = load %struct.SerializerOptions*, %struct.SerializerOptions** %t1
+  %t97 = load i32, i32* %t2
+  %t98 = add i32 %t97, 1
+  %t99 = call i8* @_encodeSerialValueAtDepth(i8* %t95, %struct.SerializerOptions* %t96, i32 %t98)
+  %t100 = load i8*, i8** @__azora_err
+  %t101 = icmp ne i8* %t100, null
+  br i1 %t101, label %err.34, label %ok.35
 err.34:
   ret i8* null
 ok.35:
-  %t101 = call i8* @__azora_str_concat(i8* %t91, i8* %t98)
-  store i8* %t101, i8** %loc3.result
+  %t102 = call i8* @__azora_str_concat(i8* %t92, i8* %t99)
+  store i8* %t102, i8** %loc3.result
   br label %for_inc.24
 for_inc.24:
-  %for_next.27 = add i64 %t70, %t68
+  %for_next.27 = add i64 %t71, %t69
   br label %for_cond.22
 for_end.25:
-  %t102 = load %struct.SerializerOptions*, %struct.SerializerOptions** %t1
-  %t103 = getelementptr %struct.SerializerOptions, %struct.SerializerOptions* %t102, i32 0, i32 0
-  %t104 = load i1, i1* %t103
-  br i1 %t104, label %and_rhs.36, label %and_end.37
+  %t103 = load %struct.SerializerOptions*, %struct.SerializerOptions** %t1
+  %t104 = getelementptr %struct.SerializerOptions, %struct.SerializerOptions* %t103, i32 0, i32 0
+  %t105 = load i1, i1* %t104
+  br i1 %t105, label %and_rhs.36, label %and_end.37
 and_rhs.36:
-  %t105 = load i8*, i8** %loc2.values
-  %t106 = call i32 @__dyn_List_size(i8* %t105)
-  %t107 = icmp sgt i32 %t106, 0
+  %t106 = load i8*, i8** %loc2.values
+  %t107 = call i32 @__dyn_List_size(i8* %t106)
+  %t108 = icmp sgt i32 %t107, 0
   br label %and_end.37
 and_end.37:
-  %t108 = phi i1 [ false, %for_end.25 ], [ %t107, %and_rhs.36 ]
-  br i1 %t108, label %then.38, label %merge.40
+  %t109 = phi i1 [ false, %for_end.25 ], [ %t108, %and_rhs.36 ]
+  br i1 %t109, label %then.38, label %merge.40
 then.38:
-  %t109 = load i8*, i8** %loc3.result
-  %t110 = getelementptr [2 x i8], [2 x i8]* @.str.15, i64 0, i64 0
-  %t111 = load %struct.SerializerOptions*, %struct.SerializerOptions** %t1
-  %t112 = getelementptr %struct.SerializerOptions, %struct.SerializerOptions* %t111, i32 0, i32 1
-  %t113 = load i8*, i8** %t112
-  %t114 = load i32, i32* %t2
-  %t115 = call i8* @_repeatIndent(i8* %t113, i32 %t114)
-  %t116 = call i8* @__azora_str_concat(i8* %t110, i8* %t115)
-  %t117 = call i8* @__azora_str_concat(i8* %t109, i8* %t116)
-  call void @__azora_free(i8* %t116)
-  store i8* %t117, i8** %loc3.result
+  %t110 = load i8*, i8** %loc3.result
+  %t111 = getelementptr [2 x i8], [2 x i8]* @.str.15, i64 0, i64 0
+  %t112 = load %struct.SerializerOptions*, %struct.SerializerOptions** %t1
+  %t113 = getelementptr %struct.SerializerOptions, %struct.SerializerOptions* %t112, i32 0, i32 1
+  %t114 = load i8*, i8** %t113
+  %t115 = load i32, i32* %t2
+  %t116 = call i8* @_repeatIndent(i8* %t114, i32 %t115)
+  %t117 = call i8* @__azora_str_concat(i8* %t111, i8* %t116)
+  %t118 = call i8* @__azora_str_concat(i8* %t110, i8* %t117)
+  call void @__azora_free(i8* %t117)
+  store i8* %t118, i8** %loc3.result
   br label %merge.40
 merge.40:
-  %t118 = load i8*, i8** %loc3.result
-  %t119 = getelementptr [2 x i8], [2 x i8]* @.str.16, i64 0, i64 0
-  %t120 = call i8* @__azora_str_concat(i8* %t118, i8* %t119)
-  ret i8* %t120
+  %t119 = load i8*, i8** %loc3.result
+  %t120 = getelementptr [2 x i8], [2 x i8]* @.str.16, i64 0, i64 0
+  %t121 = call i8* @__azora_str_concat(i8* %t119, i8* %t120)
+  ret i8* %t121
 when_next.19:
-  %t121 = getelementptr [7 x i8], [7 x i8]* @.str.17, i64 0, i64 0
-  %t122 = bitcast i8* %t10 to i8**
-  %t123 = load i8*, i8** %t122
-  %t124 = call i32 @strcmp(i8* %t123, i8* %t121)
-  %t125 = icmp eq i32 %t124, 0
-  br i1 %t125, label %when_body.41, label %when_next.42
+  %t122 = getelementptr [7 x i8], [7 x i8]* @.str.17, i64 0, i64 0
+  %t123 = bitcast i8* %t10 to i8**
+  %t124 = load i8*, i8** %t123
+  %t125 = call i32 @strcmp(i8* %t124, i8* %t122)
+  %t126 = icmp eq i32 %t125, 0
+  br i1 %t126, label %when_body.41, label %when_next.42
 when_body.41:
-  %t126 = getelementptr i8, i8* %t10, i64 8
-  %t127 = bitcast i8* %t126 to i64*
-  %t128 = load i64, i64* %t127
-  %t129 = inttoptr i64 %t128 to i8*
-  store i8* %t129, i8** %loc5.fields
-  %t130 = getelementptr [2 x i8], [2 x i8]* @.str.18, i64 0, i64 0
-  store i8* %t130, i8** %loc3.result
+  %t127 = getelementptr i8, i8* %t10, i64 8
+  %t128 = bitcast i8* %t127 to i64*
+  %t129 = load i64, i64* %t128
+  %t130 = inttoptr i64 %t129 to i8*
+  store i8* %t130, i8** %loc5.fields
+  %t131 = getelementptr [2 x i8], [2 x i8]* @.str.18, i64 0, i64 0
+  store i8* %t131, i8** %loc3.result
   store i32 0, i32* %loc4.i
   store i32 0, i32* %loc6.written
   br label %while_cond.43
 while_cond.43:
-  %t131 = load i32, i32* %loc4.i
-  %t132 = load i8*, i8** %loc5.fields
-  %t133 = call i32 @__dyn_List_size(i8* %t132)
-  %t134 = icmp slt i32 %t131, %t133
-  br i1 %t134, label %while_body.44, label %while_end.45
+  %t132 = load i32, i32* %loc4.i
+  %t133 = load i8*, i8** %loc5.fields
+  %t134 = call i32 @__dyn_List_size(i8* %t133)
+  %t135 = icmp slt i32 %t132, %t134
+  br i1 %t135, label %while_body.44, label %while_end.45
 while_body.44:
-  %t135 = load i8*, i8** %loc5.fields
-  %t136 = load i32, i32* %loc4.i
-  %t137 = call %struct.SerialField* @serialFieldAt(i8* %t135, i32 %t136)
-  store %struct.SerialField* %t137, %struct.SerialField** %loc7.field
+  %t136 = load i8*, i8** %loc5.fields
+  %t137 = load i32, i32* %loc4.i
+  %t138 = call %struct.SerialField* @serialFieldAt(i8* %t136, i32 %t137)
+  store %struct.SerialField* %t138, %struct.SerialField** %loc7.field
   store i1 1, i1* %loc8.include
-  %t138 = load %struct.SerialField*, %struct.SerialField** %loc7.field
-  %t139 = getelementptr %struct.SerialField, %struct.SerialField* %t138, i32 0, i32 1
-  %t140 = load i8*, i8** %t139
-  %t141 = getelementptr [5 x i8], [5 x i8]* @.str.5, i64 0, i64 0
-  %t142 = call i8* @__azora_alloc(i64 8)
-  call void @__azora_set_drop(i8* %t142, void (i8*, i64)* @__azora_drop_variant_0, i64 1)
-  %t143 = bitcast i8* %t142 to i8**
-  store i8* %t141, i8** %t143
-  %t144 = icmp eq i8* %t140, %t142
-  br i1 %t144, label %then.46, label %merge.48
+  %t139 = load %struct.SerialField*, %struct.SerialField** %loc7.field
+  %t140 = getelementptr %struct.SerialField, %struct.SerialField* %t139, i32 0, i32 1
+  %t141 = load i8*, i8** %t140
+  %t142 = getelementptr [5 x i8], [5 x i8]* @.str.5, i64 0, i64 0
+  %t143 = call i8* @__azora_alloc(i64 8)
+  call void @__azora_set_drop(i8* %t143, void (i8*, i64)* @__azora_drop_variant_0, i64 1)
+  %t144 = bitcast i8* %t143 to i8**
+  store i8* %t142, i8** %t144
+  %t145 = call i1 @__structural_equal_0(i8* %t141, i8* %t143)
+  br i1 %t145, label %then.46, label %merge.48
 then.46:
-  %t145 = load %struct.SerializerOptions*, %struct.SerializerOptions** %t1
-  %t146 = getelementptr %struct.SerializerOptions, %struct.SerializerOptions* %t145, i32 0, i32 2
-  %t147 = load i1, i1* %t146
-  store i1 %t147, i1* %loc8.include
+  %t146 = load %struct.SerializerOptions*, %struct.SerializerOptions** %t1
+  %t147 = getelementptr %struct.SerializerOptions, %struct.SerializerOptions* %t146, i32 0, i32 2
+  %t148 = load i1, i1* %t147
+  store i1 %t148, i1* %loc8.include
   br label %merge.48
 merge.48:
-  %t148 = load i1, i1* %loc8.include
-  br i1 %t148, label %then.49, label %merge.51
+  %t149 = load i1, i1* %loc8.include
+  br i1 %t149, label %then.49, label %merge.51
 then.49:
-  %t149 = load i32, i32* %loc6.written
-  %t150 = icmp sgt i32 %t149, 0
-  br i1 %t150, label %then.52, label %merge.54
+  %t150 = load i32, i32* %loc6.written
+  %t151 = icmp sgt i32 %t150, 0
+  br i1 %t151, label %then.52, label %merge.54
 then.52:
-  %t151 = load i8*, i8** %loc3.result
-  %t152 = getelementptr [2 x i8], [2 x i8]* @.str.14, i64 0, i64 0
-  %t153 = call i8* @__azora_str_concat(i8* %t151, i8* %t152)
-  store i8* %t153, i8** %loc3.result
+  %t152 = load i8*, i8** %loc3.result
+  %t153 = getelementptr [2 x i8], [2 x i8]* @.str.14, i64 0, i64 0
+  %t154 = call i8* @__azora_str_concat(i8* %t152, i8* %t153)
+  store i8* %t154, i8** %loc3.result
   br label %merge.54
 merge.54:
-  %t154 = load %struct.SerializerOptions*, %struct.SerializerOptions** %t1
-  %t155 = getelementptr %struct.SerializerOptions, %struct.SerializerOptions* %t154, i32 0, i32 0
-  %t156 = load i1, i1* %t155
-  br i1 %t156, label %then.55, label %merge.57
+  %t155 = load %struct.SerializerOptions*, %struct.SerializerOptions** %t1
+  %t156 = getelementptr %struct.SerializerOptions, %struct.SerializerOptions* %t155, i32 0, i32 0
+  %t157 = load i1, i1* %t156
+  br i1 %t157, label %then.55, label %merge.57
 then.55:
-  %t157 = load i8*, i8** %loc3.result
-  %t158 = getelementptr [2 x i8], [2 x i8]* @.str.15, i64 0, i64 0
-  %t159 = load %struct.SerializerOptions*, %struct.SerializerOptions** %t1
-  %t160 = getelementptr %struct.SerializerOptions, %struct.SerializerOptions* %t159, i32 0, i32 1
-  %t161 = load i8*, i8** %t160
-  %t162 = load i32, i32* %t2
-  %t163 = add i32 %t162, 1
-  %t164 = call i8* @_repeatIndent(i8* %t161, i32 %t163)
-  %t165 = call i8* @__azora_str_concat(i8* %t158, i8* %t164)
-  %t166 = call i8* @__azora_str_concat(i8* %t157, i8* %t165)
-  call void @__azora_free(i8* %t165)
-  store i8* %t166, i8** %loc3.result
+  %t158 = load i8*, i8** %loc3.result
+  %t159 = getelementptr [2 x i8], [2 x i8]* @.str.15, i64 0, i64 0
+  %t160 = load %struct.SerializerOptions*, %struct.SerializerOptions** %t1
+  %t161 = getelementptr %struct.SerializerOptions, %struct.SerializerOptions* %t160, i32 0, i32 1
+  %t162 = load i8*, i8** %t161
+  %t163 = load i32, i32* %t2
+  %t164 = add i32 %t163, 1
+  %t165 = call i8* @_repeatIndent(i8* %t162, i32 %t164)
+  %t166 = call i8* @__azora_str_concat(i8* %t159, i8* %t165)
+  %t167 = call i8* @__azora_str_concat(i8* %t158, i8* %t166)
+  call void @__azora_free(i8* %t166)
+  store i8* %t167, i8** %loc3.result
   br label %merge.57
 merge.57:
-  %t167 = load i8*, i8** %loc3.result
-  %t168 = load %struct.SerialField*, %struct.SerialField** %loc7.field
-  %t169 = getelementptr %struct.SerialField, %struct.SerialField* %t168, i32 0, i32 0
-  %t170 = load i8*, i8** %t169
-  %t171 = call i8* @_quoteSerialString(i8* %t170)
-  %t172 = getelementptr [2 x i8], [2 x i8]* @.str.19, i64 0, i64 0
-  %t173 = call i8* @__azora_str_concat(i8* %t171, i8* %t172)
-  %t174 = call i8* @__azora_str_concat(i8* %t167, i8* %t173)
-  call void @__azora_free(i8* %t173)
-  store i8* %t174, i8** %loc3.result
-  %t175 = load %struct.SerializerOptions*, %struct.SerializerOptions** %t1
-  %t176 = getelementptr %struct.SerializerOptions, %struct.SerializerOptions* %t175, i32 0, i32 0
-  %t177 = load i1, i1* %t176
-  br i1 %t177, label %then.58, label %merge.60
+  %t168 = load i8*, i8** %loc3.result
+  %t169 = load %struct.SerialField*, %struct.SerialField** %loc7.field
+  %t170 = getelementptr %struct.SerialField, %struct.SerialField* %t169, i32 0, i32 0
+  %t171 = load i8*, i8** %t170
+  %t172 = call i8* @_quoteSerialString(i8* %t171)
+  %t173 = getelementptr [2 x i8], [2 x i8]* @.str.19, i64 0, i64 0
+  %t174 = call i8* @__azora_str_concat(i8* %t172, i8* %t173)
+  %t175 = call i8* @__azora_str_concat(i8* %t168, i8* %t174)
+  call void @__azora_free(i8* %t174)
+  store i8* %t175, i8** %loc3.result
+  %t176 = load %struct.SerializerOptions*, %struct.SerializerOptions** %t1
+  %t177 = getelementptr %struct.SerializerOptions, %struct.SerializerOptions* %t176, i32 0, i32 0
+  %t178 = load i1, i1* %t177
+  br i1 %t178, label %then.58, label %merge.60
 then.58:
-  %t178 = load i8*, i8** %loc3.result
-  %t179 = getelementptr [2 x i8], [2 x i8]* @.str.20, i64 0, i64 0
-  %t180 = call i8* @__azora_str_concat(i8* %t178, i8* %t179)
-  store i8* %t180, i8** %loc3.result
+  %t179 = load i8*, i8** %loc3.result
+  %t180 = getelementptr [2 x i8], [2 x i8]* @.str.20, i64 0, i64 0
+  %t181 = call i8* @__azora_str_concat(i8* %t179, i8* %t180)
+  store i8* %t181, i8** %loc3.result
   br label %merge.60
 merge.60:
-  %t181 = load i8*, i8** %loc3.result
-  %t182 = load %struct.SerialField*, %struct.SerialField** %loc7.field
-  %t183 = getelementptr %struct.SerialField, %struct.SerialField* %t182, i32 0, i32 1
-  %t184 = load i8*, i8** %t183
-  %t185 = load %struct.SerializerOptions*, %struct.SerializerOptions** %t1
-  %t186 = load i32, i32* %t2
-  %t187 = add i32 %t186, 1
-  %t188 = call i8* @_encodeSerialValueAtDepth(i8* %t184, %struct.SerializerOptions* %t185, i32 %t187)
-  %t189 = load i8*, i8** @__azora_err
-  %t190 = icmp ne i8* %t189, null
-  br i1 %t190, label %err.61, label %ok.62
+  %t182 = load i8*, i8** %loc3.result
+  %t183 = load %struct.SerialField*, %struct.SerialField** %loc7.field
+  %t184 = getelementptr %struct.SerialField, %struct.SerialField* %t183, i32 0, i32 1
+  %t185 = load i8*, i8** %t184
+  %t186 = load %struct.SerializerOptions*, %struct.SerializerOptions** %t1
+  %t187 = load i32, i32* %t2
+  %t188 = add i32 %t187, 1
+  %t189 = call i8* @_encodeSerialValueAtDepth(i8* %t185, %struct.SerializerOptions* %t186, i32 %t188)
+  %t190 = load i8*, i8** @__azora_err
+  %t191 = icmp ne i8* %t190, null
+  br i1 %t191, label %err.61, label %ok.62
 err.61:
   ret i8* null
 ok.62:
-  %t191 = call i8* @__azora_str_concat(i8* %t181, i8* %t188)
-  store i8* %t191, i8** %loc3.result
-  %t192 = load i32, i32* %loc6.written
-  %t193 = add i32 %t192, 1
-  store i32 %t193, i32* %loc6.written
+  %t192 = call i8* @__azora_str_concat(i8* %t182, i8* %t189)
+  store i8* %t192, i8** %loc3.result
+  %t193 = load i32, i32* %loc6.written
+  %t194 = add i32 %t193, 1
+  store i32 %t194, i32* %loc6.written
   br label %merge.51
 merge.51:
-  %t194 = load i32, i32* %loc4.i
-  %t195 = add i32 %t194, 1
-  store i32 %t195, i32* %loc4.i
+  %t195 = load i32, i32* %loc4.i
+  %t196 = add i32 %t195, 1
+  store i32 %t196, i32* %loc4.i
   br label %while_cond.43
 while_end.45:
-  %t196 = load %struct.SerializerOptions*, %struct.SerializerOptions** %t1
-  %t197 = getelementptr %struct.SerializerOptions, %struct.SerializerOptions* %t196, i32 0, i32 0
-  %t198 = load i1, i1* %t197
-  br i1 %t198, label %and_rhs.63, label %and_end.64
+  %t197 = load %struct.SerializerOptions*, %struct.SerializerOptions** %t1
+  %t198 = getelementptr %struct.SerializerOptions, %struct.SerializerOptions* %t197, i32 0, i32 0
+  %t199 = load i1, i1* %t198
+  br i1 %t199, label %and_rhs.63, label %and_end.64
 and_rhs.63:
-  %t199 = load i32, i32* %loc6.written
-  %t200 = icmp sgt i32 %t199, 0
+  %t200 = load i32, i32* %loc6.written
+  %t201 = icmp sgt i32 %t200, 0
   br label %and_end.64
 and_end.64:
-  %t201 = phi i1 [ false, %while_end.45 ], [ %t200, %and_rhs.63 ]
-  br i1 %t201, label %then.65, label %merge.67
+  %t202 = phi i1 [ false, %while_end.45 ], [ %t201, %and_rhs.63 ]
+  br i1 %t202, label %then.65, label %merge.67
 then.65:
-  %t202 = load i8*, i8** %loc3.result
-  %t203 = getelementptr [2 x i8], [2 x i8]* @.str.15, i64 0, i64 0
-  %t204 = load %struct.SerializerOptions*, %struct.SerializerOptions** %t1
-  %t205 = getelementptr %struct.SerializerOptions, %struct.SerializerOptions* %t204, i32 0, i32 1
-  %t206 = load i8*, i8** %t205
-  %t207 = load i32, i32* %t2
-  %t208 = call i8* @_repeatIndent(i8* %t206, i32 %t207)
-  %t209 = call i8* @__azora_str_concat(i8* %t203, i8* %t208)
-  %t210 = call i8* @__azora_str_concat(i8* %t202, i8* %t209)
-  call void @__azora_free(i8* %t209)
-  store i8* %t210, i8** %loc3.result
+  %t203 = load i8*, i8** %loc3.result
+  %t204 = getelementptr [2 x i8], [2 x i8]* @.str.15, i64 0, i64 0
+  %t205 = load %struct.SerializerOptions*, %struct.SerializerOptions** %t1
+  %t206 = getelementptr %struct.SerializerOptions, %struct.SerializerOptions* %t205, i32 0, i32 1
+  %t207 = load i8*, i8** %t206
+  %t208 = load i32, i32* %t2
+  %t209 = call i8* @_repeatIndent(i8* %t207, i32 %t208)
+  %t210 = call i8* @__azora_str_concat(i8* %t204, i8* %t209)
+  %t211 = call i8* @__azora_str_concat(i8* %t203, i8* %t210)
+  call void @__azora_free(i8* %t210)
+  store i8* %t211, i8** %loc3.result
   br label %merge.67
 merge.67:
-  %t211 = load i8*, i8** %loc3.result
-  %t212 = getelementptr [2 x i8], [2 x i8]* @.str.21, i64 0, i64 0
-  %t213 = call i8* @__azora_str_concat(i8* %t211, i8* %t212)
-  ret i8* %t213
+  %t212 = load i8*, i8** %loc3.result
+  %t213 = getelementptr [2 x i8], [2 x i8]* @.str.21, i64 0, i64 0
+  %t214 = call i8* @__azora_str_concat(i8* %t212, i8* %t213)
+  ret i8* %t214
 when_next.42:
   br label %when_end.3
 when_end.3:
-  %t214 = getelementptr [15 x i8], [15 x i8]* @.str.22, i64 0, i64 0
-  %t215 = bitcast i8* %t214 to i8*
-  store i8* %t215, i8** @__azora_err
+  %t215 = getelementptr [15 x i8], [15 x i8]* @.str.22, i64 0, i64 0
+  %t216 = bitcast i8* %t215 to i8*
+  store i8* %t216, i8** @__azora_err
   ret i8* null
 }
 
@@ -1653,16 +1652,19 @@ for_body.3:
   %t11 = trunc i64 %t9 to i32
   store i32 %t11, i32* %loc0.i
   %t12 = load %struct.__std_container_list_ArrayList*, %struct.__std_container_list_ArrayList** %t0
-  %t13 = getelementptr %struct.__std_container_list_ArrayList, %struct.__std_container_list_ArrayList* %t12, i32 0, i32 0
-  %t14 = load i8*, i8** %t13
-  %t15 = bitcast i8* %t14 to i8**
-  %t16 = load i32, i32* %loc0.i
-  %t17 = sext i32 %t16 to i64
-  %t18 = getelementptr i8*, i8** %t15, i64 %t17
-  %t19 = load i8*, i8** %t18, align 1
-  %t20 = load i8*, i8** %t1
-  %t21 = icmp eq i8* %t19, %t20
-  br i1 %t21, label %then.8, label %merge.10
+  %t13 = getelementptr %struct.__std_container_list_ArrayList, %struct.__std_container_list_ArrayList* %t12, i32 0, i32 3
+  %t14 = load i32, i32* %t13
+  %t15 = load %struct.__std_container_list_ArrayList*, %struct.__std_container_list_ArrayList** %t0
+  %t16 = getelementptr %struct.__std_container_list_ArrayList, %struct.__std_container_list_ArrayList* %t15, i32 0, i32 0
+  %t17 = load i8*, i8** %t16
+  %t18 = bitcast i8* %t17 to i8**
+  %t19 = load i32, i32* %loc0.i
+  %t20 = sext i32 %t19 to i64
+  %t21 = getelementptr i8*, i8** %t18, i64 %t20
+  %t22 = load i8*, i8** %t21, align 1
+  %t23 = load i8*, i8** %t1
+  %t24 = call i1 @__witness_same(i32 %t14, i8* %t22, i8* %t23)
+  br i1 %t24, label %then.8, label %merge.10
 then.8:
   ret i1 1
 merge.10:
@@ -1704,19 +1706,22 @@ for_body.3:
   %t11 = trunc i64 %t9 to i32
   store i32 %t11, i32* %loc0.i
   %t12 = load %struct.__std_container_list_ArrayList*, %struct.__std_container_list_ArrayList** %t0
-  %t13 = getelementptr %struct.__std_container_list_ArrayList, %struct.__std_container_list_ArrayList* %t12, i32 0, i32 0
-  %t14 = load i8*, i8** %t13
-  %t15 = bitcast i8* %t14 to i8**
-  %t16 = load i32, i32* %loc0.i
-  %t17 = sext i32 %t16 to i64
-  %t18 = getelementptr i8*, i8** %t15, i64 %t17
-  %t19 = load i8*, i8** %t18, align 1
-  %t20 = load i8*, i8** %t1
-  %t21 = icmp eq i8* %t19, %t20
-  br i1 %t21, label %then.8, label %merge.10
+  %t13 = getelementptr %struct.__std_container_list_ArrayList, %struct.__std_container_list_ArrayList* %t12, i32 0, i32 3
+  %t14 = load i32, i32* %t13
+  %t15 = load %struct.__std_container_list_ArrayList*, %struct.__std_container_list_ArrayList** %t0
+  %t16 = getelementptr %struct.__std_container_list_ArrayList, %struct.__std_container_list_ArrayList* %t15, i32 0, i32 0
+  %t17 = load i8*, i8** %t16
+  %t18 = bitcast i8* %t17 to i8**
+  %t19 = load i32, i32* %loc0.i
+  %t20 = sext i32 %t19 to i64
+  %t21 = getelementptr i8*, i8** %t18, i64 %t20
+  %t22 = load i8*, i8** %t21, align 1
+  %t23 = load i8*, i8** %t1
+  %t24 = call i1 @__witness_same(i32 %t14, i8* %t22, i8* %t23)
+  br i1 %t24, label %then.8, label %merge.10
 then.8:
-  %t22 = load i32, i32* %loc0.i
-  ret i32 %t22
+  %t25 = load i32, i32* %loc0.i
+  ret i32 %t25
 merge.10:
   br label %for_inc.4
 for_inc.4:
@@ -1758,19 +1763,22 @@ for_body.3:
   %t11 = trunc i64 %t9 to i32
   store i32 %t11, i32* %loc1.i
   %t12 = load %struct.__std_container_list_ArrayList*, %struct.__std_container_list_ArrayList** %t0
-  %t13 = getelementptr %struct.__std_container_list_ArrayList, %struct.__std_container_list_ArrayList* %t12, i32 0, i32 0
-  %t14 = load i8*, i8** %t13
-  %t15 = bitcast i8* %t14 to i8**
-  %t16 = load i32, i32* %loc1.i
-  %t17 = sext i32 %t16 to i64
-  %t18 = getelementptr i8*, i8** %t15, i64 %t17
-  %t19 = load i8*, i8** %t18, align 1
-  %t20 = load i8*, i8** %t1
-  %t21 = icmp eq i8* %t19, %t20
-  br i1 %t21, label %then.8, label %merge.10
+  %t13 = getelementptr %struct.__std_container_list_ArrayList, %struct.__std_container_list_ArrayList* %t12, i32 0, i32 3
+  %t14 = load i32, i32* %t13
+  %t15 = load %struct.__std_container_list_ArrayList*, %struct.__std_container_list_ArrayList** %t0
+  %t16 = getelementptr %struct.__std_container_list_ArrayList, %struct.__std_container_list_ArrayList* %t15, i32 0, i32 0
+  %t17 = load i8*, i8** %t16
+  %t18 = bitcast i8* %t17 to i8**
+  %t19 = load i32, i32* %loc1.i
+  %t20 = sext i32 %t19 to i64
+  %t21 = getelementptr i8*, i8** %t18, i64 %t20
+  %t22 = load i8*, i8** %t21, align 1
+  %t23 = load i8*, i8** %t1
+  %t24 = call i1 @__witness_same(i32 %t14, i8* %t22, i8* %t23)
+  br i1 %t24, label %then.8, label %merge.10
 then.8:
-  %t22 = load i32, i32* %loc1.i
-  store i32 %t22, i32* %loc0.result
+  %t25 = load i32, i32* %loc1.i
+  store i32 %t25, i32* %loc0.result
   br label %merge.10
 merge.10:
   br label %for_inc.4
@@ -1778,8 +1786,8 @@ for_inc.4:
   %for_next.7 = add i64 %t9, %t7
   br label %for_cond.2
 for_end.5:
-  %t23 = load i32, i32* %loc0.result
-  ret i32 %t23
+  %t26 = load i32, i32* %loc0.result
+  ret i32 %t26
 }
 
 define void @__std_container_list_ArrayList_forEach(%struct.__std_container_list_ArrayList* %arg.self, %azora.closure* %arg.action) {
@@ -3219,6 +3227,235 @@ entry:
   unreachable
 }
 
+define i1 @__witness_same(i32 %arg.__descriptor, i8* %arg.__slot0, i8* %arg.__slot1) {
+entry:
+  %t0 = alloca i32
+  store i32 %arg.__descriptor, i32* %t0
+  %t1 = alloca i8*
+  store i8* %arg.__slot0, i8** %t1
+  %t2 = alloca i8*
+  store i8* %arg.__slot1, i8** %t2
+  %t3 = load i8*, i8** %t1
+  %t4 = load i8*, i8** %t2
+  %t5 = icmp eq i8* %t3, %t4
+  ret i1 %t5
+}
+
+define i1 @__structural_equal_0(i8* %arg.__left, i8* %arg.__right) {
+entry:
+  %t0 = alloca i8*
+  store i8* %arg.__left, i8** %t0
+  %t1 = alloca i8*
+  store i8* %arg.__right, i8** %t1
+  %loc0.__left1_0 = alloca i1
+  %loc1.__right1_0 = alloca i1
+  %loc2.__left2_0 = alloca i8*
+  %loc3.__right2_0 = alloca i8*
+  %loc4.__left3_0 = alloca i8*
+  %loc5.__right3_0 = alloca i8*
+  %loc6.__left4_0 = alloca i8*
+  %loc7.__right4_0 = alloca i8*
+  %loc8.__left5_0 = alloca i8*
+  %loc9.__right5_0 = alloca i8*
+  %t2 = load i8*, i8** %t0
+  %t3 = getelementptr [5 x i8], [5 x i8]* @.str.5, i64 0, i64 0
+  %t4 = bitcast i8* %t2 to i8**
+  %t5 = load i8*, i8** %t4
+  %t6 = call i32 @strcmp(i8* %t5, i8* %t3)
+  %t7 = icmp eq i32 %t6, 0
+  br i1 %t7, label %when_body.1, label %when_next.2
+when_body.1:
+  %t8 = load i8*, i8** %t1
+  %t9 = getelementptr [5 x i8], [5 x i8]* @.str.5, i64 0, i64 0
+  %t10 = bitcast i8* %t8 to i8**
+  %t11 = load i8*, i8** %t10
+  %t12 = call i32 @strcmp(i8* %t11, i8* %t9)
+  %t13 = icmp eq i32 %t12, 0
+  br i1 %t13, label %when_body.4, label %when_next.5
+when_body.4:
+  ret i1 1
+when_next.5:
+  br label %when_end.3
+when_end.3:
+  br label %when_end.0
+when_next.2:
+  %t14 = getelementptr [5 x i8], [5 x i8]* @.str.7, i64 0, i64 0
+  %t15 = bitcast i8* %t2 to i8**
+  %t16 = load i8*, i8** %t15
+  %t17 = call i32 @strcmp(i8* %t16, i8* %t14)
+  %t18 = icmp eq i32 %t17, 0
+  br i1 %t18, label %when_body.6, label %when_next.7
+when_body.6:
+  %t19 = getelementptr i8, i8* %t2, i64 8
+  %t20 = bitcast i8* %t19 to i64*
+  %t21 = load i64, i64* %t20
+  %t22 = trunc i64 %t21 to i1
+  store i1 %t22, i1* %loc0.__left1_0
+  %t23 = load i8*, i8** %t1
+  %t24 = getelementptr [5 x i8], [5 x i8]* @.str.7, i64 0, i64 0
+  %t25 = bitcast i8* %t23 to i8**
+  %t26 = load i8*, i8** %t25
+  %t27 = call i32 @strcmp(i8* %t26, i8* %t24)
+  %t28 = icmp eq i32 %t27, 0
+  br i1 %t28, label %when_body.9, label %when_next.10
+when_body.9:
+  %t29 = getelementptr i8, i8* %t23, i64 8
+  %t30 = bitcast i8* %t29 to i64*
+  %t31 = load i64, i64* %t30
+  %t32 = trunc i64 %t31 to i1
+  store i1 %t32, i1* %loc1.__right1_0
+  %t33 = load i1, i1* %loc0.__left1_0
+  %t34 = load i1, i1* %loc1.__right1_0
+  %t35 = icmp eq i1 %t33, %t34
+  ret i1 %t35
+when_next.10:
+  br label %when_end.8
+when_end.8:
+  br label %when_end.0
+when_next.7:
+  %t36 = getelementptr [7 x i8], [7 x i8]* @.str.10, i64 0, i64 0
+  %t37 = bitcast i8* %t2 to i8**
+  %t38 = load i8*, i8** %t37
+  %t39 = call i32 @strcmp(i8* %t38, i8* %t36)
+  %t40 = icmp eq i32 %t39, 0
+  br i1 %t40, label %when_body.11, label %when_next.12
+when_body.11:
+  %t41 = getelementptr i8, i8* %t2, i64 8
+  %t42 = bitcast i8* %t41 to i64*
+  %t43 = load i64, i64* %t42
+  %t44 = inttoptr i64 %t43 to i8*
+  store i8* %t44, i8** %loc2.__left2_0
+  %t45 = load i8*, i8** %t1
+  %t46 = getelementptr [7 x i8], [7 x i8]* @.str.10, i64 0, i64 0
+  %t47 = bitcast i8* %t45 to i8**
+  %t48 = load i8*, i8** %t47
+  %t49 = call i32 @strcmp(i8* %t48, i8* %t46)
+  %t50 = icmp eq i32 %t49, 0
+  br i1 %t50, label %when_body.14, label %when_next.15
+when_body.14:
+  %t51 = getelementptr i8, i8* %t45, i64 8
+  %t52 = bitcast i8* %t51 to i64*
+  %t53 = load i64, i64* %t52
+  %t54 = inttoptr i64 %t53 to i8*
+  store i8* %t54, i8** %loc3.__right2_0
+  %t55 = load i8*, i8** %loc2.__left2_0
+  %t56 = load i8*, i8** %loc3.__right2_0
+  %t57 = call i32 @strcmp(i8* %t55, i8* %t56)
+  %t58 = icmp eq i32 %t57, 0
+  ret i1 %t58
+when_next.15:
+  br label %when_end.13
+when_end.13:
+  br label %when_end.0
+when_next.12:
+  %t59 = getelementptr [5 x i8], [5 x i8]* @.str.0, i64 0, i64 0
+  %t60 = bitcast i8* %t2 to i8**
+  %t61 = load i8*, i8** %t60
+  %t62 = call i32 @strcmp(i8* %t61, i8* %t59)
+  %t63 = icmp eq i32 %t62, 0
+  br i1 %t63, label %when_body.16, label %when_next.17
+when_body.16:
+  %t64 = getelementptr i8, i8* %t2, i64 8
+  %t65 = bitcast i8* %t64 to i64*
+  %t66 = load i64, i64* %t65
+  %t67 = inttoptr i64 %t66 to i8*
+  store i8* %t67, i8** %loc4.__left3_0
+  %t68 = load i8*, i8** %t1
+  %t69 = getelementptr [5 x i8], [5 x i8]* @.str.0, i64 0, i64 0
+  %t70 = bitcast i8* %t68 to i8**
+  %t71 = load i8*, i8** %t70
+  %t72 = call i32 @strcmp(i8* %t71, i8* %t69)
+  %t73 = icmp eq i32 %t72, 0
+  br i1 %t73, label %when_body.19, label %when_next.20
+when_body.19:
+  %t74 = getelementptr i8, i8* %t68, i64 8
+  %t75 = bitcast i8* %t74 to i64*
+  %t76 = load i64, i64* %t75
+  %t77 = inttoptr i64 %t76 to i8*
+  store i8* %t77, i8** %loc5.__right3_0
+  %t78 = load i8*, i8** %loc4.__left3_0
+  %t79 = load i8*, i8** %loc5.__right3_0
+  %t80 = call i32 @strcmp(i8* %t78, i8* %t79)
+  %t81 = icmp eq i32 %t80, 0
+  ret i1 %t81
+when_next.20:
+  br label %when_end.18
+when_end.18:
+  br label %when_end.0
+when_next.17:
+  %t82 = getelementptr [6 x i8], [6 x i8]* @.str.12, i64 0, i64 0
+  %t83 = bitcast i8* %t2 to i8**
+  %t84 = load i8*, i8** %t83
+  %t85 = call i32 @strcmp(i8* %t84, i8* %t82)
+  %t86 = icmp eq i32 %t85, 0
+  br i1 %t86, label %when_body.21, label %when_next.22
+when_body.21:
+  %t87 = getelementptr i8, i8* %t2, i64 8
+  %t88 = bitcast i8* %t87 to i64*
+  %t89 = load i64, i64* %t88
+  %t90 = inttoptr i64 %t89 to i8*
+  store i8* %t90, i8** %loc6.__left4_0
+  %t91 = load i8*, i8** %t1
+  %t92 = getelementptr [6 x i8], [6 x i8]* @.str.12, i64 0, i64 0
+  %t93 = bitcast i8* %t91 to i8**
+  %t94 = load i8*, i8** %t93
+  %t95 = call i32 @strcmp(i8* %t94, i8* %t92)
+  %t96 = icmp eq i32 %t95, 0
+  br i1 %t96, label %when_body.24, label %when_next.25
+when_body.24:
+  %t97 = getelementptr i8, i8* %t91, i64 8
+  %t98 = bitcast i8* %t97 to i64*
+  %t99 = load i64, i64* %t98
+  %t100 = inttoptr i64 %t99 to i8*
+  store i8* %t100, i8** %loc7.__right4_0
+  %t101 = load i8*, i8** %loc6.__left4_0
+  %t102 = load i8*, i8** %loc7.__right4_0
+  %t103 = icmp eq i8* %t101, %t102
+  ret i1 %t103
+when_next.25:
+  br label %when_end.23
+when_end.23:
+  br label %when_end.0
+when_next.22:
+  %t104 = getelementptr [7 x i8], [7 x i8]* @.str.17, i64 0, i64 0
+  %t105 = bitcast i8* %t2 to i8**
+  %t106 = load i8*, i8** %t105
+  %t107 = call i32 @strcmp(i8* %t106, i8* %t104)
+  %t108 = icmp eq i32 %t107, 0
+  br i1 %t108, label %when_body.26, label %when_next.27
+when_body.26:
+  %t109 = getelementptr i8, i8* %t2, i64 8
+  %t110 = bitcast i8* %t109 to i64*
+  %t111 = load i64, i64* %t110
+  %t112 = inttoptr i64 %t111 to i8*
+  store i8* %t112, i8** %loc8.__left5_0
+  %t113 = load i8*, i8** %t1
+  %t114 = getelementptr [7 x i8], [7 x i8]* @.str.17, i64 0, i64 0
+  %t115 = bitcast i8* %t113 to i8**
+  %t116 = load i8*, i8** %t115
+  %t117 = call i32 @strcmp(i8* %t116, i8* %t114)
+  %t118 = icmp eq i32 %t117, 0
+  br i1 %t118, label %when_body.29, label %when_next.30
+when_body.29:
+  %t119 = getelementptr i8, i8* %t113, i64 8
+  %t120 = bitcast i8* %t119 to i64*
+  %t121 = load i64, i64* %t120
+  %t122 = inttoptr i64 %t121 to i8*
+  store i8* %t122, i8** %loc9.__right5_0
+  %t123 = load i8*, i8** %loc8.__left5_0
+  %t124 = load i8*, i8** %loc9.__right5_0
+  %t125 = icmp eq i8* %t123, %t124
+  ret i1 %t125
+when_next.30:
+  br label %when_end.28
+when_end.28:
+  br label %when_end.0
+when_next.27:
+  br label %when_end.0
+when_end.0:
+  ret i1 0
+}
+
 define i8* @__dyn_Clone_clone(i8* %box) {
 entry:
   %tidp = bitcast i8* %box to i32*
@@ -4029,7 +4266,7 @@ entry:
   %field.0 = getelementptr %struct.__std_container_list_ArrayList, %struct.__std_container_list_ArrayList* %self, i32 0, i32 0
   %described.0 = getelementptr %struct.__std_container_list_ArrayList, %struct.__std_container_list_ArrayList* %self, i32 0, i32 3
   %descriptor.0 = load i32, i32* %described.0
-  %known.0 = icmp ne i32 %descriptor.0, 0
+  %known.0 = icmp sgt i32 %descriptor.0, 0
   br i1 %known.0, label %slots.0, label %kept.0
 slots.0:
   %buffer.0 = load i8*, i8** %field.0

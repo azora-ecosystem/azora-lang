@@ -13,6 +13,7 @@
 #include "base/ordered.h"
 #include "ir/element_reads.h"
 #include "ir/ir.h"
+#include "ir/spec_views.h"
 
 #include <cstdint>
 #include <deque>
@@ -30,11 +31,14 @@ namespace azora {
 struct LlvmCodegen {
     explicit LlvmCodegen(bool library = false, OrderedMap<std::string, std::string> exports = {},
                          OrderedMap<std::string, int32_t> interfaceTypeIds = {},
-                         OrderedMap<std::string, OrderedSet<int32_t>> interfaceElementReads = {})
+                         OrderedMap<std::string, OrderedSet<int32_t>> interfaceElementReads = {},
+                         OrderedMap<std::string, OrderedSet<int32_t>> interfaceLookedAt = {}, bool open = false)
         : library(library),
           exports(std::move(exports)),
           interfaceTypeIds(std::move(interfaceTypeIds)),
-          interfaceElementReads(std::move(interfaceElementReads)) {}
+          interfaceElementReads(std::move(interfaceElementReads)),
+          interfaceLookedAt(std::move(interfaceLookedAt)),
+          open(open) {}
     LlvmCodegen(const LlvmCodegen&) = delete;
     LlvmCodegen& operator=(const LlvmCodegen&) = delete;
 
@@ -46,6 +50,10 @@ struct LlvmCodegen {
     OrderedMap<std::string, int32_t> interfaceTypeIds;
     /** What each of a package interface's functions reads of its array parameters (see ElementReads). */
     OrderedMap<std::string, OrderedSet<int32_t>> interfaceElementReads;
+    /** The spec parameters each of a package interface's functions only looks at (see SpecViews). */
+    OrderedMap<std::string, OrderedSet<int32_t>> interfaceLookedAt;
+    /** The program is packages alone, compiled for any program that uses them. */
+    bool open = false;
 
     /** Nodes the codegen builds for itself. */
     Arena arena;
@@ -76,6 +84,9 @@ struct LlvmCodegen {
     /** (name, llvm type) -> entry-block alloca register, in insertion order (see slotKey). */
     OrderedMap<std::string, AllocaSlot> allocaSlots;
     int32_t allocaCounter = 0;
+    /** Where in [out] the entry block of the function being emitted takes another slot (see emitEntrySlot). */
+    size_t entrySlotsEnd = 0;
+    int32_t viewCounter = 0;
 
     /** Struct (pack/solo/node) definitions by name, for field-index lookup. */
     OrderedMap<std::string, const IrTopLevelStruct*> structDefs;
@@ -192,6 +203,8 @@ struct LlvmCodegen {
     /** A template of one `String` part: it still builds a string of its own. */
     bool usesStrCopy = false;
     bool usesStrRepeat = false;
+    /** `__azora_nullable_str_eq`, text equality where a side may be null, is referenced. */
+    bool usesNullableStrEq = false;
     bool usesStrHash = false;
     bool usesArrayGrow = false;
     bool usesMapGrow = false;
@@ -257,6 +270,8 @@ struct LlvmCodegen {
     ElementReads elementReads;
     /** Set while an argument is converted for a parameter whose callee reads only its length. */
     bool lengthOnlyArgument = false;
+    /** Which callees are done with a spec view they are given when they return (see emitArgument). */
+    SpecViews specViews;
 
     /** The label of the basic block currently being emitted (for phi nodes). */
     std::string currentBlock = "entry";
@@ -288,6 +303,13 @@ struct LlvmCodegen {
         std::string built;
     };
 
+    /** One side of a flagged equality: whether it holds a value, that value and its type. */
+    struct EqualitySide {
+        std::string present;
+        std::string value;
+        IrType type;
+    };
+
     /** A field's address, its concrete type and its slot's LLVM type. */
     struct FieldPtr {
         std::string address;
@@ -302,6 +324,9 @@ struct LlvmCodegen {
 
     /** What the last generate()'s function [name] reads of its array parameters; none for one it did not define. */
     std::optional<OrderedSet<int32_t>> elementReadsOf(const std::string& name) { return elementReads.readersOf(name); }
+
+    /** The spec parameters the last generate()'s function [name] only looks at; none for one without any. */
+    std::optional<OrderedSet<int32_t>> lookedAtOf(const std::string& name) const { return specViews.lookedAt(name); }
 
     /** The key of a (first, second) pair in a map keyed by a pair. */
     static std::string slotKey(const std::string& first, const std::string& second) { return first + '\x1f' + second; }
@@ -339,6 +364,9 @@ struct LlvmCodegen {
     bool isNumericLike(const IrType& t);
     IrType commonNumeric(const IrType& a, const IrType& b);
     int32_t integerBitWidth(const IrType& type);
+    bool seenThroughView(const IrType& from, const IrType& to);
+    void storeSpecView(const std::string& view, const std::string& value, const IrType& from);
+    std::string emitArgument(const std::string& value, const IrType& from, const IrType& to, bool looksOnly);
     std::string coerceNumeric(const std::string& value, const IrType& from, const IrType& to);
     std::string foreachIndexName(const std::string& elem);
     std::string indexToI64(const std::string& value, const IrType& type);
@@ -471,6 +499,7 @@ struct LlvmCodegen {
     void emitIndexAssign(const IrStmtIndexAssign& stmt);
     // generate.cc
     bool passesBySlot(const IrType& type);
+    bool isForeign(const std::string& symbol);
     bool callDenotesBuiltin(const std::string& name, const std::string& local);
     std::optional<std::string> stringIntrinsicOf(const std::string& symbol);
     std::string generate(const IrProgram& program);
@@ -479,6 +508,7 @@ struct LlvmCodegen {
     void emitGlobalInitializerFunction(const std::string& name, const std::vector<DynamicGlobalInitializer>& initializers);
     void emitTestFunction(const IrTopLevelTest& test);
     void emitEntryAllocas(const std::vector<IrStmt>& body);
+    std::string emitEntrySlot(const std::string& type);
     void collectLocalSlots(const std::vector<IrStmt>& stmts, OrderedMap<std::string, std::pair<std::string, std::string>>& slots);
     void emitFunction(const IrFunction& func, const std::string* reactiveOwnerName = nullptr);
     void emitMainArguments(const IrFunction& func);
@@ -499,6 +529,9 @@ struct LlvmCodegen {
     // operators.cc
     std::string emitUnary(const IrExprUnary& expr);
     std::string emitIncDec(const IrExprIncDec& expr);
+    std::string emitAbsent(const std::string& value, const IrTypeNullable& type);
+    LlvmCodegen::EqualitySide equalitySide(const std::string& value, const IrType& type);
+    std::string emitSidesEqual(const EqualitySide& left, const EqualitySide& right);
     std::string emitFlaggedEquality(const IrExprBinary& expr);
     std::string emitBinary(const IrExprBinary& expr);
     std::string emitIfExpr(const IrExprIfExpr& expr);
@@ -507,9 +540,9 @@ struct LlvmCodegen {
     void emitArithmeticFailure(const std::string& invalid, const std::string& message);
     std::string emitShortCircuit(const IrExprBinary& expr);
     std::string emitStringBinary(const IrExprBinary& expr);
+    std::string emitNullableTextEq(const std::string& left, const std::string& right);
     std::string emitStringTemplate(const IrExprStringTemplate& expr);
     bool concatenates(const IrExprBinary& expr);
-    bool buildsText(const IrExpr& expr);
     TextPiece concatText(const IrExprBinary& expr);
     TextPiece templateText(const IrExprStringTemplate& expr);
     // runtime.cc
@@ -544,9 +577,10 @@ struct LlvmCodegen {
     void emitFor(const IrStmtFor& stmt);
     void emitForEach(const IrStmtForEach& stmt);
     void emitLoop(const IrStmtLoop& stmt);
-    std::string emitWhenEq(const IrType& scrutIrType, const std::string& scrutType, const std::string& scrut, const std::string& pv);
+    std::string emitWhenEq(const IrType& scrutIrType, const std::string& scrutType, const std::string& scrut, const IrExpr& pattern);
     void buildStringIntrinsics(std::string& sb);
     std::string emitSlotTagCheck(const std::string& scrut, const std::string& variantName);
+    std::string emitHeldSlotTagCheck(const std::string& scrut, const std::string& variantName);
     void bindSlotPayloads(const std::string& scrut, const IrExprSlotPattern& pattern);
     void emitWhen(const IrStmtWhen& stmt);
     void emitAssert(const IrStmtAssert& stmt);
@@ -556,6 +590,7 @@ struct LlvmCodegen {
     IrType nullableInner(const IrTypeNullable& type);
     bool isFlagged(const IrType& type);
     bool hasNullNiche(const IrType& type);
+    bool mayBeNull(const IrType& type);
     static bool heldInCell(const IrType& concrete, const IrType& stored);
     std::string resultCell(const std::string& raw, const IrType& physical);
     static bool cellSlots(const IrType& element, const IrType& stored);
@@ -564,6 +599,7 @@ struct LlvmCodegen {
     std::string presentFlag(const std::string& value, const IrTypeNullable& type);
     std::string heldValue(const std::string& value, const IrTypeNullable& type);
     bool isNullLiteral(const IrExpr& expr);
+    bool isNullableText(const IrType& type);
     void checkSharedElements(const IrType& from, const IrType& to);
     std::optional<std::string> coerceNullable(const std::string& value, const IrType& from, const IrType& to);
     std::string mapType(const IrType& type);

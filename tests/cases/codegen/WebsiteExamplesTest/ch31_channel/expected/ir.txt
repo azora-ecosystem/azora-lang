@@ -31,6 +31,7 @@ pack Channel {
     _queue: __std_container_queue_Queue
     _mutex: __std_parallelism_sync_Mutex
     _closed: Bool
+    __drop_T: Int
 }
 
 func Channel_dtor(self: Channel): Unit {
@@ -66,7 +67,7 @@ func Channel_close(self: Channel): Unit {
 }
 
 func channel(__drop_T: Int): Channel {
-    fin __owner_return_0: Channel = Channel(__std_container_queue_Queue(__allocBuffer(8), 0, 8, 0), __std_parallelism_sync_Mutex(__ctor_std_parallelism_sync_Atomic_1(0)), false)
+    fin __owner_return_0: Channel = Channel(__std_container_queue_Queue(__allocBuffer(8), 0, 8, __drop_T), __std_parallelism_sync_Mutex(__ctor_std_parallelism_sync_Atomic_1(0)), false, __drop_T)
     return __owner_return_0
 }
 

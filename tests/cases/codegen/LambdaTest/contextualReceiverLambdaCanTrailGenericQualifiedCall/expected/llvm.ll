@@ -99,7 +99,7 @@ entry:
   store i8* %t6, i8** %t5
   %t7 = getelementptr %azora.closure, %azora.closure* %t4, i32 0, i32 1
   store i8* null, i8** %t7
-  %t8 = call i8* @run(i8* %t0, %azora.closure* %t4, i32 0)
+  %t8 = call i8* @run(i8* %t0, %azora.closure* %t4, i32 -1)
   %t9 = call i32 @puts(i8* %t8)
   ret i32 0
 }

@@ -1,0 +1,13 @@
+import std.io
+
+bridge (.C, .WebAssembly) {
+    func "wave_sin" waveSin(x: Double): Double
+    func "tile_floor" tileFloor(x: Double): Double
+    func cos(x: Double): Double
+}
+
+func main() {
+    println(waveSin(0.5))
+    println(tileFloor(1.5))
+    println(cos(0.0))
+}

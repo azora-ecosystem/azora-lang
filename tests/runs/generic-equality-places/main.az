@@ -1,0 +1,81 @@
+import std.io
+import std.traits
+import std.container.list
+
+// Where generic code compares two values of a type parameter: the patterns of
+// a `when`, values borrowed or handed on, inside a lambda and a loop, optional
+// ones, and those a pack holds itself or in a list of its own.
+
+func name(i: Int): String = "k${i}"
+func<T> eq(a: T, b: T): Bool = a == b
+func<T> eqLent(a: T&, b: T&): Bool = a == b
+func<T> same(a: T, b: T): Int {
+    when a {
+        b -> { return 1 }
+        else -> { return 0 }
+    }
+}
+func<T> sameExpr(a: T, b: T): Int = when a {
+    b -> 1
+    else -> 0
+}
+func<T> sameBounded(a: T, b: T): Int where T: Equal {
+    when a {
+        b -> { return 1 }
+        else -> { return 0 }
+    }
+}
+func<T> among(xs: List<T>&, b: T, c: T): Int {
+    when xs[0] {
+        b, c -> { return 1 }
+        else -> { return 0 }
+    }
+}
+func<T> through(a: T, b: T): Bool = eq(take a, take b)
+func<T> throughLent(a: T&, b: T&): Bool = eqLent(a, b)
+func<T> inLambda(a: T&, b: T&): Bool {
+    fin matches = [b.&] { x: T& -> x == b }
+    return matches(a)
+}
+func<T> maybe(a: T?, b: T): Bool = a == b
+func<T> maybes(a: T?, b: T?): Bool = a == b
+func<T> elements(xs: List<T>&, x: T): Int {
+    var n = 0
+    for e in xs { if e == x { n += 1 } }
+    return n
+}
+func<T> local(a: T, b: T): Bool {
+    fin first = a.&
+    fin second = take b
+    return first == second
+}
+pack Cell<T> {
+    var item: T
+}
+impl Cell<T> {
+    func &.holds(x: T&): Bool = self.item == x
+}
+pack Names<T> {
+    var items: ArrayList<T> = .()
+}
+impl Names<T> {
+    func !.put(x: T) { self.items.add(take x) }
+    func &.has(x: T): Bool = self.items.contains(take x)
+    func &.leads(x: T&): Bool = self.items[0] == x
+}
+func<T> cell(x: T): Cell<T> = Cell<T>(take x)
+func<T> inSpec(xs: List<T>&, x: T): Bool = xs.contains(take x)
+func main() {
+    println("when ${same(name(0), name(0))} ${same(name(0), name(1))} ${sameExpr(name(0), name(0))} ${sameBounded(name(0), name(0))} ${among(listOf(name(1)), name(0), name(1))}")
+    println("through ${through(name(0), name(0))} ${throughLent(name(0), name(0))} lambda ${inLambda(name(0), name(0))} local ${local(name(0), name(0))}")
+    println("optional ${maybe(name(0), name(0))} ${maybe<String>(null, name(0))} ${maybes<String>(name(0), name(0))} ${maybes<String>(null, null)}")
+    println("elements ${elements(listOf(name(0), name(1), name(0)), name(0))}")
+    fin c = Cell<String>(name(0))
+    println("cell ${c.holds(name(0))} ${c.holds(name(1))} built ${cell(name(0)).holds(name(0))}")
+    var n = Names<String>()
+    n.put(name(0))
+    println("names ${n.has(name(0))} ${n.leads(name(0))}")
+    var l = ArrayList<String>()
+    l.add(name(0))
+    println("spec ${inSpec(l, name(0))}")
+}

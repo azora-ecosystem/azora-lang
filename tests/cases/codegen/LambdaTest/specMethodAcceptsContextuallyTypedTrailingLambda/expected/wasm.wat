@@ -102,9 +102,10 @@
   (func $main
     (local $__t0 i32)
     (local $__t1 i32)
-    (drop (block (result i32) (call $print_str (call $executeWith (block (result i32) (local.set $__t1 (call $__alloc (i32.const 8))) (i32.store (local.get $__t1) (i32.const 1)) (i32.store offset=4 (local.get $__t1) (block (result i32)
+    (local $__t2 i32)
+    (drop (block (result i32) (call $print_str (block (result i32) (local.set $__t2 (call $executeWith (block (result i32) (local.set $__t1 (call $__alloc (i32.const 8))) (i32.store (local.get $__t1) (i32.const 1)) (i32.store offset=4 (local.get $__t1) (block (result i32)
       (local.set $__t0 (call $__alloc (i32.const 0)))
-      (local.get $__t0))) (local.get $__t1)))) (i32.const 0)))
+      (local.get $__t0))) (local.get $__t1)))) (call $__free (local.get $__t1)) (local.get $__t2))) (i32.const 0)))
   )
   (func $__closure_0 (param $__env i32) (result i32)
     (return (i32.const 1024))

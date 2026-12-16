@@ -1,0 +1,132 @@
+// A `when` over a String compares text: the scrutinee is built as the program
+// runs, so it never shares an address with the pattern's literal.
+import std.io
+
+func key(i: Int): String = "k${i}"
+
+func maybe(i: Int): String? {
+    if i < 0 { return null }
+    return "k${i}"
+}
+
+func statement(i: Int): Int {
+    fin text = key(i)
+    when text {
+        "k0" -> { return 10 }
+        "k1", "k2" -> { return 20 }
+        else -> { return 0 }
+    }
+}
+
+func returned(i: Int): Int {
+    return when key(i) {
+        "k0" -> 10
+        "k1", "k2" -> 20
+        else -> 0
+    }
+}
+
+func value(i: Int): Int {
+    fin found = when key(i) {
+        "k0" -> 10
+        "k1", "k2" -> 20
+        else -> 0
+    }
+    return found
+}
+
+// A pattern need not be a literal.
+func computed(i: Int, other: String): String {
+    fin text = key(i)
+    when text {
+        other -> { return "other" }
+        "k${i}" -> { return "built" }
+        else -> { return "none" }
+    }
+}
+
+func nullableStatement(i: Int): Int {
+    fin text = maybe(i)
+    when text {
+        "k0" -> { return 10 }
+        "k1", "k2" -> { return 20 }
+        else -> { return 0 }
+    }
+}
+
+func nullPattern(i: Int): Int {
+    when maybe(i) {
+        "k0" -> { return 10 }
+        null -> { return -1 }
+        else -> { return 0 }
+    }
+}
+
+func nullableValue(i: Int): Int {
+    fin found = when maybe(i) {
+        null -> -1
+        "k0" -> 10
+        "k1", "k2" -> 20
+        else -> 0
+    }
+    return found
+}
+
+// No branch for null: it matches no text.
+func nullableValueElse(i: Int): Int {
+    fin found = when maybe(i) {
+        "k0" -> 10
+        "" -> 5
+        else -> 0
+    }
+    return found
+}
+
+func nullablePattern(i: Int, want: Int): Bool {
+    fin wanted = maybe(want)
+    when maybe(i) {
+        wanted -> { return true }
+        else -> { return false }
+    }
+}
+
+func nullablePatternOfText(i: Int, want: Int): Bool {
+    fin wanted = maybe(want)
+    when key(i) {
+        wanted -> { return true }
+        else -> { return false }
+    }
+}
+
+func emptyOrNull(text: String?): String {
+    when text {
+        "" -> { return "empty" }
+        null -> { return "null" }
+        else -> { return "text" }
+    }
+}
+
+func equality(i: Int, j: Int): String {
+    fin a = maybe(i)
+    fin b = maybe(j)
+    return "${a == b} ${a != b} ${a == "k0"} ${"k0" == a} ${a != "k0"} ${a == null}"
+}
+
+func main() {
+    println("${statement(0)} ${statement(1)} ${statement(2)} ${statement(3)}")
+    println("${returned(0)} ${returned(1)} ${returned(2)} ${returned(3)}")
+    println("${value(0)} ${value(1)} ${value(2)} ${value(3)}")
+    println("${computed(4, key(4))} ${computed(4, key(5))}")
+    println("${nullableStatement(0)} ${nullableStatement(1)} ${nullableStatement(2)} ${nullableStatement(3)} ${nullableStatement(-1)}")
+    println("${nullPattern(0)} ${nullPattern(1)} ${nullPattern(-1)}")
+    println("${nullableValue(0)} ${nullableValue(1)} ${nullableValue(2)} ${nullableValue(3)} ${nullableValue(-1)}")
+    println("${nullableValueElse(0)} ${nullableValueElse(1)} ${nullableValueElse(-1)}")
+    println("${nullablePattern(0, 0)} ${nullablePattern(0, 1)} ${nullablePattern(0, -1)} ${nullablePattern(-1, 0)} ${nullablePattern(-1, -1)}")
+    println("${nullablePatternOfText(0, 0)} ${nullablePatternOfText(0, 1)} ${nullablePatternOfText(0, -1)}")
+    println("${emptyOrNull("")} ${emptyOrNull(maybe(-1))} ${emptyOrNull(maybe(1))}")
+    println(equality(0, 0))
+    println(equality(0, 1))
+    println(equality(0, -1))
+    println(equality(-1, 0))
+    println(equality(-1, -1))
+}

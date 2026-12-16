@@ -1,0 +1,101 @@
+import std.io
+import std.container.list
+
+// A view that outlives the call it was made for - handed back, alone or inside
+// a pack or a tuple, stored through another parameter or by a closure, or read
+// by a task - still shows its pack after the call, and after other calls made
+// from the same place.
+
+spec Shape {
+    func &.area(): Int
+    func !.follow(other: Shape&)
+    func &.seen(): Int
+}
+
+pack Plain { var side: Int }
+impl Shape for Plain {
+    func &.area(): Int = self.side * self.side
+    func !.follow(other: Shape&) { self.side += other.area() }
+    func &.seen(): Int = self.side
+}
+
+pack View { var shape: Shape& }
+impl View {
+    func !.point(shape: Shape&) { self.shape = shape }
+}
+impl Shape for View {
+    func &.area(): Int = self.shape.area()
+    func !.follow(other: Shape&) { self.shape = other }
+    func &.seen(): Int = self.shape.area()
+}
+
+func larger(first: Shape&, second: Shape&): Shape& = if first.area() > second.area() { first } else { second }
+func through(first: Shape&, second: Shape&): Shape& = larger(first, second)
+func alias(shape: Shape&): Shape& {
+    let same = shape.&
+    return same
+}
+func view(shape: Shape&): View = View(shape)
+func both(first: Shape&, second: Shape&): (Shape&, Shape&) { return (first, second) }
+func point(view: View!, shape: Shape&) { view.shape = shape }
+func followed(keeper: Shape!, shape: Shape&) { keeper.follow(shape) }
+func apply(keep: (Shape&) -> Int, plain: Plain&): Int = keep(plain)
+
+func fib(n: Int): Int = if n < 2 { n } else { fib(n - 1) + fib(n - 2) }
+async func later(shape: Shape&): Int {
+    let n = fib(24)
+    return shape.area() + n
+}
+
+// Other calls, whose views would take the place of one let go too early.
+func other(n: Int): Int {
+    var plain = Plain(n)
+    return larger(plain, plain).area() + view(plain).seen()
+}
+
+func main() {
+    var small = Plain(2)
+    var big = Plain(5)
+    let first = larger(small, big)
+    let second = through(small, big)
+    let third = alias(small)
+    println(other(7))
+    println("${first.area()} ${second.area()} ${third.area()}")
+
+    var seen = view(small)
+    let pair = both(big, small)
+    println(other(8))
+    println("${seen.seen()} ${pair.0.area()} ${pair.1.area()}")
+
+    point(seen.!, big)
+    println(other(9))
+    println(seen.seen())
+    seen.point(small)
+    println(other(10))
+    println(seen.seen())
+    followed(seen.!, big)
+    println(other(11))
+    println(seen.seen())
+
+    let keep = [seen.!] { shape: Shape& ->
+        seen.shape = shape
+        shape.area()
+    }
+    println(apply(keep, small))
+    println(other(12))
+    println(seen.seen())
+
+    // One place in the program, a view of another pack each time round.
+    var plains: ArrayList<Plain> = .()
+    for i in 1..3 { plains.add(Plain(i)) }
+    for i in 0..<3 {
+        let widest = larger(plains.get(i), small)
+        println("${widest.area()} ${other(i)}")
+    }
+    for i in 0..<3 { point(seen.!, plains.get(i)) }
+    println("${other(13)} ${seen.seen()}")
+
+    let task = later(big)
+    println(other(14))
+    println(await task)
+}

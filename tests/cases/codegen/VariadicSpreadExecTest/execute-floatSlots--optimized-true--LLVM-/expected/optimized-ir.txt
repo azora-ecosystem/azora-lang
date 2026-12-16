@@ -7,7 +7,7 @@ func main(): Unit {
     defer {
         __purge(values)
     }
-    println(second([...values], 0))
+    println(second([...values], -1))
 }
 
 func _doubleText(value: Double): String {

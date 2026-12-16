@@ -5,7 +5,7 @@ pack Vec {
 }
 
 func makeB(): Float {
-    fin v: Vec<_, 4> = Vec(1.0, 2.0, 0)
+    fin v: Vec<_, 4> = Vec(1.0, 2.0, -1)
     defer {
         __purge(v)
     }

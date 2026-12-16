@@ -168,7 +168,7 @@ IrType TypeResolver::resolveLambda(const ExprLambda& expr) {
         const Capture& capture = bracketCaptures[i];
         const VariableSymbol* outer = table.lookupVariable(capture.source);
         if (outer) {
-            table.defineVariable(capturedSymbol(capture, *outer));
+            defineCapture(capture, *outer);
         } else {
             VariableSymbol symbol;
             symbol.name = capture.name;

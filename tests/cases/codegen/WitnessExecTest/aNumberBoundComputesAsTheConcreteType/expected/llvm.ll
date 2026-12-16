@@ -45,34 +45,35 @@ entry:
   %t22 = call i8* @__witness_number(i32 %t21, i64 1)
   %t23 = call i8* @__witness_add(i32 %t16, i8* %t20, i8* %t22)
   store i8* %t23, i8** %loc0.acc
-  %t24 = load i8*, i8** %t0
+  %t24 = load i32, i32* %t2
   %t25 = load i8*, i8** %t0
-  %t26 = icmp eq i8* %t24, %t25
-  br i1 %t26, label %then.0, label %merge.2
+  %t26 = load i8*, i8** %t0
+  %t27 = call i1 @__witness_same(i32 %t24, i8* %t25, i8* %t26)
+  br i1 %t27, label %then.0, label %merge.2
 then.0:
-  %t27 = load i32, i32* %t1
-  %t28 = load i8*, i8** %loc0.acc
-  %t29 = load i32, i32* %t1
-  %t30 = call i8* @__witness_number(i32 %t29, i64 1)
-  %t31 = call i8* @__witness_multiply(i32 %t27, i8* %t28, i8* %t30)
-  store i8* %t31, i8** %loc0.acc
+  %t28 = load i32, i32* %t1
+  %t29 = load i8*, i8** %loc0.acc
+  %t30 = load i32, i32* %t1
+  %t31 = call i8* @__witness_number(i32 %t30, i64 1)
+  %t32 = call i8* @__witness_multiply(i32 %t28, i8* %t29, i8* %t31)
+  store i8* %t32, i8** %loc0.acc
   br label %merge.2
 merge.2:
-  %t32 = load i32, i32* %t1
   %t33 = load i32, i32* %t1
   %t34 = load i32, i32* %t1
-  %t35 = load i8*, i8** %loc0.acc
-  %t36 = load i32, i32* %t1
-  %t37 = call i8* @__witness_number(i32 %t36, i64 2)
-  %t38 = call i8* @__witness_divide(i32 %t34, i8* %t35, i8* %t37)
-  %t39 = call i8* @__witness_negate(i32 %t33, i8* %t38)
-  %t40 = load i32, i32* %t1
-  %t41 = load i8*, i8** %loc0.acc
-  %t42 = load i32, i32* %t1
-  %t43 = call i8* @__witness_number(i32 %t42, i64 7)
-  %t44 = call i8* @__witness_remainder(i32 %t40, i8* %t41, i8* %t43)
-  %t45 = call i8* @__witness_add(i32 %t32, i8* %t39, i8* %t44)
-  ret i8* %t45
+  %t35 = load i32, i32* %t1
+  %t36 = load i8*, i8** %loc0.acc
+  %t37 = load i32, i32* %t1
+  %t38 = call i8* @__witness_number(i32 %t37, i64 2)
+  %t39 = call i8* @__witness_divide(i32 %t35, i8* %t36, i8* %t38)
+  %t40 = call i8* @__witness_negate(i32 %t34, i8* %t39)
+  %t41 = load i32, i32* %t1
+  %t42 = load i8*, i8** %loc0.acc
+  %t43 = load i32, i32* %t1
+  %t44 = call i8* @__witness_number(i32 %t43, i64 7)
+  %t45 = call i8* @__witness_remainder(i32 %t41, i8* %t42, i8* %t44)
+  %t46 = call i8* @__witness_add(i32 %t33, i8* %t40, i8* %t45)
+  ret i8* %t46
 }
 
 define i8* @one(i8* %arg.x, i32 %arg.__witness_T, i32 %arg.__drop_T) {
@@ -83,21 +84,22 @@ entry:
   store i32 %arg.__witness_T, i32* %t1
   %t2 = alloca i32
   store i32 %arg.__drop_T, i32* %t2
-  %t3 = load i8*, i8** %t0
+  %t3 = load i32, i32* %t2
   %t4 = load i8*, i8** %t0
-  %t5 = icmp eq i8* %t3, %t4
-  br i1 %t5, label %ifx_then.0, label %ifx_else.1
+  %t5 = load i8*, i8** %t0
+  %t6 = call i1 @__witness_same(i32 %t3, i8* %t4, i8* %t5)
+  br i1 %t6, label %ifx_then.0, label %ifx_else.1
 ifx_then.0:
-  %t6 = load i32, i32* %t1
-  %t7 = call i8* @__witness_number(i32 %t6, i64 1)
+  %t7 = load i32, i32* %t1
+  %t8 = call i8* @__witness_number(i32 %t7, i64 1)
   br label %ifx_end.2
 ifx_else.1:
-  %t8 = load i32, i32* %t1
-  %t9 = call i8* @__witness_number(i32 %t8, i64 0)
+  %t9 = load i32, i32* %t1
+  %t10 = call i8* @__witness_number(i32 %t9, i64 0)
   br label %ifx_end.2
 ifx_end.2:
-  %t10 = phi i8* [ %t7, %ifx_then.0 ], [ %t9, %ifx_else.1 ]
-  ret i8* %t10
+  %t11 = phi i8* [ %t8, %ifx_then.0 ], [ %t10, %ifx_else.1 ]
+  ret i8* %t11
 }
 
 define i8* @twice(i8* %arg.x, i32 %arg.__witness_T, i32 %arg.__drop_T) {
@@ -278,7 +280,7 @@ index_ok.20:
   %t84 = load double, double* %t83, align 1
   %t85 = bitcast double %t84 to i64
   %t86 = inttoptr i64 %t85 to i8*
-  %t87 = call i8* @mixed(i8* %t86, i32 1, i32 0)
+  %t87 = call i8* @mixed(i8* %t86, i32 1, i32 -2)
   %t88 = ptrtoint i8* %t87 to i64
   %t89 = bitcast i64 %t88 to double
   %t90 = call i8* @_doubleText(double %t89)
@@ -302,7 +304,7 @@ index_ok.22:
   %t102 = load double, double* %t101, align 1
   %t103 = bitcast double %t102 to i64
   %t104 = inttoptr i64 %t103 to i8*
-  %t105 = call i8* @twice(i8* %t104, i32 1, i32 0)
+  %t105 = call i8* @twice(i8* %t104, i32 1, i32 -2)
   %t106 = ptrtoint i8* %t105 to i64
   %t107 = bitcast i64 %t106 to double
   %t108 = call i8* @_doubleText(double %t107)
@@ -331,7 +333,7 @@ index_ok.24:
   %t120 = bitcast float %t119 to i32
   %t121 = zext i32 %t120 to i64
   %t122 = inttoptr i64 %t121 to i8*
-  %t123 = call i8* @mixed(i8* %t122, i32 2, i32 0)
+  %t123 = call i8* @mixed(i8* %t122, i32 2, i32 -3)
   %t124 = ptrtoint i8* %t123 to i64
   %t125 = trunc i64 %t124 to i32
   %t126 = bitcast i32 %t125 to float
@@ -355,7 +357,7 @@ index_ok.26:
   %t138 = load double, double* %t137, align 1
   %t139 = bitcast double %t138 to i64
   %t140 = inttoptr i64 %t139 to i8*
-  %t141 = call i8* @one(i8* %t140, i32 1, i32 0)
+  %t141 = call i8* @one(i8* %t140, i32 1, i32 -2)
   %t142 = ptrtoint i8* %t141 to i64
   %t143 = bitcast i64 %t142 to double
   %t144 = call i8* @_doubleText(double %t143)
@@ -4178,6 +4180,60 @@ merge.8:
   %t21 = call i32 @puts(i8* %t20)
   call void @__azora_abort()
   unreachable
+}
+
+define i1 @__witness_same(i32 %arg.__descriptor, i8* %arg.__slot0, i8* %arg.__slot1) {
+entry:
+  %t0 = alloca i32
+  store i32 %arg.__descriptor, i32* %t0
+  %t1 = alloca i8*
+  store i8* %arg.__slot0, i8** %t1
+  %t2 = alloca i8*
+  store i8* %arg.__slot1, i8** %t2
+  %loc0.__typed1_0 = alloca double
+  %loc1.__typed1_1 = alloca double
+  %loc2.__typed2_0 = alloca float
+  %loc3.__typed2_1 = alloca float
+  %t3 = load i32, i32* %t0
+  %t4 = icmp eq i32 %t3, -2
+  br i1 %t4, label %then.0, label %merge.2
+then.0:
+  %t5 = load i8*, i8** %t1
+  %t6 = ptrtoint i8* %t5 to i64
+  %t7 = bitcast i64 %t6 to double
+  store double %t7, double* %loc0.__typed1_0
+  %t8 = load i8*, i8** %t2
+  %t9 = ptrtoint i8* %t8 to i64
+  %t10 = bitcast i64 %t9 to double
+  store double %t10, double* %loc1.__typed1_1
+  %t11 = load double, double* %loc0.__typed1_0
+  %t12 = load double, double* %loc1.__typed1_1
+  %t13 = fcmp oeq double %t11, %t12
+  ret i1 %t13
+merge.2:
+  %t14 = load i32, i32* %t0
+  %t15 = icmp eq i32 %t14, -3
+  br i1 %t15, label %then.3, label %merge.5
+then.3:
+  %t16 = load i8*, i8** %t1
+  %t17 = ptrtoint i8* %t16 to i64
+  %t18 = trunc i64 %t17 to i32
+  %t19 = bitcast i32 %t18 to float
+  store float %t19, float* %loc2.__typed2_0
+  %t20 = load i8*, i8** %t2
+  %t21 = ptrtoint i8* %t20 to i64
+  %t22 = trunc i64 %t21 to i32
+  %t23 = bitcast i32 %t22 to float
+  store float %t23, float* %loc3.__typed2_1
+  %t24 = load float, float* %loc2.__typed2_0
+  %t25 = load float, float* %loc3.__typed2_1
+  %t26 = fcmp oeq float %t24, %t25
+  ret i1 %t26
+merge.5:
+  %t27 = load i8*, i8** %t1
+  %t28 = load i8*, i8** %t2
+  %t29 = icmp eq i8* %t27, %t28
+  ret i1 %t29
 }
 
 define i32 @chr(i32 %i) {

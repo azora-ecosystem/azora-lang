@@ -138,7 +138,7 @@ entry:
   %t6 = getelementptr %struct.Box, %struct.Box* %t4, i32 0, i32 1
   store i32 0, i32* %t6
   %t7 = getelementptr %struct.Box, %struct.Box* %t4, i32 0, i32 2
-  store i32 0, i32* %t7
+  store i32 -1, i32* %t7
   store %struct.Box* %t4, %struct.Box** %loc0.b
   %t8 = load i32, i32* %defer.0
   %t9 = add i32 %t8, 1
@@ -175,7 +175,7 @@ owner.qualified.3:
   %t29 = call i32 @puts(i8* %t28)
   %t30 = getelementptr [3 x i8], [3 x i8]* @.str.3, i64 0, i64 0
   %t31 = getelementptr [3 x i8], [3 x i8]* @.str.3, i64 0, i64 0
-  %t32 = call i1 @sameHash(i8* %t30, i8* %t31, i32 0, i32 0)
+  %t32 = call i1 @sameHash(i8* %t30, i8* %t31, i32 0, i32 -1)
   %t33 = getelementptr [5 x i8], [5 x i8]* @.str.1, i64 0, i64 0
   %t34 = getelementptr [6 x i8], [6 x i8]* @.str.2, i64 0, i64 0
   %t35 = select i1 %t32, i8* %t33, i8* %t34
@@ -306,7 +306,7 @@ owner.qualified.5:
   %t123 = call i32 @puts(i8* %t122)
   %t124 = getelementptr [3 x i8], [3 x i8]* @.str.4, i64 0, i64 0
   %t125 = getelementptr [3 x i8], [3 x i8]* @.str.4, i64 0, i64 0
-  %t126 = call i1 @forwarded(i8* %t124, i8* %t125, i32 0, i32 0)
+  %t126 = call i1 @forwarded(i8* %t124, i8* %t125, i32 0, i32 -1)
   %t127 = getelementptr [5 x i8], [5 x i8]* @.str.1, i64 0, i64 0
   %t128 = getelementptr [6 x i8], [6 x i8]* @.str.2, i64 0, i64 0
   %t129 = select i1 %t126, i8* %t127, i8* %t128

@@ -167,7 +167,7 @@
       (local.set $__t4 (call $__alloc (i32.const 12)))
       (i32.store (i32.add (local.get $__t4) (i32.const 0)) (call $__alloc_buffer (i32.const 2) (i32.const 8)))
       (i32.store (i32.add (local.get $__t4) (i32.const 4)) (i32.const 0))
-      (i32.store (i32.add (local.get $__t4) (i32.const 8)) (i32.const 0))
+      (i32.store (i32.add (local.get $__t4) (i32.const 8)) (i32.const -1))
       (local.get $__t4))))
     (local.set $__defer_3 (i32.add (local.get $__defer_3) (i32.const 1)))
     (drop (block (result i32) (call $print_i32 (i32.load (i32.add (local.get $bd) (i32.const 4)))) (i32.const 0)))

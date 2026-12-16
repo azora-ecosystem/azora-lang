@@ -63,7 +63,7 @@ func main(): Unit {
         __purge(f)
     }
     println(f.tag)
-    var bd: Box = __ctor_Box_run(Box(__allocBuffer(2), 0, 0))
+    var bd: Box = __ctor_Box_run(Box(__allocBuffer(2), 0, -1))
     defer {
         __purge(bd)
     }

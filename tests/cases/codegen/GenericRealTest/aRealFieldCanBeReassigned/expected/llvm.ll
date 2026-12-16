@@ -30,7 +30,7 @@ entry:
   %t6 = getelementptr %struct.Box, %struct.Box* %t3, i32 0, i32 0
   store i8* %t5, i8** %t6
   %t7 = getelementptr %struct.Box, %struct.Box* %t3, i32 0, i32 1
-  store i32 0, i32* %t7
+  store i32 -1, i32* %t7
   store %struct.Box* %t3, %struct.Box** %loc0.b
   %t8 = load i32, i32* %defer.0
   %t9 = add i32 %t8, 1

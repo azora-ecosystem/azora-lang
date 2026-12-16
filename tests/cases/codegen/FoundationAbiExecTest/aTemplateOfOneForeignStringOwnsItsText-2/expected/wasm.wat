@@ -100,6 +100,7 @@
     (drop (block (result i32) (call $closeBuffer (local.get $buffer)) (i32.const 0)))
     (drop (block (result i32) (call $print_str (local.get $alone)) (i32.const 0)))
     (drop (block (result i32) (call $print_str (local.get $joined)) (i32.const 0)))
+    (drop (block (result i32) (call $__free (local.get $joined)) (i32.const 0)))
   )
   (data (i32.const 1024) "\01\00\00\00!")
   (export "main" (func $main))

@@ -83,7 +83,7 @@
       (local.set $__t0 (call $__alloc (i32.const 8)))
       (i32.store (local.get $__t0) (i32.const 0))
       (i32.store (i32.add (local.get $__t0) (i32.const 4)) (local.get $__t1))
-      (local.get $__t0)) (i32.const 0)))) (i32.const 0)))
+      (local.get $__t0)) (i32.const -1)))) (i32.const 0)))
   )
   (func $untracked (param $producer i32) (param $__drop_T i32) (result i64)
     (local $__defer_0 i32)

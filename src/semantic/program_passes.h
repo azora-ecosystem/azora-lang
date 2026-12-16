@@ -37,6 +37,8 @@ inline const char* const STEP = "Step";
 inline const char* const NUMBER = "Number";
 /** Not a spec: the need of a type generic code destroys through `__witness_drop`. */
 inline const char* const DROP = "__Drop";
+/** Not a spec: the need of a type whose values generic code compares through `__witness_same`. */
+inline const char* const SAME = "__Same";
 
 /** The one spec a set of needs names in a diagnostic. */
 std::string named(const OrderedSet<std::string>& needs);

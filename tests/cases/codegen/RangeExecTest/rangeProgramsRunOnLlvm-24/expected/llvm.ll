@@ -163,7 +163,7 @@ owner.qualified.13:
   %t80 = getelementptr %struct.Range, %struct.Range* %t71, i32 0, i32 4
   store i32 1, i32* %t80
   %t81 = getelementptr %struct.Range, %struct.Range* %t71, i32 0, i32 5
-  store i32 0, i32* %t81
+  store i32 -2, i32* %t81
   %t82 = icmp ne %struct.Range* %t71, null
   br i1 %t82, label %owner.qualify.14, label %owner.qualified.15
 owner.qualify.14:

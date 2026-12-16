@@ -20,7 +20,7 @@ func main(): Unit {
         ages = (ages + "${byAge[i].name} ")
     }
     println(ages)
-    fin byName: Array<Person> = sortBy(people, { p: Person -> ... }, 0, 2, 1, 0)
+    fin byName: Array<Person> = sortBy(people, { p: Person -> ... }, 0, 2, 1, -3)
     defer {
         __purge(byName)
     }

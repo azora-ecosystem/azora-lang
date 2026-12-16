@@ -7,7 +7,7 @@ func main(): Unit {
         Option.Some(v) -> {
             println(v)
         }
-        Option("None") -> {
+        Option.None() -> {
             println("nothing")
         }
     }
