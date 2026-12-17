@@ -348,6 +348,33 @@ Each lets a program be silently wrong. This list must be empty to ship.
   tuple, an array, a `T` and `ArrayList.contains` too. Natively a case without
   a payload never matched in a `when` (`Shape.Empty -> …`), and a `when` over
   an absent `Shape?` crashed. `tests/runs/variant-equality`.
+- ✅ *(2026-12-17)* **A member's or a constructor's parameter default that
+  named an `inline fin` lost the constant's value.** The symbol table took the
+  defaults before the fixed-point pass folded the constants into them, and a
+  call that leaves a member's parameter out fills it from the table: `azora
+  run` passed null, compiled code loaded a global no part declares (a `--parts`
+  build stopped with "@name is used but never declared"), and a `ctor` default
+  was refused as an undefined value. A top-level function was spared, its call
+  reading the folded declaration. The table's defaults are now folded as the
+  declarations' are (`CtfeEvaluator::foldRecordedDefaults`), in this module or
+  another. `tests/runs/inline-defaults`.
+- ✅ *(2026-12-17)* **A field's default could not name an `inline fin`**: the
+  fixed-point pass never folded field defaults, so a pack's `var tint: Int =
+  lilac` was refused as an undefined value, in the declaring module too (found
+  2026-11-24), and a solo's read null. Field defaults (a pack's, a solo's, an
+  annotation's) are folded now as a parameter's are, in the declaration and in
+  the symbol table.
+  A default sees the fields before it, and one of those hides a constant of its
+  name. Other constants in field defaults fold too: a default's `-1` is a
+  literal now, not `0 - 1`, which changes the recorded IR, never the output, of
+  cases that build such a pack: `FieldReplacementOwnershipExecTest` (its own
+  `Tree`, re-recorded) and, through std's `TreeMap`,
+  `ContainerBorrowExecTest/accessorsBorrowWhatTheContainerStores` and `-2`,
+  `ErasedLayoutExecTest/anErasedKeyOfZeroIsAKey` and `-2`,
+  `MemberWitnessExecTest/getOrPutReturnsABorrowOfWhatItStored` and `-2`, and
+  `StdCollectionLiteralExecTest/collectionLiteralsRunOnLlvm-15` and `-16`, not
+  re-recorded because other unrecorded changes are in them too.
+  `tests/runs/inline-defaults`.
 - ⬜ **An optional pack or tuple is compared by address in compiled code**:
   `P? == P?` where `P` has its own `==`, and a `when` over a `P` or a tuple with
   a value pattern; `azora run` ignores `P`'s `==` for the optional. The helper a
@@ -651,10 +678,52 @@ Each lets a program be silently wrong. This list must be empty to ship.
   also one given to a closure or to a member called through a spec, whose
   callee may be the program's; on WebAssembly also one whose call is given up
   because a later argument fails (`f(a, g()?)`).
-- ⬜ **A `Copy` pack passed by value to a spec parameter that keeps or returns
-  it is freed twice**: `func same(s: Shape): Shape { return s }` crashes on
-  `same(b)` natively and traps on WebAssembly; `azora run` is right (found
-  2026-12-16).
+- ✅ *(2026-12-17)* **A `Copy` pack passed by value to a spec parameter that
+  keeps or returns it was freed twice**: `func same(s: Shape): Shape {
+  return s }` crashed on `same(b)` natively and trapped on WebAssembly, and
+  under `azora run` a change to the result changed `b` (found 2026-12-16). The
+  view pointed at the caller's own pack, so what the callee made of it and the
+  caller each destroyed it. The ownership pass now asks `SpecViews` what the
+  callee does with the view: one that only looks at it is lent the caller's
+  pack as before, with no copy and no allocation; any other is given a pack of
+  its own, a copy of one the caller holds. A pack built for the call
+  (`same(Box(2, 3))`) was freed while the result still saw it, since its own
+  address and not the view's was compared with the result. Free functions,
+  members, members called through a spec, constructors, operators, closures'
+  captures and tasks, from a precompiled package too.
+  `tests/runs/spec-views-given` (leak checker, WebAssembly),
+  `aPackAPrecompiledFunctionKeepsIsItsOwn`.
+- ⬜ **A by-value spec parameter its callee does not keep has no owner** (found
+  2026-12-17): `look(take b)` never runs `b`'s `dtor` when `look` only looks,
+  and one kept on some paths (`if keep { self.held = take s }`) leaks on the
+  others. The callee has to destroy what it does not keep, once closures,
+  operators and array and tuple literals stop passing values nobody took.
+- ⬜ **A closure that keeps or returns a by-value `Copy` pack frees it twice**:
+  `let hold = { b: Box -> Holder(take b) }` crashes on `hold(a)` natively and
+  traps on WebAssembly. A closure type does not say whether a parameter is
+  given or lent, so neither side knows whose the pack is (found 2026-12-17).
+- ⬜ **The ownership pass does not reach into `${}` and `defer`**: a call there
+  that keeps a `Copy` pack (`"${append(l.!, b)}"`, `defer { store.put(b) }`)
+  keeps the caller's own, freed twice natively, the `defer` on WebAssembly too
+  (found 2026-12-17).
+- ⬜ **A pack assigned to a local of spec type is stored without its view
+  natively**: after `s = a`, `s.area()` is 0 (found 2026-12-17).
+- ⬜ **A `Copy` pack given to a `Box?` parameter that returns it is freed
+  twice**, natively and on WebAssembly (found 2026-12-17).
+- ⬜ **An operator can take an operand that is not `Copy` by value without
+  `take`**: its body destroys it and the operand's owner does too, so `bag +
+  name` fails on every way to run. The checker should ask for a borrow or a
+  `take` (found 2026-12-17).
+- ⬜ **A pack built for an `async` call is freed before the task reads it**
+  natively: `let t = later(Box(2))` (Guard Malloc; found 2026-12-17).
+- ⬜ **`is` on a spec value is wrong everywhere**: for `s: Shape&`, `s is Box`
+  is true for a `Dot` under `azora run`, false for a `Box` on WebAssembly, and
+  crashes natively (found 2026-12-17).
+- ⬜ **A member of a spec nothing implements cannot be compiled**, natively or
+  for WebAssembly ("LLVM cannot call '.area' on Shape yet"), though such a
+  call is never reached. A package that declares a spec for its users to
+  implement therefore gets no interface and is compiled with every program
+  (found 2026-12-17).
 - ⬜ **A pack given to a generic parameter whose `T` is a spec is not seen
   through it in compiled code**: `each<Shape>(a, { s -> s.area() })` is 0
   natively and traps on WebAssembly (found 2026-12-16).

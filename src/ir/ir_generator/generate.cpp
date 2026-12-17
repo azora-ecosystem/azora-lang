@@ -1001,8 +1001,9 @@ IrProgram IrGenerator::generate(const Program& program) {
     // symbol table knows each function by the name it had before.
     OrderedMap<std::string, std::string> declaredNames;
     for (const auto& [before, after] : functionNames.entries) declaredNames.set(after, before);
+    SpecViews views(canonical, interfaceLookedAt, open);
     return OwnershipCleanup::lower(
-        arena, canonical,
+        arena, canonical, views,
         [this, declaredNames](const std::string& name) {
             const std::string* declared = declaredNames.get(name);
             const FunctionSymbol* f = table.lookupFunction(declared ? *declared : name);

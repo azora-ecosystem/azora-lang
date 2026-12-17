@@ -102,6 +102,7 @@ struct CtfeEvaluator {
     CtfeEvaluator::Exprs foldStated(const Expr& value, const TypeRef& stated, const Program& program);
     CtfeEvaluator::CtfeResult evaluateTopLevel(const Program& program);
     CtfeEvaluator::CtfeResult evaluate(const Program& program);
+    void foldRecordedDefaults(const Program& program);
     void shadowConstants(const std::vector<std::string>& params, const std::vector<Stmt>& body);
     CtfeEvaluator::Items resolveTopLevelItems(const std::vector<TopLevel>& items, const Program& program, std::vector<std::string>& errors);
     CtfeEvaluator::Items resolveTopLevelItem(const TopLevel& item, const Program& program, std::vector<std::string>& errors);

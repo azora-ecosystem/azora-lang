@@ -1,0 +1,11 @@
+9 20 12
+31261500
+1
+loud 1 gone
+4
+loud 2 gone
+9
+loud 3 gone
+7 0
+14 0
+21 0

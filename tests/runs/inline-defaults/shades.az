@@ -1,0 +1,45 @@
+module shades
+
+import std.io::println
+
+// Compile-time constants that parameter and field defaults name: a call or a
+// construction that leaves them out reads the constant's value, in this module
+// or another.
+inline fin uiFont = "Demi"
+inline fin lilac = 11
+inline fin scale: Double = 1.5
+inline fin tone = 5
+
+pack Painter {
+    var count: Int
+    var font: String
+}
+
+impl Painter {
+    ctor .(count: Int, font: String = uiFont) {
+        self.count = count
+        self.font = font
+    }
+    func !.label(text: String, font: String = uiFont, color: Int = lilac): String {
+        self.count += 1
+        return text + " " + font + " " + "${color}"
+    }
+    func &.shade(step: Int = lilac * 2 + 1, zoom: Double = scale): String = "${step} ${zoom}"
+}
+
+// A field's default sees the fields before it: `tone` there is the field.
+pack Swatch {
+    var tint: Int = lilac
+    var font: String = uiFont + "?"
+    var zoom: Double = scale * 2.0
+    var tone: Int = 2
+    var twice: Int = tone * 3
+}
+
+func caption(text: String, font: String = uiFont + "!"): String = text + " " + font
+
+func paintHere() {
+    var here = Painter(1)
+    println(here.label("here"))
+    println("${Swatch().tint}")
+}

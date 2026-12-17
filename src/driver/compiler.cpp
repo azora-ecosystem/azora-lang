@@ -480,7 +480,8 @@ IrResult Compiler::lower(Arena& arena, const std::string& source, bool release, 
     Program inlined = InlineCallables::apply(arena, semantic.program);
     const PackageInterface* use = context ? context->use : nullptr;
     IrGenerator generator(arena, *semantic.table, use ? use->witnesses : std::vector<std::pair<IrType, OrderedSet<std::string>>>{},
-                          use ? use->witnessDispatchers : OrderedSet<std::string>{}, use ? use->ownership : OwnershipCleanup::Facts{});
+                          use ? use->witnessDispatchers : OrderedSet<std::string>{}, use ? use->ownership : OwnershipCleanup::Facts{},
+                          use ? use->lookedAt : OrderedMap<std::string, OrderedSet<int32_t>>{}, context && context->packages);
     IrProgram generated;
     try {
         generated = generator.generate(inlined);

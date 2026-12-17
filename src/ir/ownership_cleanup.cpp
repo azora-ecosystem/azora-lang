@@ -5,6 +5,11 @@
 // temporary), so the callee destroys it unless it moves it on. Other by-value
 // parameters - `Copy` values, erased type parameters - keep the convention
 // where the call site frees a temporary the callee does not keep.
+//
+// A pack given to a by-value parameter of spec type is seen through a view made
+// at the call. A callee that only looks at it (SpecViews) is lent the caller's
+// pack. One that may keep the view owns the pack with it, so it is given a pack
+// nothing else owns: a copy of a `Copy` place, or the value moved or built there.
 #include "ir/ownership_cleanup.h"
 
 #include "base/text.h"
@@ -56,6 +61,12 @@ bool stores(const IrExprMethodCall& call) {
     return named && (irIs<IrTypeArray>(t) || irIs<IrTypeSet>(t) || irIs<IrTypeMap>(t));
 }
 
+/** Whether [call] takes an element out of an array, which the caller then owns. */
+bool takesOut(const IrExprMethodCall& call) {
+    return irIs<IrTypeArray>(typeOf(call.target)) &&
+           (call.name == "removeAt" || call.name == "removeFirst" || call.name == "removeLast" || call.name == "pop");
+}
+
 /** Whether compiler intrinsic [name] keeps its argument [index]: a move, or a value stored behind a pointer. */
 bool keptByIntrinsic(const std::string& name, size_t index) {
     return name == "__take" || name == "__alloc" || (name == "__derefAssign" && index == 1);
@@ -77,12 +88,48 @@ struct Context {
     OrderedSet<std::string> handed;
     /** The program has `__witness_drop`: some code describes a type generic code may let go of. */
     bool dropping = false;
+    /** Which spec parameters are only looked at. */
+    SpecViews* views = nullptr;
+    /** The specs some pack implements, by name. */
+    OrderedMap<std::string, const IrSpecTable*> specs;
 
     /** The drop field that destroys what [owner]'s field [name] holds, when generic code lets it go. */
     const std::string* dropFor(const IrType& owner, const std::string& name) const {
         const IrTypeNamed* named = irAs<IrTypeNamed>(owner);
         const OrderedMap<std::string, std::string>* byField = named ? drops.get(named->name) : nullptr;
         return byField ? byField->get(name) : nullptr;
+    }
+
+    /** Whether a value of [type], a pack, reaches a parameter of type [parameter], a spec, through a view of it. */
+    bool seenThroughView(const IrType& type, const IrType& parameter) const {
+        const IrTypeNamed* pack = irAs<IrTypeNamed>(type);
+        const IrTypeNamed* spec = irAs<IrTypeNamed>(parameter);
+        return pack && spec && fields.contains(pack->name) && specs.contains(spec->name);
+    }
+
+    /** A function that implements [member] of [spec], a type with members called through it; none for any other type. */
+    const IrFunction* implementer(const IrType& spec, const std::string& member) const {
+        const IrTypeNamed* named = irAs<IrTypeNamed>(spec);
+        const IrSpecTable* const* table = named ? specs.get(named->name) : nullptr;
+        if (!table) return nullptr;
+        for (const IrSpecImpl& impl : (*table)->impls) {
+            const std::string* name = impl.methodFuncs.get(member);
+            const IrFunction* const* function = name ? functions.get(*name) : nullptr;
+            if (function) return *function;
+        }
+        return nullptr;
+    }
+
+    /**
+     * Whether [member] of [spec], given a pack of [type] by value as its
+     * argument [index], may keep the view it sees it through.
+     */
+    bool memberKeepsView(const IrType& spec, const std::string& member, int32_t index, const IrType& type) const {
+        // An implementer's function takes the pack before the member's own arguments.
+        const IrFunction* function = implementer(spec, member);
+        if (!function || function->refParams.contains(index + 1) || index + 1 >= (int32_t)function->params.size()) return false;
+        return seenThroughView(type, function->params[(size_t)index + 1].second) &&
+               !views->memberLooksOnly(irCast<IrTypeNamed>(spec).name, member, index);
     }
 
     /** Whether [function] owns its by-value parameter [index] and destroys it. */
@@ -1052,11 +1099,7 @@ struct Body {
                 }
                 case IrStmtKind::ExprStmt: {
                     const IrExprMethodCall* call = as<IrExprMethodCall>(cast<IrStmtExprStmt>(stmt).expr);
-                    const IrExprMethodCall* removed = nullptr;
-                    if (call && irIs<IrTypeArray>(typeOf(call->target)) &&
-                        (call->name == "removeAt" || call->name == "removeFirst" || call->name == "removeLast" || call->name == "pop")) {
-                        removed = call;
-                    }
+                    const IrExprMethodCall* removed = call && takesOut(*call) ? call : nullptr;
                     if (removed && (irIs<IrTypeNamed>(removed->type) || irIs<IrTypeArray>(removed->type) || irIs<IrTypePointer>(removed->type) ||
                                     irIs<IrTypeNullable>(removed->type))) {
                         result.push_back(purge(cast<IrStmtExprStmt>(stmt).expr));
@@ -1298,6 +1341,10 @@ struct Body {
                         } else {
                             args.push_back(call("__temporary", {cell}, parameter));
                         }
+                    } else if (parameter && context.seenThroughView(argumentType, parameter) && !context.views->looksOnly(c.name, at)) {
+                        // A task's result is no sign of what it will hand back.
+                        bool handedBack = orEmpty(context.returnedOnly, c.name).contains(at) && !callee->isTask;
+                        args.push_back(givenToView(argument, parameter, handedBack));
                     } else if (context.ownsParameter(*callee, at)) {
                         // The callee owns what it was given and destroys it.
                         args.push_back(argument);
@@ -1347,9 +1394,11 @@ struct Body {
                 IrExprMethodCall c = cast<IrExprMethodCall>(expr);
                 c.target = expression(c.target);
                 bool storing = stores(cast<IrExprMethodCall>(expr));
-                for (IrExpr& a : c.args) {
-                    IrExpr argument = copyCallablePlace(expression(a));
-                    a = storing ? isolatedPlace(argument) : argument;
+                for (size_t i = 0; i < c.args.size(); i++) {
+                    IrExpr argument = copyCallablePlace(expression(c.args[i]));
+                    if (storing) argument = isolatedPlace(argument);
+                    else if (context.memberKeepsView(typeOf(c.target), c.name, (int32_t)i, typeOf(argument))) argument = ownPack(argument);
+                    c.args[i] = argument;
                 }
                 return make(arena, std::move(c));
             }
@@ -1548,6 +1597,59 @@ struct Body {
         return value;
     }
 
+    /** Whether [value] is something else's: a place, or what a call lends. */
+    bool someoneElses(const IrExpr& value) {
+        switch (value.kind()) {
+            case IrExprKind::StructCtor:
+            case IrExprKind::Await:
+                return false;
+            case IrExprKind::NumCast: return someoneElses(cast<IrExprNumCast>(value).value);
+            case IrExprKind::Call: {
+                const IrExprCall& c = cast<IrExprCall>(value);
+                // What a function returns is its caller's, unless it returns a borrow.
+                if (c.receiver || c.name == "__take" || c.name == "__isolated") return false;
+                return !context.functions.contains(c.name) || context.returnsBorrow(c.name);
+            }
+            case IrExprKind::MethodCall: {
+                const IrExprMethodCall& m = cast<IrExprMethodCall>(value);
+                if (takesOut(m)) return false;
+                const IrFunction* function = context.implementer(typeOf(m.target), m.name);
+                return !function || context.returnsBorrow(function->name);
+            }
+            default:
+                return true;
+        }
+    }
+
+    /** [value], a pack, as one nothing else owns: a copy of a `Copy` one that is something else's. */
+    IrExpr ownPack(const IrExpr& value) {
+        if (!context.copied(typeOf(value))) return value;
+        if (const IrExprIfExpr* e = as<IrExprIfExpr>(value)) {
+            IrExprIfExpr c = *e;
+            c.thenExpr = ownPack(e->thenExpr);
+            c.elseExpr = ownPack(e->elseExpr);
+            return make(arena, std::move(c));
+        }
+        if (const IrExprCatchExpr* e = as<IrExprCatchExpr>(value)) {
+            IrExprCatchExpr c = *e;
+            c.expr = ownPack(e->expr);
+            c.fallback = ownPack(e->fallback);
+            return make(arena, std::move(c));
+        }
+        return someoneElses(value) ? call("__isolated", {value}, typeOf(value)) : value;
+    }
+
+    /**
+     * [argument], a pack, for a by-value parameter of type [spec] that may keep
+     * the view it is seen through. One only [handedBack] goes after the call
+     * unless it is the result: the view, since that is what the result is.
+     */
+    IrExpr givenToView(const IrExpr& argument, const IrType& spec, bool handedBack) {
+        IrExpr pack = ownPack(argument);
+        if (!handedBack || !(context.copied(typeOf(pack)) || freshArgument(pack))) return pack;
+        return call("__temporaryUnlessReturned", {make(arena, IrExprNumCast{pack, spec})}, spec);
+    }
+
     /** An erased field (`T`, `Array<T>` of an erased `T`) owns by a type the body cannot name. */
     static bool erasedField(const IrType& type) {
         if (erased(type)) return true;
@@ -1698,7 +1800,7 @@ std::optional<size_t> storedParameter(const IrType& shape, const std::vector<std
 
 std::string dropField(const std::string& param) { return "__drop_" + param; }
 
-IrProgram lower(Arena& arena, const IrProgram& program, const std::function<bool(const std::string&)>& returnsBorrow,
+IrProgram lower(Arena& arena, const IrProgram& program, SpecViews& views, const std::function<bool(const std::string&)>& returnsBorrow,
                 const std::function<bool(const IrType&)>& transferredByValue, const std::function<bool(const IrType&)>& copied,
                 const std::function<bool(const std::string&)>& variadic, const Facts& given,
                 const std::function<void(const Facts&)>& report) {
@@ -1726,6 +1828,8 @@ IrProgram lower(Arena& arena, const IrProgram& program, const std::function<bool
                     fresh,          returnsBorrow,
                     transferredByValue, variadic,
                     returnedOnlyParameters(functions, kept, returned)};
+    context.views = &views;
+    for (const IrSpecTable& table : program.specTables) context.specs.set(table.specName, &table);
     // Without `__witness_drop` no code described a type to destroy: no drop field is positive.
     context.dropping = functions.contains("__witness_drop");
     if (context.dropping) context.handed = handedResults(functions, returned, returnsBorrow, fresh);

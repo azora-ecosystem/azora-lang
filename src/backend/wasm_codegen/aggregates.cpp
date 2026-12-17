@@ -463,6 +463,8 @@ WasmCodegen::TextPiece WasmCodegen::textOfValue(const std::string& value, const 
 std::string WasmCodegen::emitNumCast(const IrExprNumCast& expr) {
     IrType fromType = typeOf(expr.value);
     if (irIs<IrTypeVector>(fromType) && irIs<IrTypeVector>(expr.type)) return emitVectorCast(emitExpr(expr.value), fromType, expr.type);
+    // A pack as a spec it implements is the view of it.
+    if (seenThroughView(fromType, expr.type)) return emitAs(expr.value, expr.type);
     // Casting an erased value names the type it already holds.
     if (irIs<IrTypeAny>(fromType) || irIs<IrTypeAny>(expr.type)) return emitAs(expr.value, expr.type);
     // Unwrapping a narrowed nullable, or wrapping a value into one.

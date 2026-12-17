@@ -62,7 +62,7 @@ func main(): Unit {
         __purge(kick)
     }
     var parented: Int = 0
-    fin tree: Tree = Tree([(-1), 0, 0, 1])
+    fin tree: Tree = Tree([-1, 0, 0, 1])
     defer {
         __purge(tree)
     }

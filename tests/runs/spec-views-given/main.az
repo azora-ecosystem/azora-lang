@@ -1,0 +1,158 @@
+import std.io
+
+// A pack given by value to a spec parameter whose callee hands it back, stores
+// it or reads it later belongs to the callee: a `Copy` pack the caller still
+// holds is copied, one built for the call or taken is the callee's as it is.
+// Each is destroyed once, and the caller's own pack never changes with it.
+
+spec Shape {
+    func &.area(): Int
+    func !.grow()
+}
+
+pack Tile {
+    var width: Int
+    var height: Int
+}
+impl Shape for Tile {
+    func &.area(): Int = self.width * self.height
+    func !.grow() { self.width += 1 }
+}
+
+pack Loud { var side: Int }
+impl Loud { dtor .() { println("loud ${self.side} gone") } }
+impl Shape for Loud {
+    func &.area(): Int = self.side * self.side
+    func !.grow() { self.side += 1 }
+}
+
+pack Frame { var shape: Shape }
+pack Board {
+    var tile: Tile
+    var spare: Int
+}
+impl Board { func &.lent(): Tile& = self.tile }
+
+// Built from a shape by a constructor of its own.
+pack Sign {
+    var shape: Shape
+    var size: Int
+}
+impl Sign {
+    ctor .(shape: Shape) {
+        self.size = shape.area()
+        self.shape = take shape
+    }
+}
+
+func same(shape: Shape): Shape { return shape }
+func framed(shape: Shape): Frame { return Frame(take shape) }
+func passed(shape: Shape): Shape { return same(take shape) }
+func deeper(shape: Shape, depth: Int): Shape {
+    if depth == 0 { return shape }
+    return deeper(take shape, depth - 1)
+}
+func either(first: Shape, second: Shape, yes: Bool): Shape {
+    if yes { return first }
+    return second
+}
+func grown(shape: Shape): Int {
+    var own = take shape
+    own.grow()
+    return own.area()
+}
+func later(shape: Shape): () -> Int { return [take shape] { shape.area() } }
+func<T> beside(shape: Shape, other: T): Shape { return shape }
+func usual(shape: Shape = Tile(5, 6)): Shape { return shape }
+async func awaited(shape: Shape): Frame { return Frame(take shape) }
+
+// Through a member, an operator, and a spec's member.
+spec Keeper {
+    func &.same(shape: Shape): Shape
+    func !.keep(shape: Shape)
+}
+pack Shelf { var held: Frame }
+impl Shelf {
+    func &.framed(shape: Shape): Frame { return Frame(take shape) }
+    oper+ &.(shape: Shape): Shape { return shape }
+}
+impl Keeper for Shelf {
+    func &.same(shape: Shape): Shape { return shape }
+    func !.keep(shape: Shape) { self.held = Frame(take shape) }
+}
+func kept(keeper: Keeper!, tile: Tile&): Int {
+    let back = keeper.same(tile)
+    keeper.keep(tile)
+    return back.area()
+}
+
+func places(i: Int): Int {
+    var tile = Tile(2, i)
+    var board = Board(Tile(3, i), 0)
+    var tiles = [Tile(4, i), Tile(5, i)]
+    let a = same(tile)
+    let b = same(board.tile)
+    let c = same(board.lent())
+    let d = same(tiles[1])
+    let e = same(if i % 2 == 0 { tile } else { board.tile })
+    let f = either(tile, board.tile, i % 2 == 0)
+    var n = a.area() + b.area() + c.area() + d.area() + e.area() + f.area()
+    for each in tiles {
+        let g = same(each)
+        n += g.area()
+    }
+    return n + tile.width + board.tile.width + tiles[1].width
+}
+
+func callees(i: Int): Int {
+    var tile = Tile(2, i)
+    var shelf = Shelf(Frame(Tile(1, 1)))
+    let a = framed(tile)
+    let b = passed(tile)
+    let c = deeper(tile, 3)
+    let d = later(tile)
+    let e = beside(tile, "text")
+    let f = Sign(tile)
+    let g = shelf.framed(tile)
+    let h = shelf + tile
+    var n = a.shape.area() + b.area() + c.area() + d() + e.area() + f.size + f.shape.area() + g.shape.area() + h.area()
+    n += kept(shelf, tile) + shelf.held.shape.area() + grown(tile)
+    return n + tile.width
+}
+
+func built(i: Int): Int {
+    let a = same(Tile(2, i))
+    let b = either(Tile(3, i), Tile(4, i), i % 2 == 0)
+    let c = framed(Tile(5, i))
+    let d = usual()
+    return a.area() + b.area() + c.shape.area() + d.area()
+}
+
+func main() {
+    var tile = Tile(2, 3)
+    var back = same(tile)
+    var frame = framed(tile)
+    back.grow()
+    tile.height = 10
+    frame.shape.grow()
+    frame.shape.grow()
+    println("${back.area()} ${tile.area()} ${frame.shape.area()}")
+
+    var total = 0
+    for i in 0..<1000 { total += places(i) + callees(i) + built(i) }
+    println(total)
+
+    for i in 1..3 {
+        var loud = Loud(i)
+        let held = deeper(take loud, i)
+        println(held.area())
+    }
+
+    for i in 1..3 {
+        var waits = Tile(i, 7)
+        let task = awaited(waits)
+        waits.height = 0
+        let done = await task
+        println("${done.shape.area()} ${waits.area()}")
+    }
+}

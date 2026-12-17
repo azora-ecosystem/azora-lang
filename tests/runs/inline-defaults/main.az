@@ -1,0 +1,32 @@
+import std.io::println
+import shades::*
+
+// A solo's field default names a constant of another module.
+solo pack Tally {
+    var n: Int = lilac
+}
+
+graph Paints {
+    solo Tally()
+}
+
+func main() {
+    var p = Painter(0)
+    println(p.font)
+    println(p.label("hi"))
+    println(p.label("yo", "Bold"))
+    println(p.label("al", "Bold", 7))
+    println(p.shade())
+    println(p.shade(3))
+    println("${p.count}")
+    println(caption("top"))
+    paintHere()
+    var s = Swatch()
+    println("${s.tint} ${s.font} ${s.zoom} ${s.tone} ${s.twice}")
+    var t = Swatch(1)
+    println("${t.tint} ${t.font} ${t.twice}")
+    var u = Swatch(tone: 4)
+    println("${u.tint} ${u.tone} ${u.twice}")
+    var tally = inject Tally
+    println("${tally.n}")
+}

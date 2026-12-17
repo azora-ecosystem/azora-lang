@@ -7,6 +7,7 @@
 #include "base/arena.h"
 #include "base/ordered.h"
 #include "ir/ir.h"
+#include "ir/spec_views.h"
 
 #include <functional>
 #include <optional>
@@ -43,7 +44,8 @@ std::optional<size_t> storedParameter(const IrType& shape, const std::vector<std
  */
 std::string dropField(const std::string& param);
 
-IrProgram lower(Arena& arena, const IrProgram& program, const std::function<bool(const std::string&)>& returnsBorrow,
+/** [views]: which spec parameters of [program]'s functions are only looked at. */
+IrProgram lower(Arena& arena, const IrProgram& program, SpecViews& views, const std::function<bool(const std::string&)>& returnsBorrow,
                 const std::function<bool(const IrType&)>& transferredByValue, const std::function<bool(const IrType&)>& copied,
                 const std::function<bool(const std::string&)>& variadic, const Facts& given,
                 const std::function<void(const Facts&)>& report);

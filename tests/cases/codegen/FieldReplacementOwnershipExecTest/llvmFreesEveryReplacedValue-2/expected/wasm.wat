@@ -203,7 +203,7 @@
       (i32.store (i32.add (local.get $__t4) (i32.const 0)) (block (result i32)
       (local.set $__t5 (call $__alloc (i32.const 20)))
       (i32.store (local.get $__t5) (i32.const 4))
-      (i32.store (i32.add (local.get $__t5) (i32.const 4)) (i32.sub (i32.const 0) (i32.const 1)))
+      (i32.store (i32.add (local.get $__t5) (i32.const 4)) (i32.const -1))
       (i32.store (i32.add (local.get $__t5) (i32.const 8)) (i32.const 0))
       (i32.store (i32.add (local.get $__t5) (i32.const 12)) (i32.const 0))
       (i32.store (i32.add (local.get $__t5) (i32.const 16)) (i32.const 1))

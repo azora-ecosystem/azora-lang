@@ -133,6 +133,38 @@ CtfeEvaluator::CtfeResult CtfeEvaluator::evaluate(const Program& program) {
         names.push_back(decl.receiverName);
         shadowConstants(names, body);
     };
+    // A field's default is code the construction runs, folded as a parameter's is.
+    // It sees the fields before it, and one of those hides a constant of its name.
+    auto foldFields = [&](const std::vector<PackField>& fields, const std::vector<std::string>& typeParams) {
+        inlineEnv.clear();
+        putAll(inlineEnv, seedConstants);
+        putAll(inlineEnv, topLevelEnv);
+        putAll(inlineTypes, seedConstantTypes);
+        reflectionTypes.clear();
+        erasedTypeParams = std::unordered_set<std::string>(typeParams.begin(), typeParams.end());
+        std::vector<PackField> folded;
+        for (const PackField& field : fields) {
+            PackField copy = field;
+            if (field.default_) {
+                foldingCode = true;
+                Exprs value = foldCompileTimeExpr(field.default_, program, field.type);
+                foldingCode = false;
+                if (value.second) {
+                    changed = true;
+                    copy.default_ = value.first;
+                }
+            }
+            inlineEnv.remove(field.name);
+            folded.push_back(std::move(copy));
+        }
+        return folded;
+    };
+    auto hasFieldDefaults = [](const std::vector<PackField>& fields) {
+        for (const PackField& f : fields) {
+            if (f.default_) return true;
+        }
+        return false;
+    };
 
     // Phase B: Resolve inline constructs inside function bodies
     auto foldDecl = [&](const FuncDecl& decl) -> FuncDecl {
@@ -170,10 +202,15 @@ CtfeEvaluator::CtfeResult CtfeEvaluator::evaluate(const Program& program) {
             }));
         } else if (is<TopLevelSolo>(item)) {
             newItems.push_back(edit<TopLevelSolo>(arena, item, [&](TopLevelSolo& c) {
+                if (hasFieldDefaults(c.fields)) c.fields = foldFields(c.fields, {});
                 std::vector<FuncDecl> methods;
                 for (const FuncDecl& m : c.methods) methods.push_back(foldDecl(m));
                 c.methods = std::move(methods);
             }));
+        } else if (const TopLevelPack* pack = as<TopLevelPack>(item); pack && hasFieldDefaults(pack->fields)) {
+            newItems.push_back(edit<TopLevelPack>(arena, item, [&](TopLevelPack& c) { c.fields = foldFields(c.fields, c.typeParams); }));
+        } else if (const TopLevelDeco* deco = as<TopLevelDeco>(item); deco && hasFieldDefaults(deco->fields)) {
+            newItems.push_back(edit<TopLevelDeco>(arena, item, [&](TopLevelDeco& c) { c.fields = foldFields(c.fields, {}); }));
         } else if (const TopLevelFunc* func = as<TopLevelFunc>(item)) {
             const FuncDecl& decl = func->decl;
             if (decl.precompiled && !hasDefaults(decl)) {
@@ -223,6 +260,58 @@ CtfeEvaluator::CtfeResult CtfeEvaluator::evaluate(const Program& program) {
     result.changed = changed;
     result.errors = std::move(errors);
     return result;
+}
+
+/**
+ * Folds the parameter and field defaults the symbol table took from the
+ * declarations before the fixed-point pass folded them. A call that leaves out
+ * a member's or a constructor's parameter, and a construction that leaves out
+ * a field, fill it from the table, and by then the `inline fin` a default names
+ * is no longer a declaration of the program: its value has to be in the
+ * default, as it is in the folded declaration's.
+ */
+void CtfeEvaluator::foldRecordedDefaults(const Program& program) {
+    for (const auto& [name, type] : table.structs) {
+        bool any = false;
+        for (const StructField& field : type->fields) any = any || field.default_;
+        if (!any) continue;
+        inlineEnv.clear();
+        putAll(inlineEnv, seedConstants);
+        putAll(inlineTypes, seedConstantTypes);
+        reflectionTypes.clear();
+        erasedTypeParams = std::unordered_set<std::string>(type->typeParams.begin(), type->typeParams.end());
+        // A default sees the fields before it, which hide constants of their names.
+        for (StructField& field : type->fields) {
+            if (field.default_) {
+                foldingCode = true;
+                field.default_ = foldCompileTimeExpr(field.default_, program, field.typeRef).first;
+                foldingCode = false;
+            }
+            inlineEnv.remove(field.name);
+        }
+    }
+    for (const auto& [name, symbol] : table.functions) {
+        if (symbol->defaults.empty()) continue;
+        inlineEnv.clear();
+        putAll(inlineEnv, seedConstants);
+        putAll(inlineTypes, seedConstantTypes);
+        reflectionTypes.clear();
+        bool typed = symbol->paramTypeRefs.size() == symbol->params.size();
+        for (size_t i = 0; typed && i < symbol->params.size(); i++) {
+            reflectionTypes[symbol->params[i].first] = displayName(symbol->paramTypeRefs[i]);
+        }
+        erasedTypeParams = symbol->isInline ? std::unordered_set<std::string>{}
+                                            : std::unordered_set<std::string>(symbol->typeParams.begin(), symbol->typeParams.end());
+        OrderedMap<int32_t, Expr> folded;
+        for (const auto& [parameter, value] : symbol->defaults) {
+            TypeRef stated = typed && parameter >= 0 && (size_t)parameter < symbol->paramTypeRefs.size() ? symbol->paramTypeRefs[(size_t)parameter] : TypeRef{};
+            foldingCode = true;
+            Exprs result = foldCompileTimeExpr(value, program, stated);
+            foldingCode = false;
+            folded.set(parameter, result.first);
+        }
+        symbol->defaults = std::move(folded);
+    }
 }
 
 void CtfeEvaluator::shadowConstants(const std::vector<std::string>& params, const std::vector<Stmt>& body) {

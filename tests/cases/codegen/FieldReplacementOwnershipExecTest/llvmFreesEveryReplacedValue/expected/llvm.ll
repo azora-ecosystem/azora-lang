@@ -312,36 +312,35 @@ entry:
   %t23 = add i32 %t22, 1
   store i32 %t23, i32* %defer.1
   store i32 0, i32* %loc2.parented
-  %t24 = sub i32 0, 1
-  %t25 = call i8* @__azora_alloc(i64 24)
-  %t26 = bitcast i8* %t25 to i64*
-  store i64 4, i64* %t26
-  %t27 = getelementptr i8, i8* %t25, i64 8
-  %t28 = bitcast i8* %t27 to i32*
-  %t29 = getelementptr i32, i32* %t28, i64 0
-  store i32 %t24, i32* %t29, align 1
-  %t30 = getelementptr i32, i32* %t28, i64 1
+  %t24 = call i8* @__azora_alloc(i64 24)
+  %t25 = bitcast i8* %t24 to i64*
+  store i64 4, i64* %t25
+  %t26 = getelementptr i8, i8* %t24, i64 8
+  %t27 = bitcast i8* %t26 to i32*
+  %t28 = getelementptr i32, i32* %t27, i64 0
+  store i32 -1, i32* %t28, align 1
+  %t29 = getelementptr i32, i32* %t27, i64 1
+  store i32 0, i32* %t29, align 1
+  %t30 = getelementptr i32, i32* %t27, i64 2
   store i32 0, i32* %t30, align 1
-  %t31 = getelementptr i32, i32* %t28, i64 2
-  store i32 0, i32* %t31, align 1
-  %t32 = getelementptr i32, i32* %t28, i64 3
-  store i32 1, i32* %t32, align 1
-  %t33 = getelementptr %struct.Tree, %struct.Tree* null, i32 1
-  %t34 = ptrtoint %struct.Tree* %t33 to i64
-  %t35 = call i8* @__azora_alloc(i64 %t34)
-  %t36 = bitcast i8* %t35 to %struct.Tree*
-  call void @__azora_set_drop(i8* %t35, void (i8*, i64)* @__azora_drop_pack_4, i64 1)
-  %t37 = getelementptr %struct.Tree, %struct.Tree* %t36, i32 0, i32 0
-  store i8* %t25, i8** %t37
-  store %struct.Tree* %t36, %struct.Tree** %loc3.tree
-  %t38 = load i32, i32* %defer.2
-  %t39 = add i32 %t38, 1
-  store i32 %t39, i32* %defer.2
-  %t40 = sext i32 0 to i64
-  %t41 = sext i32 1000 to i64
-  %t42 = sext i32 1 to i64
-  %t43 = icmp sgt i64 %t42, 0
-  br i1 %t43, label %for_step_valid.0, label %for_step_invalid.1
+  %t31 = getelementptr i32, i32* %t27, i64 3
+  store i32 1, i32* %t31, align 1
+  %t32 = getelementptr %struct.Tree, %struct.Tree* null, i32 1
+  %t33 = ptrtoint %struct.Tree* %t32 to i64
+  %t34 = call i8* @__azora_alloc(i64 %t33)
+  %t35 = bitcast i8* %t34 to %struct.Tree*
+  call void @__azora_set_drop(i8* %t34, void (i8*, i64)* @__azora_drop_pack_4, i64 1)
+  %t36 = getelementptr %struct.Tree, %struct.Tree* %t35, i32 0, i32 0
+  store i8* %t24, i8** %t36
+  store %struct.Tree* %t35, %struct.Tree** %loc3.tree
+  %t37 = load i32, i32* %defer.2
+  %t38 = add i32 %t37, 1
+  store i32 %t38, i32* %defer.2
+  %t39 = sext i32 0 to i64
+  %t40 = sext i32 1000 to i64
+  %t41 = sext i32 1 to i64
+  %t42 = icmp sgt i64 %t41, 0
+  br i1 %t42, label %for_step_valid.0, label %for_step_invalid.1
 for_step_invalid.1:
   call void @__azora_abort()
   unreachable
@@ -350,166 +349,166 @@ for_step_valid.0:
 for_entry.6:
   br label %for_cond.2
 for_cond.2:
-  %t44 = phi i64 [ %t40, %for_entry.6 ], [ %for_next.7, %for_inc.4 ]
-  %t45 = icmp slt i64 %t44, %t41
-  br i1 %t45, label %for_body.3, label %for_end.5
+  %t43 = phi i64 [ %t39, %for_entry.6 ], [ %for_next.7, %for_inc.4 ]
+  %t44 = icmp slt i64 %t43, %t40
+  br i1 %t44, label %for_body.3, label %for_end.5
 for_body.3:
-  %t46 = trunc i64 %t44 to i32
-  store i32 %t46, i32* %loc4.i
-  %t47 = load %struct.Motion*, %struct.Motion** %loc0.m
-  %t48 = load %struct.Vec*, %struct.Vec** %loc1.kick
-  call void @push(%struct.Motion* %t47, %struct.Vec* %t48)
-  %t49 = load %struct.Tree*, %struct.Tree** %loc3.tree
-  %t50 = load i32, i32* %loc4.i
-  %t51 = icmp eq i32 5, 0
-  br i1 %t51, label %arithmetic_fail.9, label %arithmetic_valid.10
+  %t45 = trunc i64 %t43 to i32
+  store i32 %t45, i32* %loc4.i
+  %t46 = load %struct.Motion*, %struct.Motion** %loc0.m
+  %t47 = load %struct.Vec*, %struct.Vec** %loc1.kick
+  call void @push(%struct.Motion* %t46, %struct.Vec* %t47)
+  %t48 = load %struct.Tree*, %struct.Tree** %loc3.tree
+  %t49 = load i32, i32* %loc4.i
+  %t50 = icmp eq i32 5, 0
+  br i1 %t50, label %arithmetic_fail.9, label %arithmetic_valid.10
 arithmetic_fail.9:
-  %t52 = getelementptr [32 x i8], [32 x i8]* @.str.0, i64 0, i64 0
-  %t53 = call i32 @puts(i8* %t52)
+  %t51 = getelementptr [32 x i8], [32 x i8]* @.str.0, i64 0, i64 0
+  %t52 = call i32 @puts(i8* %t51)
   call void @__azora_abort()
   unreachable
 arithmetic_valid.10:
-  %t54 = shl i32 1, 31
-  %t55 = icmp eq i32 %t50, %t54
-  %t56 = icmp eq i32 5, -1
-  %t57 = and i1 %t55, %t56
-  %t58 = select i1 %t57, i32 1, i32 5
-  %t59 = srem i32 %t50, %t58
-  %arithmetic.8 = select i1 %t57, i32 0, i32 %t59
-  %t60 = getelementptr %struct.Ent, %struct.Ent* null, i32 1
-  %t61 = ptrtoint %struct.Ent* %t60 to i64
-  %t62 = call i8* @__azora_alloc(i64 %t61)
-  %t63 = bitcast i8* %t62 to %struct.Ent*
-  call void @__azora_set_drop(i8* %t62, void (i8*, i64)* @__azora_drop_pack_0, i64 1)
-  %t64 = getelementptr %struct.Ent, %struct.Ent* %t63, i32 0, i32 0
-  store i32 %arithmetic.8, i32* %t64
-  %t65 = getelementptr %struct.Ent, %struct.Ent* %t63, i32 0, i32 1
-  store i32 1, i32* %t65
-  %t66 = call %struct.Ent* @Tree_parentOf(%struct.Tree* %t49, %struct.Ent* %t63)
-  %t67 = bitcast %struct.Ent* %t63 to i8*
-  call void @__azora_free(i8* %t67)
-  %t68 = getelementptr %struct.Ent, %struct.Ent* null, i32 1
-  %t69 = ptrtoint %struct.Ent* %t68 to i64
-  %t70 = call i8* @__azora_alloc(i64 %t69)
-  %t71 = bitcast i8* %t70 to %struct.Ent*
-  call void @__azora_set_drop(i8* %t70, void (i8*, i64)* @__azora_drop_pack_0, i64 1)
-  %t72 = getelementptr %struct.Ent, %struct.Ent* %t71, i32 0, i32 0
-  store i32 0, i32* %t72
-  %t73 = getelementptr %struct.Ent, %struct.Ent* %t71, i32 0, i32 1
-  store i32 1, i32* %t73
-  %t74 = call i1 @Ent_oper_eq_eq(%struct.Ent* %t66, %struct.Ent* %t71)
-  %t75 = bitcast %struct.Ent* %t71 to i8*
+  %t53 = shl i32 1, 31
+  %t54 = icmp eq i32 %t49, %t53
+  %t55 = icmp eq i32 5, -1
+  %t56 = and i1 %t54, %t55
+  %t57 = select i1 %t56, i32 1, i32 5
+  %t58 = srem i32 %t49, %t57
+  %arithmetic.8 = select i1 %t56, i32 0, i32 %t58
+  %t59 = getelementptr %struct.Ent, %struct.Ent* null, i32 1
+  %t60 = ptrtoint %struct.Ent* %t59 to i64
+  %t61 = call i8* @__azora_alloc(i64 %t60)
+  %t62 = bitcast i8* %t61 to %struct.Ent*
+  call void @__azora_set_drop(i8* %t61, void (i8*, i64)* @__azora_drop_pack_0, i64 1)
+  %t63 = getelementptr %struct.Ent, %struct.Ent* %t62, i32 0, i32 0
+  store i32 %arithmetic.8, i32* %t63
+  %t64 = getelementptr %struct.Ent, %struct.Ent* %t62, i32 0, i32 1
+  store i32 1, i32* %t64
+  %t65 = call %struct.Ent* @Tree_parentOf(%struct.Tree* %t48, %struct.Ent* %t62)
+  %t66 = bitcast %struct.Ent* %t62 to i8*
+  call void @__azora_free(i8* %t66)
+  %t67 = getelementptr %struct.Ent, %struct.Ent* null, i32 1
+  %t68 = ptrtoint %struct.Ent* %t67 to i64
+  %t69 = call i8* @__azora_alloc(i64 %t68)
+  %t70 = bitcast i8* %t69 to %struct.Ent*
+  call void @__azora_set_drop(i8* %t69, void (i8*, i64)* @__azora_drop_pack_0, i64 1)
+  %t71 = getelementptr %struct.Ent, %struct.Ent* %t70, i32 0, i32 0
+  store i32 0, i32* %t71
+  %t72 = getelementptr %struct.Ent, %struct.Ent* %t70, i32 0, i32 1
+  store i32 1, i32* %t72
+  %t73 = call i1 @Ent_oper_eq_eq(%struct.Ent* %t65, %struct.Ent* %t70)
+  %t74 = bitcast %struct.Ent* %t70 to i8*
+  call void @__azora_free(i8* %t74)
+  %t75 = bitcast %struct.Ent* %t65 to i8*
   call void @__azora_free(i8* %t75)
-  %t76 = bitcast %struct.Ent* %t66 to i8*
-  call void @__azora_free(i8* %t76)
-  br i1 %t74, label %then.11, label %merge.13
+  br i1 %t73, label %then.11, label %merge.13
 then.11:
-  %t77 = load i32, i32* %loc2.parented
-  %t78 = add i32 %t77, 1
-  store i32 %t78, i32* %loc2.parented
+  %t76 = load i32, i32* %loc2.parented
+  %t77 = add i32 %t76, 1
+  store i32 %t77, i32* %loc2.parented
   br label %merge.13
 merge.13:
   br label %for_inc.4
 for_inc.4:
-  %for_next.7 = add i64 %t44, %t42
+  %for_next.7 = add i64 %t43, %t41
   br label %for_cond.2
 for_end.5:
-  %t79 = load %struct.Motion*, %struct.Motion** %loc0.m
-  %t80 = getelementptr %struct.Motion, %struct.Motion* %t79, i32 0, i32 1
-  %t81 = load i8*, i8** %t80
-  store i8* %t81, i8** %loc5.seen
-  %t82 = load %struct.Motion*, %struct.Motion** %loc0.m
-  %t83 = getelementptr %struct.Motion, %struct.Motion* %t82, i32 0, i32 1
-  %t84 = call i8* @__azora_alloc(i64 8)
-  call void @__azora_set_drop(i8* %t84, void (i8*, i64)* @__azora_drop_array_2, i64 1)
-  %t85 = bitcast i8* %t84 to i64*
-  store i64 0, i64* %t85
-  store i8* %t84, i8** %t83
-  %t86 = load i8*, i8** %loc5.seen
-  %t87 = bitcast i8* %t86 to i64*
-  %t88 = load i64, i64* %t87
-  %t89 = trunc i64 %t88 to i32
-  %t90 = icmp eq i32 %t89, 2
-  br i1 %t90, label %and_rhs.14, label %and_end.15
+  %t78 = load %struct.Motion*, %struct.Motion** %loc0.m
+  %t79 = getelementptr %struct.Motion, %struct.Motion* %t78, i32 0, i32 1
+  %t80 = load i8*, i8** %t79
+  store i8* %t80, i8** %loc5.seen
+  %t81 = load %struct.Motion*, %struct.Motion** %loc0.m
+  %t82 = getelementptr %struct.Motion, %struct.Motion* %t81, i32 0, i32 1
+  %t83 = call i8* @__azora_alloc(i64 8)
+  call void @__azora_set_drop(i8* %t83, void (i8*, i64)* @__azora_drop_array_2, i64 1)
+  %t84 = bitcast i8* %t83 to i64*
+  store i64 0, i64* %t84
+  store i8* %t83, i8** %t82
+  %t85 = load i8*, i8** %loc5.seen
+  %t86 = bitcast i8* %t85 to i64*
+  %t87 = load i64, i64* %t86
+  %t88 = trunc i64 %t87 to i32
+  %t89 = icmp eq i32 %t88, 2
+  br i1 %t89, label %and_rhs.14, label %and_end.15
 and_rhs.14:
-  %t91 = load %struct.Motion*, %struct.Motion** %loc0.m
-  %t92 = getelementptr %struct.Motion, %struct.Motion* %t91, i32 0, i32 1
-  %t93 = load i8*, i8** %t92
-  %t94 = bitcast i8* %t93 to i64*
-  %t95 = load i64, i64* %t94
-  %t96 = trunc i64 %t95 to i32
-  %t97 = icmp eq i32 %t96, 0
+  %t90 = load %struct.Motion*, %struct.Motion** %loc0.m
+  %t91 = getelementptr %struct.Motion, %struct.Motion* %t90, i32 0, i32 1
+  %t92 = load i8*, i8** %t91
+  %t93 = bitcast i8* %t92 to i64*
+  %t94 = load i64, i64* %t93
+  %t95 = trunc i64 %t94 to i32
+  %t96 = icmp eq i32 %t95, 0
   br label %and_end.15
 and_end.15:
-  %t98 = phi i1 [ false, %for_end.5 ], [ %t97, %and_rhs.14 ]
-  %t99 = getelementptr [5 x i8], [5 x i8]* @.str.1, i64 0, i64 0
-  %t100 = getelementptr [6 x i8], [6 x i8]* @.str.2, i64 0, i64 0
-  %t101 = select i1 %t98, i8* %t99, i8* %t100
-  %t102 = call i32 @puts(i8* %t101)
-  %t103 = load %struct.Motion*, %struct.Motion** %loc0.m
-  %t104 = getelementptr %struct.Motion, %struct.Motion* %t103, i32 0, i32 0
-  %t105 = load %struct.Vec*, %struct.Vec** %t104
-  %t106 = getelementptr %struct.Vec, %struct.Vec* %t105, i32 0, i32 0
-  %t107 = load double, double* %t106
-  %t108 = fcmp oeq double %t107, 0x407F400000000000
-  br i1 %t108, label %and_rhs.16, label %and_end.17
+  %t97 = phi i1 [ false, %for_end.5 ], [ %t96, %and_rhs.14 ]
+  %t98 = getelementptr [5 x i8], [5 x i8]* @.str.1, i64 0, i64 0
+  %t99 = getelementptr [6 x i8], [6 x i8]* @.str.2, i64 0, i64 0
+  %t100 = select i1 %t97, i8* %t98, i8* %t99
+  %t101 = call i32 @puts(i8* %t100)
+  %t102 = load %struct.Motion*, %struct.Motion** %loc0.m
+  %t103 = getelementptr %struct.Motion, %struct.Motion* %t102, i32 0, i32 0
+  %t104 = load %struct.Vec*, %struct.Vec** %t103
+  %t105 = getelementptr %struct.Vec, %struct.Vec* %t104, i32 0, i32 0
+  %t106 = load double, double* %t105
+  %t107 = fcmp oeq double %t106, 0x407F400000000000
+  br i1 %t107, label %and_rhs.16, label %and_end.17
 and_rhs.16:
-  %t109 = load %struct.Motion*, %struct.Motion** %loc0.m
-  %t110 = getelementptr %struct.Motion, %struct.Motion* %t109, i32 0, i32 0
-  %t111 = load %struct.Vec*, %struct.Vec** %t110
-  %t112 = getelementptr %struct.Vec, %struct.Vec* %t111, i32 0, i32 1
-  %t113 = load double, double* %t112
-  %t114 = fcmp oeq double %t113, 0x408F400000000000
+  %t108 = load %struct.Motion*, %struct.Motion** %loc0.m
+  %t109 = getelementptr %struct.Motion, %struct.Motion* %t108, i32 0, i32 0
+  %t110 = load %struct.Vec*, %struct.Vec** %t109
+  %t111 = getelementptr %struct.Vec, %struct.Vec* %t110, i32 0, i32 1
+  %t112 = load double, double* %t111
+  %t113 = fcmp oeq double %t112, 0x408F400000000000
   br label %and_end.17
 and_end.17:
-  %t115 = phi i1 [ false, %and_end.15 ], [ %t114, %and_rhs.16 ]
-  %t116 = getelementptr [5 x i8], [5 x i8]* @.str.1, i64 0, i64 0
-  %t117 = getelementptr [6 x i8], [6 x i8]* @.str.2, i64 0, i64 0
-  %t118 = select i1 %t115, i8* %t116, i8* %t117
-  %t119 = call i32 @puts(i8* %t118)
-  %t120 = load i32, i32* %loc2.parented
-  %t121 = getelementptr [4 x i8], [4 x i8]* @.str.3, i64 0, i64 0
-  %t122 = call i32 (i8*, ...) @printf(i8* %t121, i32 %t120)
+  %t114 = phi i1 [ false, %and_end.15 ], [ %t113, %and_rhs.16 ]
+  %t115 = getelementptr [5 x i8], [5 x i8]* @.str.1, i64 0, i64 0
+  %t116 = getelementptr [6 x i8], [6 x i8]* @.str.2, i64 0, i64 0
+  %t117 = select i1 %t114, i8* %t115, i8* %t116
+  %t118 = call i32 @puts(i8* %t117)
+  %t119 = load i32, i32* %loc2.parented
+  %t120 = getelementptr [4 x i8], [4 x i8]* @.str.3, i64 0, i64 0
+  %t121 = call i32 (i8*, ...) @printf(i8* %t120, i32 %t119)
   br label %defer.check.18
 defer.check.18:
-  %t123 = load i32, i32* %defer.2
-  %t124 = icmp sgt i32 %t123, 0
-  br i1 %t124, label %defer.run.19, label %defer.done.20
+  %t122 = load i32, i32* %defer.2
+  %t123 = icmp sgt i32 %t122, 0
+  br i1 %t123, label %defer.run.19, label %defer.done.20
 defer.run.19:
-  %t125 = sub i32 %t123, 1
-  store i32 %t125, i32* %defer.2
-  %t126 = load %struct.Tree*, %struct.Tree** %loc3.tree, align 1
+  %t124 = sub i32 %t122, 1
+  store i32 %t124, i32* %defer.2
+  %t125 = load %struct.Tree*, %struct.Tree** %loc3.tree, align 1
   store %struct.Tree* null, %struct.Tree** %loc3.tree, align 1
-  %t127 = bitcast %struct.Tree* %t126 to i8*
-  call void @__azora_free(i8* %t127)
+  %t126 = bitcast %struct.Tree* %t125 to i8*
+  call void @__azora_free(i8* %t126)
   br label %defer.check.18
 defer.done.20:
   br label %defer.check.21
 defer.check.21:
-  %t128 = load i32, i32* %defer.1
-  %t129 = icmp sgt i32 %t128, 0
-  br i1 %t129, label %defer.run.22, label %defer.done.23
+  %t127 = load i32, i32* %defer.1
+  %t128 = icmp sgt i32 %t127, 0
+  br i1 %t128, label %defer.run.22, label %defer.done.23
 defer.run.22:
-  %t130 = sub i32 %t128, 1
-  store i32 %t130, i32* %defer.1
-  %t131 = load %struct.Vec*, %struct.Vec** %loc1.kick, align 1
+  %t129 = sub i32 %t127, 1
+  store i32 %t129, i32* %defer.1
+  %t130 = load %struct.Vec*, %struct.Vec** %loc1.kick, align 1
   store %struct.Vec* null, %struct.Vec** %loc1.kick, align 1
-  %t132 = bitcast %struct.Vec* %t131 to i8*
-  call void @__azora_free(i8* %t132)
+  %t131 = bitcast %struct.Vec* %t130 to i8*
+  call void @__azora_free(i8* %t131)
   br label %defer.check.21
 defer.done.23:
   br label %defer.check.24
 defer.check.24:
-  %t133 = load i32, i32* %defer.0
-  %t134 = icmp sgt i32 %t133, 0
-  br i1 %t134, label %defer.run.25, label %defer.done.26
+  %t132 = load i32, i32* %defer.0
+  %t133 = icmp sgt i32 %t132, 0
+  br i1 %t133, label %defer.run.25, label %defer.done.26
 defer.run.25:
-  %t135 = sub i32 %t133, 1
-  store i32 %t135, i32* %defer.0
-  %t136 = load %struct.Motion*, %struct.Motion** %loc0.m, align 1
+  %t134 = sub i32 %t132, 1
+  store i32 %t134, i32* %defer.0
+  %t135 = load %struct.Motion*, %struct.Motion** %loc0.m, align 1
   store %struct.Motion* null, %struct.Motion** %loc0.m, align 1
-  %t137 = bitcast %struct.Motion* %t136 to i8*
-  call void @__azora_free(i8* %t137)
+  %t136 = bitcast %struct.Motion* %t135 to i8*
+  call void @__azora_free(i8* %t136)
   br label %defer.check.24
 defer.done.26:
   ret i32 0

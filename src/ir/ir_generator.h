@@ -36,12 +36,15 @@ struct WitnessError {
 
 struct IrGenerator {
     IrGenerator(Arena& arena, SymbolTable& table, std::vector<std::pair<IrType, OrderedSet<std::string>>> interfaceWitnesses = {},
-                OrderedSet<std::string> interfaceWitnessDispatchers = {}, OwnershipCleanup::Facts interfaceOwnership = {})
+                OrderedSet<std::string> interfaceWitnessDispatchers = {}, OwnershipCleanup::Facts interfaceOwnership = {},
+                OrderedMap<std::string, OrderedSet<int32_t>> interfaceLookedAt = {}, bool open = false)
         : arena(arena),
           table(table),
           interfaceWitnesses(std::move(interfaceWitnesses)),
           interfaceWitnessDispatchers(std::move(interfaceWitnessDispatchers)),
-          interfaceOwnership(std::move(interfaceOwnership)) {}
+          interfaceOwnership(std::move(interfaceOwnership)),
+          interfaceLookedAt(std::move(interfaceLookedAt)),
+          open(open) {}
     IrGenerator(const IrGenerator&) = delete;
     IrGenerator& operator=(const IrGenerator&) = delete;
 
@@ -53,6 +56,10 @@ struct IrGenerator {
     OrderedSet<std::string> interfaceWitnessDispatchers;
     /** What a package interface's functions do with what they are given and return. */
     OwnershipCleanup::Facts interfaceOwnership;
+    /** The spec parameters each of a package interface's functions only looks at (see SpecViews). */
+    OrderedMap<std::string, OrderedSet<int32_t>> interfaceLookedAt;
+    /** Generating packages for any program, whose code this one does not show (see SpecViews). */
+    bool open = false;
 
     /** The ownership facts of the last generate()'s functions. */
     OwnershipCleanup::Facts ownershipFacts;

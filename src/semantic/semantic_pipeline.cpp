@@ -105,6 +105,13 @@ SemanticResult analyze(Arena& arena, const Program& program, const OrderedMap<st
         if (!ctfeResult.changed) break;
     }
     result.ctfeIterations = iteration;
+    // The symbol table took the parameter and field defaults before they were folded, and
+    // a member's call or a construction fills its defaults from there: fold them as the
+    // declarations' were.
+    CtfeEvaluator recordedDefaults(arena, table);
+    recordedDefaults.seedConstants = topLevelConstants;
+    recordedDefaults.seedConstantTypes = topLevelCtfe.topLevelConstantTypes;
+    recordedDefaults.foldRecordedDefaults(currentProgram);
     if (stopAfter == Stop::Ctfe) return result;
 
     // Type resolution + inference, on the CTCE-stabilized AST.

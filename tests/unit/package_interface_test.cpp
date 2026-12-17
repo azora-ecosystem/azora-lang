@@ -372,6 +372,61 @@ func main() {
     EXPECT(noted(refused, "package interface not used", "@described"));
 }
 
+TEST(aPackAPrecompiledFunctionKeepsIsItsOwn) {
+    const LibrarySource shapes{"pkg/shapes.az", R"az(module pkg.shapes
+
+spec Shape {
+    func &.area(): Int
+}
+
+pack Tile { var count: Int }
+impl Shape for Tile {
+    func &.area(): Int = self.count
+}
+
+pack Frame { var shape: Shape }
+
+func areaOf(shape: Shape): Int = shape.area()
+func same(shape: Shape): Shape { return shape }
+func framed(shape: Shape): Frame { return Frame(take shape) }
+)az", true};
+    const std::string source = R"az(import std.io
+import pkg.shapes
+
+pack Square { var side: Int }
+impl Shape for Square {
+    func &.area(): Int = self.side * self.side
+}
+
+func main() {
+    var square = Square(3)
+    let back = same(square)
+    let frame = framed(square)
+    square.side = 4
+    println(back.area())
+    println(frame.shape.area())
+    println(areaOf(square))
+    println(same(Tile(5)).area())
+}
+)az";
+    Memory memory;
+    PackageBuild builder(memory.store(), "test", [](const LibrarySource& library) { return startsWith(library.path, "pkg/"); });
+    PackageBuild::Result first = builder.compile(source, {shapes}, 2, {}, true);
+    for (const std::string& error : first.errors) unit::failed(__FILE__, __LINE__, error);
+    EXPECT(first.outcome && noted(*first.outcome, "package interface made"));
+    const std::string& kept = memory.files.at(memory.list("").at(0) + "/" + PackageBuild::INTERFACE);
+    EXPECT_IN("\nlooks\tareaOf\t0\n", kept);
+    EXPECT(!contains(kept, "\nlooks\tsame\t"));
+    EXPECT(!contains(kept, "\nlooks\tframed\t"));
+
+    PackageBuild::Outcome second = builder.compile(source, {shapes}, 2, {}, true).outcome.value_or(PackageBuild::Outcome{});
+    EXPECT(noted(second, "package interface used"));
+    // `areaOf` is lent the square itself; the other two are given copies of it.
+    EXPECT_IN("%view0 = alloca [2 x i64]", text(second.parts));
+    EXPECT(!contains(text(second.parts), "%view1 = alloca"));
+    EXPECT_EQ("9\n9\n16\n5", run(second.parts, memory, second.link));
+}
+
 TEST(theInterfaceReadsBackAsItWasWritten) {
     Memory memory;
     build(memory, program());
