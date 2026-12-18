@@ -1,0 +1,19 @@
+import std.io
+
+spec Shape {
+    func &.area(): Int
+}
+
+pack Square { var side: Int }
+impl Shape for Square {
+    func &.area(): Int = self.side * self.side
+}
+
+pack Label { var text: String }
+
+func area(shape: Shape&): Int = shape.area()
+
+func main() {
+    let big = true
+    println(area(if big { Square(2) } else { Label("two") }))
+}

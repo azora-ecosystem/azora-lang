@@ -1,0 +1,9 @@
+module nativelib.native
+
+// A foreign function known by a name of its own, declared away from the
+// program that uses it.
+bridge .C {
+    func "byteCount" countOf(s: String): Int
+}
+
+func counted(s: String): Int = countOf(s)

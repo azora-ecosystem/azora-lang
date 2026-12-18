@@ -88,6 +88,15 @@ bool LlvmCodegen::seenThroughView(const IrType& from, const IrType& to) {
     return !irEquals(from, to) && toNamed && specDispatch.contains(toNamed->name) && fromNamed && specTypeIds.contains(fromNamed->name);
 }
 
+/**
+ * [arg] when it is a pack seen through a spec, given to [parameter], a type
+ * parameter's erased slot: the call bound the type parameter to that spec.
+ */
+const IrExprNumCast* LlvmCodegen::viewAtErased(const IrExpr& arg, const IrType& parameter) {
+    const IrExprNumCast* view = as<IrExprNumCast>(arg);
+    return view && irIs<IrTypeAny>(parameter) && seenThroughView(typeOf(view->value), view->type) ? view : nullptr;
+}
+
 /** Writes the view of [value], a pack, into the 16 bytes at [view]: its type id, then its address. */
 void LlvmCodegen::storeSpecView(const std::string& view, const std::string& value, const IrType& from) {
     std::string tidPtr = nextTmp();
@@ -115,6 +124,66 @@ std::string LlvmCodegen::emitArgument(const std::string& value, const IrType& fr
     emit("  " + view + " = bitcast [2 x i64]* " + slot + " to i8*");
     storeSpecView(view, value, from);
     return view;
+}
+
+/** [argument] for the parameter type [to], as emitArgument does; see emitBranchViews for an `if` that chooses among packs. */
+std::string LlvmCodegen::emitArgumentOf(const IrExpr& argument, const IrType& to, bool looksOnly) {
+    if (!looksOnly || !viewedInBranches(argument, to)) return emitArgument(emitExpr(argument), typeOf(argument), to, looksOnly);
+    std::string slot = emitEntrySlot("[2 x i64]");
+    std::string view = nextTmp();
+    emit("  " + view + " = bitcast [2 x i64]* " + slot + " to i8*");
+    return emitBranchViews(argument, to, view);
+}
+
+/** Whether [value] is an `if` of the spec [to] one of whose branches is a pack, which it sees through a view. */
+bool LlvmCodegen::viewedInBranches(const IrExpr& value, const IrType& to) {
+    const IrExprIfExpr* choice = as<IrExprIfExpr>(value);
+    if (!choice || !irEquals(choice->type, to)) return false;
+    for (const IrExpr* branch : {&choice->thenExpr, &choice->elseExpr}) {
+        if (seenThroughView(typeOf(*branch), to) || viewedInBranches(*branch, to)) return true;
+    }
+    return false;
+}
+
+/**
+ * [value], an `if` of the spec [to] whose branches are packs, for a callee that
+ * only looks: the branch that runs writes the view of its pack into [view], a
+ * slot of this frame, as emitArgument does for a single pack. A branch that is
+ * already of the spec is given as it is.
+ */
+std::string LlvmCodegen::emitBranchViews(const IrExpr& value, const IrType& to, const std::string& view) {
+    if (seenThroughView(typeOf(value), to)) {
+        storeSpecView(view, emitExpr(value), typeOf(value));
+        return view;
+    }
+    if (!viewedInBranches(value, to)) return coerceNumeric(emitExpr(value), typeOf(value), to);
+    const IrExprIfExpr& choice = cast<IrExprIfExpr>(value);
+    std::string cond = emitExpr(choice.condition);
+    std::string thenLabel = nextLabel("ifx_then");
+    std::string elseLabel = nextLabel("ifx_else");
+    std::string endLabel = nextLabel("ifx_end");
+    emitTerminator("  br i1 " + cond + ", label %" + thenLabel + ", label %" + elseLabel);
+    std::vector<std::pair<std::string, std::string>> incoming;
+    for (const auto& [label, branch] : {std::pair{thenLabel, &choice.thenExpr}, std::pair{elseLabel, &choice.elseExpr}}) {
+        startBlock(label);
+        std::string chosen = emitBranchViews(*branch, to, view);
+        if (terminated) continue;
+        incoming.emplace_back(chosen, currentBlock);
+        emitTerminator("  br label %" + endLabel);
+    }
+    startBlock(endLabel);
+    if (incoming.empty()) {
+        emitTerminator("  unreachable");
+        return defaultValue(to);
+    }
+    std::string tmp = nextTmp();
+    std::string arms;
+    for (size_t i = 0; i < incoming.size(); i++) {
+        if (i > 0) arms += ", ";
+        arms += "[ " + incoming[i].first + ", %" + incoming[i].second + " ]";
+    }
+    emit("  " + tmp + " = phi " + mapType(to) + " " + arms);
+    return tmp;
 }
 
 /** Coerces a [value] of IR type [from] to IR type [to]. */
@@ -352,7 +421,11 @@ std::string LlvmCodegen::emitStructCtor(const IrExprStructCtor& expr) {
     return ptr;
 }
 
-/** A slot instance: heap block `[ i8* tag, i64 p0, i64 p1, … ]`. */
+/**
+ * A slot instance: heap block `[ i8* tag, i64 p0, i64 p1, … ]`, one eight-byte
+ * cell per payload. A payload wider than its cell lives in a heap cell of its
+ * own, which the block owns, and the payload's cell holds that cell's address.
+ */
 std::string LlvmCodegen::emitSlotCtor(const IrExprStructCtor& expr) {
     std::vector<std::pair<std::string, IrType>> argVals;
     for (const IrExpr& a : expr.args) {
@@ -369,7 +442,7 @@ std::string LlvmCodegen::emitSlotCtor(const IrExprStructCtor& expr) {
     emit("  store i8* " + at(argVals, 0).first + ", i8** " + tagSlot);
     for (int64_t i = 1; i < n; i++) {
         const auto& [v, t] = at(argVals, i);
-        std::string boxed = boxToI64(v, t);
+        std::string boxed = payloadInCell(t) ? emitPayloadCell(v, t) : boxToI64(v, t);
         std::string p8 = nextTmp();
         emit("  " + p8 + " = getelementptr i8, i8* " + raw + ", i64 " + str((long long)(8LL * i)));
         std::string p = nextTmp();
@@ -379,13 +452,48 @@ std::string LlvmCodegen::emitSlotCtor(const IrExprStructCtor& expr) {
     return raw;
 }
 
+/**
+ * Whether a payload of [type] is wider than the eight bytes of its cell in a
+ * slot instance: an optional that carries a flag, a 16-byte integer, a Quad
+ * or a vector. Each is held in a heap cell of its own, as an erased slot holds
+ * a value of type parameter, so generic code reads the same layout.
+ */
+bool LlvmCodegen::payloadInCell(const IrType& type) {
+    if (isFlagged(type)) return true;
+    const IrTypeInteger* integer = irAs<IrTypeInteger>(type);
+    return (integer && integer->bits > 64) || irIs<IrTypeQuad>(type) || irIs<IrTypeVector>(type);
+}
+
+/** The byte size of an LLVM value of [type], by the getelementptr-on-null idiom. */
+std::string LlvmCodegen::emitSizeOf(const IrType& type) {
+    std::string t = mapType(type);
+    std::string end = nextTmp();
+    emit("  " + end + " = getelementptr " + t + ", " + t + "* null, i32 1");
+    std::string size = nextTmp();
+    emit("  " + size + " = ptrtoint " + t + "* " + end + " to i64");
+    return size;
+}
+
+/** [value], a payload too wide for its cell, stored in a new heap cell; the i64 is the cell's address. */
+std::string LlvmCodegen::emitPayloadCell(const std::string& value, const IrType& type) {
+    std::string t = mapType(type);
+    std::string cell = emitHeapAlloc(emitSizeOf(type));
+    std::string typed = nextTmp();
+    emit("  " + typed + " = bitcast i8* " + cell + " to " + t + "*");
+    emit("  store " + t + " " + value + ", " + t + "* " + typed + ", align 8");
+    std::string address = nextTmp();
+    emit("  " + address + " = ptrtoint i8* " + cell + " to i64");
+    return address;
+}
+
 void LlvmCodegen::registerSlotDrop(const std::string& raw, const std::vector<IrType>& payloads) {
     std::vector<size_t> owned;
     for (size_t index = 0; index < payloads.size(); index++) {
         const IrTypeNullable* nullable = irAs<IrTypeNullable>(payloads[index]);
         IrType type = nullable ? nullable->inner : payloads[index];
         const IrTypeNamed* named = irAs<IrTypeNamed>(type);
-        if (irIs<IrTypeArray>(type) ||
+        // A payload's own cell is freed as an allocation the payload owns is.
+        if (irIs<IrTypeArray>(type) || payloadInCell(payloads[index]) ||
             (named && (structDefs.contains(named->name) || specDispatch.contains(named->name) || ownedSlots.contains(named->name)))) {
             owned.push_back(index);
         }
@@ -432,11 +540,18 @@ std::string LlvmCodegen::boxToI64(const std::string& value, const IrType& type) 
         emit("  " + t + " = bitcast double " + value + " to i64");
         return t;
     }
-    if (irIs<IrTypeFloat>(type)) {
+    if (irIs<IrTypeFloat>(type) || irIs<IrTypeHalf>(type)) {
+        std::string width = irIs<IrTypeHalf>(type) ? "i16" : "i32";
         std::string b = nextTmp();
-        emit("  " + b + " = bitcast float " + value + " to i32");
+        emit("  " + b + " = bitcast " + mapType(type) + " " + value + " to " + width);
         std::string t = nextTmp();
-        emit("  " + t + " = zext i32 " + b + " to i64");
+        emit("  " + t + " = zext " + width + " " + b + " to i64");
+        return t;
+    }
+    // Unit is an i8 zero.
+    if (irIs<IrTypeUnit>(type)) {
+        std::string t = nextTmp();
+        emit("  " + t + " = zext i8 " + value + " to i64");
         return t;
     }
     // pointers (String, structs, slots)
@@ -457,10 +572,15 @@ std::string LlvmCodegen::unboxFromI64(const std::string& value, const IrType& ty
         emit("  " + t + " = bitcast i64 " + value + " to double");
         return t;
     }
-    if (irIs<IrTypeFloat>(type)) {
+    if (irIs<IrTypeFloat>(type) || irIs<IrTypeHalf>(type)) {
+        std::string width = irIs<IrTypeHalf>(type) ? "i16" : "i32";
         std::string tr = nextTmp();
-        emit("  " + tr + " = trunc i64 " + value + " to i32");
-        emit("  " + t + " = bitcast i32 " + tr + " to float");
+        emit("  " + tr + " = trunc i64 " + value + " to " + width);
+        emit("  " + t + " = bitcast " + width + " " + tr + " to " + mapType(type));
+        return t;
+    }
+    if (irIs<IrTypeUnit>(type)) {
+        emit("  " + t + " = trunc i64 " + value + " to i8");
         return t;
     }
     emit("  " + t + " = inttoptr i64 " + value + " to " + mapType(type));
@@ -471,6 +591,19 @@ std::string LlvmCodegen::unboxFromI64(const std::string& value, const IrType& ty
 std::string LlvmCodegen::emitSlotPayload(const std::string& slotPtr, int32_t index, const IrType& type) {
     std::string p8 = nextTmp();
     emit("  " + p8 + " = getelementptr i8, i8* " + slotPtr + ", i64 " + str((long long)(8LL * ((int64_t)index + 1))));
+    if (payloadInCell(type)) {
+        // The payload's cell holds the address of the payload's own cell.
+        std::string p = nextTmp();
+        emit("  " + p + " = bitcast i8* " + p8 + " to i8**");
+        std::string cell = nextTmp();
+        emit("  " + cell + " = load i8*, i8** " + p);
+        std::string t = mapType(type);
+        std::string typed = nextTmp();
+        emit("  " + typed + " = bitcast i8* " + cell + " to " + t + "*");
+        std::string value = nextTmp();
+        emit("  " + value + " = load " + t + ", " + t + "* " + typed + ", align 8");
+        return value;
+    }
     std::string p = nextTmp();
     emit("  " + p + " = bitcast i8* " + p8 + " to i64*");
     std::string raw = nextTmp();

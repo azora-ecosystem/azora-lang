@@ -246,7 +246,7 @@ void TypeResolver::resolveStmtInner(const Stmt& stmt, const IrType& returnType) 
             if (!valueType) return;
             checkEscapingValue(s.value, "is returned");
             if (!lambdaReturnTypes && !returnsBorrow) {
-                for (const Expr& branch : returnedBranches(s.value)) checkReturnedPlace(branch, valueType, s.line);
+                for (const auto& [branch, type] : typedBranches(s.value, valueType)) checkReturnedPlace(branch, type, s.line);
             }
             if (lambdaReturnTypes) {
                 // Inferring a lambda's return type - record it, skip declared-type checking.

@@ -156,6 +156,8 @@ struct IrGenerator {
     };
     /** Generated helpers by kind and type, in the order first asked for. */
     OrderedMap<std::string, StructuralHelper> structuralHelpers;
+    /** How many of [structuralHelpers] have been built. */
+    size_t structuralBuilt = 0;
     /** A generated helper for a valued enum: a case's value (toCase false) or the case a value names. */
     struct EnumValueHelper {
         std::string name;
@@ -324,14 +326,16 @@ struct IrGenerator {
     // variants.cpp
     const IrTypeNamed* variantEnumOf(const IrType& type);
     std::string typeKey(const IrType& type);
-    IrExpr variantEqual(const IrExpr& a, const IrExpr& b);
+    bool heldByValue(const IrType& held);
+    IrType comparedAs(const IrType& a, const IrType& b);
+    IrExpr valueEqual(const IrExpr& a, const IrExpr& b);
     void answerAbsent(std::vector<IrStmt>& body, const IrExpr& a, const IrExpr& b);
     IrExpr equalAs(std::vector<IrStmt>& body, const IrType& type, const IrExpr& a, const IrExpr& b, const std::string& name);
     IrExpr equalLocals(const IrType& type, const std::string& a, const std::string& b);
     std::vector<IrStmt> optionalEqualBody(const IrTypeNullable& type, const IrExpr& a, const IrExpr& b);
     std::vector<IrStmt> variantEqualBody(const IrTypeNamed& type, const IrExpr& a, const IrExpr& b);
     IrExpr casePattern(const IrExpr& pattern, const IrType& type);
-    IrStmt lowerVariantWhen(const IrExpr& scrutinee, const std::vector<IrWhenBranch>& branches, const std::optional<std::vector<IrStmt>>& elseBranch);
+    IrStmt lowerValueWhen(const IrExpr& scrutinee, const std::vector<IrWhenBranch>& branches, const std::optional<std::vector<IrStmt>>& elseBranch);
     // factories.cpp
     std::string ctorFactoryName(const std::string& typeName, int32_t arity);
     IrExpr lowerEntriesFactoryLiteral(const ExprMapLit& expr, const std::string& factoryName);
@@ -446,6 +450,7 @@ struct IrGenerator {
     IrType currentReturnType();
     IrType typeAnnotationOrNull(const TypeAnnotation& ann);
     IrExpr asPayload(const IrExpr& value, const IrType& declared);
+    IrExpr seenAsBound(const IrExpr& value, const IrType& slot, const IrType& bound);
     IrType branchJoin(const IrExpr& thenExpr, const IrExpr& elseExpr);
     bool isNumberLiteral(const IrExpr& e);
     IrExpr tupleAtSlot(const IrExpr& value, const IrType& slot);
@@ -505,6 +510,7 @@ struct IrGenerator {
     std::vector<IrExpr> descriptorArgs(const std::string& callee, const ExprCall& callExpr, const std::vector<std::string>& typeParams, const std::vector<IrExpr>& arguments);
     std::vector<IrExpr> factoryDescriptorArgs(const std::string& factory, const IrTypeNamed& target, int32_t line);
     std::vector<IrTopLevel> oneSingletonFactoryEach(const std::vector<IrTopLevel>& items);
+    size_t witnessesDescribed();
     std::vector<IrTopLevel> witnessDispatchFunctions();
     std::vector<IrTopLevel> witnessDispatchPass();
     IrTopLevel stepMoveDispatch(const std::string& name, const std::string& member, const IrType& result);

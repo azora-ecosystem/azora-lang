@@ -1,0 +1,8 @@
+module nativelib.picked
+
+// Reached only through the function the program imports.
+bridge .C {
+    func "scaled" scaledBy(n: Int): Int
+}
+
+func tripled(n: Int): Int = scaledBy(n)

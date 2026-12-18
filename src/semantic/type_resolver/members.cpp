@@ -329,9 +329,22 @@ IrType TypeResolver::resolveMethodCall(const ExprMethodCall& expr) {
                                      " payload args, got " + str((long long)expr.args.size()));
                     return IrType{};
                 }
+                // A payload owns what it holds, as a pack's field does, so a
+                // place given to one is given away with `take` or copied with
+                // `.clone()`; a payload declared `T&` or `T!` only borrows it.
+                std::string slotName = table.canonicalTypeName(id->name);
+                const TopLevelSlot* declaration = slotDeclaration(slotName);
+                const SlotVariant* declared = nullptr;
+                if (declaration) {
+                    for (const SlotVariant& v : declaration->variants) {
+                        if (v.name == expr.name) declared = &v;
+                    }
+                }
                 for (size_t i = 0; i < expr.args.size(); i++) {
                     IrType resolved = resolveContextualArgument(expr.args[i], variant->second[i]);
                     if (!resolved) return IrType{};
+                    bool borrowing = declared && i < declared->payloadTypes.size() && is<TypeRefReference>(declared->payloadTypes[i]);
+                    if (!borrowing) checkByValueTransfer(expr.args[i], resolved, expr.line, true);
                     // `Shape.Circle(2.0)` - an unsuffixed literal takes the
                     // payload's width, as it does a field's or a parameter's.
                     IrType at = adoptLiteralType(expr.args[i], resolved, variant->second[i]);

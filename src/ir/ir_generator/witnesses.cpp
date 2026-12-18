@@ -122,7 +122,8 @@ bool IrGenerator::isStructural(const IrType& type) { return irIs<IrTypeTuple>(ty
 
 /** A call to the helper that applies [kind] to a value of [type] part by part, registering it to be emitted. */
 IrExpr IrGenerator::structuralCall(StructuralKind kind, const IrType& type, const std::vector<IrExpr>& args, const IrType& result) {
-    std::string key = std::string(kindText(kind)) + ":" + typeKey(type);
+    // An optional's helper calls its type's own `==`, which may be given descriptors for the type's arguments.
+    std::string key = std::string(kindText(kind)) + ":" + (irIs<IrTypeNullable>(type) ? shown(type) : typeKey(type));
     if (!structuralHelpers.contains(key)) {
         std::string lower = kind == StructuralKind::EQUAL ? "equal" : "hash";
         structuralHelpers.set(key, StructuralHelper{"__structural_" + lower + "_" + std::to_string(structuralHelpers.size()), kind, type});
@@ -149,6 +150,7 @@ void IrGenerator::initWitnesses(const Program& program) {
     memberWitnesses.clear();
     specMemberWitnesses.clear();
     structuralHelpers.clear();
+    structuralBuilt = 0;
     for (size_t id = 0; id < interfaceWitnesses.size(); id++) {
         const auto& [type, needs] = interfaceWitnesses[id];
         witnessTypes.set(typeKey(type), type);
@@ -942,16 +944,18 @@ std::vector<IrTopLevel> IrGenerator::oneSingletonFactoryEach(const std::vector<I
  */
 std::vector<IrTopLevel> IrGenerator::witnessDispatchFunctions() {
     if (witnessDispatchers.empty()) return {};
-    auto described = [&] {
-        size_t count = witnessTypes.size() + witnessDispatchers.size();
-        for (const auto& [id, needs] : witnessNeeds) count += needs.size();
-        return count;
-    };
     while (true) {
-        size_t before = described();
+        size_t before = witnessesDescribed();
         std::vector<IrTopLevel> built = witnessDispatchPass();
-        if (described() == before) return built;
+        if (witnessesDescribed() == before) return built;
     }
+}
+
+/** How much the dispatchers describe: the types, the dispatchers called, and what each type is asked for. */
+size_t IrGenerator::witnessesDescribed() {
+    size_t count = witnessTypes.size() + witnessDispatchers.size();
+    for (const auto& [id, needs] : witnessNeeds) count += needs.size();
+    return count;
 }
 
 /** One pass of [witnessDispatchFunctions]: all are built, and those the lowered code calls are kept. */
@@ -1191,14 +1195,14 @@ IrType IrGenerator::strideOf(const IrType& type) {
 
 /**
  * `==` and `hash` for each tuple and array type a program compares or hashes,
- * and `==` for each variant enum. A helper's body may ask for another (a tuple
- * of tuples), so this runs until none is new.
+ * and `==` for each variant enum and optional type, that is not built yet. A
+ * helper's body may ask for another (a tuple of tuples), so this runs until
+ * none is new.
  */
 std::vector<IrTopLevel> IrGenerator::structuralFunctions() {
     std::vector<IrTopLevel> emitted;
-    size_t next = 0;
-    while (next < structuralHelpers.size()) {
-        StructuralHelper helper = structuralHelpers.entries[next++].second;
+    while (structuralBuilt < structuralHelpers.size()) {
+        StructuralHelper helper = structuralHelpers.entries[structuralBuilt++].second;
         emitted.push_back(structuralFunction(helper));
     }
     return emitted;

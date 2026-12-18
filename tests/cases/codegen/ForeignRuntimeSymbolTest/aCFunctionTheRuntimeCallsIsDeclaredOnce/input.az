@@ -1,0 +1,16 @@
+import std.io
+
+// C functions the runtime calls too, each declared once with the C library's
+// prototype: `strlen` has the runtime's signature, `malloc` and `free` a
+// handle where the runtime has a pointer, and every call keeps its own.
+bridge .C {
+    func strlen(s: String): Long
+    func malloc(size: Long): Long
+    func free(p: Long)
+}
+
+func main() {
+    println(strlen("abc"))
+    println("a${strlen("abc")}")
+    free(malloc(8))
+}

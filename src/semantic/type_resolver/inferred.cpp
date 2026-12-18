@@ -47,6 +47,7 @@ void TypeResolver::seedExpectedValue(const Expr& expr, const IrType& expected) {
     switch (expr.kind()) {
         case ExprKind::Grouping: seedExpectedValue(cast<ExprGrouping>(expr).expr, expected); break;
         case ExprKind::IfExpr:
+            expectedBranchTypes[&cast<ExprIfExpr>(expr)] = expected;
             seedExpectedValue(cast<ExprIfExpr>(expr).thenExpr, expected);
             seedExpectedValue(cast<ExprIfExpr>(expr).elseExpr, expected);
             break;

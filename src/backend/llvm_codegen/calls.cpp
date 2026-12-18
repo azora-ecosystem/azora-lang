@@ -224,9 +224,8 @@ std::string LlvmCodegen::emitCallValue(const IrExprCall& expr) {
         for (size_t index = 0; index < expr.args.size(); index++) {
             const IrExpr& argument = expr.args[index];
             IrType type = index < expected.size() ? expected[index] : typeOf(argument);
-            std::string emitted = emitExpr(argument);
-            bool looksOnly = seenThroughView(typeOf(argument), type) && specViews.closuresLookOnly((int32_t)index);
-            std::string value = emitArgument(emitted, typeOf(argument), type, looksOnly);
+            bool viewed = seenThroughView(typeOf(argument), type) || viewedInBranches(argument, type);
+            std::string value = emitArgumentOf(argument, type, viewed && specViews.closuresLookOnly((int32_t)index));
             callArgs += ", " + mapType(type) + " " + value;
         }
         if (irIs<IrTypeUnit>(expr.type) || irIs<IrTypeNothing>(expr.type)) {
@@ -457,11 +456,19 @@ std::string LlvmCodegen::emitCallValue(const IrExprCall& expr) {
             std::string type = mapType(paramType);
             std::string slot = asArgument(expr.name, (int32_t)i, [&] { return emitArgumentSlot(arg, paramType, writeBacks); });
             piece = type + "* " + slot;
+        } else if (!native && viewedInBranches(arg, paramType) && specViews.looksOnly(expr.name, (int32_t)i)) {
+            piece = mapType(paramType) + " " + emitArgumentOf(arg, paramType, true);
         } else {
-            std::string emitted = emitExpr(arg);
-            if (!native) qualifyConcreteOwnership(emitted, argType);
+            // A pack seen through a spec at an erased parameter is that spec's argument, then erased.
+            const IrExprNumCast* view = viewAtErased(arg, paramType);
+            const IrExpr& given = view ? view->value : arg;
+            IrType givenType = typeOf(given);
+            std::string emitted = emitExpr(given);
+            if (!native) qualifyConcreteOwnership(emitted, givenType);
             std::string value = asArgument(expr.name, (int32_t)i, [&] {
-                return emitArgument(emitted, argType, paramType, !native && specViews.looksOnly(expr.name, (int32_t)i));
+                bool looksOnly = !native && specViews.looksOnly(expr.name, (int32_t)i);
+                if (!view) return emitArgument(emitted, argType, paramType, looksOnly);
+                return coerceNumeric(emitArgument(emitted, givenType, view->type, looksOnly), view->type, paramType);
             });
             piece = (native ? nativeParameterType(paramType) : mapType(paramType)) + " " + value;
         }

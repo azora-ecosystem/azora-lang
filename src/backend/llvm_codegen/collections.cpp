@@ -228,8 +228,7 @@ std::string LlvmCodegen::emitMethodCallValue(const IrExprMethodCall& expr) {
                 const IrExpr& a = expr.args[i];
                 IrType pt = i < method->paramTypes.size() ? method->paramTypes[i] : typeOf(a);
                 std::string mapped = mapType(pt);
-                std::string value = emitExpr(a);
-                std::string coerced = emitArgument(value, typeOf(a), pt, specViews.memberLooksOnly(named->name, expr.name, (int32_t)i));
+                std::string coerced = emitArgumentOf(a, pt, specViews.memberLooksOnly(named->name, expr.name, (int32_t)i));
                 argList += ", " + mapped + " " + coerced;
             }
             std::string disp = specDispatcherName(named->name, expr.name);

@@ -22,6 +22,21 @@ void TypeResolver::checkByValueTransfer(const Expr& arg, const IrType& argType, 
                                         const std::optional<std::string>& storeInto /*= std::nullopt*/,
                                         const std::optional<std::string>& bindTo /*= std::nullopt*/, bool returned /*= false*/,
                                         bool annotated /*= false*/) {
+    Expr value = arg;
+    if (const ExprNamedArg* namedArg = as<ExprNamedArg>(arg)) {
+        value = namedArg->value;
+    } else if (const ExprGrouping* grouping = as<ExprGrouping>(arg)) {
+        value = grouping->expr;
+    }
+    // The arm taken is what the place receives, so each arm of
+    // `if c then a else b` - and of a `when`, which is a chain of them - is
+    // judged as if it were written there alone, at its own type.
+    if (is<ExprIfExpr>(value)) {
+        for (const auto& [branch, type] : typedBranches(value, argType)) {
+            checkByValueTransfer(branch, type, line, construction, storeInto, bindTo, returned, annotated);
+        }
+        return;
+    }
     bool aggregate = irIs<IrTypeArray>(argType) || irIs<IrTypeSet>(argType) || irIs<IrTypeMap>(argType);
     const IrTypeNamed* named = irAs<IrTypeNamed>(argType);
     const StructType* pack = named ? table.lookupStruct(named->name) : nullptr;
@@ -31,19 +46,6 @@ void TypeResolver::checkByValueTransfer(const Expr& arg, const IrType& argType, 
     // `std.traits` - has no conformances to judge against, and rejecting every
     // by-value argument on that basis would be nonsense.
     if (!aggregate && !table.conformsTo("Int", "Copy") && !(stores && pack && !pack->isBridge)) return;
-    Expr value = arg;
-    if (const ExprNamedArg* namedArg = as<ExprNamedArg>(arg)) {
-        value = namedArg->value;
-    } else if (const ExprGrouping* grouping = as<ExprGrouping>(arg)) {
-        value = grouping->expr;
-    }
-    // The arm taken is what the place receives, so each arm of
-    // `if c then a else b` - and of a `when`, which is a chain of them - is
-    // judged as if it were written there alone.
-    if (is<ExprIfExpr>(value)) {
-        for (const Expr& branch : returnedBranches(value)) checkByValueTransfer(branch, argType, line, construction, storeInto, bindTo, returned, annotated);
-        return;
-    }
     std::optional<std::string> place = ownedPlaceSpelling(value);
     if (!place) return;
     std::string shownType;

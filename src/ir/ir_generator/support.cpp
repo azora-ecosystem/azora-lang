@@ -160,15 +160,46 @@ IrType IrGenerator::typeAnnotationOrNull(const TypeAnnotation& ann) {
     }
 }
 
-/** [value] as the payload a variant declares for it: a concrete pack stored where a spec is declared is converted. */
+/**
+ * [value] as the payload a variant declares for it: a concrete pack stored
+ * where a spec is declared is converted, and so is a number, a vector or an
+ * optional one of another type than declared - how many bytes a payload takes
+ * is its declared type's, whatever the value given for it (`5` or `null` for an
+ * `Int?`).
+ */
 IrExpr IrGenerator::asPayload(const IrExpr& value, const IrType& declared) {
     IrExpr widened = coerceToFloat(value, declared);
+    auto bits = [](const IrType& type) {
+        return IrTypes::isInteger(type) || IrTypes::isFloat(type) || irIs<IrTypeVector>(type) || irIs<IrTypeBool>(type) || irIs<IrTypeChar>(type) ||
+               irIs<IrTypeUnit>(type);
+    };
+    const IrTypeNullable* optional = irAs<IrTypeNullable>(declared);
+    bool flagged = optional && (bits(optional->inner) || irIs<IrTypeAny>(optional->inner));
+    if ((bits(declared) || flagged) && !irEquals(typeOf(widened), declared)) {
+        return make(arena, IrExprNumCast{widened, declared});
+    }
     const IrTypeNamed* spec = irAs<IrTypeNamed>(declared);
     if (!spec) return widened;
     const IrTypeNamed* actual = irAs<IrTypeNamed>(typeOf(widened));
     if (!actual) return widened;
     if (actual->name == spec->name || !table.lookupSpec(spec->name)) return widened;
     return make(arena, IrExprNumCast{widened, declared});
+}
+
+/**
+ * [value] given to a [slot] its callee's code holds a type parameter in, where
+ * the call binds that parameter to [bound]. Generic code is erased, so a pack
+ * given where the parameter is a spec goes as the view the spec's code
+ * expects, made here, where the spec is known.
+ */
+IrExpr IrGenerator::seenAsBound(const IrExpr& value, const IrType& slot, const IrType& bound) {
+    if (!irIs<IrTypeAny>(slot)) return value;
+    const IrTypeNamed* spec = irAs<IrTypeNamed>(bound);
+    const IrTypeNamed* actual = irAs<IrTypeNamed>(typeOf(value));
+    if (!spec || !actual || actual->name == spec->name) return value;
+    const SpecSymbol* symbol = table.lookupSpec(spec->name);
+    if (!symbol || symbol->isDecorator || !table.conformsTo(actual->name, spec->name)) return value;
+    return make(arena, IrExprNumCast{value, bound});
 }
 
 /** The type an `if` expression's two branches meet at. */
@@ -185,6 +216,14 @@ IrType IrGenerator::branchJoin(const IrExpr& thenExpr, const IrExpr& elseExpr) {
     if (isNull(thenExpr) && !isNull(elseExpr)) return nullable(b);
     if (isNull(elseExpr) && !isNull(thenExpr)) return nullable(a);
     if (const IrTypeNullable* bn = irAs<IrTypeNullable>(b); !irIs<IrTypeNullable>(a) && bn && irEquals(bn->inner, a)) return b;
+    // A pack and a spec it implements meet at the spec.
+    auto implemented = [&](const IrType& pack, const IrType& spec) {
+        const IrTypeNamed* p = irAs<IrTypeNamed>(pack);
+        const IrTypeNamed* s = irAs<IrTypeNamed>(spec);
+        return p && s && p->name != s->name && table.lookupSpec(s->name) && !table.lookupSpec(p->name) && table.conformsTo(p->name, s->name);
+    };
+    if (implemented(a, b)) return b;
+    if (implemented(b, a)) return a;
     // A literal has no width of its own to insist on.
     if (isNumberLiteral(thenExpr) && !isNumberLiteral(elseExpr) && IrTypes::isNumeric(b)) return b;
     if (isNumberLiteral(elseExpr) && !isNumberLiteral(thenExpr) && IrTypes::isNumeric(a)) return a;
@@ -458,6 +497,13 @@ std::vector<IrExpr> IrGenerator::loweredFieldValues(const StructType& structType
         IrExpr held = given ? lowerExpr(source) : defaulting(field.typeRef, drops, [&] { return lowerExpr(source); });
         IrExpr lowered = coerceToFloat(held, type);
         IrExpr value = is<TypeRefReference>(field.typeRef) ? lowered : withImplicitCopy(source, lowered);
+        // So does one declared as a borrow of a type parameter: either is a pack's view where the argument is a spec.
+        int32_t bound = field.typeParamIndex;
+        if (const TypeRefNamed* named = as<TypeRefNamed>(stripRef(field.typeRef)); bound < 0 && named && named->args.empty()) {
+            auto at = std::find(structType.typeParams.begin(), structType.typeParams.end(), named->name);
+            if (at != structType.typeParams.end()) bound = (int32_t)(at - structType.typeParams.begin());
+        }
+        if (bound >= 0 && (size_t)bound < typeArgs.size()) value = seenAsBound(value, field.type, typeArgs[(size_t)bound]);
         values.push_back(value);
         bindings.set(field.name, value);
     }

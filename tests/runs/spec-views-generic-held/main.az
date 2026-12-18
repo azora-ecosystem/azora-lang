@@ -1,0 +1,82 @@
+import std.io
+
+// A pack a generic pack or function holds as a `T` the code using it binds to
+// a spec is seen through that spec, read back as it: built into one, given to
+// one of its members, stored into its field, handed to a generic function
+// that builds one, borrowed by one, and handed back as a borrow. Each view is
+// made where `T` is known, for generic code is erased. A `Copy` pack the
+// caller still has is copied first, for the holder keeps its view.
+
+spec Shape {
+    func &.area(): Int
+}
+
+pack Box {
+    var w: Int
+    var h: Int
+}
+impl Shape for Box {
+    func &.area(): Int = self.w * self.h
+}
+
+pack Dot { var r: Int }
+impl Shape for Dot {
+    func &.area(): Int = 3 * self.r * self.r
+}
+
+pack Hold<T> { var item: T }
+impl Hold<T> {
+    func &.get(): T& = self.item
+    func !.put(x: T) { self.item = take x }
+}
+
+pack Keep<T> { var last: T& }
+
+func<T> made(x: T): Hold<T> = Hold<T>(take x)
+func<T> first(x: T&, y: T&): T& = x
+
+func built(): Hold<Shape> {
+    let a = Box(2, 3)
+    return Hold<Shape>(a)
+}
+
+func viaGeneric(): Hold<Shape> {
+    let a = Box(4, 1)
+    return made<Shape>(a)
+}
+
+func given(h: Hold<Shape>!) {
+    let d = Dot(1)
+    h.put(d)
+}
+
+func stored(h: Hold<Shape>!) {
+    let a = Box(6, 1)
+    h.item = a
+}
+
+func inferred(s: Shape&, a: Box&): Int = first(s, a).area()
+
+func main() {
+    var h = built()
+    println("built ${h.get().area()}")
+    var g = viaGeneric()
+    println("through a generic function ${g.get().area()}")
+    given(g)
+    println("given to a member ${g.get().area()}")
+    stored(h)
+    println("stored ${h.get().area()}")
+    var fresh = Hold<Shape>(Dot(2))
+    fresh.put(Box(5, 5))
+    println("fresh ${fresh.get().area()}")
+
+    let a = Box(7, 1)
+    let d = Dot(3)
+    let keep = Keep<Shape>(a)
+    println("borrowed ${keep.last.area()}")
+    let picked = first<Shape>(d, a).area()
+    println("handed back ${picked}")
+    let found = inferred(d, a)
+    println("inferred ${found}")
+    println("still ${a.area()} ${d.area()}")
+}

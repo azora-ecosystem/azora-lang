@@ -67,6 +67,18 @@ var r = Shape.Rect(4, 6)
 var e = Shape.Empty
 ```
 
+A payload owns what it is given, as a pack's field does. A variable whose type
+is not `Copy` is given away with `take` or copied with `.clone()`; written alone
+it is refused, as it is when passed to a constructor:
+
+```azora
+var items: ArrayList<Int> = ArrayList()
+var t = Tree.Many(take items)   // `Tree.Many(items)` is refused
+```
+
+A payload declared as a borrow (`Of(ArrayList<Int>&)`) holds a borrow instead,
+and takes nothing.
+
 ## 3. Matching & destructuring
 
 ```azora

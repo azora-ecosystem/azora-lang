@@ -1,0 +1,6 @@
+failure
+errors:
+- line 19: one branch is a Square and another a Circle - different packs are one value only as a spec both implement, so the place the value goes must name it (for example 'fin shape: Shape = if …')
+diagnostics:
+- AZ-CMP-9000 ERROR SEMANTIC memory-main:305-360
+  one branch is a Square and another a Circle - different packs are one value only as a spec both implement, so the place the value goes must name it (for example 'fin shape: Shape = if …')

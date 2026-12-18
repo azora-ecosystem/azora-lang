@@ -1,13 +1,17 @@
-// IrGenerator: variant enums compared - `==` between two values of one, and the
-// values a `when` over one is matched against.
+// IrGenerator: values compared - `==` between two values of a variant enum, or
+// between two optional values, and the values a `when` over one is matched
+// against.
 //
 // A value of a variant enum is a block that holds its case and then its
 // payload, and two values are two blocks: their addresses say nothing. They are
 // equal when they are the same case and each part of one's payload equals the
 // other's by that part's own `==`. Like a tuple's, the comparison is a generated
-// helper (StructuralHelper), one per enum a program compares; one for an
-// optional value answers for an absent one first. An `==` the enum declares
-// itself is called instead.
+// helper (StructuralHelper), one per enum a program compares. An `==` the enum
+// declares itself is called instead.
+//
+// An optional value is the address of what it holds, or null, so two optional
+// packs, tuples or arrays are compared by a helper too, which answers for an
+// absent value first and then compares what the two hold by its own `==`.
 #include "ir/ir_generator.h"
 
 #include "frontend/ast_util.h"
@@ -58,18 +62,56 @@ std::string IrGenerator::typeKey(const IrType& type) {
 }
 
 /**
- * `a == b` for two values of one variant enum, either of them optional. None
- * for any other operands, and for two present values of an enum that declares
- * its own `==`.
+ * Whether `==` on optional values of [held] compares what two present ones
+ * hold, which their addresses do not tell: a variant enum, a pack that declares
+ * its own `==`, or a tuple or an array whose parts are compared.
  */
-IrExpr IrGenerator::variantEqual(const IrExpr& a, const IrExpr& b) {
-    const IrTypeNamed* left = variantEnumOf(typeOf(a));
-    const IrTypeNamed* right = variantEnumOf(typeOf(b));
-    if (!left || !right || left->name != right->name) return IrExpr{};
-    // A case written in place does not say the enum's type arguments; the other side does.
-    IrType type(const_cast<IrTypeNamed*>(left->args.empty() ? right : left));
-    if (irIs<IrTypeNullable>(typeOf(a)) || irIs<IrTypeNullable>(typeOf(b))) type = make(arena, IrTypeNullable{type});
-    else if (declaresEqual(*left)) return IrExpr{};
+bool IrGenerator::heldByValue(const IrType& held) {
+    return (irIs<IrTypeNamed>(held) || irIs<IrTypeTuple>(held) || irIs<IrTypeArray>(held)) && comparedByValue(held);
+}
+
+/**
+ * The type values of [a] and [b], either of them optional, are compared as,
+ * when that type compares by value (heldByValue); none when they are of
+ * different types or of a type compared otherwise.
+ */
+IrType IrGenerator::comparedAs(const IrType& a, const IrType& b) {
+    auto heldOf = [](const IrType& type) -> IrType {
+        const IrTypeNullable* nullable = irAs<IrTypeNullable>(type);
+        return nullable ? nullable->inner : type;
+    };
+    IrType left = heldOf(a);
+    IrType right = heldOf(b);
+    IrType held;
+    const IrTypeNamed* leftNamed = irAs<IrTypeNamed>(left);
+    const IrTypeNamed* rightNamed = irAs<IrTypeNamed>(right);
+    if (leftNamed && rightNamed) {
+        if (leftNamed->name != rightNamed->name) return IrType{};
+        // A value built in place does not say its type's arguments; the other side does.
+        held = leftNamed->args.empty() ? right : left;
+    } else if (irEquals(left, right)) {
+        held = left;
+    }
+    return held && heldByValue(held) ? held : IrType{};
+}
+
+/**
+ * `a == b` where it compares two values (comparedAs) and the operator does not
+ * already: two values of one variant enum, or two values either of which is
+ * optional. None for any other operands, and for two present values of an enum
+ * that declares its own `==`.
+ */
+IrExpr IrGenerator::valueEqual(const IrExpr& a, const IrExpr& b) {
+    if (isNull(a) || isNull(b)) return IrExpr{};
+    IrType held = comparedAs(typeOf(a), typeOf(b));
+    if (!held) return IrExpr{};
+    if (!irIs<IrTypeNullable>(typeOf(a)) && !irIs<IrTypeNullable>(typeOf(b))) {
+        // Two present values of any other type are compared by its own `==`, or part by part.
+        const IrTypeNamed* variant = variantEnumOf(held);
+        if (!variant || declaresEqual(*variant)) return IrExpr{};
+        return structuralCall(StructuralKind::EQUAL, held, {a, b}, IrTypes::boolean());
+    }
+    IrType type = make(arena, IrTypeNullable{held});
     return structuralCall(StructuralKind::EQUAL, type, {intoNullable(a, type), intoNullable(b, type)}, IrTypes::boolean());
 }
 
@@ -100,11 +142,8 @@ IrExpr IrGenerator::equalAs(std::vector<IrStmt>& body, const IrType& type, const
 /** Whether local [a] equals local [b], both of [type], by its `==`. */
 IrExpr IrGenerator::equalLocals(const IrType& type, const std::string& a, const std::string& b) {
     // What an optional holds is compared by its own `==`, which the bits of the optional do not tell.
-    if (const IrTypeNullable* nullable = irAs<IrTypeNullable>(type)) {
-        const IrType& held = nullable->inner;
-        if ((irIs<IrTypeNamed>(held) || irIs<IrTypeTuple>(held) || irIs<IrTypeArray>(held)) && comparedByValue(held)) {
-            return structuralCall(StructuralKind::EQUAL, type, {var(resolveName(a), type), var(resolveName(b), type)}, IrTypes::boolean());
-        }
+    if (const IrTypeNullable* nullable = irAs<IrTypeNullable>(type); nullable && heldByValue(nullable->inner)) {
+        return structuralCall(StructuralKind::EQUAL, type, {var(resolveName(a), type), var(resolveName(b), type)}, IrTypes::boolean());
     }
     return lowerExpr(make(arena, ExprBinary{make(arena, ExprIdentifier{a, 0}), TokenType::EQUAL_EQUAL, make(arena, ExprIdentifier{b, 0}), 0}));
 }
@@ -194,15 +233,20 @@ IrExpr IrGenerator::casePattern(const IrExpr& pattern, const IrType& type) {
 }
 
 /**
- * A `when` over [scrutinee], a value of a variant enum, with a pattern that is
- * another value of it: the branches are tried in turn, a case by its name and a
- * value by `==`. None when no pattern is one.
+ * A `when` over [scrutinee], a value compared by value (comparedAs) - of a
+ * variant enum, a pack with its own `==`, a tuple or an array, or an optional
+ * one - with a pattern that is another value of its type: the branches are
+ * tried in turn, a case by its name and a value by `==`. None when no pattern
+ * is one.
  */
-IrStmt IrGenerator::lowerVariantWhen(const IrExpr& scrutinee, const std::vector<IrWhenBranch>& branches,
-                                     const std::optional<std::vector<IrStmt>>& elseBranch) {
+IrStmt IrGenerator::lowerValueWhen(const IrExpr& scrutinee, const std::vector<IrWhenBranch>& branches,
+                                   const std::optional<std::vector<IrStmt>>& elseBranch) {
     IrType type = typeOf(scrutinee);
-    if (!variantEnumOf(type)) return IrStmt{};
-    auto isValue = [&](const IrExpr& pattern) { return !is<IrExprSlotPattern>(pattern) && variantEnumOf(typeOf(pattern)); };
+    IrType held = comparedAs(type, type);
+    if (!held) return IrStmt{};
+    auto isValue = [&](const IrExpr& pattern) {
+        return !is<IrExprSlotPattern>(pattern) && !isNull(pattern) && comparedAs(type, typeOf(pattern));
+    };
     bool any = false;
     for (const IrWhenBranch& branch : branches) any = any || std::any_of(branch.patterns.begin(), branch.patterns.end(), isValue);
     if (!any) return IrStmt{};
@@ -217,9 +261,11 @@ IrStmt IrGenerator::lowerVariantWhen(const IrExpr& scrutinee, const std::vector<
     auto matches = [&](const IrExpr& pattern) -> IrExpr {
         if (isNull(pattern)) return make(arena, IrExprBinary{subject, IrBinaryOp::EQ, pattern, IrTypes::boolean()});
         if (!isValue(pattern)) return pattern;  // an `is` test
-        if (IrExpr equal = variantEqual(subject, pattern)) return equal;
-        // The enum's own `==`, which the helper for an optional value calls.
-        return variantEqual(intoNullable(subject, make(arena, IrTypeNullable{type})), pattern);
+        if (IrExpr equal = valueEqual(subject, pattern)) return equal;
+        // Two present values: a tuple or an array part by part.
+        if (isStructural(held)) return structuralCall(StructuralKind::EQUAL, held, {subject, pattern}, IrTypes::boolean());
+        // The type's own `==`, which the helper for an optional value calls.
+        return valueEqual(intoNullable(subject, make(arena, IrTypeNullable{held})), pattern);
     };
     std::optional<std::vector<IrStmt>> rest = elseBranch;
     for (size_t i = branches.size(); i-- > 0;) {

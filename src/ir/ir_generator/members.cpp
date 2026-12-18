@@ -181,7 +181,9 @@ IrExpr IrGenerator::lowerExprInner(const Expr& expr) {
             IrExpr condition = lowerExpr(e.condition);
             IrExpr thenExpr = narrowing(e.condition, true, [&] { return lowerExpr(e.thenExpr); });
             IrExpr elseExpr = narrowing(e.condition, false, [&] { return lowerExpr(e.elseExpr); });
-            return make(arena, IrExprIfExpr{condition, thenExpr, elseExpr, branchJoin(thenExpr, elseExpr)});
+            // Branches that are different packs are the spec the resolver found the `if` expected to be.
+            IrType spec = table.lookupBranchSpec(e);
+            return make(arena, IrExprIfExpr{condition, thenExpr, elseExpr, spec ? spec : branchJoin(thenExpr, elseExpr)});
         }
         case ExprKind::CatchExpr: {
             const ExprCatchExpr& c = cast<ExprCatchExpr>(expr);

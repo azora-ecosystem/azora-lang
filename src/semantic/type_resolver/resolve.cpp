@@ -997,6 +997,17 @@ std::vector<Expr> TypeResolver::returnedBranches(const Expr& value) {
     return {value};
 }
 
+/** returnedBranches, each with its type: [type], the `if`'s, unless an `if` sees its branches as a spec, where each has its own. */
+std::vector<std::pair<Expr, IrType>> TypeResolver::typedBranches(const Expr& value, const IrType& type) {
+    const ExprIfExpr* i = as<ExprIfExpr>(value);
+    if (!i) return {{value, type}};
+    auto own = specBranchTypes.find(i);
+    bool seen = own != specBranchTypes.end();
+    std::vector<std::pair<Expr, IrType>> out = typedBranches(i->thenExpr, seen ? own->second.first : type);
+    appendAll(out, typedBranches(i->elseExpr, seen ? own->second.second : type));
+    return out;
+}
+
 OrderedMap<std::string, const VariableSymbol*> TypeResolver::narrowedBy(const Expr& condition, bool outcome) {
     OrderedMap<std::string, const VariableSymbol*> out;
     for (const std::string& name : OptionalNarrowing::proven(condition, outcome)) {
@@ -1223,6 +1234,19 @@ const TopLevelPack* TypeResolver::genericDeclaration(const std::string& name) {
     }
     auto found = genericDeclarations.find(name);
     return found == genericDeclarations.end() ? nullptr : found->second;
+}
+
+const TopLevelSlot* TypeResolver::slotDeclaration(const std::string& name) {
+    if (!slotDeclarationsBuilt) {
+        slotDeclarationsBuilt = true;
+        if (program) {
+            for (const TopLevel& item : program->items) {
+                if (const TopLevelSlot* slot = as<TopLevelSlot>(item)) slotDeclarations[slot->name] = slot;
+            }
+        }
+    }
+    auto found = slotDeclarations.find(name);
+    return found == slotDeclarations.end() ? nullptr : found->second;
 }
 
 }  // namespace azora

@@ -2630,13 +2630,15 @@ Value Machine::evalCall(const IrExprCall& expr) {
         if (typeName == "Bool") return value.kind() == ValueKind::Bool;
         if (typeName == "Char") return value.kind() == ValueKind::Char;
         if (value.kind() != ValueKind::Map) return false;
-        if (!dynamic) return true;
         const ValueMap& map = *value.asMap();
         const Value* type = map.findString("__type");
         const Value* tag = map.findString("__tag");
         bool typeIs = type && type->kind() == ValueKind::String && type->asString() == typeName;
         bool tagIs = tag && tag->kind() == ValueKind::String && tag->asString() == typeName;
-        return typeIs || tagIs || !type || type->isNull();
+        // A variant enum's value is the case its tag names, whatever the checker knows of its type.
+        if (tag) return typeIs || tagIs;
+        if (!dynamic) return true;
+        return typeIs || !type || type->isNull();
     };
     if (name == "__isCheck") {
         Value value = arg(args, 0);

@@ -1,0 +1,9 @@
+built 6
+through a generic function 4
+given to a member 3
+stored 6
+fresh 25
+borrowed 7
+handed back 27
+inferred 27
+still 7 27

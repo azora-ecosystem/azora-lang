@@ -1,0 +1,7 @@
+====== ir
+=== output
+1 2 1 2 2
+some
+caught
+
+

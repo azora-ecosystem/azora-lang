@@ -1,0 +1,21 @@
+import std.io
+import std.container.list
+variant enum Maybe<T> {
+    Some(value: T)
+    Nothing
+}
+variant error ReadError {
+    Bad(lines: ArrayList<Int>)
+    Empty
+}
+func<T> wrapped(x: T): Maybe<T> = Maybe.Some(x)
+func<T> inferred(x: T): Maybe<T> = .Some(x)
+func<T> copiedWrap(x: T): Maybe<T> where T: Copy = Maybe.Some(x)
+func read(n: Int): Int ?! ReadError {
+    fin l: ArrayList<Int> = ArrayList()
+    if n > 0 { return .Bad(l) }
+    return n
+}
+func main() {
+    println("made")
+}

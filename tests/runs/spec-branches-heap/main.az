@@ -1,0 +1,52 @@
+import std.io
+
+// The spec-branches/ program's looks-only calls under WebAssembly: an `if`
+// that chooses between packs boxes the one it chooses for a callee that only
+// looks, and the box goes when the call returns, so a hundred thousand rounds
+// later the heap is still the size it started at.
+
+bridge .C {
+    func heapPages(): Int
+}
+
+spec Shape {
+    func &.area(): Int
+    func &.covers(other: Shape&): Bool
+}
+
+pack Square { var side: Int }
+impl Shape for Square {
+    func &.area(): Int = self.side * self.side
+    func &.covers(other: Shape&): Bool = self.area() >= other.area()
+}
+
+pack Circle { var radius: Int }
+impl Shape for Circle {
+    func &.area(): Int = 3 * self.radius * self.radius
+    func &.covers(other: Shape&): Bool = self.area() >= other.area()
+}
+
+func lent(shape: Shape&): Int = shape.area()
+func mixed(shape: Shape&, square: Square&, yes: Bool): Int = lent(if yes { square } else { shape })
+func apply(measure: (Shape&) -> Int, square: Square&, circle: Circle&, yes: Bool): Int = measure(if yes { square } else { circle })
+
+func main() {
+    var a = Square(2)
+    var b = Circle(3)
+    var n = 0
+    fin start = heapPages()
+    for i in 0..<100000 {
+        n += lent(if i % 2 == 0 { a } else { b })
+        n += lent(when i % 3 {
+            0 -> a
+            1 -> b
+            else -> a
+        })
+        let first: Shape = a
+        if first.covers(if i % 2 == 0 { b } else { a }) { n += 1 }
+        n += mixed(b, a, i % 2 == 0)
+        n += apply({ shape: Shape& -> shape.area() + 1 }, a, b, i % 2 == 0)
+    }
+    println(n)
+    println(heapPages() == start)
+}

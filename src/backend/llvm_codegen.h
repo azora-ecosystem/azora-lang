@@ -125,6 +125,11 @@ struct LlvmCodegen {
     /** The LLVM intrinsics the vector operations call, declared once each. */
     OrderedSet<std::string> intrinsicDeclarations;
 
+    /** The declaration of each `bridge` function called by its own symbol, by symbol. */
+    std::unordered_map<std::string, std::string> bridgeDeclarations;
+    /** The C functions the runtime declares, with the C library's prototypes. */
+    std::unordered_set<std::string> runtimeDeclared;
+
     /** Outlined async/task helper functions emitted after source functions. */
     std::vector<std::string> deferredFunctions;
 
@@ -365,13 +370,20 @@ struct LlvmCodegen {
     IrType commonNumeric(const IrType& a, const IrType& b);
     int32_t integerBitWidth(const IrType& type);
     bool seenThroughView(const IrType& from, const IrType& to);
+    const IrExprNumCast* viewAtErased(const IrExpr& arg, const IrType& parameter);
     void storeSpecView(const std::string& view, const std::string& value, const IrType& from);
     std::string emitArgument(const std::string& value, const IrType& from, const IrType& to, bool looksOnly);
+    std::string emitArgumentOf(const IrExpr& argument, const IrType& to, bool looksOnly);
+    bool viewedInBranches(const IrExpr& value, const IrType& to);
+    std::string emitBranchViews(const IrExpr& value, const IrType& to, const std::string& view);
     std::string coerceNumeric(const std::string& value, const IrType& from, const IrType& to);
     std::string foreachIndexName(const std::string& elem);
     std::string indexToI64(const std::string& value, const IrType& type);
     std::string emitStructCtor(const IrExprStructCtor& expr);
     std::string emitSlotCtor(const IrExprStructCtor& expr);
+    bool payloadInCell(const IrType& type);
+    std::string emitSizeOf(const IrType& type);
+    std::string emitPayloadCell(const std::string& value, const IrType& type);
     void registerSlotDrop(const std::string& raw, const std::vector<IrType>& payloads);
     std::string boxToI64(const std::string& value, const IrType& type);
     std::string unboxFromI64(const std::string& value, const IrType& type);
@@ -547,6 +559,7 @@ struct LlvmCodegen {
     TextPiece templateText(const IrExprStringTemplate& expr);
     // runtime.cc
     std::string buildRuntimeHelpers();
+    std::string runtimeDeclaration(const std::string& declaration);
     // statements.cc
     void emitStmts(const std::vector<IrStmt>& stmts);
     void emitStmt(const IrStmt& stmt);

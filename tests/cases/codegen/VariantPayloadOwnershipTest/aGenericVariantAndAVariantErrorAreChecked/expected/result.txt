@@ -1,0 +1,26 @@
+failure
+errors:
+- line 11: cannot pass 'x' by ownership - 'T' is not Copy; transfer ownership with 'take x', or require 'where T: Copy' to copy it
+- line 12: cannot pass 'x' by ownership - 'T' is not Copy; transfer ownership with 'take x', or require 'where T: Copy' to copy it
+- line 16: cannot pass 'l' by ownership - 'ArrayList' is not Copy; transfer ownership with 'take l', or create an independent value with 'l.clone()'
+diagnostics:
+- AZ-CMP-9000 ERROR OWNERSHIP memory-main:182-183
+  cannot pass 'x' by ownership - 'T' is not Copy; transfer ownership with 'take x', or require 'where T: Copy' to copy it
+- AZ-CMP-9000 ERROR OWNERSHIP memory-main:231-232
+  cannot pass 'x' by ownership - 'T' is not Copy; transfer ownership with 'take x', or require 'where T: Copy' to copy it
+- AZ-CMP-9000 ERROR OWNERSHIP memory-main:428-429
+  cannot pass 'l' by ownership - 'ArrayList' is not Copy; transfer ownership with 'take l', or create an independent value with 'l.clone()'
+- AZ-SEM-0002 HINT SEMANTIC memory-main:200-206 "the surrounding context already supplies this type"
+  the expected type is already known; write '.Some' instead of 'Maybe.Some'
+  qualifier Maybe variant Some
+  fix use-inferred-variant-11-35 QUICK_FIX MACHINE_APPLICABLE preferred - Use inferred variant '.Some'
+  edit memory-main memory-main:200-206 "." expects "Maybe." version -
+  tags UNNECESSARY
+  suppression RedundantQualifier
+- AZ-SEM-0002 HINT SEMANTIC memory-main:309-315 "the surrounding context already supplies this type"
+  the expected type is already known; write '.Some' instead of 'Maybe.Some'
+  qualifier Maybe variant Some
+  fix use-inferred-variant-13-52 QUICK_FIX MACHINE_APPLICABLE preferred - Use inferred variant '.Some'
+  edit memory-main memory-main:309-315 "." expects "Maybe." version -
+  tags UNNECESSARY
+  suppression RedundantQualifier

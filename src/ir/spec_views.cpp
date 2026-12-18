@@ -274,9 +274,10 @@ SpecViews::SpecViews(const IrProgram& program, const OrderedMap<std::string, Ord
         }
         // A task may still run when its call has returned.
         if (f.isTask || f.isReactive || f.body.empty()) continue;
+        // A type parameter's erased slot is given a view where its call binds it to a spec.
         OrderedSet<int32_t> candidates;
         for (size_t i = 0; i < f.params.size(); i++) {
-            if (isSpec(f.params[i].second)) candidates.add((int32_t)i);
+            if (isSpec(f.params[i].second) || irIs<IrTypeAny>(f.params[i].second)) candidates.add((int32_t)i);
         }
         if (candidates.empty()) continue;
         looked.set(f.name, candidates);

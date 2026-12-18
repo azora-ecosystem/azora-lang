@@ -1,0 +1,33 @@
+import std.io
+
+// C functions the generated runtime calls too. Each is declared once, with
+// the C library's prototype, and every call here keeps the signature written
+// here: `strlen` has the runtime's own, the others take a handle where the
+// runtime passes a pointer.
+bridge .C {
+    func strlen(s: String): Long
+    func malloc(size: Long): Long
+    func realloc(p: Long, size: Long): Long
+    func memset(p: Long, value: Int, size: Long): Long
+    func memcpy(to: Long, from: Long, size: Long): Long
+    func free(p: Long)
+}
+
+func main() {
+    println(strlen("abc"))
+    println("a${strlen("abc")}")
+    fin p = realloc(malloc(8), 64)
+    memset(p, 7, 64)
+    fin q = malloc(64)
+    memcpy(q, p, 64)
+    println(p != 0 && q != 0)
+    free(p)
+    free(q)
+    // The runtime's own calls: growing, filling and copying arrays.
+    var sizes: Array<Int> = []
+    for i: Int in 0..<3 then sizes.add(i)
+    var counts: Array<Int> = .() * 4
+    var copy = counts.clone()
+    copy[0] = 9
+    println("${sizes.size} ${counts[0]} ${copy[0]}")
+}

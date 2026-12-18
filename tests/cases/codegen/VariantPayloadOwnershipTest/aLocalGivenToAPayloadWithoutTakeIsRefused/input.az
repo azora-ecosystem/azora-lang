@@ -1,0 +1,18 @@
+import std.io
+import std.container.list
+variant enum Tree {
+    Leaf(Int)
+    Many(ArrayList<Int>)
+}
+func made(): Tree {
+    var l: ArrayList<Int> = ArrayList()
+    l.add(7)
+    return Tree.Many(l)
+}
+func main() {
+    fin t = made()
+    when t {
+        Tree.Many(items) -> { println("${items.size}") }
+        Tree.Leaf(n) -> { println("${n}") }
+    }
+}

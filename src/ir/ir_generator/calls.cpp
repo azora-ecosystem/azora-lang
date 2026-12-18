@@ -259,7 +259,9 @@ IrExpr IrGenerator::lowerCall(const ExprCall& expr) {
                     }
                     if (!value) fail("'" + actualCallee + "' has no value for '" + written[i] + "'");
                     IrExpr lowered = argument(value, !slots[i], parameterIndex);
-                    callArgs.push_back(slot ? coerceToFloat(lowered, slot) : lowered);
+                    if (slot) lowered = coerceToFloat(lowered, slot);
+                    if (slot && parameterIndex < physicalCtor.params.size()) lowered = seenAsBound(lowered, physicalCtor.params[parameterIndex].second, slot);
+                    callArgs.push_back(lowered);
                 }
                 for (const IrExpr& d : ctorDescriptors(ctor.name)) callArgs.push_back(d);
                 return call(ctor.name, std::move(callArgs), ctor.returnType);
@@ -344,7 +346,10 @@ IrExpr IrGenerator::lowerCall(const ExprCall& expr) {
             if (!elemType) elemType = homogeneousVariadicType;
             if (!elemType) elemType = IrTypes::any();
             std::vector<IrExpr> rest;
-            for (size_t i = fixedCount; i < args.size(); i++) rest.push_back(tupleAtSlot(args[i], elemType));
+            for (size_t i = fixedCount; i < args.size(); i++) {
+                IrExpr element = tupleAtSlot(args[i], elemType);
+                rest.push_back(homogeneousVariadicType ? seenAsBound(element, elemType, homogeneousVariadicType) : element);
+            }
             std::optional<int64_t> restSize = hasSpread ? std::nullopt : std::optional<int64_t>((int64_t)(args.size() - fixedCount));
             effectiveArgs.push_back(make(arena, IrExprArrayLiteral{std::move(rest), make(arena, IrTypeArray{elemType, restSize})}));
         } else if (hasSpread) {
@@ -411,11 +416,13 @@ IrExpr IrGenerator::lowerCall(const ExprCall& expr) {
                 }
                 IrType slot = func->params[i].second;
                 IrType width = slot;
+                IrType bound;
                 if (stated && i < funcDecl->params.size() && !funcDecl->params[i].variadic) {
-                    IrType bound = resolveType(TypeFunctionEvaluator::resolve(arena, funcDecl->params[i].type, typeFunctions, substitutions));
+                    bound = resolveType(TypeFunctionEvaluator::resolve(arena, funcDecl->params[i].type, typeFunctions, substitutions));
                     if (IrTypes::isNumeric(bound)) width = bound;
                 }
-                displayArgs.push_back(coerceToFloat(tupleAtSlot(effectiveArgs[i], slot), width));
+                IrExpr argument = coerceToFloat(tupleAtSlot(effectiveArgs[i], slot), width);
+                displayArgs.push_back(bound ? seenAsBound(argument, slot, bound) : argument);
             }
         }
         // A bounded type parameter's descriptor follows the written arguments.

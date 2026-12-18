@@ -1,0 +1,4 @@
+success
+wasm error:
+- no WebAssembly layout for pack 'View'
+digest ast d1dd0f0ecd9cd2468797f1621667099015132c12544453e57ba3b0b302d0a9a5

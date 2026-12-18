@@ -1108,8 +1108,12 @@ void LlvmCodegen::emitWhen(const IrStmtWhen& stmt) {
         for (size_t i = 0; i < branch.patterns.size(); i++) {
             const IrExpr& pattern = branch.patterns[i];
             std::string cmp;
+            const IrExprCall* test = as<IrExprCall>(pattern);
             if (const IrExprSlotPattern* sp = as<IrExprSlotPattern>(pattern)) {
                 cmp = irIs<IrTypeNullable>(scrutIrType) ? emitHeldSlotTagCheck(scrut, sp->variantName) : emitSlotTagCheck(scrut, sp->variantName);
+            } else if (test && test->name == "__isCheck" && !isFlagged(scrutIrType)) {
+                // An `is` pattern is a test of the scrutinee, not a value to compare it with.
+                cmp = emitExpr(pattern);
             } else {
                 cmp = emitWhenEq(scrutIrType, scrutType, scrut, pattern);
             }

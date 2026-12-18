@@ -7,6 +7,16 @@
 
 namespace azora {
 
+/**
+ * [declaration], of a C function the runtime calls. The runtime's declaration
+ * is the symbol's only one: a `bridge` to the same function is not declared again.
+ */
+std::string LlvmCodegen::runtimeDeclaration(const std::string& declaration) {
+    size_t symbol = declaration.find('@') + 1;
+    runtimeDeclared.insert(declaration.substr(symbol, declaration.find('(', symbol) - symbol));
+    return declaration;
+}
+
 std::string LlvmCodegen::buildRuntimeHelpers() {
     std::string sb;
 
@@ -503,7 +513,7 @@ allocate:
         // keeps the block where it is. The 16-byte header (drop function
         // and count) moves with it.
         sb += "; runtime: append one element to a packed array buffer\n";
-        sb += "declare i8* @realloc(i8*, i64)\n";
+        sb += runtimeDeclaration("declare i8* @realloc(i8*, i64)") + "\n";
         sb += "declare i64 @llvm.ctlz.i64(i64, i1)\n";
         sb += "define i8* @__azora_array_grow(i8* %old, i64 %elemSize) {\n";
         sb += "entry:\n";

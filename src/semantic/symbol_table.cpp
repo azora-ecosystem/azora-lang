@@ -451,6 +451,11 @@ IrType SymbolTable::lookupLambdaType(const ExprLambda& lambda) const {
     return found == lambdaTypes.end() ? IrType{} : found->second;
 }
 
+IrType SymbolTable::lookupBranchSpec(const ExprIfExpr& choice) const {
+    auto found = branchSpecs.find(&choice);
+    return found == branchSpecs.end() ? IrType{} : found->second;
+}
+
 OrderedMap<std::string, CaptureMode> SymbolTable::lookupLambdaCaptures(const ExprLambda& lambda) const {
     auto found = lambdaCaptures.find(lambda.site);
     return found == lambdaCaptures.end() ? OrderedMap<std::string, CaptureMode>{} : found->second;

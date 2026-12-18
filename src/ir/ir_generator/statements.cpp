@@ -168,6 +168,7 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
             // As for an element: a field given a place of a `Copy` type gets a copy.
             IrExpr value = withImplicitCopy(
                 s.value, coerceToFloat(expecting(fieldRefOf(s.target, s.name), [&] { return lowerExpr(s.value); }), fieldType ? fieldType : IrTypes::any()));
+            if (field && fieldType) value = seenAsBound(value, field->type, fieldType);
             return make(arena, IrStmtMemberAssign{target, s.name, value});
         }
         case StmtKind::Return: {
@@ -363,7 +364,7 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
             }
             std::optional<std::vector<IrStmt>> elseBranch;
             if (s.elseBranch) elseBranch = lowerScopedBody(*s.elseBranch);
-            if (IrStmt inTurn = lowerVariantWhen(scrutinee, branches, elseBranch)) return inTurn;
+            if (IrStmt inTurn = lowerValueWhen(scrutinee, branches, elseBranch)) return inTurn;
             return make(arena, IrStmtWhen{scrutinee, std::move(branches), std::move(elseBranch)});
         }
         case StmtKind::Throw: return make(arena, IrStmtThrow{lowerExpr(cast<StmtThrow>(stmt).value)});

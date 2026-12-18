@@ -1,0 +1,3 @@
+read back 10
+through a closure 13
+still 6 3

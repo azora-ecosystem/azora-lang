@@ -1,0 +1,12 @@
+pack true false false true
+absent false false true false true
+mixed true true false
+tuple true false true true false
+array true false
+list true false true false
+tag true false true false
+when one two or three none other
+when tuple a b other
+when expression 1 0 2
+when pack same
+when tag same

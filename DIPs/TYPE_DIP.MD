@@ -88,6 +88,23 @@ combined with `&&`, `||`, `!` and parentheses.
   through it (`b.v = 1`, lending it as `b!`) reaches that value. Any other
   narrowed read is a copy, and writing through it is refused.
 
+### 2.2 Equality
+
+Two optional values are equal when both are absent, or when both are present
+and what they hold is equal by its own `==`: a pack by the `==` it declares, a
+tuple or an array part by part.
+
+```azora
+fin a: (Int, String)? = (1, "x")
+fin b: (Int, String)? = (1, "x")
+a == b              // true
+a == (1, "y")       // false
+a == null           // false
+```
+
+A `when` over a pack or a tuple matches a pattern that is a value by the same
+`==`.
+
 ## 3. Borrows
 
 ```azora

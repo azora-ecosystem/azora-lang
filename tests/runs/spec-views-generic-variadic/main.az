@@ -1,0 +1,42 @@
+import std.io
+
+// Arguments packed into a generic function's `...xs: T`, where the call binds
+// `T` to a spec, are each seen through that spec's view, made at the call,
+// where `T` is known, for generic code is erased. A `Copy` pack the caller
+// still has is copied first, for the array keeps its view.
+
+spec Shape {
+    func &.area(): Int
+}
+
+pack Box {
+    var w: Int
+    var h: Int
+}
+impl Shape for Box {
+    func &.area(): Int = self.w * self.h
+}
+
+pack Dot { var r: Int }
+impl Shape for Dot {
+    func &.area(): Int = 3 * self.r * self.r
+}
+
+func<T> all(...xs: T): Array<T> = xs
+
+func<T> total(f: (T&) -> Int, ...xs: T): Int {
+    var n = 0
+    for x in xs { n += f(x) }
+    return n
+}
+
+func main() {
+    let a = Box(2, 3)
+    let d = Dot(1)
+    var n = 0
+    for s in all<Shape>(a, d, Box(1, 1)) { n += s.area() }
+    println("read back ${n}")
+    let t = total<Shape>({ s -> s.area() }, a, d, Box(2, 2))
+    println("through a closure ${t}")
+    println("still ${a.area()} ${d.area()}")
+}

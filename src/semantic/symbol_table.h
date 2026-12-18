@@ -251,6 +251,9 @@ struct SymbolTable {
         lambdaCaptures[lambda.site] = captures;
     }
     OrderedMap<std::string, CaptureMode> lookupLambdaCaptures(const ExprLambda& lambda) const;
+    /** The spec an `if` whose branches are different packs is, each branch seen as it. */
+    void defineBranchSpec(const ExprIfExpr& choice, const IrType& spec) { branchSpecs[&choice] = spec; }
+    IrType lookupBranchSpec(const ExprIfExpr& choice) const;
 
     // -- Type aliases ------------------------------------------------------------------
     void defineAlias(const std::string& name, const TypeRef& type) { aliases.set(name, type); }
@@ -294,6 +297,7 @@ struct SymbolTable {
     std::vector<TraitConformance> conformances;
     std::unordered_map<uint64_t, IrType> lambdaTypes;
     std::unordered_map<uint64_t, OrderedMap<std::string, CaptureMode>> lambdaCaptures;
+    std::unordered_map<const ExprIfExpr*, IrType> branchSpecs;
     OrderedMap<std::string, std::shared_ptr<SlotVariants>> slots;
     /** Import aliases: alias name -> real (mangled) name. */
     OrderedMap<std::string, std::string> aliasMap;

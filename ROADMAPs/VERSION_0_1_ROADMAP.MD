@@ -375,13 +375,45 @@ Each lets a program be silently wrong. This list must be empty to ship.
   `StdCollectionLiteralExecTest/collectionLiteralsRunOnLlvm-15` and `-16`, not
   re-recorded because other unrecorded changes are in them too.
   `tests/runs/inline-defaults`.
-- ⬜ **An optional pack or tuple is compared by address in compiled code**:
-  `P? == P?` where `P` has its own `==`, and a `when` over a `P` or a tuple with
-  a value pattern; `azora run` ignores `P`'s `==` for the optional. The helper a
-  variant enum's optional payload uses would do (found 2026-12-16).
-- ⬜ **A local passed to a payload without `take` is destroyed twice natively**:
-  `return Tree.Many(l)` is accepted and crashes; `.Many(take l)` works (found
-  2026-12-16).
+- ✅ *(2026-12-19)* **An optional pack, tuple, array or list was compared by
+  address in compiled code**, and `azora run` compared an optional pack's fields
+  instead of calling its `==`: `P? == P?` and `P? == P` where `P` has its own
+  `==`, `(String, Float)?` holding `0.0` and `-0.0`, two equal
+  `ArrayList<Int>?`. A `when` statement over a pack or a tuple with a value
+  pattern went the same way. Both now compare what two present values hold by
+  its own `==` (TYPE_DIP §2.2), through the helper an optional variant enum
+  used. A generic pack whose `==` takes a descriptor gets a helper for each of
+  its type arguments, and the witness dispatchers are built again when a
+  helper asks for a type they do not describe yet. `tests/runs/optional-equality`.
+- ⬜ **Two instances of a generic pack whose `==` takes a descriptor share it
+  through a type parameter**: with `Tag<Int>?` and `Tag<String>?` both compared
+  in `func <T> same(a: T?, b: T?)`, compiled code compares one with the other's
+  descriptor, which gives a wrong answer or a crash; `azora run` is right. The
+  witness key drops the pack's type arguments (found 2026-12-19).
+- ✅ *(2026-12-19)* **A local passed to a payload without `take` was destroyed
+  twice natively**: `return Tree.Many(l)` was accepted, and both the payload and
+  the local destroyed the list (found 2026-12-16). A case's payload owns what it
+  is given, as a pack's field does, so a place given to one is refused as a
+  constructor's argument is: "cannot pass 'l' by ownership - 'ArrayList' is not
+  Copy; transfer ownership with 'take l', or create an independent value with
+  'l.clone()'". That holds for `Tree.Many(l)`, `.Many(l)`, named payloads,
+  generic variant enums (a `T` needs `take` or `where T: Copy`) and `variant
+  error`s; a payload declared `T&` or `T!` only borrows, and is not checked.
+  `tests/runs/variant-equality` now writes `.Some(take value)`.
+  `codegen/VariantPayloadOwnershipTest`, `tests/runs/variant-payload-take`.
+- ⬜ **A payload declared as a borrow destroys what it borrows**: with
+  `Of(ArrayList<Int>&)`, `View.Of(l)` frees `l` when the view goes - a use after
+  free natively, "Cannot index into null" in `azora run` (found 2026-12-19).
+- ⬜ **A variant enum value that is only borrowed is never destroyed natively**:
+  `size(made().&)` leaks the value, where a pack's is freed and `fin t =
+  made()` frees it too (found 2026-12-19).
+- ⬜ **A caught `variant error` leaks its payload natively**: `return .Bad(take
+  l)` caught by `catch { e -> … }` never destroys the list (found 2026-12-19).
+- ⬜ **A generic variant enum cannot be built at a concrete type**:
+  `Maybe.Some(3)` where a `Maybe<Int>` is expected says "expected T, got Int";
+  only a generic function's own `T` is accepted, and a payload bound by a
+  `when` stays a `T` (`value.size` is "no member 'size' on pack T") (found
+  2026-12-19).
 - ⬜ **A payload wider than 8 bytes does not compile natively**: `Int?`, `Quad`,
   a SIMD vector and `Unit` give invalid LLVM, and a `Cent` is cut to 64 bits
   (found 2026-12-16).
@@ -656,7 +688,9 @@ Each lets a program be silently wrong. This list must be empty to ship.
 - ⬜ **Other text has no owner and leaks**, since a `String` is `Copy` and
   shares its pointer (M3: native `String`s freed). Measured 2026-12-16, 1000
   rounds: text handed straight to a function, a `.length` or an `==`
-  (`f("x${i}")`), returned by a function, stored in a field, assigned over
+  (`f("x${i}")`), returned by a function, stored in a field, added to an
+  `Array<String>` (measured 2026-12-18; 1000 adds: 999 blocks, the last stays
+  reachable), assigned over
   (`s = s + "y"`), or bound inside a closure; also the digits of a printed
   `Cent` or `UCent` natively. A `throw` or a failing call leaves a block
   without freeing its text.
@@ -724,12 +758,45 @@ Each lets a program be silently wrong. This list must be empty to ship.
   call is never reached. A package that declares a spec for its users to
   implement therefore gets no interface and is compiled with every program
   (found 2026-12-17).
-- ⬜ **A pack given to a generic parameter whose `T` is a spec is not seen
-  through it in compiled code**: `each<Shape>(a, { s -> s.area() })` is 0
-  natively and traps on WebAssembly (found 2026-12-16).
-- ⬜ **An `if` of two packs that share a spec takes its first branch's type in
-  compiled code**: `area(if big { square } else { circle })` reads the circle
-  as a square; `azora run` is right (found 2026-12-16).
+- ✅ *(2026-12-18)* **A pack given to a generic parameter whose `T` is a spec
+  was not seen through it in compiled code**: `each<Shape>(a, { s -> s.area()
+  })` was 0 natively, and a `Hold<Shape>` built from a pack crashed natively
+  and trapped on WebAssembly (found 2026-12-16). Generic code is erased, so the pack
+  reached it bare where the spec's code reads a `{ type, address }` view. The
+  call, where `T` is known, now makes the view: for a function's or
+  constructor's argument, a member's, a value stored into a `T` field and each
+  argument of `...xs: T`, whether `T` is written or inferred. `SpecViews`
+  judges the erased parameter as it judges a spec parameter: a view the callee
+  only looks at is a slot of the caller's frame, and a `Copy` pack the caller
+  still holds is copied for a view that may be kept. `tests/runs/spec-views-generic`
+  (leak checker), `spec-views-generic-held` (WebAssembly),
+  `spec-views-generic-variadic`. On WebAssembly `each<Shape>(…)` still traps,
+  since its closure is called through `(T&) -> Int`: that belongs to the
+  closure entry below ("A closure with a 16-byte parameter or result…").
+- ✅ *(2026-12-18)* **An `if` of two packs that share a spec takes its first
+  branch's type in compiled code**: `area(if big { square } else { circle })`
+  read the circle as a square natively and on WebAssembly. An `if`, and a
+  `when` (a chain of them), is now the spec the place its value goes to names
+  (an argument, a member's or a closure's, `let`/`fin`, a return or `=` body,
+  a field), each branch seen as that spec, and the ownership of each branch is
+  judged at its own type. A callee that only looks gets one view for whichever
+  branch runs, so nothing is boxed for it or left behind. Where nothing names
+  a spec, two different packs are an error that asks for one, as a literal's
+  elements are (GTC DIP §5.6, Generics DIP §9.3). `tests/runs/spec-branches`
+  (leak checker), `tests/runs/spec-branches-heap` (WebAssembly heap),
+  `SpecBranchTest`.
+- ⬜ **A pack built in a branch of an `if` lent to a call leaks natively**:
+  `lent(if c { Square(1) } else { a })` never frees the `Square(1)`, with one
+  pack type too (found 2026-12-18).
+- ⬜ **Assigning a field of spec type leaks the value it replaces** natively:
+  `frame.shape = Circle(i)` (found 2026-12-18).
+- ⬜ **A member called on a returned spec value leaks it** natively:
+  `pick(i).area()` where `pick` returns a `Shape`; `let p = pick(i)` and then
+  `p.area()` does not (found 2026-12-18).
+- ⬜ **A borrowed pack cannot initialise a local of optional spec type**:
+  `let u: Shape? = a` with `a: Square&` is refused as a type mismatch, though
+  `let u: Shape = a` and `let u: Shape? = if c { a } else { b }` are accepted
+  (found 2026-12-18).
 - ⬜ **WebAssembly never destroys a buffer's elements**, so lists and maps
   of owned values grow the heap for any element type (`HashMap<Int, Pt>`
   too). Neither does it free other call temporaries (packs and arrays lent to
@@ -891,6 +958,13 @@ Each lets a program be silently wrong. This list must be empty to ship.
   §21.2: "calling convention differs by argument" requires specialization),
   the fix is an adapter where a closure over a 16-byte type becomes an erased
   function value, the way `dyn` thunks already convert operands.
+  *(2026-12-18: on WebAssembly any closure whose parameters differ from the
+  erased ones traps, both ways. `func<T> apply(x: T&, f: (T&) -> Int): Int =
+  f(x)` traps on `apply<Int>(3, { v -> v + 1 })`: the closure takes an `i32`,
+  `apply` passes the erased `i64`. A generic closure, whose `x: T&` is an
+  `i64`, traps when generic code hands it to a caller that calls it as
+  `(Shape&) -> Int`, with an `i32`. This keeps `each<Shape>(a, { s -> s.area()
+  })` off WebAssembly.)*
 - ⬜ **The backends print a `Double` differently.** `0.1 * 3.0` prints
   `0.30000000000000004` on the interpreter, `0.3` on LLVM and WebAssembly;
   `1.0 / 3.0` prints `0.3333333333333333`, `0.333333` and `0.333333333333333`.

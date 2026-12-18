@@ -162,10 +162,12 @@ std::string WasmCodegen::emitCall(const IrExprCall& expr, bool cellResult) {
         std::vector<std::string> lent;
         for (size_t i = 0; i < expr.args.size(); i++) {
             IrType from = typeOf(expr.args[i]);
-            std::string value = emitExpr(expr.args[i]);
+            std::string value;
             if (i < declared.size()) {
-                bool looksOnly = seenThroughView(from, declared[i]) && specViews.closuresLookOnly((int32_t)i);
-                value = emitArgument(value, from, declared[i], looksOnly, lent);
+                bool viewed = seenThroughView(from, declared[i]) || viewedInBranches(expr.args[i], declared[i]);
+                value = emitArgumentOf(expr.args[i], declared[i], viewed && specViews.closuresLookOnly((int32_t)i), lent);
+            } else {
+                value = emitExpr(expr.args[i]);
             }
             if (i > 0) args += " ";
             args += value;
@@ -237,16 +239,22 @@ std::string WasmCodegen::emitCall(const IrExprCall& expr, bool cellResult) {
     std::string args;
     for (size_t i = 0; i < expr.args.size(); i++) {
         const IrExpr& arg = expr.args[i];
-        std::string emitted = emitExpr(arg);
+        const IrType* param = declared != nullptr && i < declared->size() ? &(*declared)[i] : nullptr;
+        // A pack seen through a spec at an erased parameter is that spec's argument, then erased.
+        const IrExprNumCast* view = param ? viewAtErased(arg, *param) : nullptr;
+        // An `if` choosing among packs makes the view of the one it chooses.
+        bool branchViews = param && !view && viewedInBranches(arg, *param) && specViews.looksOnly(expr.name, (int32_t)i);
+        std::string emitted = branchViews ? emitArgumentOf(arg, *param, true, lent) : emitExpr(view ? view->value : arg);
         if (isLentCell(arg, expr.type)) {
             std::string cell = newTemp("i64");
             lentCells.push_back(cell);
             emitted = "(local.tee " + cell + " " + emitted + ")";
         }
-        if (declared != nullptr && i < declared->size()) {
-            const IrType& param = (*declared)[i];
+        if (param && !branchViews) {
             emitted = asArgument(expr.name, (int32_t)i, [&] {
-                return emitArgument(emitted, typeOf(arg), param, specViews.looksOnly(expr.name, (int32_t)i), lent);
+                bool looksOnly = specViews.looksOnly(expr.name, (int32_t)i);
+                if (!view) return emitArgument(emitted, typeOf(arg), *param, looksOnly, lent);
+                return coerceWasm(emitArgument(emitted, typeOf(view->value), view->type, looksOnly, lent), view->type, *param);
             });
         }
         if (i > 0) args += " ";

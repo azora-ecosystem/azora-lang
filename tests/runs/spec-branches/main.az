@@ -1,0 +1,93 @@
+import std.io
+
+// An `if` whose branches are different packs is a value of the spec the place
+// it goes to names, each branch seen as that spec: as an argument, through a
+// `when`, nested, bound with `let`, returned, stored in a field, and handed to
+// a callee that keeps it. Each pack is read as its own type, and none is
+// destroyed twice or left behind.
+
+spec Shape {
+    func &.area(): Int
+    func &.covers(other: Shape&): Bool
+}
+
+pack Square { var side: Int }
+impl Shape for Square {
+    func &.area(): Int = self.side * self.side
+    func &.covers(other: Shape&): Bool = self.area() >= other.area()
+}
+
+pack Circle { var radius: Int }
+impl Shape for Circle {
+    func &.area(): Int = 3 * self.radius * self.radius
+    func &.covers(other: Shape&): Bool = self.area() >= other.area()
+}
+
+pack Frame { var shape: Shape }
+pack Shelf { var held: Frame }
+impl Shelf {
+    func !.keep(shape: Shape) { self.held = Frame(take shape) }
+}
+
+func lent(shape: Shape&): Int = shape.area()
+func same(shape: Shape): Shape { return shape }
+func either(first: Shape, second: Shape, yes: Bool): Shape {
+    if yes { return first }
+    return second
+}
+func picked(i: Int): Shape = if i % 2 == 0 { Square(i % 7) } else { Circle(i % 7) }
+func returned(i: Int): Shape {
+    return if i % 2 == 0 { Square(i % 7) } else { Circle(i % 7) }
+}
+func chosen(yes: Bool, a: Square&, b: Circle&): Shape = if yes { a } else { b }
+func mixed(shape: Shape&, square: Square&, yes: Bool): Int = lent(if yes { square } else { shape })
+func apply(measure: (Shape&) -> Int, square: Square&, circle: Circle&, yes: Bool): Int = measure(if yes { square } else { circle })
+
+func looked(i: Int, a: Square&, b: Circle&): Int {
+    var n = lent(if i % 2 == 0 { a } else { b })
+    n += lent(when i % 3 {
+        0 -> a
+        1 -> b
+        else -> a
+    })
+    n += lent(if i % 3 == 0 { a } else if i % 3 == 1 { b } else { a })
+    let first: Shape = a
+    if first.covers(if i % 2 == 0 { b } else { a }) { n += 1000 }
+    n += mixed(b, a, i % 2 == 0)
+    n += apply({ shape: Shape& -> shape.area() + 1 }, a, b, i % 2 == 0)
+    return n
+}
+
+func bound(i: Int, a: Square&, b: Circle&): Int {
+    let s: Shape = if i % 2 == 0 { a } else { b }
+    fin t: Shape = if i % 2 == 0 { Square(i % 7) } else { Circle(i % 7) }
+    let u: Shape? = if i % 2 == 0 { a } else { b }
+    var n = s.area() + t.area()
+    if u != null { n += u.area() }
+    let p = picked(i)
+    let r = returned(i)
+    let c = chosen(i % 2 == 0, a, b)
+    return n + p.area() + r.area() + c.area()
+}
+
+func kept(i: Int, a: Square&, b: Circle&, shelf: Shelf!): Int {
+    let k = same(if i % 2 == 0 { a } else { b })
+    let e = either(if i % 2 == 0 { a } else { b }, if i % 2 == 0 { b } else { a }, i % 3 == 0)
+    shelf.keep(if i % 2 == 0 { a } else { b })
+    let frame = Frame(if i % 2 == 0 { Square(i % 7) } else { Circle(i % 7) })
+    return frame.shape.area() + k.area() + e.area() + shelf.held.shape.area()
+}
+
+func main() {
+    var a = Square(2)
+    var b = Circle(3)
+    var shelf = Shelf(Frame(Square(1)))
+    for i in 0..<4 {
+        println("${looked(i, a, b)} ${bound(i, a, b)} ${kept(i, a, b, shelf)}")
+    }
+    var total = 0
+    for i in 0..<1000 { total += looked(i, a, b) + bound(i, a, b) + kept(i, a, b, shelf) }
+    shelf.keep(if total > 0 { a } else { b })
+    a.side = 5
+    println("${total} ${a.area()} ${b.area()} ${shelf.held.shape.area()}")
+}

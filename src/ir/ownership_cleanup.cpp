@@ -107,6 +107,14 @@ struct Context {
         return pack && spec && fields.contains(pack->name) && specs.contains(spec->name);
     }
 
+    /** Whether [value] reaches [parameter], a spec, through views: it is a pack, or an `if` of the spec choosing among packs. */
+    bool seenThroughView(const IrExpr& value, const IrType& parameter) const {
+        if (seenThroughView(typeOf(value), parameter)) return true;
+        const IrExprIfExpr* choice = as<IrExprIfExpr>(value);
+        return choice && irEquals(choice->type, parameter) &&
+               (seenThroughView(choice->thenExpr, parameter) || seenThroughView(choice->elseExpr, parameter));
+    }
+
     /** A function that implements [member] of [spec], a type with members called through it; none for any other type. */
     const IrFunction* implementer(const IrType& spec, const std::string& member) const {
         const IrTypeNamed* named = irAs<IrTypeNamed>(spec);
@@ -124,11 +132,11 @@ struct Context {
      * Whether [member] of [spec], given a pack of [type] by value as its
      * argument [index], may keep the view it sees it through.
      */
-    bool memberKeepsView(const IrType& spec, const std::string& member, int32_t index, const IrType& type) const {
+    bool memberKeepsView(const IrType& spec, const std::string& member, int32_t index, const IrExpr& argument) const {
         // An implementer's function takes the pack before the member's own arguments.
         const IrFunction* function = implementer(spec, member);
         if (!function || function->refParams.contains(index + 1) || index + 1 >= (int32_t)function->params.size()) return false;
-        return seenThroughView(type, function->params[(size_t)index + 1].second) &&
+        return seenThroughView(argument, function->params[(size_t)index + 1].second) &&
                !views->memberLooksOnly(irCast<IrTypeNamed>(spec).name, member, index);
     }
 
@@ -1315,6 +1323,15 @@ struct Body {
                     IrExpr argument = expression(c.args[i], c.name == "async" || c.name == "__launch");
                     IrType parameter = callee && i < callee->params.size() ? callee->params[i].second : IrType{};
                     int32_t at = (int32_t)i;
+                    // A pack seen through a spec at an erased parameter (the call binds its type
+                    // parameter to the spec) is given as to a parameter of that spec, then seen again.
+                    IrType seenAs;
+                    if (const IrExprNumCast* view = as<IrExprNumCast>(argument);
+                        view && parameter && erased(parameter) && context.seenThroughView(typeOf(view->value), view->type)) {
+                        seenAs = view->type;
+                        parameter = view->type;
+                        argument = view->value;
+                    }
                     IrType argumentType = typeOf(argument);
                     if (!callee) {
                         args.push_back(argument);
@@ -1341,7 +1358,7 @@ struct Body {
                         } else {
                             args.push_back(call("__temporary", {cell}, parameter));
                         }
-                    } else if (parameter && context.seenThroughView(argumentType, parameter) && !context.views->looksOnly(c.name, at)) {
+                    } else if (parameter && context.seenThroughView(argument, parameter) && !context.views->looksOnly(c.name, at)) {
                         // A task's result is no sign of what it will hand back.
                         bool handedBack = orEmpty(context.returnedOnly, c.name).contains(at) && !callee->isTask;
                         args.push_back(givenToView(argument, parameter, handedBack));
@@ -1359,6 +1376,7 @@ struct Body {
                     } else {
                         args.push_back(argument);
                     }
+                    if (seenAs && !irEquals(typeOf(args.back()), seenAs)) args.back() = make(arena, IrExprNumCast{args.back(), seenAs});
                 }
                 c.args = std::move(args);
                 if (c.receiver) c.receiver = expression(c.receiver);
@@ -1397,7 +1415,7 @@ struct Body {
                 for (size_t i = 0; i < c.args.size(); i++) {
                     IrExpr argument = copyCallablePlace(expression(c.args[i]));
                     if (storing) argument = isolatedPlace(argument);
-                    else if (context.memberKeepsView(typeOf(c.target), c.name, (int32_t)i, typeOf(argument))) argument = ownPack(argument);
+                    else if (context.memberKeepsView(typeOf(c.target), c.name, (int32_t)i, argument)) argument = ownPack(argument);
                     c.args[i] = argument;
                 }
                 return make(arena, std::move(c));
@@ -1591,6 +1609,11 @@ struct Body {
 
     /** [value] as an independent copy when it names a `Copy` value something else already owns. */
     IrExpr isolatedPlace(const IrExpr& value) {
+        // A pack seen through a spec is seen through one of its own.
+        if (const IrExprNumCast* view = as<IrExprNumCast>(value); view && context.seenThroughView(typeOf(view->value), view->type)) {
+            IrExpr pack = isolatedPlace(view->value);
+            return same(pack, view->value) ? value : make(arena, IrExprNumCast{pack, view->type});
+        }
         if ((is<IrExprVar>(value) || is<IrExprMember>(value) || is<IrExprIndex>(value)) && context.copied(typeOf(value))) {
             return call("__isolated", {value}, typeOf(value));
         }
@@ -1623,13 +1646,17 @@ struct Body {
 
     /** [value], a pack, as one nothing else owns: a copy of a `Copy` one that is something else's. */
     IrExpr ownPack(const IrExpr& value) {
-        if (!context.copied(typeOf(value))) return value;
+        // Each branch is a pack of its own, even where the `if` is the spec they are seen as.
         if (const IrExprIfExpr* e = as<IrExprIfExpr>(value)) {
+            IrExpr thenExpr = ownPack(e->thenExpr);
+            IrExpr elseExpr = ownPack(e->elseExpr);
+            if (same(thenExpr, e->thenExpr) && same(elseExpr, e->elseExpr)) return value;
             IrExprIfExpr c = *e;
-            c.thenExpr = ownPack(e->thenExpr);
-            c.elseExpr = ownPack(e->elseExpr);
+            c.thenExpr = thenExpr;
+            c.elseExpr = elseExpr;
             return make(arena, std::move(c));
         }
+        if (!context.copied(typeOf(value))) return value;
         if (const IrExprCatchExpr* e = as<IrExprCatchExpr>(value)) {
             IrExprCatchExpr c = *e;
             c.expr = ownPack(e->expr);
@@ -1646,8 +1673,16 @@ struct Body {
      */
     IrExpr givenToView(const IrExpr& argument, const IrType& spec, bool handedBack) {
         IrExpr pack = ownPack(argument);
-        if (!handedBack || !(context.copied(typeOf(pack)) || freshArgument(pack))) return pack;
+        if (!handedBack || !ownedPacks(pack, spec)) return pack;
         return call("__temporaryUnlessReturned", {make(arena, IrExprNumCast{pack, spec})}, spec);
+    }
+
+    /** Whether [value], given as [spec], is packs the call site made its own: a copy or a new one, or an `if` choosing among such. */
+    bool ownedPacks(const IrExpr& value, const IrType& spec) {
+        if (const IrExprIfExpr* e = as<IrExprIfExpr>(value); e && irEquals(e->type, spec)) {
+            return ownedPacks(e->thenExpr, spec) && ownedPacks(e->elseExpr, spec);
+        }
+        return context.copied(typeOf(value)) || freshArgument(value);
     }
 
     /** An erased field (`T`, `Array<T>` of an erased `T`) owns by a type the body cannot name. */

@@ -1,0 +1,6 @@
+borrowed 600
+built 20
+handed on 6
+inferred 63
+by value 21
+still 9 12

@@ -415,6 +415,40 @@ IrType TypeResolver::joinExpressionTypes(const IrType& first, const IrType& seco
     return first;
 }
 
+/**
+ * The type the branches of [choice], of types [first] and [second], meet at.
+ * Two different packs are one value only as a spec both implement, and the
+ * place the value lands in must name it, as it must for a literal's elements
+ * (GTC DIP §5.6; Generics DIP §9.3): each branch is then seen as that spec.
+ */
+IrType TypeResolver::joinBranches(const ExprIfExpr& choice, const IrType& first, const IrType& second) {
+    const IrTypeNamed* a = irAs<IrTypeNamed>(first);
+    const IrTypeNamed* b = irAs<IrTypeNamed>(second);
+    auto pack = [&](const IrTypeNamed* type) { return type && table.lookupStruct(type->name) && !table.lookupSpec(type->name); };
+    auto packOrSpec = [&](const IrTypeNamed* type) { return pack(type) || (type && table.lookupSpec(type->name)); };
+    // A pack and a spec, or two packs: each branch may be seen as a spec.
+    if (!packOrSpec(a) || !packOrSpec(b) || a->name == b->name || (!pack(a) && !pack(b))) {
+        return joinExpressionTypes(first, second, choice.line, "if");
+    }
+    IrType expected;
+    if (auto found = expectedBranchTypes.find(&choice); found != expectedBranchTypes.end()) expected = found->second;
+    if (const IrTypeNullable* nullable = irAs<IrTypeNullable>(expected)) expected = nullable->inner;
+    const IrTypeNamed* spec = irAs<IrTypeNamed>(expected);
+    bool specExpected = spec && table.lookupSpec(spec->name);
+    if (specExpected && isCompatible(expected, first) && isCompatible(expected, second)) {
+        table.defineBranchSpec(choice, expected);
+        specBranchTypes[&choice] = {first, second};
+        return expected;
+    }
+    if (!pack(a) || !pack(b)) return joinExpressionTypes(first, second, choice.line, "if");
+    // A branch that is not the spec is the one the place reports.
+    if (specExpected) return isCompatible(expected, first) ? second : first;
+    errors.push_back("line " + str(choice.line) + ": one branch is a " + shown(first) + " and another a " + shown(second) +
+                     " - different packs are one value only as a spec both implement, so the place the value goes must name it "
+                     "(for example 'fin shape: Shape = if …')");
+    return first;
+}
+
 IrType TypeResolver::unwrapNullableNumeric(const IrType& t) {
     const IrTypeNullable* nullable = irAs<IrTypeNullable>(t);
     return nullable && IrTypes::isNumeric(nullable->inner) ? nullable->inner : t;

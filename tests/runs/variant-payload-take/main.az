@@ -1,0 +1,60 @@
+import std.io
+import std.container.list
+
+// A payload owns what it holds, as a pack's field does: a local given to a
+// case is given away with `take`, or copied with `.clone()`, and the variant
+// value then destroys it once, when the value itself goes.
+
+variant enum Tree {
+    Leaf(Int)
+    Many(ArrayList<Int>)
+    Named(label: String, items: ArrayList<Int>)
+}
+func size(t: Tree&): Int {
+    return when t {
+        Tree.Many(items) -> items.size
+        Tree.Named(label, items) -> items.size
+        Tree.Leaf(n) -> n
+    }
+}
+func made(): Tree {
+    var l: ArrayList<Int> = ArrayList()
+    l.add(7)
+    return Tree.Many(take l)
+}
+func shorthand(): Tree {
+    var l: ArrayList<Int> = ArrayList()
+    l.add(1)
+    l.add(2)
+    return .Many(take l)
+}
+func named(): Tree {
+    var l: ArrayList<Int> = ArrayList()
+    l.add(3)
+    return .Named(label: "a", items: take l)
+}
+func fromParameter(l: ArrayList<Int>): Tree = .Many(take l)
+func cloned(l: ArrayList<Int>&): Int {
+    fin t = Tree.Many(l.clone())
+    return size(t.&)
+}
+func main() {
+    fin t = made()
+    when t {
+        Tree.Many(items) -> { println("${items.size}") }
+        Tree.Named(label, items) -> { println("${label} ${items.size}") }
+        Tree.Leaf(n) -> { println("${n}") }
+    }
+    var kept: ArrayList<Int> = ArrayList()
+    kept.add(4)
+    kept.add(5)
+    fin s = shorthand()
+    fin n = named()
+    println("${size(s.&)} ${size(n.&)} ${cloned(kept.&)} ${kept.size}")
+    fin given = fromParameter(take kept)
+    println(size(given.&))
+    for i: Int in 0..<3 {
+        fin each = made()
+        println(size(each.&) + i)
+    }
+}

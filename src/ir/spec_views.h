@@ -1,8 +1,10 @@
 // Which spec parameters a function only looks at. A pack given to a parameter
 // of spec type is seen through a view the call site makes: the pack's type id
-// and its address. A callee that only calls members through the view is done
-// with it when it returns, and the call site takes it back then; one that may
-// keep it, hand it back or read it later keeps it. The answer is conservative.
+// and its address. So is one given to a type parameter's erased slot where the
+// call binds the type parameter to a spec. A callee that only calls members
+// through the view is done with it when it returns, and the call site takes it
+// back then; one that may keep it, hand it back or read it later keeps it. The
+// answer is conservative.
 #pragma once
 
 #include "base/ordered.h"

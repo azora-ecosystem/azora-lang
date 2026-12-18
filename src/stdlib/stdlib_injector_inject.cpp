@@ -99,10 +99,11 @@ std::string StdlibInjector::itemIdentity(const TopLevel& item) {
             return "impl:" + (impl.declaringModule ? *impl.declaringModule : std::string()) + ":" + impl.typeName + ":" +
                    (impl.traitName ? *impl.traitName : std::string()) + ":" + str(impl.line) + ":" + str(impl.column);
         }
+        // Its functions by symbol: a name of their own is another identity (itemIdentities).
         case TopLevelKind::Bridge: {
             const TopLevelBridge& bridge = cast<TopLevelBridge>(item);
             std::vector<std::string> funcs;
-            for (const BridgeSig& f : bridge.funcs) funcs.push_back(f.localName ? *f.localName : f.name);
+            for (const BridgeSig& f : bridge.funcs) funcs.push_back(f.name);
             std::vector<std::string> values;
             for (const BridgeValue& v : bridge.values) values.push_back(v.name);
             return "bridge:" + bridge.target + ":" + join(funcs, ",") + ":" + join(values, ",");
@@ -110,6 +111,22 @@ std::string StdlibInjector::itemIdentity(const TopLevel& item) {
         // The canonical text: equal exactly when the items are.
         default: return structuralKey(item);
     }
+}
+
+/**
+ * Every identity [item] has in a program. A bridge function with a name of its
+ * own is, once macros are expanded, its bare symbol and a function of that name
+ * calling it, so it has that function's identity too: injection runs before and
+ * after the expansion, and either form is the same declaration.
+ */
+std::vector<std::string> StdlibInjector::itemIdentities(const TopLevel& item) {
+    std::vector<std::string> identities{itemIdentity(item)};
+    if (const TopLevelBridge* bridge = as<TopLevelBridge>(item)) {
+        for (const BridgeSig& f : bridge->funcs) {
+            if (f.localName && *f.localName != f.name) identities.push_back("func:" + *f.localName);
+        }
+    }
+    return identities;
 }
 
 /** Top-level items grouped by the type whose `::` block declared them (`Vec__zero` → `Vec`). */
@@ -348,14 +365,19 @@ Program StdlibInjector::inject(const Program& program, const OrderedSet<std::str
         }
     }
     std::vector<TopLevel> programItems = rewriteBodyImports(program, bodyImports, identified.hidden, movedNames);
-    // Deduplicated by the identity each declaration now has.
+    // Deduplicated by the identities each declaration now has: one is new while any of them is.
     std::unordered_set<std::string> existingIdentities;
     for (const TopLevel& item : movedNames.empty() ? program.items : programItems) {
-        existingIdentities.insert(itemIdentity(item));
+        for (const std::string& identity : itemIdentities(item)) existingIdentities.insert(identity);
     }
+    auto isNew = [&](const TopLevel& item) {
+        bool added = false;
+        for (const std::string& identity : itemIdentities(item)) added = existingIdentities.insert(identity).second || added;
+        return added;
+    };
     std::vector<std::pair<TopLevel, TopLevel>> kept;
     for (const auto& [original, renamed] : identified.declarations) {
-        if (existingIdentities.insert(itemIdentity(renamed)).second) kept.push_back({original, renamed});
+        if (isNew(renamed)) kept.push_back({original, renamed});
     }
     std::vector<TopLevel> declarations;
     for (const auto& [original, renamed] : kept) declarations.push_back(renamed);
@@ -363,12 +385,12 @@ Program StdlibInjector::inject(const Program& program, const OrderedSet<std::str
     for (const auto& [name, item] : walk.externs.entries) externValues.push_back(item);
     std::vector<TopLevel> externDeclarations;
     for (const TopLevel& item : distinctByStructure(externValues)) {
-        if (existingIdentities.insert(itemIdentity(item)).second) externDeclarations.push_back(item);
+        if (isNew(item)) externDeclarations.push_back(item);
     }
     // Exported/core compile-time blocks are injected unconditionally.
     std::vector<TopLevel> alwaysDeclarations;
     for (const TopLevel& item : alwaysInjected) {
-        if (existingIdentities.insert(itemIdentity(item)).second) alwaysDeclarations.push_back(item);
+        if (isNew(item)) alwaysDeclarations.push_back(item);
     }
     OrderedMap<std::string, std::string> injectedScopeTypeNamespaces;
     {

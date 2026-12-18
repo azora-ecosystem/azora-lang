@@ -1,0 +1,62 @@
+import std.io
+
+// A pack given where a generic function's `T` is a spec is seen through the
+// view that spec's code expects, made at the call, where `T` is known: generic
+// code is erased and cannot make it. These functions only look at what they
+// are given, so each view is the call's own and nothing is left behind.
+
+spec Shape {
+    func &.area(): Int
+}
+
+pack Box {
+    var w: Int
+    var h: Int
+}
+impl Shape for Box {
+    func &.area(): Int = self.w * self.h
+}
+
+pack Dot { var r: Int }
+impl Shape for Dot {
+    func &.area(): Int = 3 * self.r * self.r
+}
+
+func<T> each(xs: T&, f: (T&) -> Int): Int = f(xs)
+func<T> pair(x: T&, y: T&, f: (T&, T&) -> Int): Int = f(x, y)
+func<T> look(x: T, f: (T) -> Int): Int = f(x)
+// Hands its `T` on to more generic code, which still only looks.
+func<T> twice(x: T&, f: (T&) -> Int): Int = each(x, f) + each(x, f)
+
+// Borrowed, the type argument written.
+func borrowed() {
+    let a = Box(2, 3)
+    var n = 0
+    for i: Int in 0..<100 {
+        n += each<Shape>(a, { s -> s.area() })
+    }
+    println("borrowed ${n}")
+    let built = each<Shape>(Box(4, 5), { s -> s.area() })
+    println("built ${built}")
+    let handed = twice<Shape>(Dot(1), { s -> s.area() })
+    println("handed on ${handed}")
+}
+
+// Borrowed, the type argument inferred from the first argument, a spec.
+func inferred(s: Shape&, a: Box&): Int = pair(s, a, { x: Shape&, y: Shape& -> x.area() + 10 * y.area() })
+
+// By value, from a pack the caller keeps.
+func byValue() {
+    let a = Box(3, 3)
+    let d = Dot(2)
+    let sum = look<Shape>(a, { s -> s.area() }) + look<Shape>(d, { s -> s.area() })
+    println("by value ${sum}")
+    println("still ${a.area()} ${d.area()}")
+}
+
+func main() {
+    borrowed()
+    let both = inferred(Dot(1), Box(2, 3))
+    println("inferred ${both}")
+    byValue()
+}

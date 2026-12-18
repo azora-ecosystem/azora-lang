@@ -1,0 +1,97 @@
+import std.io
+import std.traits
+import std.container.list::ArrayList
+
+// Two optional values are equal when both are absent, or both are present and
+// what they hold is equal by its own `==`: a pack by the `==` it declares, a
+// tuple or an array part by part, a list by its elements. A `when` over a pack
+// or a tuple matches a value pattern by the same `==`. Every value is built at
+// run time, so no two equal ones share an address.
+
+// Equal by name alone: `seen` is not compared.
+pack P {
+    var name: String
+    var seen: Int
+}
+
+impl PartialEqual for P {
+    oper== &.(rhs: Self&): Bool = self.name == rhs.name
+}
+
+pack Tag<T> {
+    var item: T
+}
+
+oper== Tag<T>&.(rhs: Tag<T>&): Bool where T: Equal {
+    return self.item == rhs.item
+}
+
+func p(n: Int, seen: Int): P? = P("n${n}", seen)
+func present(n: Int, seen: Int): P = P("n${n}", seen)
+func none(): P? = null
+func pair(n: Int): (String, Float)? = ("n${n}", 0.0)
+func zero(negative: Bool): (String, Float)? = if negative then ("z", -0.0) else ("z", 0.0)
+func held(n: Int): (P, Int)? = (P("n${n}", n), 1)
+func ints(n: Int): Array<Int>? {
+    fin made: Array<Int> = [n, n + 1]
+    return made
+}
+func numbers(n: Int): ArrayList<Int>? {
+    var made: ArrayList<Int> = .()
+    for i: Int in 0..<n then made.add(i)
+    return made
+}
+func texts(n: Int): ArrayList<String>? {
+    var made: ArrayList<String> = .()
+    for i: Int in 0..<n then made.add("s${i}")
+    return made
+}
+func text(n: Int): Tag<String>? = Tag("t${n}")
+func number(n: Int): Tag<Int>? = Tag(n)
+
+func which(x: P?): String {
+    when x {
+        P("n${1}", 0) -> { return "one" }
+        P("n${2}", 0), P("n${3}", 0) -> { return "two or three" }
+        null -> { return "none" }
+        else -> { return "other" }
+    }
+}
+
+func pairs(x: (String, Int)): String {
+    when x {
+        ("a${1}", 1) -> { return "a" }
+        ("b${2}", 2) -> { return "b" }
+        else -> { return "other" }
+    }
+}
+
+func chosen(x: P?): Int = when x {
+    P("n${1}", 0) -> 1
+    null -> 0
+    else -> 2
+}
+
+func main() {
+    println("pack ${p(1, 0) == p(1, 9)} ${p(1, 0) == p(2, 0)} ${p(1, 0) != p(1, 9)} ${p(1, 0) != p(2, 0)}")
+    println("absent ${p(1, 0) == none()} ${none() == p(1, 0)} ${none() == none()} ${p(1, 0) == null} ${none() == null}")
+    println("mixed ${p(1, 0) == present(1, 9)} ${present(1, 9) == p(1, 0)} ${present(2, 0) == p(1, 0)}")
+    println("tuple ${pair(1) == pair(1)} ${pair(1) == pair(2)} ${zero(false) == zero(true)} ${held(1) == held(1)} ${held(1) == held(2)}")
+    println("array ${ints(1) == ints(1)} ${ints(1) == ints(2)}")
+    println("list ${numbers(3) == numbers(3)} ${numbers(3) == numbers(4)} ${texts(2) == texts(2)} ${texts(2) == texts(3)}")
+    println("tag ${text(1) == text(1)} ${text(1) == text(2)} ${number(1) == number(1)} ${number(1) == number(2)}")
+    println("when ${which(p(1, 5))} ${which(p(3, 5))} ${which(none())} ${which(p(4, 0))}")
+    println("when tuple ${pairs(("a${1}", 1))} ${pairs(("b${2}", 2))} ${pairs(("a${1}", 2))}")
+    println("when expression ${chosen(p(1, 5))} ${chosen(none())} ${chosen(p(2, 0))}")
+    fin q = present(1, 7)
+    when q {
+        P("n${1}", 0) -> { println("when pack same") }
+        else -> { println("when pack other") }
+    }
+    fin t = text(4)
+    when t {
+        Tag("t${4}") -> { println("when tag same") }
+        null -> { println("when tag none") }
+        else -> { println("when tag other") }
+    }
+}

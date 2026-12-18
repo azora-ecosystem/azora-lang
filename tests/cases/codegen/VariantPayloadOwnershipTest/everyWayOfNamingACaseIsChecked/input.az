@@ -1,0 +1,27 @@
+import std.io
+import std.container.list
+variant enum Tree {
+    Leaf(Int)
+    Many(ArrayList<Int>)
+    Named(label: String, items: ArrayList<Int>)
+}
+func shorthand(): Tree {
+    var l: ArrayList<Int> = ArrayList()
+    l.add(7)
+    return .Many(l)
+}
+func named(): Tree {
+    var l: ArrayList<Int> = ArrayList()
+    return .Named(label: "a", items: l)
+}
+func fromParameter(l: ArrayList<Int>): Tree = Tree.Many(l)
+func bound(): Int {
+    fin l: ArrayList<Int> = ArrayList()
+    fin t: Tree = .Many(l)
+    return 0
+}
+func copied(n: Int): Tree = Tree.Leaf(n)
+func main() {
+    fin t = shorthand()
+    println("made")
+}

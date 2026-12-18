@@ -1,0 +1,21 @@
+import std.io
+
+spec Shape {
+    func &.area(): Int
+}
+
+pack Square { var side: Int }
+impl Shape for Square {
+    func &.area(): Int = self.side * self.side
+}
+
+pack Circle { var radius: Int }
+impl Shape for Circle {
+    func &.area(): Int = 3 * self.radius * self.radius
+}
+
+func main() {
+    let big = true
+    let shape = if big { Square(2) } else { Circle(1) }
+    println(shape.area())
+}

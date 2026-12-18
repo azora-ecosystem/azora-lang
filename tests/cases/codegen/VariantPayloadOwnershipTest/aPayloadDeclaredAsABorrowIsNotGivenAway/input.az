@@ -1,0 +1,16 @@
+import std.io
+import std.container.list
+variant enum View {
+    Of(ArrayList<Int>&)
+}
+func viewed(l: ArrayList<Int>&): Int {
+    fin v = View.Of(l)
+    return when v {
+        View.Of(items) -> items.size
+    }
+}
+func main() {
+    var kept: ArrayList<Int> = ArrayList()
+    kept.add(4)
+    println(viewed(kept.&))
+}

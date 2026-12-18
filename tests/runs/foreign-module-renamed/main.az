@@ -1,0 +1,10 @@
+import std.io
+import nativelib.native
+import nativelib.picked::tripled
+
+func main() {
+    println(counted("abc"))
+    // The module is imported whole, so its foreign function is the program's to call too.
+    println(countOf("abcd"))
+    println(tripled(5))
+}

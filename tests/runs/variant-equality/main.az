@@ -129,7 +129,7 @@ func<T> matches(a: T, b: T): Bool {
         else -> return false
     }
 }
-func<T> some(value: T): Option<T> = .Some(value)
+func<T> some(value: T): Option<T> = .Some(take value)
 func<T> none(): Option<T> = .None
 
 func main() {

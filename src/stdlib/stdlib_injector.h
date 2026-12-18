@@ -315,6 +315,7 @@ struct StdlibInjector {
     std::string identityKey(const std::optional<std::string>& module, const std::string& name);
     bool isCompilerKnown(const TopLevel& item, const std::string& name);
     std::string itemIdentity(const TopLevel& item);
+    std::vector<std::string> itemIdentities(const TopLevel& item);
     const OrderedMap<std::string, std::vector<std::string>>& staticMembersByOwner();
     Program inject(const Program& program, const OrderedSet<std::string>& roots = {},
                    const std::vector<std::pair<std::string, std::string>>& rootDeclarations = {});

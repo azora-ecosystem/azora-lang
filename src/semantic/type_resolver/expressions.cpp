@@ -208,7 +208,7 @@ IrType TypeResolver::resolveExprInner(const Expr& expr) {
             // so `if first { 0.0 } else { distance }` is a Double.
             IrType then = literalAdopting(branch.thenExpr, t1, t2);
             IrType otherwise = literalAdopting(branch.elseExpr, t2, t1);
-            return joinExpressionTypes(then, otherwise, branch.line, "if");
+            return joinBranches(branch, then, otherwise);
         }
         case ExprKind::NamedArg: return resolveExpr(cast<ExprNamedArg>(expr).value);
         case ExprKind::MapLit: return resolveMapLiteral(cast<ExprMapLit>(expr));

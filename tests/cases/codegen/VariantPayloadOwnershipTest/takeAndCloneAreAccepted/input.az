@@ -1,0 +1,66 @@
+import std.io
+import std.container.list
+variant enum Tree {
+    Leaf(Int)
+    Many(ArrayList<Int>)
+    Named(label: String, items: ArrayList<Int>)
+}
+variant enum Maybe<T> {
+    Some(value: T)
+    Nothing
+}
+variant error ReadError {
+    Bad(lines: ArrayList<Int>)
+    Empty
+}
+func size(t: Tree&): Int {
+    return when t {
+        Tree.Many(items) -> items.size
+        Tree.Named(label, items) -> items.size
+        Tree.Leaf(n) -> n
+    }
+}
+func made(): Tree {
+    var l: ArrayList<Int> = ArrayList()
+    l.add(7)
+    return Tree.Many(take l)
+}
+func shorthand(): Tree {
+    var l: ArrayList<Int> = ArrayList()
+    l.add(1)
+    l.add(2)
+    return .Many(take l)
+}
+func named(): Tree {
+    var l: ArrayList<Int> = ArrayList()
+    l.add(3)
+    return .Named(label: "a", items: take l)
+}
+func cloned(l: ArrayList<Int>&): Int {
+    fin t = Tree.Many(l.clone())
+    return size(t.&)
+}
+func<T> wrapped(x: T): Maybe<T> = Maybe.Some(take x)
+func read(n: Int): Int ?! ReadError {
+    var l: ArrayList<Int> = ArrayList()
+    l.add(n)
+    if n > 0 { return .Bad(take l) }
+    return n
+}
+func main() {
+    var kept: ArrayList<Int> = ArrayList()
+    kept.add(4)
+    kept.add(5)
+    println("${size(made().&)} ${size(shorthand().&)} ${size(named().&)} ${cloned(kept.&)} ${kept.size}")
+    fin m: Maybe<ArrayList<Int>> = wrapped(take kept)
+    when m {
+        Maybe.Some(value) -> { println("some") }
+        Maybe.Nothing -> { println("none") }
+    }
+    try {
+        fin r = try read(2)
+        println(r)
+    } catch { e ->
+        println("caught")
+    }
+}

@@ -1,0 +1,6 @@
+failure
+errors:
+- line 18: arg 1 of 'area': expected Shape, got Label
+diagnostics:
+- AZ-CMP-9000 ERROR SEMANTIC memory-main:282-286
+  arg 1 of 'area': expected Shape, got Label

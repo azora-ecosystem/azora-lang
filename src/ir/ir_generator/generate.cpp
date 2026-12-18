@@ -250,8 +250,14 @@ std::vector<IrExpr> IrGenerator::lowerMethodArguments(const std::vector<Expr>& r
     std::vector<Expr> supplied = bindTrailingLambda(rawArgs, func.params, 1);
     bool named = false;
     for (const Expr& a : supplied) named = named || is<ExprNamedArg>(a);
+    // [func] has the parameter types the receiver's type arguments give; the member's own code holds what it declares.
+    const FunctionSymbol* declaring = table.lookupFunction(mangled);
+    size_t skipped = declaring && declaring->params.size() >= func.params.size() ? declaring->params.size() - func.params.size() : 0;
     auto coerced = [&](size_t i, const IrExpr& value) -> IrExpr {
-        return i + 1 < func.params.size() ? coerceToFloat(value, func.params[i + 1].second) : value;
+        if (i + 1 >= func.params.size()) return value;
+        IrExpr widened = coerceToFloat(value, func.params[i + 1].second);
+        size_t slot = i + 1 + skipped;
+        return declaring && slot < declaring->params.size() ? seenAsBound(widened, declaring->params[slot].second, func.params[i + 1].second) : widened;
     };
     if (!named && (supplied.size() == declared || func.defaults.empty() || func.isVariadic)) {
         std::vector<IrExpr> out;
@@ -963,11 +969,19 @@ IrProgram IrGenerator::generate(const Program& program) {
     }
 
     // Last, once every use has registered the types its descriptors name.
-    for (const IrTopLevel& t : witnessDispatchFunctions()) items.push_back(t);
+    std::vector<IrTopLevel> dispatchers = witnessDispatchFunctions();
+    size_t described = witnessesDescribed();
     // A valued enum's helpers, which may compare tuples.
-    for (const IrTopLevel& t : enumValueFunctions()) items.push_back(t);
+    std::vector<IrTopLevel> enumHelpers = enumValueFunctions();
     // And after those, whose bodies may compare or hash a tuple too.
-    for (const IrTopLevel& t : structuralFunctions()) items.push_back(t);
+    std::vector<IrTopLevel> helpers = structuralFunctions();
+    // A helper may call an operator given descriptors (a pack's own `==`), which the dispatchers then describe.
+    while (witnessesDescribed() != described) {
+        dispatchers = witnessDispatchFunctions();
+        described = witnessesDescribed();
+        for (const IrTopLevel& t : structuralFunctions()) helpers.push_back(t);
+    }
+    for (const std::vector<IrTopLevel>* built : {&dispatchers, &enumHelpers, &helpers}) items.insert(items.end(), built->begin(), built->end());
 
     // Source order, item for item.
     IrProgram lowered;

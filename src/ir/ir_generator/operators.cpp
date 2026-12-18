@@ -304,9 +304,9 @@ IrExpr IrGenerator::lowerBinary(const ExprBinary& expr) {
             return make(arena, IrExprUnary{IrUnaryOp::NOT, equal, IrTypes::boolean()});
         }
     }
-    // Two values of a variant enum compare by their cases and payloads.
+    // Two values of a variant enum compare by their cases and payloads, and two optional values by what they hold.
     if (expr.op == TokenType::EQUAL_EQUAL || expr.op == TokenType::BANG_EQUAL) {
-        if (IrExpr equal = variantEqual(left, right)) {
+        if (IrExpr equal = valueEqual(left, right)) {
             if (expr.op == TokenType::EQUAL_EQUAL) return equal;
             return make(arena, IrExprUnary{IrUnaryOp::NOT, equal, IrTypes::boolean()});
         }

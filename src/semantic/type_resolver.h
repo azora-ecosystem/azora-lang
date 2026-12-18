@@ -192,6 +192,10 @@ struct TypeResolver {
     IrType expectedLambdaCallable;
     /** The type the place a call's result lands in asks for (`fin x: Double = same(0.1)`), from `seedExpectedValue`. */
     std::unordered_map<const ExprCall*, IrType> expectedCallResults;
+    /** The type the place an `if` expression's value lands in asks for, from `seedExpectedValue`. */
+    std::unordered_map<const ExprIfExpr*, IrType> expectedBranchTypes;
+    /** The types of the two branches of an `if` that sees them as a spec. */
+    std::unordered_map<const ExprIfExpr*, std::pair<IrType, IrType>> specBranchTypes;
     /** The return types an open lambda body has produced so far (none: not in a lambda). */
     std::optional<std::vector<IrType>> lambdaReturnTypes;
     /** The capture default a lambda passed to an `inline` callable parameter gets. */
@@ -219,6 +223,9 @@ struct TypeResolver {
     /** Pack declarations by name (the last of each name), computed on first use. */
     std::unordered_map<std::string, const TopLevelPack*> genericDeclarations;
     bool genericDeclarationsBuilt = false;
+    /** `variant enum` and `variant error` declarations by name (the last of each name), computed on first use. */
+    std::unordered_map<std::string, const TopLevelSlot*> slotDeclarations;
+    bool slotDeclarationsBuilt = false;
     /** One specializer per resolver, made on first use, so its cache spans the whole resolution. */
     std::unique_ptr<PackSpecializer> packSpecializerStorage;
     PackSpecializer& packSpecializer() {
@@ -355,6 +362,7 @@ struct TypeResolver {
     bool typeArgumentsAgree(const IrType& declared, const IrType& actual);
     IrType literalAdopting(const Expr& branch, const IrType& type, const IrType& other);
     IrType joinExpressionTypes(const IrType& first, const IrType& second, int32_t /*line*/, const std::string& /*construct*/);
+    IrType joinBranches(const ExprIfExpr& choice, const IrType& first, const IrType& second);
     IrType unwrapNullableNumeric(const IrType& t);
     IrType promote(const IrType& a, const IrType& b);
     std::optional<std::string> operandKeyOf(const IrType& type);
@@ -505,6 +513,7 @@ struct TypeResolver {
     std::optional<std::string> lentRoot(const Expr& target);
     OrderedSet<std::string> suspendableBorrowsOf(const FuncDecl& decl);
     std::vector<Expr> returnedBranches(const Expr& value);
+    std::vector<std::pair<Expr, IrType>> typedBranches(const Expr& value, const IrType& type);
     OrderedMap<std::string, const VariableSymbol*> narrowedBy(const Expr& condition, bool outcome);
     OrderedMap<std::string, Bounds::BoundSet> declaredBounds(const std::vector<std::string>& typeParams, const Expr& clause);
     ConstraintEvaluator::Assumed assumedTypeParams();
@@ -521,6 +530,7 @@ struct TypeResolver {
     std::vector<Expr> bindTrailingLambda(const std::vector<Expr>& args, const std::vector<std::pair<std::string, IrType>>& params, int32_t offset);
     std::optional<std::vector<Expr>> positionMethodArguments(const ExprMethodCall& expr, const FunctionSymbol& func, int32_t declared);
     const TopLevelPack* genericDeclaration(const std::string& name);
+    const TopLevelSlot* slotDeclaration(const std::string& name);
     // statements.cpp
     void resolveBody(const std::vector<Stmt>& stmts, const IrType& returnType);
     void resolveStmt(const Stmt& stmt, const IrType& returnType);
