@@ -2619,7 +2619,7 @@ Value Machine::evalCall(const IrExprCall& expr) {
     }
 
     const std::string& name = expr.name;
-    auto typeTest = [](const Value& value, const std::string& typeName, bool dynamic) {
+    auto typeTest = [this](const Value& value, const std::string& typeName, bool dynamic) {
         static const char* const integers[] = {"Int",  "UInt", "Byte", "UByte", "Short", "UShort",
                                                "Long", "ULong", "Cent", "UCent", "ISize", "USize"};
         for (const char* integer : integers) {
@@ -2637,12 +2637,17 @@ Value Machine::evalCall(const IrExprCall& expr) {
         bool tagIs = tag && tag->kind() == ValueKind::String && tag->asString() == typeName;
         // A variant enum's value is the case its tag names, whatever the checker knows of its type.
         if (tag) return typeIs || tagIs;
-        if (!dynamic) return true;
+        // A pack value is the pack it was built as; a spec the checker answers for.
+        if (!dynamic) return typeIs || !type || !structNamed(typeName);
         return typeIs || !type || type->isNull();
     };
     if (name == "__isCheck") {
+        // `x is T`: any of the names the check lists (lowerIsCheck), perhaps none.
         Value value = arg(args, 0);
-        return boolValue(typeTest(value, expectString(arg(args, 1)), false));
+        for (size_t i = 1; i < args.size(); i++) {
+            if (typeTest(value, expectString(args[i]), false)) return boolValue(true);
+        }
+        return boolValue(false);
     }
     if (name == "__dynCast") {
         // `x as? T`: the value when it is a `T` at run time, else null.

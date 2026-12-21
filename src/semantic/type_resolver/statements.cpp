@@ -228,6 +228,14 @@ void TypeResolver::resolveStmtInner(const Stmt& stmt, const IrType& returnType) 
                 }
                 break;
             }
+            // `return Other.X` where the function fails only with other sets: the
+            // parser left it a return because it names no declared set.
+            if (std::optional<std::string> returnedSet = failSetOf(s.value);
+                returnedSet && declaredFailSets && !contains(*declaredFailSets, *returnedSet)) {
+                errors.push_back("line " + str(s.line) + ": function declares '" + declaredFailText() +
+                                 "' but returns an error from '" + *returnedSet + "'");
+                break;
+            }
             // `return .()` / `return .Name` - the function's declared return
             // type is what the dot means, and it is already written above the
             // body. Resolved once: `return .(…, take items)` reads its
@@ -415,9 +423,8 @@ void TypeResolver::resolveStmtInner(const Stmt& stmt, const IrType& returnType) 
             // `T!E` enforcement: a thrown error variant must belong to the declared set E.
             std::optional<std::string> thrownSet = failSetOf(s.value);
             if (thrownSet && declaredFailSets && !contains(*declaredFailSets, *thrownSet)) {
-                const std::vector<std::string>& sets = *declaredFailSets;
-                std::string declared = sets.size() == 1 ? "!" + sets[0] : "![" + join(sets, ", ") + "]";
-                errors.push_back("line " + str(s.line) + ": function declares '" + declared + "' but throws error from '" + *thrownSet + "'");
+                errors.push_back("line " + str(s.line) + ": function declares '" + declaredFailText() +
+                                 "' but throws error from '" + *thrownSet + "'");
             }
             break;
         }

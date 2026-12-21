@@ -1,0 +1,57 @@
+func check(i: Int): Int {
+    when true {
+        (i > 100) -> {
+            throw Fault("Over", (i - 100))
+        }
+        (i < 0) -> {
+            throw Fault("Missing", (if (i == -1) { __null } else { i }))
+        }
+        else -> {
+            return i
+        }
+    }
+}
+
+func named(i: Int): Int {
+    if (i > 100) {
+        throw Fault("Over", (i - 100))
+    }
+    return i
+}
+
+func main(): Unit {
+    println((check(5) catch -1))
+    println((check(500) catch -2))
+    println((check(-1) catch -3))
+    println((named(7) catch -4))
+    println((named(700) catch -5))
+}
+
+enum Compare {
+    Less
+    Equal
+    Greater
+}
+
+enum PartialCompare {
+    Less
+    Equal
+    Greater
+    Unordered
+}
+
+enum CompilerTarget {
+    Interpret
+    Native
+    WebAssembly
+}
+
+bridge func println(value: Any): Unit
+
+bridge func fromChars(chars: Array<Char>): String
+
+bridge func toChars(value: String): Array<Char>
+
+bridge func chr(value: Int): Char
+
+bridge func ord(value: Char): Int

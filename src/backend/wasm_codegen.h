@@ -329,6 +329,8 @@ struct WasmCodegen {
     std::string realToInteger(const std::string& value, const IrType& from, const IrType& to);
     std::string unerase(const std::string& value, const IrType& to);
     std::string boxForSpec(const std::string& value, const std::string& implementer, std::string& box);
+    bool isSpecValue(const IrType& type);
+    std::string specIsCheck(const IrExprCall& check);
     std::string emitArgument(const std::string& value, const IrType& from, const IrType& to, bool looksOnly, std::vector<std::string>& lent);
     std::string emitArgumentOf(const IrExpr& argument, const IrType& to, bool looksOnly, std::vector<std::string>& lent);
     bool viewedInBranches(const IrExpr& value, const IrType& to);

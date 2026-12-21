@@ -1,0 +1,24 @@
+1 2
+2 2
+3 2
+now 4
+now 5
+10 9 6
+deferred 7
+6
+deferred 8
+7
+matched
+matched
+[INFO] traced 11
+[INFO] traced 12
+widths 2 2 2 3 3 4 5 5 6 6 7 7
+6 10
+8 10
+10 10
+body 1
+deferred 1
+loud 1 gone
+body 2
+deferred 2
+loud 2 gone

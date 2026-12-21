@@ -122,8 +122,7 @@ bool IrGenerator::isStructural(const IrType& type) { return irIs<IrTypeTuple>(ty
 
 /** A call to the helper that applies [kind] to a value of [type] part by part, registering it to be emitted. */
 IrExpr IrGenerator::structuralCall(StructuralKind kind, const IrType& type, const std::vector<IrExpr>& args, const IrType& result) {
-    // An optional's helper calls its type's own `==`, which may be given descriptors for the type's arguments.
-    std::string key = std::string(kindText(kind)) + ":" + (irIs<IrTypeNullable>(type) ? shown(type) : typeKey(type));
+    std::string key = std::string(kindText(kind)) + ":" + typeKey(type);
     if (!structuralHelpers.contains(key)) {
         std::string lower = kind == StructuralKind::EQUAL ? "equal" : "hash";
         structuralHelpers.set(key, StructuralHelper{"__structural_" + lower + "_" + std::to_string(structuralHelpers.size()), kind, type});

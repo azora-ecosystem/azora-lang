@@ -205,7 +205,10 @@ std::string WasmCodegen::emitCall(const IrExprCall& expr, bool cellResult) {
         return wrapCallResult(expr.type, cat({"(block ", opened.set, " (if ", opened.present, " (then ",
                                               printValue(operation, opened.held, inner), ") (else ", absent, ")))"}));
     }
-    if (expr.name == "__isCheck") usesIsCheck = true;
+    if (expr.name == "__isCheck") {
+        if (isSpecValue(typeOf(component(expr.args, 0)))) return specIsCheck(expr);
+        usesIsCheck = true;
+    }
     if (expr.name == "__inject") return emitInject(expr);
     // `Array::fill<T>(count)` → `[ len, T×count ]`, each slot as wide as an
     // array literal's (a `Double` takes eight bytes); `__alloc` zeroes it.

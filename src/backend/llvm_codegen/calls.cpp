@@ -238,6 +238,7 @@ std::string LlvmCodegen::emitCallValue(const IrExprCall& expr) {
     }
     // `x is Variant` lowers to `@__isCheck(slot, "Variant")`: the helper (and strcmp) must be emitted.
     if (expr.name == "__isCheck") {
+        if (isSpecValue(typeOf(at(expr.args, 0)))) return emitSpecIsCheck(expr);
         usesIsCheck = true;
         usesStrcmp = true;
     }

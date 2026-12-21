@@ -553,6 +553,8 @@ std::string WasmCodegen::whenTest(const std::string& scrutinee, const IrType& sc
         EqualitySide side = equalitySide(pattern);
         return "(block (result i32) " + side.set + " " + sidesEqual(equalitySide(scrutinee, scrutineeType), side) + ")";
     }
+    // An `is` pattern is a test of the scrutinee, not a value to compare it with.
+    if (const IrExprCall* call = as<IrExprCall>(pattern); call && call->name == "__isCheck") return emitExpr(pattern);
     if (isNullLiteral(pattern) && !mayBeNull(scrutineeType)) return "(i32.const 0)";
     if ((irIs<IrTypeString>(scrutineeType) || isNullableText(scrutineeType)) && !isNullLiteral(pattern)) {
         // Strings compare by content; only `null` itself is an address.

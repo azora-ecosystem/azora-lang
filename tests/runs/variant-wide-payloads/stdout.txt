@@ -1,0 +1,24 @@
+maybe 5 / number
+maybe null / number
+big 170141183460469231731687303715884105727 / number
+big -170141183460469231731687303715884105728 / number
+lanes 1.0 4.0 / vector
+nothing / other
+flags true 9 z / other
+flags null null null / other
+mixed 7 340282366920938463463374607431768211455 0.5 / other
+mixed -7 0 null / other
+empty / empty
+bound empty other false true
+maybe true false true false
+big true false true
+lanes true false
+nothing true false
+flags true false true
+mixed true false false
+generic true false false some none
+generic lanes true false
+fine 5
+over 170141183460469231731687303715884105626
+missing null
+missing -3

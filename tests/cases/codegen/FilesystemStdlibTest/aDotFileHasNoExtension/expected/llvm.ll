@@ -37,12 +37,14 @@ entry:
   %t6 = getelementptr [11 x i8], [11 x i8]* @.str.1, i64 0, i64 0
   %t7 = call %struct.Path* @path(i8* %t6)
   %t8 = call i8* @Path_extension(%struct.Path* %t7)
-  %t9 = call i8* @__azora_str_concat(i8* %t5, i8* %t8)
-  %t10 = getelementptr [2 x i8], [2 x i8]* @.str.3, i64 0, i64 0
-  %t11 = call i8* @__azora_str_concat(i8* %t9, i8* %t10)
+  %t9 = bitcast %struct.Path* %t7 to i8*
   call void @__azora_free(i8* %t9)
-  %t12 = call i32 @puts(i8* %t11)
-  call void @__azora_free(i8* %t11)
+  %t10 = call i8* @__azora_str_concat(i8* %t5, i8* %t8)
+  %t11 = getelementptr [2 x i8], [2 x i8]* @.str.3, i64 0, i64 0
+  %t12 = call i8* @__azora_str_concat(i8* %t10, i8* %t11)
+  call void @__azora_free(i8* %t10)
+  %t13 = call i32 @puts(i8* %t12)
+  call void @__azora_free(i8* %t12)
   ret i32 0
 }
 

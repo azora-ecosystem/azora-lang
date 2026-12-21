@@ -14,7 +14,7 @@ func main(): Unit {
     }
     println("")
     println("${__render_range_Int(r)} ${Range_contains(r, 5)} ${Range_contains(r, 0)} ${Range_lower(r)} ${Range_upper(r)}")
-    println("${__render_range_Int(Range_reversed(Range(0, 3, true, false, 0, 0)))}")
+    println("${__render_range_Int(__temporary(Range_reversed(__temporary(Range(0, 3, true, false, 0, 0)))))}")
 }
 
 pack Range {

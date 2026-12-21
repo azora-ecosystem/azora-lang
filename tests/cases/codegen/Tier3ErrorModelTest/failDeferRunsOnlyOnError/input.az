@@ -5,7 +5,7 @@ error E {
 func risky(): Int ?! E {
     defer { println("always") }
     error defer { println("only on fail") }
-    error E.Bad
+    return E.Bad
     return 0
 }
 func main() {

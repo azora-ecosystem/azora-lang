@@ -341,10 +341,10 @@ void LlvmCodegen::emitClosureBody(const std::string& name, const std::string& co
                 // The environment holds the original binding's address.
                 std::string pointer = nextTmp();
                 emit("  " + pointer + " = load " + capture.fieldType() + ", " + capture.fieldType() + "* " + field + ", align 1");
-                localVars[capture.name] = LocalVar{pointer, capture.llvmType};
+                localVars[capture.name] = LocalVar{pointer, capture.llvmType, capture.declared};
             } else {
                 // Owned captures reside in the environment.
-                localVars[capture.name] = LocalVar{field, capture.llvmType};
+                localVars[capture.name] = LocalVar{field, capture.llvmType, capture.declared};
             }
         }
     }
@@ -353,7 +353,7 @@ void LlvmCodegen::emitClosureBody(const std::string& name, const std::string& co
         std::string slot = nextTmp();
         emit("  " + slot + " = alloca " + llvmType);
         emit("  store " + llvmType + " %arg." + paramName + ", " + llvmType + "* " + slot);
-        localVars[paramName] = LocalVar{slot, llvmType};
+        localVars[paramName] = LocalVar{slot, llvmType, type};
     }
     emitEntryAllocas(lambda.body);
     prepareDefers(lambda.body);
@@ -1173,12 +1173,12 @@ void LlvmCodegen::emitLambdaTaskBody(const std::string& name, const std::vector<
     line("entry:");
     for (const Capture& capture : captures) {
         if (capture.byRef) {
-            localVars[capture.name] = LocalVar{"%arg." + capture.name, capture.llvmType};
+            localVars[capture.name] = LocalVar{"%arg." + capture.name, capture.llvmType, capture.declared};
         } else {
             std::string slot = nextTmp();
             emit("  " + slot + " = alloca " + capture.llvmType);
             emit("  store " + capture.llvmType + " %arg." + capture.name + ", " + capture.llvmType + "* " + slot);
-            localVars[capture.name] = LocalVar{slot, capture.llvmType};
+            localVars[capture.name] = LocalVar{slot, capture.llvmType, capture.declared};
         }
     }
     emitEntryAllocas(body);
@@ -1260,7 +1260,8 @@ std::vector<LlvmCodegen::Capture> LlvmCodegen::collectCaptures(const IrExprLambd
         if (declared.contains(name) || !localVars.count(name)) continue;
         const LocalVar* local = localVar(name);
         std::string llvmType = local ? local->type : mapType(type);
-        captures.push_back(Capture{name, type, llvmType, lambda.allCapturesByRef || lambda.byRefCaptures.contains(name)});
+        captures.push_back(Capture{name, type, llvmType, lambda.allCapturesByRef || lambda.byRefCaptures.contains(name),
+                                    local ? local->declared : IrType{}});
     }
     return captures;
 }

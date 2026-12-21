@@ -116,6 +116,8 @@ struct Parser {
     std::string typeFunctionNamespacePrefix;
     /** The error set(s) the function currently being parsed declares with `?!`. */
     std::vector<std::string> currentFailSets;
+    /** The sets the last signature fragment's `?!` names, applied or not; see failSetsOf. */
+    std::vector<std::string> fragmentFailSets;
     /** Suppresses `in` as a membership operator (a `for` header's step). */
     bool inOperatorEnabled = true;
     std::vector<TopLevel> pendingTopLevels;
@@ -418,6 +420,7 @@ struct Parser {
     std::optional<std::vector<Token>> parseSignatureFragment();
     std::optional<bool> staticTruth(const Expr& expr);
     std::optional<std::string> literalText(const Expr& expr);
+    std::vector<std::string> failSetsOf(const std::vector<Token>& fragment, const Token& at);
     TypeAnnotation applySignatureFragment(const TypeAnnotation& ret, const std::vector<Token>& fragment, const Token& at);
     TypeRef parseTypeNameForFragment();
     std::string operatorOverloadSuffix(const std::string& opName, ParamModifier receiver, const std::vector<Param>& operands);
@@ -540,7 +543,7 @@ struct Parser {
     Stmt parseContinue();
     StmtThrow* parseThrow();
     StmtPanic* parsePanicStmt(bool inlinePanic = false);
-    StmtThrow* parseFailThrow();
+    [[noreturn]] void refuseFailThrow();
     Stmt parseInlineSplice();
     StmtScope* parseUnsafe();
     Stmt parsePurge();
@@ -568,6 +571,7 @@ struct Parser {
     std::pair<std::vector<Stmt>, bool> rewriteForReturns(const std::vector<Stmt>& stmts);
     std::pair<Stmt, bool> rewriteForReturn(const Stmt& stmt, bool tail);
     Stmt parseReturnedValue(const Token& start);
+    bool namesFailSet(const Expr& value) const;
     Stmt parseReturnIf(const Token& start);
     std::vector<Stmt> parseReturnBranchBody(const std::string& what);
     std::optional<Stmt> parseBranchValueOrNull(const Token& at);

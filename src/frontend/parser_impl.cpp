@@ -478,7 +478,12 @@ TopLevelImpl* Parser::parseImpl(bool isBridge /*= false*/, const std::vector<Ann
             // `where T is Keyed` - decided for the type arguments a construction chooses.
             Expr ctorWhere = withInlineBounds(ctorTypeParams.boundClause, parseWhereClause(), ctorStart.line);
             ContractClauses contracts = parseContractClauses();
+            // `ctor .(…) ?! E` fails with `return E.Variant` / `return .Variant`.
+            std::vector<std::string> savedCtorFailSets = currentFailSets;
+            currentFailSets = {};
+            if (TypeRefFailable* failable = as<TypeRefFailable>(ctorReturn.ref)) currentFailSets = failable->errSets;
             std::vector<Stmt> ctorBody = parseMemberBody("ctor", "ctor .(…) { … }");
+            currentFailSets = savedCtorFailSets;
             // A repetition of none builds nothing, so the count is checked ahead of the body.
             std::vector<Stmt> repeatContract;
             if (repeated) {
@@ -616,6 +621,7 @@ TopLevelImpl* Parser::parseImpl(bool isBridge /*= false*/, const std::vector<Ann
                 // Bodyless: the backend supplies it, like `bridge func`.
                 consumeNewline();
                 currentFailSets = savedOperFailSets;
+                fragmentFailSets.clear();
                 methods.push_back(decl);
                 continue;
             }
@@ -632,6 +638,7 @@ TopLevelImpl* Parser::parseImpl(bool isBridge /*= false*/, const std::vector<Ann
                 consume(TokenType::R_BRACE, "Expected '}' after operator body");
             }
             currentFailSets = savedOperFailSets;
+            fragmentFailSets.clear();
             consumeNewline();
             decl.body = operBody;
             methods.push_back(decl);

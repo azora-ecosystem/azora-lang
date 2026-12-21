@@ -429,6 +429,7 @@ struct IrGenerator {
     // operators.cpp
     IrExpr lowerCast(const ExprCast& expr);
     IrExpr lowerIsCheck(const ExprIsCheck& expr);
+    std::vector<std::string> namesPassingIs(const IrType& valueType, const std::string& typeName);
     IrExpr lowerInCheck(const ExprInCheck& expr);
     IrExpr lowerNullCoalesce(const ExprNullCoalesce& expr);
     IrExpr lowerIdentifier(const ExprIdentifier& expr);

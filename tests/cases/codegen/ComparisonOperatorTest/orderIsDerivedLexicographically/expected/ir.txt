@@ -4,7 +4,7 @@ pack Version {
 }
 
 func main(): Unit {
-    println("${Version_oper_lt_eq_gt(Version(1, 2), Version(1, 9))}")
+    println("${Version_oper_lt_eq_gt(__temporary(Version(1, 2)), __temporary(Version(1, 9)))}")
     println(Compare_isLess(Version_oper_lt_eq_gt(__temporary(Version(1, 2)), __temporary(Version(1, 9)))))
     println(Compare_isLess(Version_oper_lt_eq_gt(__temporary(Version(2, 0)), __temporary(Version(1, 9)))))
     println(Compare_isGreaterOrEqual(Version_oper_lt_eq_gt(__temporary(Version(2, 0)), __temporary(Version(2, 0)))))

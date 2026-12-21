@@ -156,6 +156,7 @@ entry:
   %t55 = call i8* @firstOf(i8* %t54, i32 1, i32 2)
   %t56 = bitcast i8* %t55 to i128*
   %t57 = load i128, i128* %t56
+  call void @__azora_free(i8* %t55)
   %t58 = call i8* @__azora_wide_to_str(i128 %t57, i1 true)
   %t59 = getelementptr [2 x i8], [2 x i8]* @.str.0, i64 0, i64 0
   %t60 = call i8* @__azora_str_concat(i8* %t58, i8* %t59)
@@ -164,6 +165,7 @@ entry:
   %t62 = call i8* @secondOf(i8* %t61, i32 1, i32 2)
   %t63 = bitcast i8* %t62 to i128*
   %t64 = load i128, i128* %t63
+  call void @__azora_free(i8* %t62)
   %t65 = call i8* @__azora_wide_to_str(i128 %t64, i1 true)
   %t66 = call i8* @__azora_str_concat(i8* %t60, i8* %t65)
   call void @__azora_free(i8* %t60)

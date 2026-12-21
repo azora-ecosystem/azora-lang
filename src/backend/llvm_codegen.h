@@ -67,10 +67,11 @@ struct LlvmCodegen {
     /** value -> its @name (the first, and only, constant holding it). */
     std::unordered_map<std::string, std::string> stringConstantNames;
 
-    /** A local's storage: its address and its LLVM element type. */
+    /** A local's storage: its address, its LLVM element type, and its declared type where known. */
     struct LocalVar {
         std::string address;
         std::string type;
+        IrType declared = {};
     };
     /** name -> (alloca register, llvm element type). Its order is never observed. */
     std::unordered_map<std::string, LocalVar> localVars;
@@ -287,6 +288,8 @@ struct LlvmCodegen {
         IrType type;
         std::string llvmType;
         bool byRef = false;
+        /** The declared type of the binding captured, where known. */
+        IrType declared = {};
         /** The type stored in the environment struct. */
         std::string fieldType() const { return byRef ? llvmType + "*" : llvmType; }
     };
@@ -372,6 +375,8 @@ struct LlvmCodegen {
     bool seenThroughView(const IrType& from, const IrType& to);
     const IrExprNumCast* viewAtErased(const IrExpr& arg, const IrType& parameter);
     void storeSpecView(const std::string& view, const std::string& value, const IrType& from);
+    bool isSpecValue(const IrType& type);
+    std::string emitSpecIsCheck(const IrExprCall& check);
     std::string emitArgument(const std::string& value, const IrType& from, const IrType& to, bool looksOnly);
     std::string emitArgumentOf(const IrExpr& argument, const IrType& to, bool looksOnly);
     bool viewedInBranches(const IrExpr& value, const IrType& to);

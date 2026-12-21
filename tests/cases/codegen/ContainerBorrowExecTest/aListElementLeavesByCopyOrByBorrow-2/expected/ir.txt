@@ -20,7 +20,7 @@ func main(): Unit {
         __purge(wide)
     }
     println("${firstOf(reals, 0, -1)} ${secondOf(reals, 0, -1)} ${lastOf(reals, -1)}")
-    println("${firstOf(wide, 1, 2)} ${secondOf(wide, 1, 2)} ${lastOf(wide, 2)}")
+    println("${__cellResult(firstOf(wide, 1, 2))} ${__cellResult(secondOf(wide, 1, 2))} ${lastOf(wide, 2)}")
     var names: List = __List_ctor.brackets(["a", "b", "c"], -3)
     defer {
         __purge(names)

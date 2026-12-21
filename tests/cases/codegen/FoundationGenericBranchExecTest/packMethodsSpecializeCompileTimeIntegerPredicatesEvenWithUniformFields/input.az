@@ -6,7 +6,7 @@ impl Box<T> {
     oper/ &.(rhs: T&): Self
     inline if T is Integer { inline "?! MathError" } {
         inline if T is Integer {
-            if rhs == 0 { error MathError.DivisionByZero }
+            if rhs == 0 { return MathError.DivisionByZero }
         }
         return Self(self.value / rhs)
     }

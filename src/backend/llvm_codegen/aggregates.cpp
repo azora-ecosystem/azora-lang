@@ -111,6 +111,39 @@ void LlvmCodegen::storeSpecView(const std::string& view, const std::string& valu
     emit("  store i8* " + dataI8 + ", i8** " + slot);
 }
 
+/** Whether a value of [type] is a spec's, a view whose type id says which pack it shows. */
+bool LlvmCodegen::isSpecValue(const IrType& type) {
+    const IrTypeNamed* named = irAs<IrTypeNamed>(type);
+    return named && specDispatch.contains(named->name);
+}
+
+/**
+ * `value is P` for a [check] whose value is a spec's: whether the type id of
+ * its view is that of one of the packs the check names.
+ */
+std::string LlvmCodegen::emitSpecIsCheck(const IrExprCall& check) {
+    std::string view = emitExpr(at(check.args, 0));
+    std::string tidPtr = nextTmp();
+    emit("  " + tidPtr + " = bitcast i8* " + view + " to i32*");
+    std::string tid = nextTmp();
+    emit("  " + tid + " = load i32, i32* " + tidPtr);
+    std::string passes = "false";
+    for (size_t i = 1; i < check.args.size(); i++) {
+        const int32_t* id = specTypeIds.get(cast<IrExprStringLiteral>(check.args[i]).value);
+        if (!id) continue;
+        std::string same = nextTmp();
+        emit("  " + same + " = icmp eq i32 " + tid + ", " + str(*id));
+        if (passes == "false") {
+            passes = same;
+            continue;
+        }
+        std::string either = nextTmp();
+        emit("  " + either + " = or i1 " + passes + ", " + same);
+        passes = either;
+    }
+    return passes;
+}
+
 /**
  * Coerces argument [value] to the parameter type [to]. A callee that
  * [looksOnly] is done with a spec's view when it returns, so the view is this

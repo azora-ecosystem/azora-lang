@@ -320,7 +320,9 @@ bool IrGenerator::ownsBinding(const TypeAnnotation& annotation, const Expr& sour
     if (is<TypeRefReference>(annotation.ref)) return false;
     if (const ExprIsolated* iso = as<ExprIsolated>(source); iso && isBorrow(iso->op)) return false;
     const IrExprCall* loweredCall = as<IrExprCall>(lowered);
-    if ((is<ExprMember>(source) || is<ExprIndex>(source) || is<ExprDeref>(source)) && !(loweredCall && loweredCall->name == "__isolated")) return false;
+    // `V.Empty` reads like a member but builds a value, which the binding owns.
+    bool built = (loweredCall && loweredCall->name == "__isolated") || is<IrExprStructCtor>(lowered);
+    if ((is<ExprMember>(source) || is<ExprIndex>(source) || is<ExprDeref>(source)) && !built) return false;
     if (is<IrExprVar>(lowered) || is<IrExprMember>(lowered) || is<IrExprIndex>(lowered)) return false;
     if (loweredCall && loweredCall->name == "__deref") return false;
     // `inject T` answers the program's one instance; a binding only names it.

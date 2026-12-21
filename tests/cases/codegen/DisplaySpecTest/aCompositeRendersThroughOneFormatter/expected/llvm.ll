@@ -87,9 +87,11 @@ entry:
   %t10 = getelementptr %struct.Wrapper, %struct.Wrapper* %t9, i32 0, i32 0
   store %struct.Vec2* %t3, %struct.Vec2** %t10
   %t11 = call i8* @Wrapper___displayString(%struct.Wrapper* %t9)
-  %t12 = call i8* @__azora_str_copy(i8* %t11)
-  %t13 = call i32 @puts(i8* %t12)
+  %t12 = bitcast %struct.Wrapper* %t9 to i8*
   call void @__azora_free(i8* %t12)
+  %t13 = call i8* @__azora_str_copy(i8* %t11)
+  %t14 = call i32 @puts(i8* %t13)
+  call void @__azora_free(i8* %t13)
   ret i32 0
 }
 

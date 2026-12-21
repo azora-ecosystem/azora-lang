@@ -1,0 +1,53 @@
+import std.io
+
+// The templates-defer-calls/ program's calls that leave nothing behind, under
+// the leak checker: a pack built for a call in a template goes after the call,
+// a `Copy` pack a callee in a template or a `defer` body keeps is a copy its
+// new owner frees, and a local of a `defer` body goes when the body ends.
+
+pack Box {
+    var w: Int
+    var h: Int
+}
+
+pack Loud { var n: Int }
+impl Loud { dtor .() { println("loud ${self.n} gone") } }
+
+pack Holder { var box: Box }
+impl Holder {
+    func !.hold(b: Box): Int {
+        self.box = take b
+        return self.box.w
+    }
+}
+
+// Recursive, so that the box it is given stays an allocation.
+func area(b: Box, depth: Int): Int = if depth == 0 then b.w * b.h else area(b, depth - 1)
+
+func kept(holder: Holder!, b: Box&) {
+    defer { holder.hold(b) }
+}
+
+func noisy(i: Int) {
+    defer {
+        val loud = Loud(i)
+        println("deferred ${loud.n}")
+    }
+    println("body ${i}")
+}
+
+func main() {
+    var holder = Holder(Box(0, 0))
+    var total = 0
+    for i in 0..<1000 {
+        var b = Box(2, i)
+        val text = "${area(Box(i, 3), 2)} ${holder.hold(b)}"
+        b.w = 9
+        kept(holder, b)
+        b.w = 7
+        total += text.length + holder.box.w + b.w
+    }
+    println("${total} ${holder.box.w} ${holder.box.h}")
+    noisy(1)
+    noisy(2)
+}

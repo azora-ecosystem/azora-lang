@@ -1801,6 +1801,19 @@ ordinary generic packs erase must not remain if ordinary packs store `T` inline.
 > more than its witness descriptor; only a positive descriptor destroys. While
 > it is 0 the bits are compared. A pack that holds a `T` only inside another
 > pack it holds (`items: ArrayList<T>`) carries the field too.
+>
+> **Each instance of a generic type is described on its own (2026-12-19).** A
+> descriptor names a type with all its arguments: `Tag<Int>` and `Tag<String>`
+> are two descriptors, each with its own branch in every dispatcher, as are
+> the helpers that compare a tuple, an array or an optional value part by
+> part. A pack's member may take descriptors for the pack's type parameters
+> that its fields do not carry (`oper== Tag<T>&.(rhs: Tag<T>&) where T:
+> Equal`, `impl Clone for ArrayList<T: Clone>`), and a call works them out
+> from the arguments the caller knows, so the branch for `Tag<String>` gives
+> `Tag`'s `==` the descriptor of `String`. Generic code that compares, hashes
+> or clones two instances through one `T` therefore calls each with its own.
+> The descriptor depends on the type alone, so a package's precompiled code
+> and the program built on its interface agree on every one.
 
 ### 21.3 Optional code sharing
 

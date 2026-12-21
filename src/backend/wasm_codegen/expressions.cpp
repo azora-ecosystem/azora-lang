@@ -562,6 +562,30 @@ std::string WasmCodegen::boxForSpec(const std::string& value, const std::string&
            ") (local.get " + box + "))";
 }
 
+/** Whether a value of [type] is a spec's, a box whose type id says which pack it shows. */
+bool WasmCodegen::isSpecValue(const IrType& type) {
+    const IrTypeNamed* named = irAs<IrTypeNamed>(type);
+    return named && specTables.count(named->name);
+}
+
+/**
+ * `value is P` for a [check] whose value is a spec's: whether the type id of
+ * its box is that of one of the packs the check names.
+ */
+std::string WasmCodegen::specIsCheck(const IrExprCall& check) {
+    std::string box = newTemp("i32");
+    std::string tid = "(i32.load (local.get " + box + "))";
+    std::string passes;
+    for (size_t i = 1; i < check.args.size(); i++) {
+        auto id = specTypeIds.find(cast<IrExprStringLiteral>(check.args[i]).value);
+        if (id == specTypeIds.end()) continue;
+        std::string same = "(i32.eq " + tid + " (i32.const " + str(id->second) + "))";
+        passes = passes.empty() ? same : "(i32.or " + passes + " " + same + ")";
+    }
+    if (passes.empty()) passes = "(i32.const 0)";
+    return "(block (result i32) (local.set " + box + " " + emitExpr(check.args.front()) + ") " + passes + ")";
+}
+
 /**
  * [value] as an argument for the parameter type [to]. A callee that
  * [looksOnly] is done with a spec's box when it returns: the box is added to

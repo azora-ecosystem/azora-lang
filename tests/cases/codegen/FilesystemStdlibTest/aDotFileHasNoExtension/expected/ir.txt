@@ -1,6 +1,6 @@
 func main(): Unit {
     println(Path_stem(__temporary(path(".gitignore"))))
-    println("[${Path_extension(path(".gitignore"))}]")
+    println("[${Path_extension(__temporary(path(".gitignore")))}]")
 }
 
 func path(text: String): Path {

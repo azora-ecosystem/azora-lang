@@ -87,7 +87,36 @@ IrExpr IrGenerator::lowerIsCheck(const ExprIsCheck& expr) {
     // `x is Int` carries the scope-qualified name; the runtime compares against the declared name.
     std::string typeName = table.canonicalTypeName(expr.typeName);
     if (std::optional<bool> known = staticIsCheck(inner, typeName)) return make(arena, IrExprBoolLiteral{*known});
-    return call("__isCheck", {inner, make(arena, IrExprStringLiteral{typeName})}, IrTypes::boolean());
+    std::vector<IrExpr> args{inner};
+    for (const std::string& name : namesPassingIs(typeOf(inner), typeName)) args.push_back(make(arena, IrExprStringLiteral{name}));
+    return call("__isCheck", args, IrTypes::boolean());
+}
+
+/**
+ * The type names `value is [typeName]` holds for, any one of them: the name
+ * itself, but for a value of a spec asked about a spec, every pack that
+ * implements both, perhaps none. Such a value knows its pack and not the specs
+ * the pack implements.
+ */
+std::vector<std::string> IrGenerator::namesPassingIs(const IrType& valueType, const std::string& typeName) {
+    const IrTypeNamed* spec = irAs<IrTypeNamed>(valueType);
+    if (!spec || !table.lookupSpec(spec->name) || !table.lookupSpec(typeName)) return {typeName};
+    auto implements = [&](const std::string& pack, const std::string& wanted) {
+        for (const TraitConformance& c : table.allConformances()) {
+            if (c.isDecorator || c.typeName != pack) continue;
+            for (const std::string& name : table.specAndAncestors(c.contractName)) {
+                if (name == wanted) return true;
+            }
+        }
+        return false;
+    };
+    std::vector<std::string> packs;
+    OrderedSet<std::string> seen;
+    for (const TraitConformance& c : table.allConformances()) {
+        if (c.isDecorator || !table.lookupStruct(c.typeName) || !seen.add(c.typeName)) continue;
+        if (implements(c.typeName, spec->name) && implements(c.typeName, typeName)) packs.push_back(c.typeName);
+    }
+    return packs;
 }
 
 IrExpr IrGenerator::lowerInCheck(const ExprInCheck& expr) {

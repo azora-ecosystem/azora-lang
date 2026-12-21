@@ -19,7 +19,6 @@
 #include "semantic/member_types.h"
 
 #include <algorithm>
-#include <functional>
 
 namespace azora {
 
@@ -41,25 +40,14 @@ const IrTypeNamed* IrGenerator::variantEnumOf(const IrType& type) {
 
 /**
  * What tells [type] from the others a helper or a witness descriptor is made
- * for. A generic pack's values carry what describes their type arguments, so
- * its name is enough; a generic variant enum's carry none, so its arguments
- * are part of it.
+ * for: the type with every type argument in it. Each instance of a generic
+ * type is its own, because the code made for it is: a member of `Tag<Int>`
+ * may be passed the descriptor of `Int`, which a call works out from the
+ * arguments it knows, and a generic variant enum's values carry nothing that
+ * describes theirs. It depends on the type alone, so a package's interface
+ * and the program built on it key every type alike.
  */
-std::string IrGenerator::typeKey(const IrType& type) {
-    std::function<bool(const IrType&)> told = [&](const IrType& t) -> bool {
-        switch (t.kind()) {
-            case IrTypeKind::Named: return !irCast<IrTypeNamed>(t).args.empty() && variantEnumOf(t);
-            case IrTypeKind::Nullable: return told(irCast<IrTypeNullable>(t).inner);
-            case IrTypeKind::Array: return told(irCast<IrTypeArray>(t).element);
-            case IrTypeKind::Tuple: {
-                const std::vector<IrType>& elements = irCast<IrTypeTuple>(t).elements;
-                return std::any_of(elements.begin(), elements.end(), told);
-            }
-            default: return false;
-        }
-    };
-    return told(type) ? shown(type) : toString(type);
-}
+std::string IrGenerator::typeKey(const IrType& type) { return shown(type); }
 
 /**
  * Whether `==` on optional values of [held] compares what two present ones

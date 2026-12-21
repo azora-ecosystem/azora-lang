@@ -208,6 +208,11 @@ func div(x: Int, y: Int) ?! MathError {          // Unit ?! MathError
 func div(x: Int, y: Int): Int ?! MathError {     // yields a value → declare it
     return if y == 0 { .DivisionByZero } else { x / y }
 }
+
+func div(x: Int, y: Int): Int ?! MathError = when {  // preferred: expression body
+    y == 0 -> .DivisionByZero
+    else -> x / y
+}
 ```
 
 `return if` and `return when` desugar to their statement forms with every branch

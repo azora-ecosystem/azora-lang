@@ -4,7 +4,7 @@ error E {
 }
 func risky() {
     rescue { println("rescued!") }
-    error E.Bad
+    throw E.Bad
 }
 func main() {
     risky()

@@ -3,7 +3,7 @@ error E {
     Bad
 }
 func f(): Int ?! E {
-    error E.Bad
+    return E.Bad
     return 0
 }
 func main() {

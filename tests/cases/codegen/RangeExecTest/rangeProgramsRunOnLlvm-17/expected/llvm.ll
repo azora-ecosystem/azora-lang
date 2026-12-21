@@ -206,29 +206,33 @@ owner.qualify.12:
   call void @__azora_set_drop(i8* %t83, void (i8*, i64)* @__azora_drop_pack_0, i64 1)
   br label %owner.qualified.13
 owner.qualified.13:
-  %t84 = icmp ne %struct.Range* %t81, null
-  br i1 %t84, label %owner.qualify.14, label %owner.qualified.15
+  %t84 = bitcast %struct.Range* %t70 to i8*
+  call void @__azora_free(i8* %t84)
+  %t85 = icmp ne %struct.Range* %t81, null
+  br i1 %t85, label %owner.qualify.14, label %owner.qualified.15
 owner.qualify.14:
-  %t85 = bitcast %struct.Range* %t81 to i8*
-  call void @__azora_set_drop(i8* %t85, void (i8*, i64)* @__azora_drop_pack_0, i64 1)
+  %t86 = bitcast %struct.Range* %t81 to i8*
+  call void @__azora_set_drop(i8* %t86, void (i8*, i64)* @__azora_drop_pack_0, i64 1)
   br label %owner.qualified.15
 owner.qualified.15:
-  %t86 = call i8* @__render_range_Int(%struct.Range* %t81)
-  %t87 = call i8* @__azora_str_copy(i8* %t86)
-  %t88 = call i32 @puts(i8* %t87)
-  call void @__azora_free(i8* %t87)
+  %t87 = call i8* @__render_range_Int(%struct.Range* %t81)
+  %t88 = bitcast %struct.Range* %t81 to i8*
+  call void @__azora_free(i8* %t88)
+  %t89 = call i8* @__azora_str_copy(i8* %t87)
+  %t90 = call i32 @puts(i8* %t89)
+  call void @__azora_free(i8* %t89)
   br label %defer.check.16
 defer.check.16:
-  %t89 = load i32, i32* %defer.0
-  %t90 = icmp sgt i32 %t89, 0
-  br i1 %t90, label %defer.run.17, label %defer.done.18
+  %t91 = load i32, i32* %defer.0
+  %t92 = icmp sgt i32 %t91, 0
+  br i1 %t92, label %defer.run.17, label %defer.done.18
 defer.run.17:
-  %t91 = sub i32 %t89, 1
-  store i32 %t91, i32* %defer.0
-  %t92 = load %struct.Range*, %struct.Range** %loc0.r, align 1
+  %t93 = sub i32 %t91, 1
+  store i32 %t93, i32* %defer.0
+  %t94 = load %struct.Range*, %struct.Range** %loc0.r, align 1
   store %struct.Range* null, %struct.Range** %loc0.r, align 1
-  %t93 = bitcast %struct.Range* %t92 to i8*
-  call void @__azora_free(i8* %t93)
+  %t95 = bitcast %struct.Range* %t94 to i8*
+  call void @__azora_free(i8* %t95)
   br label %defer.check.16
 defer.done.18:
   ret i32 0

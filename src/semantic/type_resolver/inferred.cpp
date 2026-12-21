@@ -575,12 +575,20 @@ bool TypeResolver::isUnboundTypeParam(const IrType& type) {
 }
 
 std::optional<std::string> TypeResolver::failSetOf(const Expr& expr) {
-    const ExprMember* m = as<ExprMember>(expr);
-    if (!m) return std::nullopt;
-    const ExprIdentifier* id = as<ExprIdentifier>(m->target);
+    // `Set.Variant`, or `Set.Variant(payload)` for a `variant error` set.
+    const Expr* target = nullptr;
+    if (const ExprMember* m = as<ExprMember>(expr)) target = &m->target;
+    else if (const ExprMethodCall* call = as<ExprMethodCall>(expr)) target = &call->target;
+    if (!target) return std::nullopt;
+    const ExprIdentifier* id = as<ExprIdentifier>(*target);
     if (!id) return std::nullopt;
     if (table.lookupFail(id->name)) return id->name;
     return std::nullopt;
+}
+
+std::string TypeResolver::declaredFailText() const {
+    const std::vector<std::string>& sets = *declaredFailSets;
+    return sets.size() == 1 ? "!" + sets[0] : "![" + join(sets, ", ") + "]";
 }
 
 }  // namespace azora

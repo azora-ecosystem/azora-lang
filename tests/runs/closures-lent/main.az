@@ -1,0 +1,76 @@
+import std.io
+
+// A closure is lent a `Copy` pack given by value, as a named function is. What
+// its body keeps or hands back is a copy (`take b` takes one), so the caller's
+// pack never changes with the closure's and the caller alone frees it. A pack
+// built or moved for the call is freed after it, and a closure that only looks
+// copies nothing. Linked natively, this program runs under the leak checker
+// (ways.txt).
+
+spec Shape {
+    func &.area(): Int
+}
+
+pack Box {
+    var w: Int
+    var h: Int
+}
+impl Shape for Box {
+    func &.area(): Int = self.w * self.h
+}
+
+pack Holder { var box: Box }
+pack Frame { var shape: Shape }
+pack Keeper { var hold: (Box) -> Holder }
+
+// Called with a pack of the function's own, which it changes afterwards.
+func useIt(f: (Box) -> Holder): Int {
+    var own = Box(2, 3)
+    let k = f(own)
+    own.w = 0
+    return k.box.w * k.box.h + own.w
+}
+
+// Called with the function's own lent parameter.
+func given(a: Box, f: (Box) -> Holder): Int {
+    let k = f(a)
+    return k.box.w
+}
+
+func maker(): (Box) -> Holder = { b: Box -> Holder(take b) }
+
+func main() {
+    let hold = { b: Box -> Holder(take b) }
+    let same = { b: Box -> b }
+    let moved = { b: Box -> take b }
+    let look = { b: Box -> b.w * b.h }
+    let keeper = Keeper({ b: Box -> Holder(take b) })
+    let run = { g: (Box) -> Int -> g(Box(1, 4)) }
+    // A closure that keeps the view it sees a pack through is given a copy of
+    // the pack; one that only looks at a view (no closure keeps one there) is
+    // lent the pack itself.
+    let frame = { s: Shape -> Frame(take s) }
+    let measure = { n: Int, s: Shape -> n + s.area() }
+    var total = 0
+    for i in 0..<500 {
+        var a = Box(i, 2)
+        var kept = hold(a)
+        var back = same(a)
+        var taken = moved(a)
+        kept.box.w += 1
+        back.w += 2
+        taken.w += 3
+        total += kept.box.w + back.w + taken.w - 3 * a.w
+        var c = Box(5, 1)
+        let built = hold(Box(1, 1))
+        let gone = hold(take c)
+        total += built.box.w + look(Box(2, 2)) + gone.box.w
+        let fielded = keeper.hold(a)
+        total += fielded.box.h + useIt(hold) + useIt(maker()) + given(a, keeper.hold) - i
+        total += run(look)
+        let framed = frame(a)
+        total += framed.shape.area() + measure(1, a) - 4 * i
+        total += a.w + a.h - i
+    }
+    println(total)
+}

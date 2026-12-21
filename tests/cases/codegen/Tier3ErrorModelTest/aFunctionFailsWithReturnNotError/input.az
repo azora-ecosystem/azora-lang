@@ -1,0 +1,10 @@
+error E {
+    Bad
+}
+
+func f(): Int ?! E {
+    error E.Bad
+}
+
+func main() {
+}

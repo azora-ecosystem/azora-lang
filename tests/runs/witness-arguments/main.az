@@ -1,0 +1,76 @@
+import std.io
+import std.traits
+import std.container.list::ArrayList
+
+// Generic code given values of two instances of one generic pack, `Tag<Int>`
+// and `Tag<String>`, through one type parameter: each is compared, hashed and
+// cloned by the members of its own instance, which are told what its type
+// argument is. Each pair is asked in both orders, and every value is built at
+// run time, so no two equal texts share an address.
+
+pack Tag<T> {
+    var item: T
+}
+
+impl PartialEqual for Tag<T: Equal> {
+    oper== &.(rhs: Self&): Bool = self.item == rhs.item
+}
+
+impl Equal for Tag<T: Equal> {}
+
+impl Hash for Tag<T: Hash> {
+    prop &.hash: ULong = self.item.hash
+}
+
+impl Clone for Tag<T: Clone> {
+    func &.clone(): Tag<T> = Tag(self.item.clone())
+}
+
+// Compared without a bound: the operator is declared outside any `impl`.
+pack Mark<T> {
+    var item: T
+}
+
+oper== Mark<T>&.(rhs: Mark<T>&): Bool where T: Equal {
+    return self.item == rhs.item
+}
+
+func text(n: Int): Tag<String> = Tag("t${n}")
+func number(n: Int): Tag<Int> = Tag(n)
+func textMark(n: Int): Mark<String>? = Mark("m${n}")
+func numberMark(n: Int): Mark<Int>? = Mark(n)
+func texts(n: Int): ArrayList<String> {
+    var made: ArrayList<String> = .()
+    for i: Int in 0..<n then made.add("s${i}")
+    return made
+}
+func numbers(n: Int): ArrayList<Int> {
+    var made: ArrayList<Int> = .()
+    for i: Int in 0..<n then made.add(i * 7)
+    return made
+}
+
+func<T> same(a: T, b: T): Bool = a == b
+func<T> sameOptional(a: T?, b: T?): Bool = a == b
+func<T> equal(a: T, b: T): Bool where T: Equal = a == b
+func<T> hashed(a: T&): ULong where T: Hash = a.hash
+func<T> copied(a: T&): T where T: Clone = a.clone()
+
+func main() {
+    println("same ${same(number(3), number(3))} ${same(text(1), text(1))} ${same(number(3), number(4))} ${same(text(1), text(2))}")
+    println("same ${same(text(1), text(1))} ${same(number(3), number(3))} ${same(text(1), text(2))} ${same(number(3), number(4))}")
+    println("optional ${sameOptional(numberMark(3), numberMark(3))} ${sameOptional(textMark(1), textMark(1))} ${sameOptional(numberMark(3), null)}")
+    println("optional ${sameOptional(textMark(1), textMark(1))} ${sameOptional(numberMark(3), numberMark(3))} ${sameOptional(textMark(1), textMark(2))}")
+    println("equal ${equal(number(3), number(3))} ${equal(text(1), text(1))} ${equal(number(3), number(4))} ${equal(text(1), text(2))}")
+    println("equal ${equal(text(1), text(1))} ${equal(number(3), number(3))} ${equal(text(1), text(2))} ${equal(number(3), number(4))}")
+    println("hash ${hashed(number(5)) == 5.hash} ${hashed(text(5)) == "t5".hash}")
+    println("hash ${hashed(text(6)) == "t6".hash} ${hashed(number(6)) == 6.hash}")
+    fin n = copied(number(5))
+    fin t = copied(text(6))
+    println("clone ${n.item} ${t.item}")
+    fin l = copied(numbers(2))
+    fin s = copied(texts(2))
+    println("clone list ${l[1]} ${s[1]} ${l.size} ${s.size}")
+    println("tuple ${same((number(1), 1), (number(1), 1))} ${same((text(1), 1), (text(1), 1))} ${same((text(1), 1), (text(2), 1))}")
+    println("tuple ${same((text(1), 1), (text(1), 1))} ${same((number(1), 1), (number(1), 1))} ${same((number(1), 1), (number(2), 1))}")
+}

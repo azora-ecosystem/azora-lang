@@ -8,7 +8,7 @@ func work(): Int {
 func fails(x: Int): Int ?! E {
     defer { println("always") }
     error defer { println("only on fail") }
-    if x < 0 { error E.Bad }
+    if x < 0 { return E.Bad }
     return x
 }
 func looped() {

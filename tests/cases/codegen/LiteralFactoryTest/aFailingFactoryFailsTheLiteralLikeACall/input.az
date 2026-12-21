@@ -5,7 +5,7 @@ error SizeError {
 pack Small { var count: Int = 0 }
 impl Small {
     ctor .(...items: Int) ?! SizeError {
-        error SizeError.TooMany
+        return SizeError.TooMany
     }
 }
 func main() {

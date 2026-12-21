@@ -20,9 +20,9 @@ func Version_oper_lt_eq_gt_atVersion(self: Version, rhs: Version): Compare {
 }
 
 func main(): Unit {
-    println("${Version_oper_lt_eq_gt_atVersion(Version(1, 0), Version(2, 0))}")
-    println("${Version_oper_lt_eq_gt_atVersion(Version(1, 5), Version(1, 5))}")
-    println("${Version_oper_lt_eq_gt_atVersion(Version(2, 0), Version(1, 9))}")
+    println("${Version_oper_lt_eq_gt_atVersion(__temporary(Version(1, 0)), __temporary(Version(2, 0)))}")
+    println("${Version_oper_lt_eq_gt_atVersion(__temporary(Version(1, 5)), __temporary(Version(1, 5)))}")
+    println("${Version_oper_lt_eq_gt_atVersion(__temporary(Version(2, 0)), __temporary(Version(1, 9)))}")
 }
 
 enum Compare {

@@ -59,9 +59,11 @@ entry:
   %t5 = getelementptr %struct.Vec2, %struct.Vec2* %t3, i32 0, i32 1
   store i32 2, i32* %t5
   %t6 = call i8* @Vec2___displayString(%struct.Vec2* %t3)
-  %t7 = call i8* @__azora_str_copy(i8* %t6)
-  %t8 = call i32 @puts(i8* %t7)
+  %t7 = bitcast %struct.Vec2* %t3 to i8*
   call void @__azora_free(i8* %t7)
+  %t8 = call i8* @__azora_str_copy(i8* %t6)
+  %t9 = call i32 @puts(i8* %t8)
+  call void @__azora_free(i8* %t8)
   ret i32 0
 }
 

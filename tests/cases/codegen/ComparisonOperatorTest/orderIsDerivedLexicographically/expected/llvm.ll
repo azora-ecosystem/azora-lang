@@ -34,93 +34,97 @@ entry:
   %t12 = getelementptr %struct.Version, %struct.Version* %t10, i32 0, i32 1
   store i32 9, i32* %t12
   %t13 = call i8* @Version_oper_lt_eq_gt(%struct.Version* %t4, %struct.Version* %t10)
-  %t14 = call i8* @__azora_str_concat(i8* %t0, i8* %t13)
-  %t15 = call i32 @puts(i8* %t14)
+  %t14 = bitcast %struct.Version* %t10 to i8*
   call void @__azora_free(i8* %t14)
-  %t16 = getelementptr %struct.Version, %struct.Version* null, i32 1
-  %t17 = ptrtoint %struct.Version* %t16 to i64
-  %t18 = call i8* @__azora_alloc(i64 %t17)
-  %t19 = bitcast i8* %t18 to %struct.Version*
-  call void @__azora_set_drop(i8* %t18, void (i8*, i64)* @__azora_drop_pack_0, i64 1)
-  %t20 = getelementptr %struct.Version, %struct.Version* %t19, i32 0, i32 0
-  store i32 1, i32* %t20
-  %t21 = getelementptr %struct.Version, %struct.Version* %t19, i32 0, i32 1
-  store i32 2, i32* %t21
-  %t22 = getelementptr %struct.Version, %struct.Version* null, i32 1
-  %t23 = ptrtoint %struct.Version* %t22 to i64
-  %t24 = call i8* @__azora_alloc(i64 %t23)
-  %t25 = bitcast i8* %t24 to %struct.Version*
-  call void @__azora_set_drop(i8* %t24, void (i8*, i64)* @__azora_drop_pack_0, i64 1)
-  %t26 = getelementptr %struct.Version, %struct.Version* %t25, i32 0, i32 0
-  store i32 1, i32* %t26
-  %t27 = getelementptr %struct.Version, %struct.Version* %t25, i32 0, i32 1
-  store i32 9, i32* %t27
-  %t28 = call i8* @Version_oper_lt_eq_gt(%struct.Version* %t19, %struct.Version* %t25)
-  %t29 = bitcast %struct.Version* %t25 to i8*
-  call void @__azora_free(i8* %t29)
-  %t30 = bitcast %struct.Version* %t19 to i8*
-  call void @__azora_free(i8* %t30)
-  %t31 = call i1 @Compare_isLess(i8* %t28)
-  %t32 = getelementptr [5 x i8], [5 x i8]* @.str.1, i64 0, i64 0
-  %t33 = getelementptr [6 x i8], [6 x i8]* @.str.2, i64 0, i64 0
-  %t34 = select i1 %t31, i8* %t32, i8* %t33
-  %t35 = call i32 @puts(i8* %t34)
-  %t36 = getelementptr %struct.Version, %struct.Version* null, i32 1
-  %t37 = ptrtoint %struct.Version* %t36 to i64
-  %t38 = call i8* @__azora_alloc(i64 %t37)
-  %t39 = bitcast i8* %t38 to %struct.Version*
-  call void @__azora_set_drop(i8* %t38, void (i8*, i64)* @__azora_drop_pack_0, i64 1)
-  %t40 = getelementptr %struct.Version, %struct.Version* %t39, i32 0, i32 0
-  store i32 2, i32* %t40
-  %t41 = getelementptr %struct.Version, %struct.Version* %t39, i32 0, i32 1
-  store i32 0, i32* %t41
-  %t42 = getelementptr %struct.Version, %struct.Version* null, i32 1
-  %t43 = ptrtoint %struct.Version* %t42 to i64
-  %t44 = call i8* @__azora_alloc(i64 %t43)
-  %t45 = bitcast i8* %t44 to %struct.Version*
-  call void @__azora_set_drop(i8* %t44, void (i8*, i64)* @__azora_drop_pack_0, i64 1)
-  %t46 = getelementptr %struct.Version, %struct.Version* %t45, i32 0, i32 0
-  store i32 1, i32* %t46
-  %t47 = getelementptr %struct.Version, %struct.Version* %t45, i32 0, i32 1
-  store i32 9, i32* %t47
-  %t48 = call i8* @Version_oper_lt_eq_gt(%struct.Version* %t39, %struct.Version* %t45)
-  %t49 = bitcast %struct.Version* %t45 to i8*
-  call void @__azora_free(i8* %t49)
-  %t50 = bitcast %struct.Version* %t39 to i8*
-  call void @__azora_free(i8* %t50)
-  %t51 = call i1 @Compare_isLess(i8* %t48)
-  %t52 = getelementptr [5 x i8], [5 x i8]* @.str.1, i64 0, i64 0
-  %t53 = getelementptr [6 x i8], [6 x i8]* @.str.2, i64 0, i64 0
-  %t54 = select i1 %t51, i8* %t52, i8* %t53
-  %t55 = call i32 @puts(i8* %t54)
-  %t56 = getelementptr %struct.Version, %struct.Version* null, i32 1
-  %t57 = ptrtoint %struct.Version* %t56 to i64
-  %t58 = call i8* @__azora_alloc(i64 %t57)
-  %t59 = bitcast i8* %t58 to %struct.Version*
-  call void @__azora_set_drop(i8* %t58, void (i8*, i64)* @__azora_drop_pack_0, i64 1)
-  %t60 = getelementptr %struct.Version, %struct.Version* %t59, i32 0, i32 0
-  store i32 2, i32* %t60
-  %t61 = getelementptr %struct.Version, %struct.Version* %t59, i32 0, i32 1
-  store i32 0, i32* %t61
-  %t62 = getelementptr %struct.Version, %struct.Version* null, i32 1
-  %t63 = ptrtoint %struct.Version* %t62 to i64
-  %t64 = call i8* @__azora_alloc(i64 %t63)
-  %t65 = bitcast i8* %t64 to %struct.Version*
-  call void @__azora_set_drop(i8* %t64, void (i8*, i64)* @__azora_drop_pack_0, i64 1)
-  %t66 = getelementptr %struct.Version, %struct.Version* %t65, i32 0, i32 0
-  store i32 2, i32* %t66
-  %t67 = getelementptr %struct.Version, %struct.Version* %t65, i32 0, i32 1
-  store i32 0, i32* %t67
-  %t68 = call i8* @Version_oper_lt_eq_gt(%struct.Version* %t59, %struct.Version* %t65)
-  %t69 = bitcast %struct.Version* %t65 to i8*
-  call void @__azora_free(i8* %t69)
-  %t70 = bitcast %struct.Version* %t59 to i8*
-  call void @__azora_free(i8* %t70)
-  %t71 = call i1 @Compare_isGreaterOrEqual(i8* %t68)
-  %t72 = getelementptr [5 x i8], [5 x i8]* @.str.1, i64 0, i64 0
-  %t73 = getelementptr [6 x i8], [6 x i8]* @.str.2, i64 0, i64 0
-  %t74 = select i1 %t71, i8* %t72, i8* %t73
-  %t75 = call i32 @puts(i8* %t74)
+  %t15 = bitcast %struct.Version* %t4 to i8*
+  call void @__azora_free(i8* %t15)
+  %t16 = call i8* @__azora_str_concat(i8* %t0, i8* %t13)
+  %t17 = call i32 @puts(i8* %t16)
+  call void @__azora_free(i8* %t16)
+  %t18 = getelementptr %struct.Version, %struct.Version* null, i32 1
+  %t19 = ptrtoint %struct.Version* %t18 to i64
+  %t20 = call i8* @__azora_alloc(i64 %t19)
+  %t21 = bitcast i8* %t20 to %struct.Version*
+  call void @__azora_set_drop(i8* %t20, void (i8*, i64)* @__azora_drop_pack_0, i64 1)
+  %t22 = getelementptr %struct.Version, %struct.Version* %t21, i32 0, i32 0
+  store i32 1, i32* %t22
+  %t23 = getelementptr %struct.Version, %struct.Version* %t21, i32 0, i32 1
+  store i32 2, i32* %t23
+  %t24 = getelementptr %struct.Version, %struct.Version* null, i32 1
+  %t25 = ptrtoint %struct.Version* %t24 to i64
+  %t26 = call i8* @__azora_alloc(i64 %t25)
+  %t27 = bitcast i8* %t26 to %struct.Version*
+  call void @__azora_set_drop(i8* %t26, void (i8*, i64)* @__azora_drop_pack_0, i64 1)
+  %t28 = getelementptr %struct.Version, %struct.Version* %t27, i32 0, i32 0
+  store i32 1, i32* %t28
+  %t29 = getelementptr %struct.Version, %struct.Version* %t27, i32 0, i32 1
+  store i32 9, i32* %t29
+  %t30 = call i8* @Version_oper_lt_eq_gt(%struct.Version* %t21, %struct.Version* %t27)
+  %t31 = bitcast %struct.Version* %t27 to i8*
+  call void @__azora_free(i8* %t31)
+  %t32 = bitcast %struct.Version* %t21 to i8*
+  call void @__azora_free(i8* %t32)
+  %t33 = call i1 @Compare_isLess(i8* %t30)
+  %t34 = getelementptr [5 x i8], [5 x i8]* @.str.1, i64 0, i64 0
+  %t35 = getelementptr [6 x i8], [6 x i8]* @.str.2, i64 0, i64 0
+  %t36 = select i1 %t33, i8* %t34, i8* %t35
+  %t37 = call i32 @puts(i8* %t36)
+  %t38 = getelementptr %struct.Version, %struct.Version* null, i32 1
+  %t39 = ptrtoint %struct.Version* %t38 to i64
+  %t40 = call i8* @__azora_alloc(i64 %t39)
+  %t41 = bitcast i8* %t40 to %struct.Version*
+  call void @__azora_set_drop(i8* %t40, void (i8*, i64)* @__azora_drop_pack_0, i64 1)
+  %t42 = getelementptr %struct.Version, %struct.Version* %t41, i32 0, i32 0
+  store i32 2, i32* %t42
+  %t43 = getelementptr %struct.Version, %struct.Version* %t41, i32 0, i32 1
+  store i32 0, i32* %t43
+  %t44 = getelementptr %struct.Version, %struct.Version* null, i32 1
+  %t45 = ptrtoint %struct.Version* %t44 to i64
+  %t46 = call i8* @__azora_alloc(i64 %t45)
+  %t47 = bitcast i8* %t46 to %struct.Version*
+  call void @__azora_set_drop(i8* %t46, void (i8*, i64)* @__azora_drop_pack_0, i64 1)
+  %t48 = getelementptr %struct.Version, %struct.Version* %t47, i32 0, i32 0
+  store i32 1, i32* %t48
+  %t49 = getelementptr %struct.Version, %struct.Version* %t47, i32 0, i32 1
+  store i32 9, i32* %t49
+  %t50 = call i8* @Version_oper_lt_eq_gt(%struct.Version* %t41, %struct.Version* %t47)
+  %t51 = bitcast %struct.Version* %t47 to i8*
+  call void @__azora_free(i8* %t51)
+  %t52 = bitcast %struct.Version* %t41 to i8*
+  call void @__azora_free(i8* %t52)
+  %t53 = call i1 @Compare_isLess(i8* %t50)
+  %t54 = getelementptr [5 x i8], [5 x i8]* @.str.1, i64 0, i64 0
+  %t55 = getelementptr [6 x i8], [6 x i8]* @.str.2, i64 0, i64 0
+  %t56 = select i1 %t53, i8* %t54, i8* %t55
+  %t57 = call i32 @puts(i8* %t56)
+  %t58 = getelementptr %struct.Version, %struct.Version* null, i32 1
+  %t59 = ptrtoint %struct.Version* %t58 to i64
+  %t60 = call i8* @__azora_alloc(i64 %t59)
+  %t61 = bitcast i8* %t60 to %struct.Version*
+  call void @__azora_set_drop(i8* %t60, void (i8*, i64)* @__azora_drop_pack_0, i64 1)
+  %t62 = getelementptr %struct.Version, %struct.Version* %t61, i32 0, i32 0
+  store i32 2, i32* %t62
+  %t63 = getelementptr %struct.Version, %struct.Version* %t61, i32 0, i32 1
+  store i32 0, i32* %t63
+  %t64 = getelementptr %struct.Version, %struct.Version* null, i32 1
+  %t65 = ptrtoint %struct.Version* %t64 to i64
+  %t66 = call i8* @__azora_alloc(i64 %t65)
+  %t67 = bitcast i8* %t66 to %struct.Version*
+  call void @__azora_set_drop(i8* %t66, void (i8*, i64)* @__azora_drop_pack_0, i64 1)
+  %t68 = getelementptr %struct.Version, %struct.Version* %t67, i32 0, i32 0
+  store i32 2, i32* %t68
+  %t69 = getelementptr %struct.Version, %struct.Version* %t67, i32 0, i32 1
+  store i32 0, i32* %t69
+  %t70 = call i8* @Version_oper_lt_eq_gt(%struct.Version* %t61, %struct.Version* %t67)
+  %t71 = bitcast %struct.Version* %t67 to i8*
+  call void @__azora_free(i8* %t71)
+  %t72 = bitcast %struct.Version* %t61 to i8*
+  call void @__azora_free(i8* %t72)
+  %t73 = call i1 @Compare_isGreaterOrEqual(i8* %t70)
+  %t74 = getelementptr [5 x i8], [5 x i8]* @.str.1, i64 0, i64 0
+  %t75 = getelementptr [6 x i8], [6 x i8]* @.str.2, i64 0, i64 0
+  %t76 = select i1 %t73, i8* %t74, i8* %t75
+  %t77 = call i32 @puts(i8* %t76)
   ret i32 0
 }
 

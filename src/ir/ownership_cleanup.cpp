@@ -6,10 +6,16 @@
 // parameters - `Copy` values, erased type parameters - keep the convention
 // where the call site frees a temporary the callee does not keep.
 //
+// A `Copy` pack given by value is lent: the callee copies what it keeps of it.
+// A closure is lent one the same way. Its type does not say what its body
+// keeps, so the body copies what it keeps, and a call through a function value
+// frees a pack built or moved for the call afterwards.
+//
 // A pack given to a by-value parameter of spec type is seen through a view made
 // at the call. A callee that only looks at it (SpecViews) is lent the caller's
 // pack. One that may keep the view owns the pack with it, so it is given a pack
 // nothing else owns: a copy of a `Copy` place, or the value moved or built there.
+// A call through a function value gives one when some closure may keep the view.
 #include "ir/ownership_cleanup.h"
 
 #include "base/text.h"
@@ -44,6 +50,16 @@ bool erased(const IrType& type) {
     if (irIs<IrTypeAny>(type)) return true;
     const IrTypeNullable* n = irAs<IrTypeNullable>(type);
     return n && irIs<IrTypeAny>(n->inner);
+}
+
+/** A by-value parameter's type whose argument the call site lends: a `Copy` pack ([copied]) at no erased type. */
+bool lentByValue(const IrType& type, const std::function<bool(const IrType&)>& copied) {
+    const IrTypeNamed* named = irAs<IrTypeNamed>(type);
+    if (!named || !copied(type)) return false;
+    for (const IrType& a : named->args) {
+        if (erased(a)) return false;
+    }
+    return true;
 }
 
 /** A value wider than an erased slot's eight bytes, which crosses one in a heap cell. */
@@ -354,10 +370,12 @@ OrderedSet<std::string> freshResults(const Functions& functions, const Fields& f
  * The by-value parameters each function keeps beyond the call, and those it
  * hands back. [lent] names, by function, the `Copy` parameters the call site
  * lends (borrowedCopies): taking one takes a copy, which keeps nothing of
- * what the caller gave.
+ * what the caller gave. [copied] tells a `Copy` type, which a function value
+ * is lent too (lentByValue).
  */
 std::pair<IndexSets, IndexSets> keptAndReturned(const Functions& functions, const Facts& given,
-                                                const OrderedMap<std::string, OrderedSet<std::string>>& lent) {
+                                                const OrderedMap<std::string, OrderedSet<std::string>>& lent,
+                                                const std::function<bool(const IrType&)>& copied) {
     IndexSets retained;
     IndexSets returnedBy;
     for (const auto& [name, f] : functions) {
@@ -415,9 +433,11 @@ std::pair<IndexSets, IndexSets> keptAndReturned(const Functions& functions, cons
                     case IrExprKind::Call: {
                         const IrExprCall& e = cast<IrExprCall>(expr);
                         const OrderedSet<int32_t>& kept = orEmpty(retained, e.name);
-                        // A function value may keep whatever it is given.
-                        bool indirect = (bool)e.receiver;
+                        // A function value may keep whatever it is given but a `Copy` pack, which it is lent.
+                        const IrTypeFunction* closure = e.receiver ? irAs<IrTypeFunction>(typeOf(e.receiver)) : nullptr;
                         for (size_t i = 0; i < e.args.size(); i++) {
+                            bool lentToClosure = closure && i < closure->params.size() && lentByValue(closure->params[i], copied);
+                            bool indirect = e.receiver && !lentToClosure;
                             bool held = indirect || kept.contains((int32_t)i) || keptByIntrinsic(e.name, i);
                             if (held && !copiedTake(e)) keep(e.args[i]);
                             visit(e.args[i]);
@@ -477,6 +497,15 @@ std::pair<IndexSets, IndexSets> keptAndReturned(const Functions& functions, cons
                         break;
                     case IrExprKind::NumCast: visit(cast<IrExprNumCast>(expr).value); break;
                     case IrExprKind::Await: visit(cast<IrExprAwait>(expr).value); break;
+                    case IrExprKind::StringTemplate:
+                        for (const IrTemplatePart& p : cast<IrExprStringTemplate>(expr).parts) visit(p.expr);
+                        break;
+                    case IrExprKind::VariantLit:
+                        for (const IrExpr& a : cast<IrExprVariantLit>(expr).elements) visit(a);
+                        break;
+                    case IrExprKind::TupleAccess: visit(cast<IrExprTupleAccess>(expr).target); break;
+                    case IrExprKind::EnumToString: visit(cast<IrExprEnumToString>(expr).value); break;
+                    case IrExprKind::Spread: visit(cast<IrExprSpread>(expr).array); break;
                     // A closure that names a parameter holds it for as long as the closure lives.
                     case IrExprKind::Lambda: {
                         const IrExprLambda& e = cast<IrExprLambda>(expr);
@@ -553,6 +582,22 @@ std::pair<IndexSets, IndexSets> keptAndReturned(const Functions& functions, cons
                         visit(cast<IrStmtThrow>(stmt).value);
                         break;
                     case IrStmtKind::ExprStmt: visit(cast<IrStmtExprStmt>(stmt).expr); break;
+                    case IrStmtKind::Assert:
+                        visit(cast<IrStmtAssert>(stmt).condition);
+                        visit(cast<IrStmtAssert>(stmt).message);
+                        break;
+                    case IrStmtKind::Trace: {
+                        const IrStmtTrace& s = cast<IrStmtTrace>(stmt);
+                        visit(s.level);
+                        visit(s.message);
+                        visit(s.displayLevel);
+                        break;
+                    }
+                    case IrStmtKind::Exchange:
+                        visit(cast<IrStmtExchange>(stmt).left);
+                        visit(cast<IrStmtExchange>(stmt).right);
+                        break;
+                    case IrStmtKind::Yield: visit(cast<IrStmtYield>(stmt).value); break;
                     case IrStmtKind::Scope: stmtsOf(cast<IrStmtScope>(stmt).body); break;
                     case IrStmtKind::If: {
                         const IrStmtIf& s = cast<IrStmtIf>(stmt);
@@ -581,7 +626,10 @@ std::pair<IndexSets, IndexSets> keptAndReturned(const Functions& functions, cons
                     case IrStmtKind::When: {
                         const IrStmtWhen& s = cast<IrStmtWhen>(stmt);
                         visit(s.scrutinee);
-                        for (const IrWhenBranch& b : s.branches) stmtsOf(b.body);
+                        for (const IrWhenBranch& b : s.branches) {
+                            for (const IrExpr& p : b.patterns) visit(p);
+                            stmtsOf(b.body);
+                        }
                         if (s.elseBranch) stmtsOf(*s.elseBranch);
                         break;
                     }
@@ -635,13 +683,8 @@ OrderedSet<std::string> borrowedCopies(const IrFunction& function, const Context
     OrderedSet<std::string> out;
     for (size_t i = 0; i < function.params.size(); i++) {
         const auto& [name, type] = function.params[i];
-        if (function.refParams.contains((int32_t)i) || isClosure(type)) continue;
-        const IrTypeNamed* named = irAs<IrTypeNamed>(type);
-        if (!named) continue;
-        bool anyErased = false;
-        for (const IrType& a : named->args) anyErased = anyErased || erased(a);
-        if (anyErased) continue;
-        if (!context.ownsParameter(function, (int32_t)i) && context.copied(type)) out.add(name);
+        if (function.refParams.contains((int32_t)i)) continue;
+        if (!context.ownsParameter(function, (int32_t)i) && lentByValue(type, context.copied)) out.add(name);
     }
     return out;
 }
@@ -911,6 +954,8 @@ struct Body {
     OrderedSet<std::string> borrowParameters;
     std::vector<std::shared_ptr<Frame>> frames;
     int32_t temporary = 0;
+    /** How many `defer` bodies hold the statements being lowered: a `defer` written there would never run. */
+    int32_t deferred = 0;
 
     Body(Arena& arena, const Context& context, bool borrowedReturn = false, OrderedSet<std::string> borrowedCopies = {},
          OrderedSet<std::string> borrowParameters = {})
@@ -1001,7 +1046,8 @@ struct Body {
                 result.push_back(stmt);
                 frame->owners.push_back(declaration);
                 // The registration also covers a failable call that leaves this lexical body early.
-                result.push_back(make(arena, IrStmtDefer{{purge(IrExpr(declaration))}}));
+                // In a `defer` body the local goes only where its block ends.
+                if (deferred == 0) result.push_back(make(arena, IrStmtDefer{{purge(IrExpr(declaration))}}));
                 continue;
             }
             switch (stmt.kind()) {
@@ -1169,6 +1215,15 @@ struct Body {
                     result.push_back(make(arena, std::move(c)));
                     break;
                 }
+                // The body runs as the function ends, once for each time the `defer` was reached.
+                case IrStmtKind::Defer: {
+                    IrStmtDefer c = cast<IrStmtDefer>(stmt);
+                    deferred++;
+                    c.body = lower(c.body);
+                    deferred--;
+                    result.push_back(make(arena, std::move(c)));
+                    break;
+                }
                 case IrStmtKind::IndexAssign: {
                     // A slot of a buffer field that stores a `T`: the value it held goes,
                     // as the type the field's owner was built at.
@@ -1265,6 +1320,9 @@ struct Body {
             case IrStmtKind::When: {
                 IrStmtWhen c = cast<IrStmtWhen>(stmt);
                 c.scrutinee = expression(c.scrutinee);
+                for (IrWhenBranch& b : c.branches) {
+                    for (IrExpr& p : b.patterns) p = expression(p);
+                }
                 return make(arena, std::move(c));
             }
             case IrStmtKind::MemberAssign: {
@@ -1294,6 +1352,24 @@ struct Body {
                 c.message = expression(c.message);
                 return make(arena, std::move(c));
             }
+            case IrStmtKind::Trace: {
+                IrStmtTrace c = cast<IrStmtTrace>(stmt);
+                c.level = expression(c.level);
+                c.message = expression(c.message);
+                c.displayLevel = expression(c.displayLevel);
+                return make(arena, std::move(c));
+            }
+            case IrStmtKind::Exchange: {
+                IrStmtExchange c = cast<IrStmtExchange>(stmt);
+                c.left = expression(c.left);
+                c.right = expression(c.right);
+                return make(arena, std::move(c));
+            }
+            case IrStmtKind::Yield: {
+                IrStmtYield c = cast<IrStmtYield>(stmt);
+                c.value = expression(c.value);
+                return make(arena, std::move(c));
+            }
             default:
                 return stmt;
         }
@@ -1318,6 +1394,8 @@ struct Body {
                 IrExprCall c = cast<IrExprCall>(expr);
                 const IrFunction* const* calleeEntry = context.functions.get(c.name);
                 const IrFunction* callee = calleeEntry ? *calleeEntry : nullptr;
+                // A call through a function value: the closure's own type is all it says.
+                const IrTypeFunction* closure = c.receiver && isClosure(typeOf(c.receiver)) ? irAs<IrTypeFunction>(typeOf(c.receiver)) : nullptr;
                 std::vector<IrExpr> args;
                 for (size_t i = 0; i < c.args.size(); i++) {
                     IrExpr argument = expression(c.args[i], c.name == "async" || c.name == "__launch");
@@ -1333,7 +1411,9 @@ struct Body {
                         argument = view->value;
                     }
                     IrType argumentType = typeOf(argument);
-                    if (!callee) {
+                    if (!callee && closure) {
+                        args.push_back(givenToClosure(argument, *closure, at));
+                    } else if (!callee) {
                         args.push_back(argument);
                     } else if (callee->refParams.contains(at)) {
                         // A shared borrow cannot be kept, so a new allocation lent to one is freed after the call too.
@@ -1480,6 +1560,46 @@ struct Body {
                 c.value = expression(c.value);
                 return make(arena, std::move(c));
             }
+            case IrExprKind::StringTemplate: {
+                IrExprStringTemplate c = cast<IrExprStringTemplate>(expr);
+                for (IrTemplatePart& p : c.parts) {
+                    if (!p.isLiteral) p.expr = expression(p.expr);
+                }
+                return make(arena, std::move(c));
+            }
+            case IrExprKind::VariantLit: {
+                IrExprVariantLit c = cast<IrExprVariantLit>(expr);
+                for (IrExpr& e : c.elements) e = expression(e);
+                return make(arena, std::move(c));
+            }
+            case IrExprKind::SetLit: {
+                IrExprSetLit c = cast<IrExprSetLit>(expr);
+                for (IrExpr& e : c.elements) e = expression(e);
+                return make(arena, std::move(c));
+            }
+            case IrExprKind::MapLit: {
+                IrExprMapLit c = cast<IrExprMapLit>(expr);
+                for (auto& [key, value] : c.entries) {
+                    key = expression(key);
+                    value = expression(value);
+                }
+                return make(arena, std::move(c));
+            }
+            case IrExprKind::TupleAccess: {
+                IrExprTupleAccess c = cast<IrExprTupleAccess>(expr);
+                c.target = expression(c.target);
+                return make(arena, std::move(c));
+            }
+            case IrExprKind::EnumToString: {
+                IrExprEnumToString c = cast<IrExprEnumToString>(expr);
+                c.value = expression(c.value);
+                return make(arena, std::move(c));
+            }
+            case IrExprKind::Spread: {
+                IrExprSpread c = cast<IrExprSpread>(expr);
+                c.array = expression(c.array);
+                return make(arena, std::move(c));
+            }
             case IrExprKind::Lambda: {
                 IrExprLambda c = cast<IrExprLambda>(expr);
                 std::vector<IrExprVar*> owners;
@@ -1490,10 +1610,14 @@ struct Body {
                     }
                 }
                 size_t count = irCast<IrTypeFunction>(c.type).params.size();
+                // Its `Copy` packs are lent, as a named function's are: taking one takes a copy.
+                OrderedSet<std::string> lent;
                 for (size_t i = 0; i < c.params.size() && i < count; i++) {
-                    if (isClosure(c.params[i].second)) owners.push_back(make(arena, IrExprVar{c.params[i].first, c.params[i].second}));
+                    const auto& [name, type] = c.params[i];
+                    if (isClosure(type)) owners.push_back(make(arena, IrExprVar{name, type}));
+                    else if (lentByValue(type, context.copied)) lent.add(name);
                 }
-                Body inner(arena, context);
+                Body inner(arena, context, false, lent);
                 c.body = inner.lower(c.body, true, false, std::nullopt, owners);
                 return make(arena, std::move(c));
             }
@@ -1685,6 +1809,31 @@ struct Body {
         return context.copied(typeOf(value)) || freshArgument(value);
     }
 
+    /**
+     * [argument] for parameter [index] of a call through a function value of
+     * type [closure]. A `Copy` pack is lent, and so is a view no closure keeps
+     * at that position: a pack built or moved for the call is freed after it.
+     * A view some closure may keep there comes with a pack of its own, as for a
+     * named callee that keeps it, and a closure is given as one the callee owns.
+     */
+    IrExpr givenToClosure(const IrExpr& argument, const IrTypeFunction& closure, int32_t index) {
+        if (index >= (int32_t)closure.params.size()) return argument;
+        const IrType& parameter = closure.params[(size_t)index];
+        if (isClosure(parameter)) return copyCallablePlace(argument);
+        bool viewed = context.seenThroughView(argument, parameter);
+        if (lentByValue(parameter, context.copied) || (viewed && context.views->closuresLookOnly(index))) {
+            return givenAway(argument) ? call("__temporary", {argument}, typeOf(argument)) : argument;
+        }
+        return viewed ? ownPack(argument) : argument;
+    }
+
+    /** Whether [value] is a pack no place holds once it is given: built, returned new, moved out of its place, or a copy. */
+    bool givenAway(const IrExpr& value) {
+        if (freshArgument(value)) return true;
+        const IrExprCall* c = as<IrExprCall>(value);
+        return c && (c->name == "__take" || c->name == "__isolated") && allocates(typeOf(value), context.fields);
+    }
+
     /** An erased field (`T`, `Array<T>` of an erased `T`) owns by a type the body cannot name. */
     static bool erasedField(const IrType& type) {
         if (erased(type)) return true;
@@ -1855,7 +2004,7 @@ IrProgram lower(Arena& arena, const IrProgram& program, SpecViews& views, const 
     Context lending{functions, {}, fields, copied, {}, returnsBorrow, transferredByValue, variadic, {}};
     OrderedMap<std::string, OrderedSet<std::string>> lent;
     for (const auto& [name, f] : functions) lent.set(name, borrowedCopies(*f, lending));
-    auto [kept, returned] = keptAndReturned(functions, given, lent);
+    auto [kept, returned] = keptAndReturned(functions, given, lent, copied);
     OrderedSet<std::string> fresh = freshResults(functions, fields, returnsBorrow, copied, given);
     if (report) report(Facts{kept, returned, fresh});
     Context context{functions,      retainedParameters(functions, kept, returned),

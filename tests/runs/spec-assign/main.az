@@ -1,0 +1,46 @@
+import std.io
+
+// A pack assigned to a local of a spec is seen through a view, as a pack that
+// initialises one is. A `Copy` pack its owner still holds is copied, a taken
+// one becomes the local's, and the value the local held is destroyed once.
+
+spec Shape { func &.area(): Int }
+
+pack Box {
+    var w: Int
+    var h: Int
+}
+impl Shape for Box { func &.area(): Int = self.w * self.h }
+
+pack Loud { var side: Int }
+impl Loud { dtor .() { println("loud ${self.side} gone") } }
+impl Shape for Loud { func &.area(): Int = self.side * self.side }
+
+func replaced(i: Int): Int {
+    var a = Box(2, i)
+    var s: Shape = Box(1, 1)
+    s = a
+    a.w = 100
+    var n = s.area()
+    s = Box(3, i)
+    n += s.area()
+    var t: Shape = Box(4, 4)
+    s = take t
+    return n + s.area() + a.w
+}
+
+func main() {
+    var a = Box(2, 3)
+    var s: Shape = Box(1, 1)
+    s = a
+    println(s.area())
+
+    var total = 0
+    for i in 0..<1000 { total += replaced(i) }
+    println(total)
+
+    var loud: Shape = Loud(1)
+    var next = Loud(2)
+    loud = take next
+    println(loud.area())
+}

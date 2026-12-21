@@ -5,13 +5,15 @@ error ParseError {
     NotADigit
 }
 
-func digit(text: String): Int ?! ParseError {
-    if text == "" {
-        error ParseError.Empty
-    }
-    if text != "7" {
-        error ParseError.NotADigit
-    }
+func digit(text: String): Int ?! ParseError = when {
+    text == "" -> .Empty
+    text != "7" -> .NotADigit
+    else -> 7
+}
+
+func digitOrFail(text: String): Int ?! ParseError {
+    if text == "" { return ParseError.Empty }
+    if text != "7" { return .NotADigit }
     return 7
 }
 
@@ -22,6 +24,8 @@ func twice(text: String): Int ?! ParseError {
 func main() {
     println(digit("7") catch -1)
     println(digit("x") catch -1)
+    println(digitOrFail("7") catch -1)
+    println(digitOrFail("") catch -2)
     try {
         println(twice("7"))
         println(twice(""))

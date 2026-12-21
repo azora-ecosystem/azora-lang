@@ -656,6 +656,7 @@ TopLevel Parser::parseFreeOperator(const std::vector<Annotation>& annotations, c
                  "' at line " + str(start.line));
         }
         consumeNewline();
+        fragmentFailSets.clear();
         FuncDecl decl;
         decl.name = memberName;
         decl.params = operands;
@@ -681,6 +682,7 @@ TopLevel Parser::parseFreeOperator(const std::vector<Annotation>& annotations, c
     skipNewlines();
     std::vector<Stmt> body = parseBlock();
     consume(TokenType::R_BRACE, "Expected '}' after operator body");
+    fragmentFailSets.clear();
     consumeNewline();
     FuncDecl method;
     method.name = memberName;

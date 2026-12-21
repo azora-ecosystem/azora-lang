@@ -7,7 +7,7 @@ func Vec2_display(self: Vec2, formatter: Formatter): Unit {
 }
 
 func main(): Unit {
-    println("${Vec2___displayString(Vec2(1))}")
+    println("${Vec2___displayString(__temporary(Vec2(1)))}")
 }
 
 pack Formatter {

@@ -403,6 +403,8 @@ struct TypeResolver {
     IrType resolveContextualArgument(const Expr& argument, const IrType& expected);
     bool isUnboundTypeParam(const IrType& type);
     std::optional<std::string> failSetOf(const Expr& expr);
+    /** The function's `?!` sets as a diagnostic writes them: `!E` or `![A, B]`. */
+    std::string declaredFailText() const;
     // lambdas.cpp
     IrType resolveLambda(const ExprLambda& expr);
     // literals.cpp

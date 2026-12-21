@@ -6,7 +6,7 @@ pack Small { var count: Int = 0 }
 impl Small {
     ctor .(...items: Int) ?! SizeError {
         if items.size > 2 {
-            error SizeError.TooMany
+            return SizeError.TooMany
         }
         self.count = items.size
     }

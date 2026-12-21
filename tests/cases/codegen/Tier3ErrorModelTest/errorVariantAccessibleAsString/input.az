@@ -5,7 +5,7 @@ error Lookup {
 }
 func main() {
     try {
-        error Lookup.NotFound
+        throw Lookup.NotFound
     } catch {
         e -> println(e)
     }

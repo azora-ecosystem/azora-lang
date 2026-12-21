@@ -233,33 +233,35 @@ owner.qualify.16:
   br label %owner.qualified.17
 owner.qualified.17:
   %t73 = call i8* @__render_range_Int(%struct.Range* %t68)
-  %t74 = call i8* @__azora_str_copy(i8* %t73)
-  %t75 = call i32 @puts(i8* %t74)
+  %t74 = bitcast %struct.Range* %t68 to i8*
   call void @__azora_free(i8* %t74)
-  %t76 = load %struct.Range*, %struct.Range** %loc2.r
-  %t77 = icmp ne %struct.Range* %t76, null
-  br i1 %t77, label %owner.qualify.18, label %owner.qualified.19
+  %t75 = call i8* @__azora_str_copy(i8* %t73)
+  %t76 = call i32 @puts(i8* %t75)
+  call void @__azora_free(i8* %t75)
+  %t77 = load %struct.Range*, %struct.Range** %loc2.r
+  %t78 = icmp ne %struct.Range* %t77, null
+  br i1 %t78, label %owner.qualify.18, label %owner.qualified.19
 owner.qualify.18:
-  %t78 = bitcast %struct.Range* %t76 to i8*
-  call void @__azora_set_drop(i8* %t78, void (i8*, i64)* @__azora_drop_pack_0, i64 1)
+  %t79 = bitcast %struct.Range* %t77 to i8*
+  call void @__azora_set_drop(i8* %t79, void (i8*, i64)* @__azora_drop_pack_0, i64 1)
   br label %owner.qualified.19
 owner.qualified.19:
-  %t79 = call i8* @__render_range_Int(%struct.Range* %t76)
-  %t80 = call i8* @__azora_str_copy(i8* %t79)
-  %t81 = call i32 @puts(i8* %t80)
-  call void @__azora_free(i8* %t80)
+  %t80 = call i8* @__render_range_Int(%struct.Range* %t77)
+  %t81 = call i8* @__azora_str_copy(i8* %t80)
+  %t82 = call i32 @puts(i8* %t81)
+  call void @__azora_free(i8* %t81)
   br label %defer.check.20
 defer.check.20:
-  %t82 = load i32, i32* %defer.0
-  %t83 = icmp sgt i32 %t82, 0
-  br i1 %t83, label %defer.run.21, label %defer.done.22
+  %t83 = load i32, i32* %defer.0
+  %t84 = icmp sgt i32 %t83, 0
+  br i1 %t84, label %defer.run.21, label %defer.done.22
 defer.run.21:
-  %t84 = sub i32 %t82, 1
-  store i32 %t84, i32* %defer.0
-  %t85 = load %struct.Range*, %struct.Range** %loc2.r, align 1
+  %t85 = sub i32 %t83, 1
+  store i32 %t85, i32* %defer.0
+  %t86 = load %struct.Range*, %struct.Range** %loc2.r, align 1
   store %struct.Range* null, %struct.Range** %loc2.r, align 1
-  %t86 = bitcast %struct.Range* %t85 to i8*
-  call void @__azora_free(i8* %t86)
+  %t87 = bitcast %struct.Range* %t86 to i8*
+  call void @__azora_free(i8* %t87)
   br label %defer.check.20
 defer.done.22:
   ret i32 0

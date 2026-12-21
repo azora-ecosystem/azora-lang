@@ -1,6 +1,6 @@
 failure
 errors:
-- line 6: function declares '![A, B]' but throws error from 'C'
+- line 6: function declares '![A, B]' but returns an error from 'C'
 diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:86-87
-  function declares '![A, B]' but throws error from 'C'
+- AZ-CMP-9000 ERROR SEMANTIC memory-main:87-88
+  function declares '![A, B]' but returns an error from 'C'

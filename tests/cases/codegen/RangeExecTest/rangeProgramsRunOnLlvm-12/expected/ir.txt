@@ -27,7 +27,7 @@ func main(): Unit {
     println(inside(r, 3))
     println(inside(r, ten))
     println(Range_contains(Holder(Range(0, 3, false, false, 0, 0)).r, 2))
-    println("${__render_range_Int(digits())}")
+    println("${__render_range_Int(__temporary(digits()))}")
     println("${__render_range_Int(r)}")
 }
 

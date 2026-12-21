@@ -1,0 +1,12 @@
+same true true false false
+same true true false false
+optional true true false
+optional true true false
+equal true true false false
+equal true true false false
+hash true true
+hash true true
+clone 5 t6
+clone list 7 s1 2 2
+tuple true true false
+tuple true true false

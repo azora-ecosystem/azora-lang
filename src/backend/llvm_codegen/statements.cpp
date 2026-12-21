@@ -85,7 +85,8 @@ void LlvmCodegen::emitStmt(const IrStmt& stmt) {
         const IrStmtAssignment& s = cast<IrStmtAssignment>(stmt);
         if (const LocalVar* entry = localVar(s.name)) {
             LocalVar local = *entry;
-            std::string value = emitExpr(s.value);
+            // The value becomes the local's type as an initializer does: a pack stored in a spec's local is seen through a view.
+            std::string value = local.declared ? emitInitializerForDeclaredType(local.declared, s.value) : emitExpr(s.value);
             emit("  store " + local.type + " " + value + ", " + local.type + "* " + local.address);
         } else {
             auto global = globalVars.find(s.name);
@@ -446,7 +447,7 @@ void LlvmCodegen::emitLocalDecl(const std::string& name, const IrType& type, con
         setAllocaSlot(name, t, reg);
         alloca = reg;
     }
-    localVars[name] = LocalVar{alloca, t};
+    localVars[name] = LocalVar{alloca, t, type};
     if (lazy) {
         std::string flagName = lazyFlagName(name);
         const std::string* flag = allocaSlot(flagName, "i1");

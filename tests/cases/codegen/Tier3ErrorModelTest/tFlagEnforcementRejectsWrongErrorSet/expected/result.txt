@@ -1,6 +1,6 @@
 failure
 errors:
-- line 9: function declares '!E' but throws error from 'Other'
+- line 9: function declares '!E' but returns an error from 'Other'
 diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:89-94
-  function declares '!E' but throws error from 'Other'
+- AZ-CMP-9000 ERROR SEMANTIC memory-main:90-95
+  function declares '!E' but returns an error from 'Other'

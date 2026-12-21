@@ -763,14 +763,34 @@ std::optional<std::vector<Token>> Parser::parseSignatureFragment() {
     Token text = consume(TokenType::STRING_LITERAL, "Expected a quoted fragment after 'inline'");
     skipNewlines();
     consume(TokenType::R_BRACE, "Expected '}' after signature fragment");
+    std::string body;
+    if (const std::string* s = std::get_if<std::string>(&text.literal)) body = *s;
+    else body = removeSurroundingQuotes(text.lexeme);
+    std::vector<Token> fragment = lexWithoutEof(body);
+    fragmentFailSets = failSetsOf(fragment, text);
     // A condition that is already decidable folds now; anything mentioning a type
     // parameter cannot be, and conservatively does not apply the fragment.
     std::optional<bool> holds = staticTruth(condition);
     if (!holds || !*holds) return std::nullopt;
-    std::string body;
-    if (const std::string* s = std::get_if<std::string>(&text.literal)) body = *s;
-    else body = removeSurroundingQuotes(text.lexeme);
-    return lexWithoutEof(body);
+    return fragment;
+}
+
+/**
+ * The error sets a `?! E` signature fragment names, whether or not it applies:
+ * where it does not, the `inline if` guarding the body's `return E.Variant`
+ * does not either.
+ */
+std::vector<std::string> Parser::failSetsOf(const std::vector<Token>& fragment, const Token& at) {
+    std::vector<Token> rendered = lexWithoutEof("Unit");
+    rendered.insert(rendered.end(), fragment.begin(), fragment.end());
+    rendered.push_back(Token{TokenType::EOF_, "", at.line, at.column, {}});
+    Parser sub(arena, rendered, typeListEnv, declaredEnums, false, typeListScope);
+    try {
+        if (TypeRefFailable* failable = as<TypeRefFailable>(sub.parseTypeNameForFragment())) return failable->errSets;
+    } catch (const CompileFailure&) {
+        // Not a type suffix: it names no error set.
+    }
+    return {};
 }
 
 /** The truth of a constant condition, or null when it is not decidable here. */

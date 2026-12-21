@@ -1,0 +1,4 @@
+success
+wasm error:
+- no WebAssembly layout for pack 'Fault'
+digest ast 88d72800b69afbe47bdca5cfd84854e7f9041b4c4fd22366600ed0917a720396

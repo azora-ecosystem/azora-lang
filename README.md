@@ -411,7 +411,10 @@ No garbage collector. Ownership is tracked and checked.
 - `error ErrSet { A, B }` declares an error set; `T ?! ErrSet` is a failable
   return, and membership is enforced
 - `error defer { }` runs only on an error exit
-- `return .Variant` where the set is known from context
+- a function fails with `return`: `return .Variant`, `return ErrSet.Variant(payload)`,
+  or a branch of a failable expression body,
+  `func check(i: Int): Int ?! Fault = if i < 0 then .Negative else i`;
+  `error ErrSet.Variant` is not a statement
 
 ## Metaprogramming
 

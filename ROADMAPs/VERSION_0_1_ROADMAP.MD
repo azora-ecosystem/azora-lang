@@ -385,11 +385,36 @@ Each lets a program be silently wrong. This list must be empty to ship.
   used. A generic pack whose `==` takes a descriptor gets a helper for each of
   its type arguments, and the witness dispatchers are built again when a
   helper asks for a type they do not describe yet. `tests/runs/optional-equality`.
-- ⬜ **Two instances of a generic pack whose `==` takes a descriptor share it
-  through a type parameter**: with `Tag<Int>?` and `Tag<String>?` both compared
-  in `func <T> same(a: T?, b: T?)`, compiled code compares one with the other's
-  descriptor, which gives a wrong answer or a crash; `azora run` is right. The
-  witness key drops the pack's type arguments (found 2026-12-19).
+- ✅ *(2026-12-19)* **Two instances of a generic pack whose `==` takes a
+  descriptor shared it through a type parameter**: with `Tag<Int>?` and
+  `Tag<String>?` both compared in `func <T> same(a: T?, b: T?)`, compiled code
+  compared one with the other's descriptor, which gave a wrong answer or a
+  crash; `azora run` was right. The same went for `T: Equal`, `T: Hash` and
+  `T: Clone` code (`ArrayList<Int>` and `ArrayList<String>` cloned through one
+  `T`), for the helper comparing `(Tag<Int>, Int)` with `(Tag<String>, Int)`
+  tuples, and for a package's precompiled code. A witness descriptor dropped a
+  generic pack's type arguments, though a member's descriptors for them are
+  worked out from the arguments its caller knows. A descriptor now names a type
+  with all its arguments (GENERICS_DIP §21.2), and no recorded case changes.
+  `tests/runs/witness-arguments`, unit test
+  `eachInstanceOfAGenericPackKeepsItsOwnDescriptorInPrecompiledCode`.
+- ⬜ **Generic code cannot hand a pack at its own type parameter to another
+  type parameter whose bound reaches the pack's bounded members**:
+  `func<T> twice(l: ArrayList<T>&): ArrayList<T> where T: Clone = copied(l)`,
+  with `copied` cloning a `U: Clone`, and `same(Tag(take a), Tag(take b))`
+  inside a `func<T>` for a `Tag` whose `==` takes a descriptor, are refused,
+  natively and in `azora run`, with "line 0: cannot tell which type 'T' of
+  'ArrayList.clone' is here; write it". The descriptor of `ArrayList<T>` would
+  have to be made from `T`'s while the program runs. Before descriptors named
+  their type's arguments, `twice` compiled when a concrete `ArrayList` was
+  described first and shared its descriptor: right while it was the only
+  instance, a crash natively with `ArrayList<Int>` and `ArrayList<String>`
+  (found 2026-12-19).
+- ⬜ **A program's own `==` for a package's generic pack is not seen by the
+  package's precompiled code**: a package function comparing two of them
+  through a `T` compares their bits, so two equal ones differ, unless the
+  program itself compares that instance through a `T` too, which describes it
+  as compared by value (found 2026-12-19).
 - ✅ *(2026-12-19)* **A local passed to a payload without `take` was destroyed
   twice natively**: `return Tree.Many(l)` was accepted, and both the payload and
   the local destroyed the list (found 2026-12-16). A case's payload owns what it
@@ -406,19 +431,49 @@ Each lets a program be silently wrong. This list must be empty to ship.
   free natively, "Cannot index into null" in `azora run` (found 2026-12-19).
 - ⬜ **A variant enum value that is only borrowed is never destroyed natively**:
   `size(made().&)` leaks the value, where a pack's is freed and `fin t =
-  made()` frees it too (found 2026-12-19).
+  made()` frees it too (found 2026-12-19). So do both sides of `V.A(f()) ==
+  V.A(g())`, and a payload's own cell with each.
 - ⬜ **A caught `variant error` leaks its payload natively**: `return .Bad(take
   l)` caught by `catch { e -> … }` never destroys the list (found 2026-12-19).
+  The caught value itself is never freed either, whatever its payloads:
+  `return Fault.Over(n)` with a `Long` payload leaks once per catch.
 - ⬜ **A generic variant enum cannot be built at a concrete type**:
   `Maybe.Some(3)` where a `Maybe<Int>` is expected says "expected T, got Int";
   only a generic function's own `T` is accepted, and a payload bound by a
   `when` stays a `T` (`value.size` is "no member 'size' on pack T") (found
   2026-12-19).
-- ⬜ **A payload wider than 8 bytes does not compile natively**: `Int?`, `Quad`,
-  a SIMD vector and `Unit` give invalid LLVM, and a `Cent` is cut to 64 bits
-  (found 2026-12-16).
-- ⬜ **`is Case` in a `when` over a variant enum gives invalid LLVM**; `azora
-  run` takes it (found 2026-12-16).
+- ✅ *(2026-12-19)* **A payload wider than 8 bytes did not compile natively**:
+  `Int?`, `Quad`, a SIMD vector and `Unit` gave invalid LLVM, and a `Cent` was
+  cut to 64 bits (found 2026-12-16). Such a payload (an optional number, a
+  16-byte integer, a `Quad`, a vector) now lives in a heap cell of its own whose
+  address its 8-byte cell holds, as an erased `T` holds a 16-byte value, and
+  the variant's destructor frees the cell with the value; a `Float`, a `Half`
+  and `Unit` fit their cell. A payload is converted to its declared type where
+  the case is built, so `5` and `null` given for an `Int?` take an `Int?`'s
+  bytes. In a plain variant enum, a generic one and a `variant error`, each is
+  built, matched, compared with `==` and destroyed natively as `azora run` does.
+  `fin e = Wide.Empty` was never destroyed natively when `Wide` is not `Copy`
+  (a `Unit` or vector payload makes it so): a case built there is the binding's
+  own now. That adds the `__purge` to the recorded IR of
+  `semantic/BoundCheckTest/boundsThatHoldCompileAndRun`, not re-recorded because
+  another unrecorded change is in it too. A `Quad` payload compiles but links
+  nowhere here (see "`Quad` does not link natively").
+  `tests/runs/variant-wide-payloads`.
+- ✅ *(2026-12-19)* **`is Case` in a `when` over a variant enum gave invalid
+  LLVM** (found 2026-12-16), and `azora run` answered true for any case:
+  `V.A(3)` matched `is B`. Both now test the value's tag.
+  `tests/runs/variant-wide-payloads`.
+- ⬜ **A generic variant enum never destroys its payloads natively**: it has no
+  drop descriptors, so `func<T> some(x: T): Opt<T> = .Some(take x)` leaks a
+  pack it is given, and the cell a `Cent` or a vector crosses in (found
+  2026-12-19).
+- ⬜ **`==` on a generic variant enum's `T?` payload compares erased bits
+  natively**: `Held(T?)` built from two equal `Cent`s compares the cells'
+  addresses, and an `Int` `0` reads as absent; `azora run` is right. The
+  helper's part stays `T?` (`substituteTypeParams` has no `Nullable` case), and
+  an erased `T?` is a pointer (found 2026-12-19).
+- ⬜ **`Unit` is not `Copy`**: a `variant enum` with a `Unit` payload is "not
+  Copy", so `fin b = a` is refused (found 2026-12-19).
 - ⬜ **Two `List<T>` values compare by identity**, natively and in `azora run`,
   though the `ArrayList` each holds has an `==`; so do the payloads of
   `SerialValue.Array` and `.Object` (found 2026-12-16).
@@ -732,16 +787,68 @@ Each lets a program be silently wrong. This list must be empty to ship.
   and one kept on some paths (`if keep { self.held = take s }`) leaks on the
   others. The callee has to destroy what it does not keep, once closures,
   operators and array and tuple literals stop passing values nobody took.
-- ⬜ **A closure that keeps or returns a by-value `Copy` pack frees it twice**:
-  `let hold = { b: Box -> Holder(take b) }` crashes on `hold(a)` natively and
-  traps on WebAssembly. A closure type does not say whether a parameter is
-  given or lent, so neither side knows whose the pack is (found 2026-12-17).
-- ⬜ **The ownership pass does not reach into `${}` and `defer`**: a call there
-  that keeps a `Copy` pack (`"${append(l.!, b)}"`, `defer { store.put(b) }`)
-  keeps the caller's own, freed twice natively, the `defer` on WebAssembly too
-  (found 2026-12-17).
-- ⬜ **A pack assigned to a local of spec type is stored without its view
-  natively**: after `s = a`, `s.area()` is 0 (found 2026-12-17).
+  *(2026-12-22: a closure's spec parameter is judged by its position, over
+  every closure of the program, so where one closure may keep the view, one
+  that only looks at it there is given a pack of its own too and leaks it:
+  `{ s: Shape -> s.area() }` beside `{ s: Shape -> Frame(take s) }`.)*
+- ✅ *(2026-12-22)* **A closure that keeps or returns a by-value `Copy` pack
+  freed it twice**: `let hold = { b: Box -> Holder(take b) }` crashed on
+  `hold(a)` natively and trapped on WebAssembly, and under `azora run` a
+  closure that returned its pack shared it with the caller (found
+  2026-12-17). The ownership pass lowered a closure's body with no lent
+  parameters, so what it kept was the caller's own pack. A closure is now
+  lent a `Copy` pack given by value, as a named function is: its body copies
+  what it keeps or hands back (`take b` takes a copy), and a call through a
+  function value frees a pack built or moved for the call after it. The
+  closure type is unchanged, and a closure that only looks at its pack
+  allocates nothing. A closure's spec parameter is given a pack of its own
+  where some closure of the program may keep the view at that position
+  (`SpecViews`), and is lent the caller's otherwise. Closures passed to
+  functions, stored in fields, given closures, made or called by a
+  precompiled package, and called by generic code over its own slots
+  (`forEach`). `tests/runs/closures-lent` (leak checker, WebAssembly),
+  `closures-lent-generic`,
+  `aClosureAPrecompiledPackageMakesOrCallsCopiesTheCopyPackItKeeps`.
+- ⬜ **Generic code that gives a closure a pack it owns leaks it natively**:
+  `func<T> apply(x: T, f: (T) -> Holder): Holder = f(x)` called as
+  `apply(a, { b: Box -> Holder(take b) })` leaks a `Box` per call (found
+  2026-12-22). At its erased parameter `apply` may keep `x`, since the closure
+  may, so its caller gives it a copy of `a`; the closure, made for `Box`, is
+  lent its pack and copies what it keeps, so nothing frees the copy `apply`
+  was given. The erased call has to know whether the closure behind it is
+  lent, as with the closure entry below ("A closure with a 16-byte parameter
+  or result…").
+- ⬜ **A pack moved into a named function's lent `Copy` parameter leaks
+  natively**: with `func hold(b: Box): Holder = Holder(take b)` and `func
+  look(b: Box): Int`, `hold(take a)` and `look(take c)` leak the moved pack,
+  for the callee takes a copy and the call site frees only a pack it built.
+  `hold(Box(3, 3)).box.h` leaks the result it reads a field of (found
+  2026-12-22). A call through a function value already frees what was moved
+  for it.
+- ✅ *(2026-12-22)* **The ownership pass did not reach into `${}` and
+  `defer`**: a call there that kept a `Copy` pack (`"${append(l.!, b)}"`,
+  `defer { store.put(b) }`) kept the caller's own, freed twice natively, the
+  `defer` on WebAssembly too, and shared with the caller under `azora run`
+  (found 2026-12-17). A call in a template, a `defer` body, a `when` pattern,
+  a trace, a set, map or variant literal, a tuple access or a spread now gives
+  its arguments as anywhere else: a `Copy` pack the callee keeps is a copy, and
+  one built for the call goes after it. A function that hands a parameter to a
+  keeper only there keeps it too. A local of a `defer` body goes where its
+  block ends, since a `defer` inside one would never run.
+  `tests/runs/templates-defer-calls`, `tests/runs/templates-defer-owned`
+  (leak checker).
+- ✅ *(2026-12-22)* **A pack assigned to a local of spec type was stored
+  without its view natively**: after `s = a`, `s.area()` was 0 (found
+  2026-12-17). LLVM's assignment stored the value as it came, where a
+  declaration converts its initializer to the local's type; an assignment now
+  converts it the same way, for locals, parameters and closures' parameters
+  and captures. Who owns what was already right: a `Copy` pack its owner still
+  holds is copied, a taken one becomes the local's, and the value replaced is
+  destroyed once. `tests/runs/spec-assign` (leak checker).
+- ⬜ **Assigning a whole value to a `!` parameter does not reach the caller**
+  natively or on WebAssembly: after `func reset(b: Box!) { b = Box(9, 9) }`,
+  the caller's `Box` is unchanged, while `azora run` replaces it; a spec
+  parameter the same (found 2026-12-22).
 - ⬜ **A `Copy` pack given to a `Box?` parameter that returns it is freed
   twice**, natively and on WebAssembly (found 2026-12-17).
 - ⬜ **An operator can take an operand that is not `Copy` by value without
@@ -750,9 +857,19 @@ Each lets a program be silently wrong. This list must be empty to ship.
   `take` (found 2026-12-17).
 - ⬜ **A pack built for an `async` call is freed before the task reads it**
   natively: `let t = later(Box(2))` (Guard Malloc; found 2026-12-17).
-- ⬜ **`is` on a spec value is wrong everywhere**: for `s: Shape&`, `s is Box`
-  is true for a `Dot` under `azora run`, false for a `Box` on WebAssembly, and
-  crashes natively (found 2026-12-17).
+- ✅ *(2026-12-22)* **`is` on a spec value was wrong everywhere**: for `s:
+  Shape&`, `s is Box` was true for a `Dot` under `azora run`, false for a
+  `Box` on WebAssembly, and crashed natively (found 2026-12-17). The test was
+  written for variant enums, whose value begins with its case's name, while a
+  spec value is a `{ type, address }` view; `azora run` answered true for any
+  pack. The view's type id is now compared with the pack's, and the
+  interpreter compares the pack's own type. `s is Named`, another spec, holds
+  for each pack that implements both, which the IR lists. WebAssembly's `when
+  s { is Box -> … }` compared `s` with the test's result instead of taking it.
+  `tests/runs/spec-is` (leak checker).
+- ⬜ **`is` on an `Any` value fails in compiled code**: `a is Dot` crashes
+  natively and does not assemble for WebAssembly, since an erased slot holds
+  the pack itself and no type (found 2026-12-22).
 - ⬜ **A member of a spec nothing implements cannot be compiled**, natively or
   for WebAssembly ("LLVM cannot call '.area' on Shape yet"), though such a
   call is never reached. A package that declares a spec for its users to
@@ -789,10 +906,13 @@ Each lets a program be silently wrong. This list must be empty to ship.
   `lent(if c { Square(1) } else { a })` never frees the `Square(1)`, with one
   pack type too (found 2026-12-18).
 - ⬜ **Assigning a field of spec type leaks the value it replaces** natively:
-  `frame.shape = Circle(i)` (found 2026-12-18).
+  `frame.shape = Circle(i)` (found 2026-12-18). Its `dtor` never runs under
+  `azora run` or on WebAssembly either: the ownership pass replaces a field
+  only of a type `allocates` counts, packs and arrays (2026-12-22).
 - ⬜ **A member called on a returned spec value leaks it** natively:
   `pick(i).area()` where `pick` returns a `Shape`; `let p = pick(i)` and then
-  `p.area()` does not (found 2026-12-18).
+  `p.area()` does not (found 2026-12-18). So does `pick(i) is Box`: a call's
+  spec result is never a temporary of the ownership pass (2026-12-22).
 - ⬜ **A borrowed pack cannot initialise a local of optional spec type**:
   `let u: Shape? = a` with `a: Square&` is refused as a type mismatch, though
   `let u: Shape = a` and `let u: Shape? = if c { a } else { b }` are accepted
@@ -1027,6 +1147,10 @@ Each lets a program be silently wrong. This list must be empty to ship.
   LLVM emits a call to an undefined `@__dynCast` and WebAssembly to an unknown
   `$__dynCast`, so the output does not assemble instead of being a target
   error; with a pack the program is refused (`purge of Any is not supported`).
+  *(2026-12-22)* `s as? Box` from a spec value does not assemble either, and
+  the ownership pass purges what it gives (`let b = s as? Box` on an `s:
+  Shape&` would free the caller's pack): `b` sees the view's pack and owns
+  nothing.
 
 - ⬜ *(found 2026-11-20)* **LLVM crashes on a generic pack holding an array
   of a pack narrower than a slot.** `pack Store<T> { var items: Array<T> }`

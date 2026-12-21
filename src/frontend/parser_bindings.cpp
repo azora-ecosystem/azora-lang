@@ -314,7 +314,8 @@ std::pair<Stmt, bool> Parser::rewriteForReturn(const Stmt& stmt, bool tail) {
 
 /**
  * The statement a `return` produces once its value has been read: `.Variant`
- * fails the function (where the signature can fail), anything else returns.
+ * or `Set.Variant` fails the function (where the signature can fail), anything
+ * else returns.
  */
 Stmt Parser::parseReturnedValue(const Token& start) {
     if (check(TokenType::DOT) && peekNextIs(TokenType::IDENTIFIER) && !currentFailSets.empty()) {
@@ -346,7 +347,27 @@ Stmt Parser::parseReturnedValue(const Token& start) {
         return make(arena, StmtThrow{make(arena, ExprStringLiteral{variant, start.line}), start.line, start.column, 0, true});
     }
     Expr value = parseExpr();
+    // `return Fault.Over` / `return Fault.Over(payload)` - a variant named through
+    // one of the declared error sets fails the function.
+    if (namesFailSet(value)) return make(arena, StmtThrow{value, start.line, start.column});
     return make(arena, StmtReturn{.value = value, .line = start.line, .column = start.column});
+}
+
+/** Whether [value] is `Set.Variant` or `Set.Variant(…)` for a set the function's `?!` (or its signature fragment) declares. */
+bool Parser::namesFailSet(const Expr& value) const {
+    const Expr* target = nullptr;
+    if (ExprMember* member = as<ExprMember>(value)) target = &member->target;
+    else if (ExprMethodCall* call = as<ExprMethodCall>(value)) target = &call->target;
+    if (target == nullptr) return false;
+    ExprIdentifier* set = as<ExprIdentifier>(*target);
+    if (set == nullptr) return false;
+    for (const std::string& declared : currentFailSets) {
+        if (declared == set->name) return true;
+    }
+    for (const std::string& declared : fragmentFailSets) {
+        if (declared == set->name) return true;
+    }
+    return false;
 }
 
 /**

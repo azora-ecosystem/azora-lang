@@ -1,0 +1,101 @@
+import std.io
+import std.container.list
+
+// A call written in a string template or in a `defer` body gives its arguments
+// as any other call does: a `Copy` pack the callee keeps is a copy of the
+// caller's, and one built for the call is freed after it unless the callee
+// keeps it. A local a `defer` body declares goes when the body ends. A call in
+// a `when` pattern or in a trace gives its arguments the same way.
+
+spec Shape { func &.area(): Int }
+
+pack Box {
+    var w: Int
+    var h: Int
+}
+impl Shape for Box { func &.area(): Int = self.w * self.h }
+
+pack Loud { var n: Int }
+impl Loud { dtor .() { println("loud ${self.n} gone") } }
+
+pack Store { var held: Shape }
+impl Store { func !.put(s: Shape) { self.held = take s } }
+
+func<T> append(l: ArrayList<T>!, x: T): Int {
+    l.add(take x)
+    return l.size
+}
+
+// Keeps its argument only through the call in its template.
+func<T> appended(l: ArrayList<T>!, x: T): String where T: Copy = "now ${append(l, x)}"
+
+func area(b: Box): Int = b.w * b.h
+func measure(s: Shape): Int = s.area()
+
+func widths(l: ArrayList<Box>&): String {
+    var text = ""
+    for i in 0..<l.size { text += " ${l.get(i).w}" }
+    return text
+}
+
+func stored(store: Store!, b: Box&) {
+    defer { store.put(b) }
+}
+
+func listed(l: ArrayList<Box>!, b: Box&): Int {
+    defer { println("deferred ${append(l, b)}") }
+    return l.size
+}
+
+func noisy(i: Int) {
+    defer {
+        val loud = Loud(i)
+        println("deferred ${loud.n}")
+    }
+    println("body ${i}")
+}
+
+func main() {
+    var l: ArrayList<Box> = .()
+    for i in 0..<3 {
+        var b = Box(2, i)
+        println("${append(l.!, b)} ${b.w}")
+        b.w = 7
+    }
+    for i in 0..<2 {
+        var b = Box(3, i)
+        println(appended(l.!, b))
+        b.w = 8
+    }
+    println("${area(Box(2, 5))} ${measure(Box(3, 3))} ${append(l.!, Box(4, 4))}")
+    for i in 0..<2 {
+        var b = Box(5, i)
+        println(listed(l.!, b))
+        b.w = 9
+    }
+    // The same in a `when` pattern and in a trace's message.
+    for i in 0..<2 {
+        var b = Box(6, i)
+        when 9 + i {
+            append(l.!, b) -> println("matched")
+            else -> println("missed")
+        }
+        b.w = 9
+    }
+    for i in 0..<2 {
+        var b = Box(7, i)
+        trace .Info "traced ${append(l.!, b)}"
+        b.w = 9
+    }
+    println("widths${widths(l)}")
+
+    var store = Store(Box(1, 1))
+    for i in 0..<3 {
+        var b = Box(2, 3 + i)
+        stored(store, b)
+        b.w = 10
+        println("${store.held.area()} ${b.w}")
+    }
+    noisy(1)
+    noisy(2)
+}

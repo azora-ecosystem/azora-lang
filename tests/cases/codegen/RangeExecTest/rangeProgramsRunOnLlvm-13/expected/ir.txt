@@ -18,13 +18,13 @@ func main(): Unit {
     fin three: Long = 3
     println(Range_contains(__temporary(Range(0, 5, true, false, 0, 0)), three))
     println(Range_contains(__temporary(Range('a', 'z', true, false, 1, 0)), 'q'))
-    println("${__render_range_UInt(Range(0, 9, false, false, 2, 0))}")
+    println("${__render_range_UInt(__temporary(Range(0, 9, false, false, 2, 0)))}")
     fin half: Double = 0.5
     println(Range_contains(__temporary(Range(0.0, 1.0, true, false, 3, -4)), half))
     println(Range_contains(__temporary(Range("a", "z", true, false, 4, -5)), "m"))
     println((!Range_contains(__temporary(Range(0, 5, false, false, 5, 0)), 5)))
     println(Range_contains(__temporary(Range(P(1), P(3), true, false, 6, 7)), __temporary(P(2))))
-    println("${__render_range_Char(Range('a', 'z', true, false, 1, 0))} ${__render_range_String(Range("a", "z", true, false, 4, -5))}")
+    println("${__render_range_Char(__temporary(Range('a', 'z', true, false, 1, 0)))} ${__render_range_String(__temporary(Range("a", "z", true, false, 4, -5)))}")
 }
 
 func Int_unit(self: Int): Int {

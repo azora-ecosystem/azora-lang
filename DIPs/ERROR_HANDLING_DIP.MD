@@ -13,7 +13,10 @@ ERRSET   ::= DECORATORS* VISIBILITY fail NAME { Variant, Variant, … }
 FAILABLE ::= … : RETURN_TYPE ?! E             // one error set
            | … : RETURN_TYPE ?! [E1, E2]      // several
 RAISE    ::= return .Variant                   // fail the current function
-           | fail ErrSet.Variant               // raise an error explicitly
+           | return .Variant(PAYLOAD)          // a `variant error` case
+           | return ErrSet.Variant             // the same, naming the set
+           | return ErrSet.Variant(PAYLOAD)
+           | BRANCH -> .Variant                // a branch of a failable `= when` / `= if` body
            | throw EXPRESSION
 PROPAGATE::= try EXPRESSION                     // re-raise on failure
 HANDLE   ::= try { … } catch { … }              // block form
@@ -36,7 +39,31 @@ error SerializationError {
 
 ## 2. Failable functions
 
+The preferred form is an expression body: a branch that is a variant of the
+declared error set fails the function, any other branch is the success value.
+
 ```azora
+variant error Fault {
+    Over(Int)
+    Missing(Int?)
+}
+
+func check(i: Int): Int ?! Fault = when {
+    i > 100 -> .Over(i - 100)
+    i < 0 -> .Missing(if i == -1 then null else i)
+    else -> i
+}
+```
+
+The statement form fails with `return`:
+
+```azora
+func check(i: Int): Int ?! Fault {
+    if i > 100 { return Fault.Over(i - 100) }
+    if i < 0 { return .Missing(if i == -1 then null else i) }
+    return i
+}
+
 func parse(text: String): Int ?! ParseError {
     if !valid(text) {
         return .Invalid        // fails with ParseError.Invalid
@@ -47,15 +74,28 @@ func parse(text: String): Int ?! ParseError {
 func decode(b: Bytes): Value ?! [ParseError, IoError] { … }
 ```
 
-- `return .Variant` **fails** the function with that variant (the primary form).
+- `return .Variant` / `return .Variant(payload)` **fails** the function with that
+  variant; `return Set.Variant` is the same, naming the set (needed when the
+  function declares several sets and the variant carries a payload).
+- In a `= when` / `= if` body each branch is a `return`, so `-> .Variant` fails.
 - `return value` yields the success value.
+- `return Other.X` for a set the signature does not declare is an error:
+  "function declares '!E' but returns an error from 'Other'".
 
 ## 3. Raising
 
+A function fails only through `return`. `error` declares an error set (and
+`error defer { … }`); it is not a statement, and `error Set.Variant` is refused
+with "a function fails with 'return', not 'error'".
+
 ```azora
-error ParseError.Invalid       // explicit raise
+return ParseError.Invalid     // fail the current function
 throw someError               // throw an error value
 ```
+
+A signature fragment counts too: in
+`oper/ &.(rhs: T&): Self inline if T is Integer { inline "?! MathError" } { … }`
+the body's `return MathError.DivisionByZero` fails the operator.
 
 ## 4. Propagation with `try`
 
@@ -104,4 +144,4 @@ func step() {
 
 - `panic "message"` / `panic(cond)` - unrecoverable programmer error (see the
   Contracts & Assertions DIP).
-- `error` / `?!` - recoverable, typed errors handled by callers.
+- `return .Variant` / `?!` - recoverable, typed errors handled by callers.

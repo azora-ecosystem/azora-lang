@@ -1,0 +1,55 @@
+import std.io
+
+// `is` on a value of a spec asks which pack its view shows: the pack the check
+// names, or any pack that implements the spec the check names. The same holds
+// in a `when` and for a field of a spec.
+
+spec Shape { func &.area(): Int }
+spec Named { func &.name(): String }
+spec Marker {}
+
+pack Box { var w: Int }
+pack Dot { var r: Int }
+pack Other { var o: Int }
+impl Shape for Box { func &.area(): Int = self.w }
+impl Shape for Dot { func &.area(): Int = self.r }
+impl Named for Box { func &.name(): String = "box" }
+impl Marker for Dot {}
+
+pack Frame { var shape: Shape }
+
+func which(s: Shape&): Int {
+    if s is Box { return 1 }
+    return 2
+}
+
+func matched(s: Shape&): Int {
+    when s {
+        is Dot -> return 20
+        is Box -> return 10
+        else -> return 30
+    }
+}
+
+func kind(s: Shape&): String = when s {
+    is Box -> "box"
+    else -> "other"
+}
+
+func specs(s: Shape&): Int = (if s is Named { 1 } else { 0 }) + (if s is Marker { 10 } else { 0 }) + (if s is Other { 100 } else { 0 })
+
+func held(f: Frame&): Int = if f.shape is Dot { 1 } else { 0 }
+
+func main() {
+    var box = Box(3)
+    var dot = Dot(4)
+    println("${which(box)} ${which(dot)}")
+    println("${matched(box)} ${matched(dot)} ${kind(box)} ${kind(dot)}")
+    println("${specs(box)} ${specs(dot)}")
+    var n = 0
+    for i in 0..<1000 {
+        var f = Frame(if i % 3 == 0 { Box(i) } else { Dot(i) })
+        n += held(f)
+    }
+    println(n)
+}

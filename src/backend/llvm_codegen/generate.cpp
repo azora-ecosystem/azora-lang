@@ -859,13 +859,13 @@ void LlvmCodegen::emitFunction(const IrFunction& func, const std::string* reacti
         const auto& [name, type] = func.params[index];
         std::string t = mapType(type);
         if (bySlot.contains((int32_t)index)) {
-            localVars[name] = LocalVar{"%arg." + name, t};
+            localVars[name] = LocalVar{"%arg." + name, t, type};
             continue;
         }
         std::string alloca = nextTmp();
         emit("  " + alloca + " = alloca " + t);
         emit("  store " + t + " %arg." + name + ", " + t + "* " + alloca);
-        localVars[name] = LocalVar{alloca, t};
+        localVars[name] = LocalVar{alloca, t, type};
     }
 
     // All local allocas live in the entry block (never inside loops).

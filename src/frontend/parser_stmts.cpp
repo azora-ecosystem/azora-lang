@@ -108,7 +108,7 @@ Stmt Parser::parseStmt() {
     if (check(TokenType::THROW)) return parseThrow();
     if (check(TokenType::PANIC)) return parsePanicStmt();
     if (check(TokenType::ERROR) && peekNextIs(TokenType::DEFER)) return parseFailDefer();
-    if (check(TokenType::ERROR)) return parseFailThrow();
+    if (check(TokenType::ERROR)) refuseFailThrow();
     if (check(TokenType::UNSAFE)) return parseUnsafe();
     if (check(TokenType::PURGE)) return parsePurge();
     if (check(TokenType::TRY) && (peekNextIs(TokenType::L_BRACE) || peekNextIs(TokenType::THEN))) return parseTry();
@@ -515,13 +515,11 @@ StmtPanic* Parser::parsePanicStmt(bool inlinePanic /*= false*/) {
     return make(arena, StmtPanic{message, inlinePanic, start.line, start.column});
 }
 
-/** `fail <expr>` - sugar for `throw <expr>`. */
-StmtThrow* Parser::parseFailThrow() {
+/** `error <expr>` is not a statement: a function fails with `return Set.Variant`. */
+void Parser::refuseFailThrow() {
     Token start = peek();
-    consume(TokenType::ERROR, "Expected 'fail'");
-    Expr value = parseExpr();
-    consumeNewline();
-    return make(arena, StmtThrow{value, start.line, start.column});
+    fail("a function fails with 'return', not 'error': write 'return Set.Variant' (or 'return .Variant') at line " +
+         str(start.line));
 }
 
 /**

@@ -427,6 +427,106 @@ func main() {
     EXPECT_EQ("9\n9\n16\n5", run(second.parts, memory, second.link));
 }
 
+TEST(aClosureAPrecompiledPackageMakesOrCallsCopiesTheCopyPackItKeeps) {
+    // A closure is lent a `Copy` pack, wherever it was compiled: the package's
+    // closures copy what they keep of the program's pack, and the program's
+    // closure copies what it keeps of the package's.
+    const LibrarySource closures{"pkg/closures.az", R"az(module pkg.closures
+
+pack Box {
+    var w: Int
+    var h: Int
+}
+pack Holder { var box: Box }
+
+func holder(): (Box) -> Holder = { b: Box -> Holder(take b) }
+func looker(): (Box) -> Int = { b: Box -> b.w * b.h }
+func sameOf(): (Box) -> Box = { b: Box -> take b }
+func handOut(f: (Box) -> Holder): Holder {
+    var own = Box(8, 1)
+    let h = f(own)
+    own.w = 0
+    return h
+}
+)az", true};
+    const std::string source = R"az(import std.io
+import pkg.closures
+
+func main() {
+    let hold = holder()
+    let same = sameOf()
+    let look = looker()
+    var a = Box(2, 3)
+    var kept = hold(a)
+    var back = same(a)
+    kept.box.w = 7
+    back.w = 9
+    let given = handOut({ b: Box -> Holder(take b) })
+    println(kept.box.w)
+    println(back.w)
+    println(given.box.w)
+    println(look(a))
+    println(a.w)
+}
+)az";
+    Memory memory;
+    PackageBuild builder(memory.store(), "test", [](const LibrarySource& library) { return startsWith(library.path, "pkg/"); });
+    PackageBuild::Result first = builder.compile(source, {closures}, 2, {}, true);
+    for (const std::string& error : first.errors) unit::failed(__FILE__, __LINE__, error);
+    EXPECT(first.outcome && noted(*first.outcome, "package interface made"));
+    PackageBuild::Outcome second = builder.compile(source, {closures}, 2, {}, true).outcome.value_or(PackageBuild::Outcome{});
+    EXPECT(noted(second, "package interface used"));
+    EXPECT_EQ("7\n9\n8\n6\n2", run(second.parts, memory, second.link));
+}
+
+TEST(eachInstanceOfAGenericPackKeepsItsOwnDescriptorInPrecompiledCode) {
+    // `Tag`'s `==` is the package's; `Mark`'s is the program's, which the
+    // package's own build does not see. Either way each instance is compared
+    // with the descriptor of its own type argument.
+    const LibrarySource tags{"pkg/tags.az", R"az(module pkg.tags
+
+import std.traits::Equal
+
+pack Tag<T> { var item: T }
+
+oper== Tag<T>&.(rhs: Tag<T>&): Bool where T: Equal {
+    return self.item == rhs.item
+}
+
+pack Mark<T> { var item: T }
+
+func tagText(n: Int): Tag<String> = Tag("t${n}")
+func tagNumber(n: Int): Tag<Int> = Tag(n)
+func markText(n: Int): Mark<String> = Mark("m${n}")
+func markNumber(n: Int): Mark<Int> = Mark(n)
+func<T> same(a: T, b: T): Bool = a == b
+func inside(): String = "${same(tagNumber(3), tagNumber(3))} ${same(tagText(1), tagText(1))} ${same(markNumber(3), markNumber(3))} ${same(markText(1), markText(1))}"
+)az", true};
+    const std::string source = R"az(import std.io
+import std.traits::Equal
+import pkg.tags
+
+oper== Mark<T>&.(rhs: Mark<T>&): Bool where T: Equal {
+    return self.item == rhs.item
+}
+
+func main() {
+    println(inside())
+    println("${same(tagText(1), tagText(2))} ${same(markText(1), markText(1))} ${same(markNumber(3), markNumber(4))}")
+}
+)az";
+    Memory memory;
+    PackageBuild builder(memory.store(), "test", [](const LibrarySource& library) { return startsWith(library.path, "pkg/"); });
+    PackageBuild::Result made = builder.compile(source, {tags}, 2, {}, true);
+    for (const std::string& error : made.errors) unit::failed(__FILE__, __LINE__, error);
+    PackageBuild::Outcome first = made.outcome.value_or(PackageBuild::Outcome{});
+    EXPECT(noted(first, "package interface made"));
+    PackageBuild::Outcome second = builder.compile(source, {tags}, 2, {}, true).outcome.value_or(PackageBuild::Outcome{});
+    EXPECT(noted(second, "package interface used"));
+    EXPECT_EQ("true true true true\nfalse true false", run(first.parts, memory, first.link));
+    EXPECT_EQ("true true true true\nfalse true false", run(second.parts, memory, second.link));
+}
+
 TEST(theInterfaceReadsBackAsItWasWritten) {
     Memory memory;
     build(memory, program());

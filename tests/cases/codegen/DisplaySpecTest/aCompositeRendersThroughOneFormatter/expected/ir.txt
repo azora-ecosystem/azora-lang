@@ -22,7 +22,7 @@ func Wrapper_display(self: Wrapper, formatter: Formatter): Unit {
 }
 
 func main(): Unit {
-    println("${Wrapper___displayString(Wrapper(Vec2(1, 2)))}")
+    println("${Wrapper___displayString(__temporary(Wrapper(Vec2(1, 2))))}")
 }
 
 pack Formatter {
