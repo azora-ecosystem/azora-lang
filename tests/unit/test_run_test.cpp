@@ -98,3 +98,25 @@ TEST(emptyRunKeepsTheOriginalTextSummary) {
     TestRun run;
     EXPECT_EQ("\n0 passed, 0 failed\n", run.report());
 }
+
+TEST(listingFiltersNamesWithoutReportingPasses) {
+    IrTopLevelTest first{"first"}, second{"second"};
+    IrProgram ir;
+    ir.items = {&first, &second};
+    TestRun run;
+    std::vector<std::string> args{"--list", "--azon", "--filter=sec", "--release", "a.az"};
+    EXPECT(!run.parse(args));
+    EXPECT(run.list && run.release);
+    run.discover("a.az", ir);
+    auto report = Azon::parse(run.report());
+    EXPECT(!report.get("passed"));
+    EXPECT(report.get("listed") && report.get("listed")->content == "1");
+    auto tests = report.get("tests");
+    EXPECT(tests && tests->elements.size() == 1 && textAt(tests->elements.front(), "name") == "second");
+}
+
+TEST(releaseAndDebugConflict) {
+    TestRun run;
+    std::vector<std::string> args{"--debug", "--release"};
+    EXPECT(run.parse(args).has_value());
+}

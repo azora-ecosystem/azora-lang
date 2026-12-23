@@ -187,6 +187,12 @@ tests: [
 fileErrors: []
 ```
 
+`--list` compiles through IR discovery and prints the matching names without
+running test bodies or invoking the native linker. An AZON listing contains
+`listed`, `filesFailed`, `tests` and `fileErrors` alongside the version.
+Each test record contains only `file` and `name`. Filtering and the exit
+rules for compile errors apply to discovery too.
+
 ### 3.1 Two engines
 
 | flag      | runs                                        |
@@ -217,11 +223,11 @@ them without turning the whole run red. `--strict` is what CI should use.
 
 ### 3.3 Compilation mode
 
-Tests compile with `release = false`. So they run against the debug lowering,
-including the `__dbg` line markers - and a release-only miscompile cannot be
-caught by the test suite at all.
-
-- ⬜ Run the suite in both modes, or state that release is untested
+Tests use the default lowering unless `--release` is requested. In release
+mode, both engines consume the optimized IR and the LLVM runner also passes
+`-O2` to clang. The file, directory, project and workspace runners accept
+the same selection and reporting options. Combining `--debug` with
+`--release` is a usage error.
 
 ---
 
@@ -293,8 +299,7 @@ The gap between this and a runner worth depending on.
 - ⬜ **Tests are not isolated.** They share one interpreter and one global
   scope, in declaration order, so one test's globals are visible to the next
 - ⬜ **No coverage.** Nothing measures which code the suite reaches
-- ⬜ **`--wasm` does not exist** (§3.1), and neither does a release-mode run
-  (§3.3)
+- ⬜ **`--wasm` does not exist** (§3.1)
 
 ---
 

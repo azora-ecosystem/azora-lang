@@ -262,12 +262,27 @@ single-file meaning.
 | Command | Does |
 |---|---|
 | `azora new <name>` | Creates `<name>/azora.azon` and `<name>/src/main.az` (a greeting and a test). |
+| `azora fetch [--update]` | Resolves all dependencies and reports the version and revision or path for each package. |
 | `azora build [--update] [--debug]` | Resolves (writing the lockfile), then links a project or checks a package; at a workspace root, every member, reporting `N of M members built`. |
 | `azora run [-- <args>]` | Builds the project and runs it with `<args>`. A package or a workspace root has no program to run, and says so. |
 | `azora test [--llvm]` | Runs the `test` blocks of the project or package; at a root, of every member. |
 | `azora add <name> --path <dir>` | Adds a path dependency. |
 | `azora add <name> --git <url> [--rev … \| --tag … \| --branch …]` | Adds a git dependency. |
 | `azora remove <name>` | Removes a dependency. |
+
+`fetch`, `build`, project `run` and project `test` accept two independent options.
+
+- `--offline` uses path dependencies and the local Git cache. An unpinned
+  reference is resolved against cached refs. A missing repository or pinned
+  commit fails the operation. A missing working checkout can be recreated
+  locally from a cached repository.
+- `--locked` requires the existing lockfile and compares the resolved graph
+  with its entries, including the whole workspace when invoked from a member.
+  It leaves the original bytes intact. Local path dependency contents are
+  still read from disk.
+- Use both options together for a cached build with a fixed dependency graph.
+  Each conflicts with `--update`. The offline option applies to dependency
+  resolution only. It places no restriction on the program being run.
 
 `add` and `remove` edit the manifest's text: a dependency is added on its own
 line inside `dependencies:` (the block is created when there is none), and
@@ -303,6 +318,4 @@ These wait for a registry (roadmap D5) or for a need:
 - checksums of git checkouts in the lockfile (the commit hash pins the
   content today);
 - per-target dependencies and optional features;
-- an `--offline` flag (resolution already fetches nothing when the lockfile's
-  commits are in the cache);
 - vendoring.

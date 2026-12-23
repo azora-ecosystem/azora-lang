@@ -13,9 +13,12 @@ struct NativeTests {
 struct TestRun {
     std::string filter;
     bool azon = false;
+    bool list = false;
+    bool release = false;
 
     /** Remove runner options before resolving the positional file or project. */
     std::optional<std::string> parse(std::vector<std::string>& args);
+    void discover(const std::string& file, const IrProgram& ir);
     NativeTests selectNative(const IrProgram& ir, const std::string& llvm) const;
     /** The driver owns this program and consumes it once. */
     std::vector<TestResult> interpret(IrProgram& ir) const;
@@ -26,6 +29,7 @@ struct TestRun {
     int finish(bool strict) const;
 
 private:
+    size_t listed = 0;
     size_t passed = 0;
     size_t failed = 0;
     size_t broken = 0;

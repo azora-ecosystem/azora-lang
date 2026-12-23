@@ -7,6 +7,7 @@ build=${BUILD:-release}
 export BUILD="$build"
 "$here/build.sh" "$build" >/dev/null || exit 1
 failed=
+/bin/sh "$here/tools/test-cli.sh" || failed="$failed cli"
 /usr/bin/make -s -C "$here" BUILD="$build" unit || failed="$failed unit"
 "$here/tools/run-cases.sh" || failed="$failed cases"
 "$here/tools/run-cases.sh" --together || failed="$failed cases-together"

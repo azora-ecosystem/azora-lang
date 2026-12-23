@@ -381,3 +381,60 @@ TEST(gitFailuresAreNamed) {
     EXPECT(!place.refusal("app").empty());
     EXPECT(!listDirectory(place.cache + "/git/db").empty());
 }
+
+TEST(offlineResolutionNeverOpensTheOrigin) {
+    Place place;
+    auto repository = place.wordsRepository("cached");
+    place.project("app", "words: { git: \"file://" + repository + "\" branch: \"main\" }", PRINT_WORD);
+    std::vector<std::string> actions;
+    PackageResolver offline([&](const std::string& action) { actions.push_back(action); }, {.offline = true});
+    std::string error;
+    try {
+        offline.resolve(place.dir("app"), false);
+    } catch (const PackageError& failure) {
+        error = failure.message;
+    }
+    EXPECT_IN("--offline", error);
+    EXPECT(actions.empty());
+    EXPECT(!pathExists(place.cache));
+
+    auto pinned = place.resolve("app");
+    renamePath(repository, place.dir("moved"));
+    auto cached = offline.resolve(place.dir("app"), false);
+    EXPECT_EQ(pinned.lock.packages, cached.lock.packages);
+    writeFile(place.dir("app/azora.lock"), pinned.lock.render());
+    PackageResolver both([](const std::string&) {}, {.offline = true, .locked = true});
+    EXPECT_EQ(pinned.lock.packages, both.resolve(place.dir("app"), false).lock.packages);
+
+    pinned.lock.packages[0].rev = std::string(40, '1');
+    writeFile(place.dir("app/azora.lock"), pinned.lock.render());
+    error.clear();
+    try {
+        both.resolve(place.dir("app"), false);
+    } catch (const PackageError& failure) {
+        error = failure.message;
+    }
+    EXPECT_IN("missing cached commit", error);
+}
+
+TEST(lockedResolutionNeedsTheCompleteCurrentGraph) {
+    Place place;
+    place.library("words", "words", "lib.words", "word", "hi");
+    place.project("app", "words: { path: \"../words\" }", PRINT_WORD);
+    PackageResolver locked([](const std::string&) {}, {.locked = true});
+    auto failure = [&]() -> std::string {
+        try {
+            locked.resolve(place.dir("app"), false);
+        } catch (const PackageError& error) {
+            return error.message;
+        }
+        return "";
+    };
+    EXPECT_IN("--locked requires", failure());
+    const std::string original = "// retained\n" + place.resolve("app").lock.render();
+    writeFile(place.dir("app/azora.lock"), original);
+    EXPECT_EQ("", failure());
+    place.project("app", "", "func main() {}");
+    EXPECT_IN("would change", failure());
+    EXPECT_EQ(original, readFile(place.dir("app/azora.lock")));
+}

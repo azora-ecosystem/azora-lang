@@ -12,6 +12,7 @@ namespace azora {
 
 std::optional<std::string> TestRun::parse(std::vector<std::string>& args) {
     std::vector<std::string> rest;
+    bool debug = false;
     for (size_t i = 0; i < args.size(); i++) {
         const std::string& arg = args[i];
         if (arg == "--filter" || startsWith(arg, "--filter=")) {
@@ -23,15 +24,29 @@ std::optional<std::string> TestRun::parse(std::vector<std::string>& args) {
                 filter = arg.substr(9);
             }
             if (filter.empty()) return "--filter requires a test name";
+        } else if (arg == "--list") {
+            list = true;
         } else if (arg == "--azon") {
             azon = true;
         } else {
+            if (arg == "--release") release = true;
+            if (arg == "--debug") debug = true;
             rest.push_back(arg);
             if ((arg == "--link" || arg == "--project") && i + 1 < args.size()) rest.push_back(args[++i]);
         }
     }
+    if (release && debug) return "--debug and --release cannot be combined";
     args = std::move(rest);
     return std::nullopt;
+}
+
+void TestRun::discover(const std::string& file, const IrProgram& ir) {
+    for (const auto* test : ir.tests()) {
+        if (!contains(test->name, filter)) continue;
+        listed++;
+        if (azon) tests += "  { file: " + Azon::quote(file) + " name: " + Azon::quote(test->name) + " }\n";
+        else std::printf("%s :: %s\n", file.c_str(), test->name.c_str());
+    }
 }
 
 NativeTests TestRun::selectNative(const IrProgram& ir, const std::string& llvm) const {
@@ -85,10 +100,11 @@ void TestRun::record(const std::string& file, const TestResult& result) {
 
 std::string TestRun::report() const {
     if (azon) {
-        return "version: 1\npassed: " + str(passed) + "\nfailed: " + str(failed) + "\nfilesFailed: " + str(broken) +
+        std::string counts = list ? "listed: " + str(listed) : "passed: " + str(passed) + "\nfailed: " + str(failed);
+        return "version: 1\n" + counts + "\nfilesFailed: " + str(broken) +
                "\ntests: [\n" + tests + "]\nfileErrors: [\n" + fileErrors + "]\n";
     }
-    std::string summary = "\n" + str(passed) + " passed, " + str(failed) + " failed";
+    std::string summary = list ? "\n" + str(listed) + " listed" : "\n" + str(passed) + " passed, " + str(failed) + " failed";
     if (broken > 0) summary += ", " + str(broken) + " file(s) failed to compile";
     return summary + "\n";
 }
@@ -97,7 +113,7 @@ int TestRun::finish(bool strict) const {
     std::string text = report();
     std::fwrite(text.data(), 1, text.size(), stdout);
     std::fflush(stdout);
-    if (!filter.empty() && passed + failed == 0) {
+    if (!filter.empty() && listed + passed + failed == 0) {
         if (broken == 0) std::fprintf(stderr, "No tests matched --filter %s\n", filter.c_str());
         return 1;
     }

@@ -638,11 +638,10 @@ output.
 
 # Tooling
 
-- **CLI**: `azora run` / `check` / `compile` / `test` / `repl` / `version` /
-  `help`. `azora test` runs a file's or directory's `test` blocks (`--strict`
-  also fails on a file that does not compile, `--llvm` builds them natively).
-  `azora help` lists every command and option.
-- **Projects and packages**: `azora new`, `build`, `run`, `test`, `add` (a
+- **CLI** commands include `azora run`, `check`, `compile`, `fmt`, `doc`, `test`,
+  `repl`, `version` and `help`. Use `azora test --list` to discover tests,
+  `--filter <name>` to select them and `--azon` for machine-readable results.
+- **Projects and packages** support `azora new`, `fetch`, `build`, `run`, `test`, `add` (a
   local path or a git repository) and `remove`, over `azora.azon`,
   `package.azon` and `workspace.azon`.
 - **Editors**: `azora analyze`, `hover`, `definition` and `complete` answer
@@ -652,7 +651,44 @@ output.
 - **Debugger**: debug builds (`--debug`) mark statements for stepping and
   breakpoints (`src/frontend/debug_instrumenter.cpp`).
 
-> There is **no formatter** yet; it is a `0.1` blocker.
+## Formatting and reference documentation
+
+```sh
+azora fmt src/main.az
+azora fmt - < src/main.az
+azora fmt src --check
+azora fmt src --write
+azora doc src -o API.md
+azora doc src -o API.md --check
+```
+
+A single file or standard input (`-`) prints to stdout. Only `--write`
+changes sources. Directory commands walk .az files in sorted order and skip
+symlinks, hidden directories, build, dist and node_modules. The formatter
+normalizes indentation and horizontal spacing, keeps physical line breaks,
+checks the token sequence and preserves comments and literal contents.
+It leaves ambiguous punctuation such as generic angles conservative.
+A formatting check exits with 1 when changes are needed. A directory write
+checks all inputs first and replaces each changed file individually.
+
+`azora doc` renders documented declarations and members from `/** ... */`
+comments, with source signatures, line numbers and `@param`, `@generic` and
+`@return` tags. It works directly from source tokens, including annotations.
+It does not resolve symbols, expand macros or validate tag names against types.
+Omit `-o` for stdout. With `-o`, `--check` fails if the Markdown is missing
+or stale and leaves it untouched.
+
+## Testing a locked project
+
+```sh
+azora fetch
+azora test --list --locked --offline
+azora test --strict --release --llvm --locked --offline --azon
+```
+
+`fetch` resolves the graph and populates the package cache without compiling.
+Commit the resulting `azora.lock`. On a fresh machine, run `azora fetch --locked`
+to populate the cache using the recorded revisions before going offline.
 
 ---
 

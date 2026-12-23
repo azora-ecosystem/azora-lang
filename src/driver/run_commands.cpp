@@ -253,7 +253,7 @@ OrderedMap<std::string, std::string> parseDefines(const std::vector<std::string>
  * never ran.
  */
 std::optional<std::vector<TestResult>> runTestsViaLlvm(const std::string& llvm, const NativeTests& selected,
-                                                       const std::vector<std::string>& linkArgs) {
+                                                       const std::vector<std::string>& linkArgs, bool release) {
     const auto& testNames = selected.names;
     const auto& symbols = selected.symbols;
     if (testNames.empty()) return std::vector<TestResult>{};
@@ -297,6 +297,7 @@ std::optional<std::vector<TestResult>> runTestsViaLlvm(const std::string& llvm, 
     writeFile(irFile, body + driver);
     std::string exe = *work + "/tests";
     std::vector<std::string> build{*clang, irFile, "-o", exe};
+    if (release) build.push_back("-O2");
     build.insert(build.end(), linkArgs.begin(), linkArgs.end());
     for (const std::string& flag : systemLinkFlags()) build.push_back(flag);
     ProcessOutput built = captureProcess(build);
@@ -422,8 +423,8 @@ int runTests(std::vector<std::string> args) {
         try {
             SourceCompilation unit = resolveCompilation(file);
             Compiler compiler(unit.libraries);
-            compiler.targets = {native, false};
-            result = compiler.compile(arena, unit.source, false, false, parseDefines(args));
+            compiler.targets = {native && !run.list, false};
+            result = compiler.compile(arena, unit.source, run.release, false, parseDefines(args));
         } catch (const CompileFailure& failure) {
             if (failure.kind == FailureKind::StackOverflow) overflowed();
             run.fileError(file, "parse/compile error", {failure.message});
@@ -433,9 +434,14 @@ int runTests(std::vector<std::string> args) {
             run.fileError(file, "compile error", result.errors);
             continue;
         }
+        IrProgram& program = run.release ? *result.optimizedIr : *result.ir;
+        if (run.list) {
+            run.discover(file, program);
+            continue;
+        }
         std::vector<TestResult> results;
         if (native) {
-            auto ran = runTestsViaLlvm(result.llvm, run.selectNative(*result.ir, result.llvm), linkArgs);
+            auto ran = runTestsViaLlvm(result.llvm, run.selectNative(program, result.llvm), linkArgs, run.release);
             if (!ran) {
                 const std::string* reason = result.backendErrors.get("llvm");
                 run.fileError(file, "cannot run natively: " + (reason ? *reason : "there is no clang, or the IR has no test symbols"));
@@ -443,7 +449,7 @@ int runTests(std::vector<std::string> args) {
             }
             results = std::move(*ran);
         } else {
-            results = run.interpret(*result.ir);
+            results = run.interpret(program);
         }
         for (const auto& result : results) run.record(file, result);
     }

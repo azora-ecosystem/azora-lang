@@ -49,7 +49,10 @@ std::optional<Manifest> PackageResolver::readManifest(const std::string& dir) co
 
 std::optional<Lockfile> PackageResolver::readLock(const std::string& dir) const {
     std::string path = Paths::join(dir, Lockfile::FILE);
-    if (!pathExists(path)) return std::nullopt;
+    if (!pathExists(path)) {
+        if (options.locked) throw PackageError{"--locked requires " + path + ". Run azora fetch first."};
+        return std::nullopt;
+    }
     return Lockfile::parse(path, PackageHost::readText(path));
 }
 
@@ -57,7 +60,11 @@ PackageResolver::Resolution PackageResolver::resolve(const std::string& projectD
     std::string dir = PackageHost::canonical(projectDir);
     std::optional<Manifest> manifest = readManifest(dir);
     if (!manifest) throw PackageError{missingManifest(dir)};
-    return resolveUnit(*manifest, dir, readLock(dir), update);
+    auto lock = readLock(dir);
+    auto result = resolveUnit(*manifest, dir, lock, update);
+    if (options.locked && result.lock.render() != lock->render())
+        throw PackageError{"--locked: " + dir + "/azora.lock would change. Run azora fetch to update it."};
+    return result;
 }
 
 std::optional<std::string> PackageResolver::enclosingWorkspace(const std::string& dir) const {
@@ -102,6 +109,8 @@ PackageResolver::Workspace PackageResolver::resolveWorkspace(const std::string& 
             }
         }
     }
+    if (options.locked && workspace.lock.render() != lock->render())
+        throw PackageError{"--locked: " + root + "/azora.lock would change. Run azora fetch to update it."};
     return workspace;
 }
 
@@ -236,6 +245,10 @@ bool PackageResolver::gitSucceeds(const std::vector<std::string>& arguments) {
 /** A checkout of [dependency]'s repository at the commit the lock or the manifest names. */
 PackageResolver::Origin PackageResolver::checkout(const Manifest::Dependency& dependency, const std::optional<Lockfile>& lock, bool update) {
     const std::string& url = *dependency.git;
+    const Lockfile::Locked* locked = lock ? lock->find(dependency.name) : nullptr;
+    if (locked && (update || locked->source != "git" || locked->url != url || locked->reference != dependency.reference() || !locked->rev)) locked = nullptr;
+    if (options.locked && !locked)
+        throw PackageError{"--locked: no matching azora.lock entry for '" + dependency.name + "'. Run azora fetch to update it."};
     // One clone per repository and one checkout per commit, whichever of its
     // packages a dependency names: two packages of one repository at one
     // commit share their sibling packages rather than doubling them.
@@ -249,6 +262,7 @@ PackageResolver::Origin PackageResolver::checkout(const Manifest::Dependency& de
     std::string db = Paths::join(cache(), "git/db/" + id);
     bool fresh = false;
     if (!pathExists(db)) {
+        if (options.offline) throw PackageError{"--offline: '" + dependency.name + "' is not cached. Run azora fetch first."};
         progress("Fetching " + url);
         makeDirectories(Paths::parent(db));
         git({"clone", "--bare", "--quiet", url, db}, url);
@@ -257,17 +271,16 @@ PackageResolver::Origin PackageResolver::checkout(const Manifest::Dependency& de
     auto fetch = [&] { git({"-C", db, "fetch", "--quiet", "--force", "--tags", url, "+refs/heads/*:refs/heads/*"}, url); };
     auto has = [&](const std::string& commit) { return gitSucceeds({"-C", db, "cat-file", "-e", commit + "^{commit}"}); };
 
-    const Lockfile::Locked* locked = lock ? lock->find(dependency.name) : nullptr;
-    if (locked && (update || locked->source != "git" || locked->url != url || locked->reference != dependency.reference() || !locked->rev)) locked = nullptr;
     std::string rev;
     if (locked) {
         rev = *locked->rev;
         if (!has(rev)) {
+            if (options.offline) throw PackageError{"--offline: missing cached commit " + rev + " for '" + dependency.name + "'"};
             fetch();
             if (!has(rev)) throw PackageError{url + " has no commit " + rev + ", which " + Lockfile::FILE + " pins for '" + dependency.name + "'"};
         }
     } else {
-        if (!fresh) {
+        if (!fresh && !options.offline) {
             progress("Updating " + url);
             fetch();
         }
@@ -280,7 +293,7 @@ PackageResolver::Origin PackageResolver::checkout(const Manifest::Dependency& de
             wanted = "refs/heads/" + *dependency.branch;
         }
         rev = git({"-C", db, "rev-parse", "--verify", "--quiet", wanted + "^{commit}"},
-                  dependency.name + " (" + dependency.reference() + ") in " + url);
+                  (options.offline ? "--offline cache for " : "") + dependency.name + " (" + dependency.reference() + ") in " + url);
     }
     std::string checkout = Paths::join(cache(), "git/checkouts/" + id + "/" + shortened(rev));
     if (!pathExists(Paths::join(checkout, ".git"))) {

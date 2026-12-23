@@ -27,6 +27,11 @@
 
 namespace azora {
 
+struct ResolutionOptions {
+    bool offline = false;
+    bool locked = false;
+};
+
 /** Every function that reads a manifest, a lockfile or a repository throws PackageError when it cannot. */
 struct PackageResolver {
     /** A package the graph resolved to: where it is, and how the lockfile records it. */
@@ -55,7 +60,8 @@ struct PackageResolver {
     };
 
     /** [progress] is told what takes time: fetching a repository, checking one out. */
-    explicit PackageResolver(std::function<void(const std::string&)> progress) : progress(std::move(progress)) {}
+    explicit PackageResolver(std::function<void(const std::string&)> progress, ResolutionOptions options = {})
+        : progress(std::move(progress)), options(options) {}
 
     /** The manifest in [dir], under any of the names it may have; none when there is none. */
     std::optional<Manifest> readManifest(const std::string& dir) const;
@@ -100,6 +106,7 @@ private:
     Origin checkout(const Manifest::Dependency& dependency, const std::optional<Lockfile>& lock, bool update);
 
     std::function<void(const std::string&)> progress;
+    ResolutionOptions options;
     std::optional<std::string> foundGit;
 };
 

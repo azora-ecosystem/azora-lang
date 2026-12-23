@@ -40,9 +40,8 @@ void printError(const std::string& text) {
     std::exit(status);
 }
 
-PackageResolver& resolver() {
-    static PackageResolver shared([](const std::string& message) { printError("    " + message); });
-    return shared;
+PackageResolver resolver(ResolutionOptions options = {}) {
+    return PackageResolver([](const std::string& message) { printError("    " + message); }, options);
 }
 
 bool has(const std::vector<std::string>& args, const std::string& flag) { return std::find(args.begin(), args.end(), flag) != args.end(); }
@@ -87,25 +86,29 @@ void writeLock(const std::string& dir, const Lockfile& lock) {
  * workspace member resolves with its whole workspace, whose root holds the
  * one lockfile.
  */
-std::vector<PackageResolver::Resolution> resolveTargets(const std::string& dir, bool update) {
-    std::optional<Manifest> manifest = resolver().readManifest(dir);
+std::vector<PackageResolver::Resolution> resolveTargets(const std::string& dir, const std::vector<std::string>& args) {
+    ResolutionOptions options{has(args, "--offline"), has(args, "--locked")};
+    bool update = has(args, "--update");
+    if (update && (options.offline || options.locked)) stop("--update conflicts with --offline or --locked", ExitStatus::USAGE);
+    auto packages = resolver(options);
+    std::optional<Manifest> manifest = packages.readManifest(dir);
     if (!manifest) throw PackageError{dir + " has no " + Manifest::FILE + "; create a project with 'azora new <name>'"};
     if (!manifest->unit()) {
         if (!manifest->isWorkspace()) throw PackageError{manifest->file + " declares no project, package or workspace"};
-        PackageResolver::Workspace workspace = resolver().resolveWorkspace(dir, update);
-        writeLock(workspace.root.dir, workspace.lock);
+        PackageResolver::Workspace workspace = packages.resolveWorkspace(dir, update);
+        if (!options.locked) writeLock(workspace.root.dir, workspace.lock);
         return workspace.members;
     }
-    if (std::optional<std::string> root = resolver().enclosingWorkspace(dir)) {
-        PackageResolver::Workspace workspace = resolver().resolveWorkspace(*root, update);
-        writeLock(workspace.root.dir, workspace.lock);
+    if (std::optional<std::string> root = packages.enclosingWorkspace(dir)) {
+        PackageResolver::Workspace workspace = packages.resolveWorkspace(*root, update);
+        if (!options.locked) writeLock(workspace.root.dir, workspace.lock);
         for (const PackageResolver::Resolution& member : workspace.members) {
             if (member.project.dir == manifest->dir) return {member};
         }
         failWith(FailureKind::NoSuchElement, "Collection contains no element matching the predicate.");
     }
-    PackageResolver::Resolution resolution = resolver().resolve(dir, update);
-    writeLock(resolution.project.dir, resolution.lock);
+    PackageResolver::Resolution resolution = packages.resolve(dir, update);
+    if (!options.locked) writeLock(resolution.project.dir, resolution.lock);
     return {resolution};
 }
 
@@ -118,10 +121,10 @@ void refuseCrossTarget(const std::vector<std::string>& args) {
     }
 }
 
-std::vector<BuildPlan> plansFor(const std::string& dir, bool update) {
+std::vector<BuildPlan> plansFor(const std::string& dir, const std::vector<std::string>& args) {
     try {
         std::vector<BuildPlan> plans;
-        for (const PackageResolver::Resolution& resolution : resolveTargets(dir, update)) plans.push_back(BuildPlan::of(resolution));
+        for (const PackageResolver::Resolution& resolution : resolveTargets(dir, args)) plans.push_back(BuildPlan::of(resolution));
         return plans;
     } catch (const PackageError& error) {
         stop(error.message);
@@ -143,7 +146,7 @@ void edit(const Manifest& manifest, const std::string& dir, const std::string& t
     writeFile(manifest.file, text);
     std::string reason;
     try {
-        resolveTargets(dir, false);
+        resolveTargets(dir, {});
         return;
     } catch (const PackageError& error) {
         reason = error.message;
@@ -175,17 +178,12 @@ std::vector<std::string> linkArguments(const BuildPlan& plan) {
     return link;
 }
 
-/** Compiles [file] of [plan] as the entry, with its [tests] or without. */
-CompileResult compileEntry(Arena& arena, const BuildPlan& plan, const std::string& file, bool release, bool tests) {
-    Compiler compiler(plan.librariesFor(file));
-    compiler.tests = tests;
-    return compiler.compile(arena, plan.ownSources.get(file)->source, release);
-}
-
 /** The LLVM text of [file] of [plan] compiled as the entry; none, having said why, when it does not compile for the LLVM target. */
 std::optional<std::string> compileLlvm(const BuildPlan& plan, const std::string& file, bool debug, const std::string& base) {
     Arena arena;
-    CompileResult result = compileEntry(arena, plan, file, !debug, false);
+    Compiler compiler(plan.librariesFor(file));
+    compiler.tests = false;
+    CompileResult result = compiler.compile(arena, plan.ownSources.get(file)->source, !debug);
     std::string shown = Paths::relative(base, file);
     if (!result.success) {
         printError("error: " + shown + " does not compile");
@@ -245,7 +243,7 @@ bool hasTestBlock(const std::string& source) {
 }
 
 /** Each test as its own process: a driver `main` calls the test whose index it is given. */
-std::vector<TestResult> runTestsNatively(const std::string& llvm, const NativeTests& selected, const std::vector<std::string>& linkWith) {
+std::vector<TestResult> runTestsNatively(const std::string& llvm, const NativeTests& selected, const std::vector<std::string>& linkWith, bool release) {
     const auto& names = selected.names;
     const auto& symbols = selected.symbols;
     auto all = [&](const std::string& message) {
@@ -282,6 +280,7 @@ std::vector<TestResult> runTestsNatively(const std::string& llvm, const NativeTe
     writeFile(ir, body + "\n" + driver);
     std::string executable = *work + "/tests";
     std::vector<std::string> command{clang(), ir, "-Wno-override-module"};
+    if (release) command.push_back("-O2");
     command.insert(command.end(), linkWith.begin(), linkWith.end());
     command.push_back("-o");
     command.push_back(executable);
@@ -372,11 +371,38 @@ int remove(const std::vector<std::string>& args) {
 
 // -- azora build / run / test ---------------------------------------------------------------------
 
+int fetch(const std::vector<std::string>& args) {
+    bool project = false;
+    for (size_t i = 0; i < args.size(); i++) {
+        const auto& arg = args[i];
+        if (arg == "--project" && !project && i + 1 < args.size() && !startsWith(args[i + 1], "--")) {
+            project = true;
+            i++;
+            continue;
+        }
+        if (arg != "--update" && arg != "--offline" && arg != "--locked")
+            stop("usage: azora fetch [--project <dir>] [--update | --offline | --locked]", ExitStatus::USAGE);
+    }
+    try {
+        for (const auto& member : resolveTargets(projectDir(args), args)) {
+            printOut(member.project.unit()->name + " (" + str(member.packages.size()) +
+                     (member.packages.size() == 1 ? " dependency)" : " dependencies)"));
+            for (const auto& package : member.packages) {
+                const auto& entry = package.locked;
+                printOut("  " + entry.name + " " + entry.version + " " + (entry.rev ? *entry.rev : entry.path));
+            }
+        }
+        return 0;
+    } catch (const PackageError& error) {
+        stop(error.message);
+    }
+}
+
 int build(const std::vector<std::string>& args) {
     refuseCrossTarget(args);
     bool debug = has(args, "--debug");
     std::string dir = projectDir(args);
-    std::vector<BuildPlan> plans = plansFor(dir, has(args, "--update"));
+    std::vector<BuildPlan> plans = plansFor(dir, args);
     size_t failed = 0;
     for (const BuildPlan& plan : plans) {
         bool ok = plan.isPackage ? check(plan, debug, dir) : link(plan, debug, false).has_value();
@@ -391,7 +417,7 @@ int run(const std::vector<std::string>& args) {
     std::vector<std::string> own(args.begin(), split);
     std::vector<std::string> programArgs(split == args.end() ? split : split + 1, args.end());
     refuseCrossTarget(own);
-    std::vector<BuildPlan> plans = plansFor(projectDir(own), has(own, "--update"));
+    std::vector<BuildPlan> plans = plansFor(projectDir(own), own);
     if (plans.size() != 1) stop("a workspace has no program to run; run one of its projects with --project <dir>");
     const BuildPlan& plan = plans.front();
     if (plan.isPackage) stop("'" + plan.name + "' is a package, which has no program to run; 'azora test' runs its tests");
@@ -407,26 +433,39 @@ int test(const std::vector<std::string>& args, TestRun& run) {
     refuseCrossTarget(args);
     std::string dir = projectDir(args);
     bool native = has(args, "--llvm");
-    for (const BuildPlan& plan : plansFor(dir, false)) {
+    for (const BuildPlan& plan : plansFor(dir, args)) {
         for (const auto& [file, own] : plan.ownSources) {
             if (!hasTestBlock(own.source)) continue;
             std::string shown = Paths::relative(dir, file);
             Arena arena;
-            CompileResult result = compileEntry(arena, plan, file, false, true);
+            Compiler compiler(plan.librariesFor(file));
+            compiler.tests = true;
+            compiler.targets = {native && !run.list, false};
+            OrderedMap<std::string, std::string> defines;
+            if (run.release || has(args, "--debug")) {
+                defines.set("DEBUG", run.release ? "false" : "true");
+                defines.set("RELEASE", run.release ? "true" : "false");
+            }
+            CompileResult result = compiler.compile(arena, own.source, run.release, false, defines);
             if (!result.success) {
                 run.fileError(shown, "compile error", result.errors);
                 continue;
             }
+            IrProgram& program = run.release ? *result.optimizedIr : *result.ir;
+            if (run.list) {
+                run.discover(shown, program);
+                continue;
+            }
             std::vector<TestResult> outcomes;
             if (native) {
-                NativeTests selected = run.selectNative(*result.ir, result.llvm);
+                NativeTests selected = run.selectNative(program, result.llvm);
                 if (const std::string* reason = result.backendErrors.get("llvm")) {
                     for (const auto& name : selected.names) outcomes.push_back(TestResult{name, false, "cannot run natively: " + *reason});
                 } else {
-                    outcomes = runTestsNatively(result.llvm, selected, linkArguments(plan));
+                    outcomes = runTestsNatively(result.llvm, selected, linkArguments(plan), run.release);
                 }
             } else {
-                outcomes = run.interpret(*result.ir);
+                outcomes = run.interpret(program);
             }
             for (const auto& outcome : outcomes) run.record(shown, outcome);
         }
