@@ -5,6 +5,7 @@
 #include "base/fs.h"
 #include "base/text.h"
 #include "packages/package_host.h"
+#include "packages/vendor.h"
 
 #include <algorithm>
 
@@ -53,7 +54,9 @@ std::optional<Lockfile> PackageResolver::readLock(const std::string& dir) const 
         if (options.locked) throw PackageError{"--locked requires " + path + ". Run azora fetch first."};
         return std::nullopt;
     }
-    return Lockfile::parse(path, PackageHost::readText(path));
+    auto lock = Lockfile::parse(path, PackageHost::readText(path));
+    if (options.vendored) Vendor::verify(dir, lock);
+    return lock;
 }
 
 PackageResolver::Resolution PackageResolver::resolve(const std::string& projectDir, bool update) {
@@ -132,7 +135,11 @@ void PackageResolver::visit(Graph& graph, const Manifest::Dependency& dependency
     }
     std::string dir;
     Origin packageOrigin;
-    if (dependency.path) {
+    const Lockfile::Locked* vendored = nullptr;
+    if (options.vendored) {
+        vendored = &Vendor::match(graph.root, *graph.lock, from, dependency);
+        dir = Vendor::location(graph.root, dependency.name);
+    } else if (dependency.path) {
         dir = PackageHost::canonical(Paths::join(from.dir, *dependency.path));
         if (origin.git && dir != origin.root && !startsWith(dir, origin.root + "/")) {
             throw PackageError{"'" + dependency.name + "' leaves the repository " + origin.url + ": path " + *dependency.path + " from " + from.dir};
@@ -149,6 +156,7 @@ void PackageResolver::visit(Graph& graph, const Manifest::Dependency& dependency
     if (declared->name != dependency.name) {
         throw PackageError{"dependency '" + dependency.name + "' is the package '" + declared->name + "' (" + manifest->file + ")"};
     }
+    if (vendored) Vendor::checkSources(dir, *manifest);
     if (const Resolved* existing = graph.resolved.get(dependency.name)) {
         if (existing->dir != dir) throw PackageError{"two packages are named '" + dependency.name + "': " + existing->dir + " and " + dir};
         return;
@@ -157,7 +165,10 @@ void PackageResolver::visit(Graph& graph, const Manifest::Dependency& dependency
     for (const Manifest::Dependency& next : manifest->dependencies) visit(graph, next, *manifest, packageOrigin);
     graph.visiting.pop_back();
     Lockfile::Locked locked{declared->name, declared->version, "path", "", {}, {}, {}};
-    if (packageOrigin.git) {
+    if (vendored) {
+        locked = *vendored;
+        if (locked.version != declared->version) throw PackageError{"vendored version differs for " + declared->name};
+    } else if (packageOrigin.git) {
         locked.source = "git";
         locked.path = Paths::relative(packageOrigin.root, dir);
         if (locked.path == ".") locked.path = "";

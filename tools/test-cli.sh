@@ -37,7 +37,13 @@ cmp preview formatted
 "$azora" fmt --check - <formatted
 "$azora" fmt --check sample
 
-for backend in '' '--llvm'; do
+backends="--llvm"
+if command -v "${AZORA_NODE:-node}" >/dev/null 2>&1; then
+    backends="$backends --wasm"
+else
+    echo "Skipping WASM execution checks (install Node.js or set AZORA_NODE)" >&2
+fi
+for backend in '' $backends; do
     expect_status 0 "$azora" test --project sample --list --azon --release $backend
     grep -q '^listed: 2$' out
     grep -q 'name: "skip me"' out
@@ -50,6 +56,24 @@ for backend in '' '--llvm'; do
 done
 expect_status 1 "$azora" test "$file" --filter=absent --list
 expect_status 2 "$azora" test "$file" --debug --release
+expect_status 2 "$azora" test "$file" --wasm --llvm
+expect_status 2 "$azora" fmt "$file" --width 0
+printf 'call(123456,234567,345678)\n' | "$azora" fmt --width 20 - >wrapped
+"$azora" fmt --check --width=20 - <wrapped
+grep -q '^    123456,$' wrapped
+if command -v "${AZORA_NODE:-node}" >/dev/null 2>&1; then
+    cat >isolated.az <<'AZ'
+threadlocal var counter: Int = 0
+test "initial" { counter = 42 }
+test "trap" { assert false panic "intentional failure" }
+test "after trap" { assert counter == 0 panic "state leaked" }
+AZ
+    expect_status 1 "$azora" test isolated.az --wasm --azon
+    grep -q '^passed: 2$' out
+    grep -q '^failed: 1$' out
+    grep -q 'intentional failure' out
+    AZORA_NODE="$work/missing" expect_status 1 "$azora" test isolated.az --wasm --filter initial
+fi
 
 cat >sample/src/api.az <<'AZ'
 /** A small sum.
@@ -58,7 +82,13 @@ cat >sample/src/api.az <<'AZ'
  */
 func sum(n: Int): Int = n + 2
 AZ
-"$azora" doc sample -o api.md
+"$azora" doc sample --validate -o api.md
+printf '/** @param wrong Invalid */ func f(n: Int) {}\n' >bad-doc.az
+expect_status 1 "$azora" doc bad-doc.az --validate
+grep -q '@param wrong' err
+printf '/** Adds one. */\nfunc inc(x: Int): Int = x + 1\nfunc main() { fin n = inc(2) }\n' >hover.az
+"$azora" hover hover.az --line=2 --byte=23 >out
+grep -Fq '"documentation":"Adds one."' out
 grep -Fq '**Parameter** `n`' api.md
 "$azora" doc sample --check -o api.md
 printf '\nstale\n' >>api.md
@@ -77,10 +107,24 @@ cp azora.lock saved.lock
 "$azora" fetch --locked --offline --project other
 "$azora" test --project sample --list --locked --offline
 cmp saved.lock azora.lock
+"$azora" vendor --project other --locked
+"$azora" test --project sample --vendored --list
+cmp saved.lock azora.lock
 expect_status 2 "$azora" fetch --offline --update
 expect_status 2 "$azora" build --locked --update
 printf '%s\n' 'version: 1' 'packages: [{ name: "stale" source: "path" path: "missing" }]' >azora.lock
 cp azora.lock saved.lock
 expect_status 1 "$azora" fetch --locked
 cmp saved.lock azora.lock
+mkdir -p path/app/src path/helper/src
+echo 'package: { name: "helper" module: "lib.helper" }' >path/helper/azora.azon
+printf 'module lib.helper\nfunc answer(): Int = 42\n' >path/helper/src/helper.az
+printf 'project: { name: "demo" }\ndependencies: { helper: { path: "../helper" } }\n' >path/app/azora.azon
+printf 'import lib.helper\nfunc main() {}\ntest "vendored" { assert answer() == 42 panic "missing" }\n' >path/app/src/main.az
+"$azora" vendor --project path/app
+mv path/helper path/unavailable
+"$azora" test --project path/app --vendored
+echo 'edited' >>path/app/vendor/packages/helper/src/helper.az
+expect_status 1 "$azora" build --vendored --project path/app
+grep -q 'vendored files have changed' err
 echo 'CLI checks passed'

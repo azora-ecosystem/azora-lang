@@ -1442,6 +1442,44 @@ func declarationIsVisible(
     )
 }
 
+/** The doc block before a declaration, across annotations and blank lines.
+ * The client reads the original range from the same document as the symbol.
+ */
+func documentationRange(source: String, documentStart: Int, declaration: Int): String {
+    var cursor = lineStartAt(source, documentStart, declaration)
+    while cursor > documentStart {
+        while cursor > documentStart && isSpace(charAt(source, cursor - 1)) { cursor -= 1 }
+        if cursor <= documentStart { return "" }
+        fin start = lineStartAt(source, documentStart, cursor - 1)
+        var first = start
+        while first < cursor && isSpace(charAt(source, first)) { first += 1 }
+        if first < cursor && charAt(source, first) == '@' { cursor = start }
+        else { break }
+    }
+    if cursor < documentStart + 4 || charAt(source, cursor - 2) != '*' || charAt(source, cursor - 1) != '/' { return "" }
+    fin end = cursor
+    cursor -= 2
+    var depth = 1
+    while cursor >= documentStart + 2 {
+        fin left = charAt(source, cursor - 2)
+        fin right = charAt(source, cursor - 1)
+        if left == '*' && right == '/' {
+            depth += 1
+            cursor -= 2
+        }
+        else if left == '/' && right == '*' {
+            depth -= 1
+            cursor -= 2
+            if depth == 0 {
+                if charAt(source, cursor + 2) != '*' { return "" }
+                return ",\"docStart\":" + "${cursor - documentStart}" + ",\"docEnd\":" + "${end - documentStart}"
+            }
+        }
+        else { cursor -= 1 }
+    }
+    return ""
+}
+
 func definitionJson(
     document: Int,
     source: String,
@@ -1456,7 +1494,8 @@ func definitionJson(
     return "{\"found\":true,\"document\":" + "${document}" + ",\"start\":" + "${relative}" +
         ",\"end\":" + "${end}" + ",\"line\":" + "${lineNumberAt(source, documentStart, offset)}" +
         ",\"column\":" + "${offset - lineStartAt(source, documentStart, offset) + 1}" +
-        ",\"detailStart\":" + "${lineStart}" + ",\"detailEnd\":" + "${lineEnd}" + "}"
+        ",\"detailStart\":" + "${lineStart}" + ",\"detailEnd\":" + "${lineEnd}" +
+        documentationRange(source, documentStart, offset) + "}"
 }
 
 func corpusDefinition(

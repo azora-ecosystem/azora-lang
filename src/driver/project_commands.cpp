@@ -13,6 +13,7 @@
 #include "driver/toolchain.h"
 #include "packages/package_host.h"
 #include "packages/resolver.h"
+#include "packages/vendor.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -86,30 +87,38 @@ void writeLock(const std::string& dir, const Lockfile& lock) {
  * workspace member resolves with its whole workspace, whose root holds the
  * one lockfile.
  */
-std::vector<PackageResolver::Resolution> resolveTargets(const std::string& dir, const std::vector<std::string>& args) {
+std::vector<PackageResolver::Resolution> resolveTargets(const std::string& dir, const std::vector<std::string>& args, bool vendor = false) {
     ResolutionOptions options{has(args, "--offline"), has(args, "--locked")};
+    options.vendored = has(args, "--vendored");
+    if (options.vendored) options.locked = options.offline = true;
     bool update = has(args, "--update");
-    if (update && (options.offline || options.locked)) stop("--update conflicts with --offline or --locked", ExitStatus::USAGE);
+    if (update && (options.offline || options.locked)) stop("--update conflicts with --offline, --locked or --vendored", ExitStatus::USAGE);
     auto packages = resolver(options);
     std::optional<Manifest> manifest = packages.readManifest(dir);
     if (!manifest) throw PackageError{dir + " has no " + Manifest::FILE + "; create a project with 'azora new <name>'"};
+    auto finish = [&](const std::string& root, const Lockfile& lock, const std::vector<PackageResolver::Resolution>& members) {
+        if (vendor) Vendor::create(root, lock, members);
+        if (!options.locked) writeLock(root, lock);
+    };
     if (!manifest->unit()) {
         if (!manifest->isWorkspace()) throw PackageError{manifest->file + " declares no project, package or workspace"};
         PackageResolver::Workspace workspace = packages.resolveWorkspace(dir, update);
-        if (!options.locked) writeLock(workspace.root.dir, workspace.lock);
+        finish(workspace.root.dir, workspace.lock, workspace.members);
         return workspace.members;
     }
     if (std::optional<std::string> root = packages.enclosingWorkspace(dir)) {
         PackageResolver::Workspace workspace = packages.resolveWorkspace(*root, update);
-        if (!options.locked) writeLock(workspace.root.dir, workspace.lock);
+        finish(workspace.root.dir, workspace.lock, workspace.members);
         for (const PackageResolver::Resolution& member : workspace.members) {
             if (member.project.dir == manifest->dir) return {member};
         }
         failWith(FailureKind::NoSuchElement, "Collection contains no element matching the predicate.");
     }
     PackageResolver::Resolution resolution = packages.resolve(dir, update);
-    if (!options.locked) writeLock(resolution.project.dir, resolution.lock);
-    return {resolution};
+    std::vector<PackageResolver::Resolution> members;
+    members.push_back(std::move(resolution));
+    finish(members.front().project.dir, members.front().lock, members);
+    return members;
 }
 
 /** Building for another machine is not supported yet (TARGETS_DIP §1); say so rather than build for this one. */
@@ -371,7 +380,7 @@ int remove(const std::vector<std::string>& args) {
 
 // -- azora build / run / test ---------------------------------------------------------------------
 
-int fetch(const std::vector<std::string>& args) {
+int fetch(const std::vector<std::string>& args, bool vendor) {
     bool project = false;
     for (size_t i = 0; i < args.size(); i++) {
         const auto& arg = args[i];
@@ -381,10 +390,10 @@ int fetch(const std::vector<std::string>& args) {
             continue;
         }
         if (arg != "--update" && arg != "--offline" && arg != "--locked")
-            stop("usage: azora fetch [--project <dir>] [--update | --offline | --locked]", ExitStatus::USAGE);
+            stop("usage: azora fetch | vendor [--project <dir>] [--update | --offline | --locked]", ExitStatus::USAGE);
     }
     try {
-        for (const auto& member : resolveTargets(projectDir(args), args)) {
+        for (const auto& member : resolveTargets(projectDir(args), args, vendor)) {
             printOut(member.project.unit()->name + " (" + str(member.packages.size()) +
                      (member.packages.size() == 1 ? " dependency)" : " dependencies)"));
             for (const auto& package : member.packages) {
@@ -457,7 +466,9 @@ int test(const std::vector<std::string>& args, TestRun& run) {
                 continue;
             }
             std::vector<TestResult> outcomes;
-            if (native) {
+            if (run.wasm) {
+                outcomes = run.runWasm(program);
+            } else if (native) {
                 NativeTests selected = run.selectNative(program, result.llvm);
                 if (const std::string* reason = result.backendErrors.get("llvm")) {
                     for (const auto& name : selected.names) outcomes.push_back(TestResult{name, false, "cannot run natively: " + *reason});

@@ -344,7 +344,7 @@ impl Pool {
     /**
      * Returns a slot to the pool for reuse.
      *
-     * @param slot The index of the slot to release. Must have been
+     * @param slotIndex The index of the slot to release. Must have been
      *             previously acquired.
      */
     @Experimental(since: "0.1")

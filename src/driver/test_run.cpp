@@ -12,7 +12,7 @@ namespace azora {
 
 std::optional<std::string> TestRun::parse(std::vector<std::string>& args) {
     std::vector<std::string> rest;
-    bool debug = false;
+    bool debug = false, native = false, link = false;
     for (size_t i = 0; i < args.size(); i++) {
         const std::string& arg = args[i];
         if (arg == "--filter" || startsWith(arg, "--filter=")) {
@@ -24,17 +24,22 @@ std::optional<std::string> TestRun::parse(std::vector<std::string>& args) {
                 filter = arg.substr(9);
             }
             if (filter.empty()) return "--filter requires a test name";
+        } else if (arg == "--wasm") {
+            wasm = true;
         } else if (arg == "--list") {
             list = true;
         } else if (arg == "--azon") {
             azon = true;
         } else {
+            if (arg == "--llvm") native = true;
+            if (arg == "--link") link = true;
             if (arg == "--release") release = true;
             if (arg == "--debug") debug = true;
             rest.push_back(arg);
             if ((arg == "--link" || arg == "--project") && i + 1 < args.size()) rest.push_back(args[++i]);
         }
     }
+    if (wasm && (native || link)) return "--wasm cannot be combined with --llvm or --link";
     if (release && debug) return "--debug and --release cannot be combined";
     args = std::move(rest);
     return std::nullopt;

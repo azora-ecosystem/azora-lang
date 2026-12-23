@@ -59,3 +59,23 @@ test "example" {
     EXPECT_NOT_IN("Test detail", result);
     EXPECT_NOT_IN("fake", result);
 }
+
+TEST(tagsAreCheckedAgainstTheirOwnDeclaration) {
+    auto valid = R"az(/** Read a value.
+ * @generic T Value type.
+ * @param input Input.
+ * @return First element.
+ */
+@Since("0.1")
+func<T> first(input: Array<T>): T { return input[0] }
+)az";
+    EXPECT_IN("First element", source::documentation("a.az", valid, true));
+    EXPECT_IN("First element", source::hoverDocumentation(valid, 7));
+    EXPECT_EQ("", source::hoverDocumentation(valid, 6));
+    for (auto text : {"/** @param y wrong */ func f(x: Int): Int = x",
+                      "/** @return wrong */ func f(): Unit {}",
+                      "/** @generic U wrong */ pack Box<T> {}",
+                      "/** @param x first\n * @param x again */ func f(x: Int) {}"}) {
+        EXPECT(unit::failureOf([&]() { source::documentation("a.az", text, true); }));
+    }
+}

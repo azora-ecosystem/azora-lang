@@ -120,3 +120,15 @@ TEST(releaseAndDebugConflict) {
     std::vector<std::string> args{"--debug", "--release"};
     EXPECT(run.parse(args).has_value());
 }
+
+TEST(wasmIsAnExplicitBackendAndRejectsNativeLinkOptions) {
+    TestRun run;
+    std::vector<std::string> args{"--wasm", "--filter=foo", "--azon", "a.az"};
+    EXPECT(!run.parse(args));
+    EXPECT(run.wasm && run.azon);
+    EXPECT_EQ((std::vector<std::string>{"a.az"}), args);
+    for (auto conflict : std::vector<std::vector<std::string>>{{"--wasm", "--llvm"}, {"--link", "x", "--wasm"}}) {
+        TestRun invalid;
+        EXPECT(invalid.parse(conflict).has_value());
+    }
+}

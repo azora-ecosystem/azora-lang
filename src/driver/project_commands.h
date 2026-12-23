@@ -14,7 +14,7 @@ namespace azora::ProjectCommands {
 bool isProject(const std::string& dir);
 
 /** Each answers the exit status. */
-int fetch(const std::vector<std::string>& args);
+int fetch(const std::vector<std::string>& args, bool vendor);
 int create(const std::vector<std::string>& args);
 int add(const std::vector<std::string>& args);
 int remove(const std::vector<std::string>& args);

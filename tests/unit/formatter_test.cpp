@@ -49,3 +49,25 @@ TEST(whenArmsAndLeadingNamespaceReferencesKeepTheirSpacing) {
                            "        .Scale -> .Multiply(2.0)\n        .Clamp -> .Range(0.0, 1.0)\n    }\n}\n";
     EXPECT_EQ(original, source::format(original));
 }
+
+TEST(widthSplitsOnlySafeListsAndIsStable) {
+    std::string input = "func f(){\ncall(123456,234567,345678)\n}";
+    auto formatted = source::format(input, 24);
+    EXPECT_EQ("func f() {\n    call(\n        123456,\n        234567,\n        345678\n    )\n}\n", formatted);
+    EXPECT_EQ(formatted, source::format(formatted, 24));
+    EXPECT_EQ(source::format(input, 100), source::format(input));
+    std::string tricky = "fin x = call(Map<A, B>(), 3) // note\r\nfin y = \"many, many, commas\"\r\n";
+    EXPECT_EQ(tricky, source::format(tricky, 20));
+}
+
+TEST(widthWrapsNestedListsAndRetainsLineEndings) {
+    std::string input = "fin x = outer(inner(111111, 222222, 333333), 4)\r\n";
+    auto formatted = source::format(input, 22);
+    EXPECT_IN("inner(\r\n        111111,", formatted);
+    EXPECT_EQ(formatted, source::format(formatted, 22));
+}
+
+TEST(comparisonsKeepNestedGenericAnglesTight) {
+    auto output = source::format("func f(x:Int){\nif x<10&&x>0{use(List<Box<Int>>())}\n}\n");
+    EXPECT_EQ("func f(x: Int) {\n    if x < 10 && x > 0 { use(List<Box<Int>>()) }\n}\n", output);
+}

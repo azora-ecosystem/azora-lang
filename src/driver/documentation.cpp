@@ -6,6 +6,7 @@
 #include "driver/run_commands.h"
 
 #include <cstdio>
+#include <set>
 
 namespace azora::source {
 namespace {
@@ -94,9 +95,82 @@ Header signature(const std::vector<Piece>& pieces, size_t i) {
     return header;
 }
 
+// Check only declared names and explicit return types. No imports or macro
+// evaluation are needed, so this also works on a single library source.
+void validateTags(const Header& header, const Piece& comment) {
+    auto tokens = scan(header.text);
+    std::set<std::string> parameters, generics, seen;
+    bool returns = false;
+    size_t i = 0;
+    while (i < tokens.size() && tokens[i].text != header.kind) i++;
+    if (i == tokens.size()) return;
+    i++;
+    if (container(header.kind) && i < tokens.size() && tokens[i].type != T::LESS) i++;
+    if (i < tokens.size() && tokens[i].type == T::LESS) {
+        int depth = 1;
+        bool name = true;
+        for (i++; i < tokens.size() && depth; i++) {
+            const Piece& p = tokens[i];
+            if (p.type == T::LESS) depth++;
+            else if (closingLevels(p.type)) depth -= closingLevels(p.type);
+            else if (depth == 1 && p.type == T::COMMA) name = true;
+            else if (depth == 1 && name && p.type == T::IDENTIFIER) {
+                generics.insert(p.text);
+                name = false;
+            }
+        }
+        // The loop stops at the first piece following the generic header.
+    }
+    bool callable = header.kind == "func" || header.kind == "ctor" || header.kind == "oper" || header.kind == "prop";
+    if (callable) {
+        int depth = 0;
+        bool args = false;
+        for (; i < tokens.size(); i++) {
+            const auto& p = tokens[i];
+            if (p.type == T::L_PAREN) { depth++; args = true; }
+            else if (p.type == T::R_PAREN) depth--;
+            else if (p.type == T::COLON && depth == 1 && i && tokens[i - 1].type == T::IDENTIFIER)
+                parameters.insert(tokens[i - 1].text);
+            else if (p.type == T::COLON && depth == 0 && (args || header.kind == "prop") && i + 1 < tokens.size()) {
+                returns = tokens[i + 1].text != "Unit" && tokens[i + 1].text != "Nothing";
+                break;
+            }
+        }
+    }
+    int32_t number = comment.line - 1;
+    bool example = false;
+    for (auto line : split(comment.text.substr(3, comment.text.size() - 5), "\n")) {
+        number++;
+        line = trim(line);
+        if (startsWith(line, "*")) line = trimStart(line.substr(1));
+        if (startsWith(line, "```")) example = !example;
+        if (example || !startsWith(line, "@")) continue;
+        auto tag = line.substr(0, line.find_first_of(" \t"));
+        if (tag != "@param" && tag != "@generic" && tag != "@return") continue;
+        auto value = trimStart(line.substr(tag.size()));
+        std::string name = tag == "@return" ? "" : value.substr(0, value.find_first_of(" \t"));
+        std::string key = tag + (name.empty() ? "" : " " + name);
+        auto error = [&](const std::string& what) { fail("line " + str(number) + ": " + key + " " + what); };
+        if (!seen.insert(key).second) error("appears twice");
+        if (tag == "@param" && !parameters.contains(name)) error("does not name a parameter");
+        if (tag == "@generic" && !generics.contains(name)) error("does not name a type parameter");
+        if (tag == "@return" && !returns) error("requires a declared result");
+    }
+}
+
 }  // namespace
 
-std::string documentation(const std::string& path, const std::string& text) {
+std::string hoverDocumentation(const std::string& text, int32_t line) {
+    auto pieces = scan(text);
+    for (size_t i = 0; i < pieces.size() && pieces[i].line <= line; i++) {
+        const Piece& p = pieces[i];
+        if (p.comment() && startsWith(p.text, "/**") && p.text.size() > 5 &&
+            signature(pieces, i + 1).line == line) return markdown(p.text);
+    }
+    return "";
+}
+
+std::string documentation(const std::string& path, const std::string& text, bool validate) {
     auto pieces = scan(text);
     std::string out;
     // Only type and implementation bodies expose members. Local comments in
@@ -119,6 +193,7 @@ std::string documentation(const std::string& path, const std::string& text) {
             if (body.empty()) continue;
             auto header = signature(pieces, i + 1);
             if (header.kind.empty()) continue;
+            if (validate) validateTags(header, p);
             size_t lastLine = header.text.rfind('\n');
             std::string title = lastLine == std::string::npos ? header.text : header.text.substr(lastLine + 1);
             size_t end = title.find_first_of("(:");
@@ -133,13 +208,14 @@ std::string documentation(const std::string& path, const std::string& text) {
 
 int docCommand(const std::vector<std::string>& args) {
     std::string target, output;
-    bool check = false;
+    bool check = false, validate = false;
     auto usage = []() {
-        std::fputs("Usage: azora doc <file.az | dir> [-o reference.md [--check]]\n", stderr);
+        std::fputs("Usage: azora doc <file.az | dir> [--validate] [-o reference.md [--check]]\n", stderr);
         return ExitStatus::USAGE;
     };
     for (size_t i = 0; i < args.size(); i++) {
         if (args[i] == "--check") check = true;
+        else if (args[i] == "--validate") validate = true;
         else if (args[i] == "-o" && i + 1 < args.size() && output.empty()) output = args[++i];
         else if (target.empty() && !startsWith(args[i], "-")) target = args[i];
         else return usage();
@@ -148,7 +224,7 @@ int docCommand(const std::vector<std::string>& args) {
     std::string result = "# Azora API\n\n";
     for (const auto& file : files(target)) {
         try {
-            result += documentation(file, read(file));
+            result += documentation(file, read(file), validate);
         } catch (const CompileFailure& error) {
             fail(file + ": " + error.message);
         }

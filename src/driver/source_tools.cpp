@@ -56,7 +56,7 @@ std::vector<std::string> files(const std::string& path) {
             auto name = it->path().filename().string();
             if (it->is_symlink()) continue;
             if (it->is_directory()) {
-                if (startsWith(name, ".") || name == "build" || name == "dist" || name == "node_modules")
+                if (startsWith(name, ".") || name == "build" || name == "dist" || name == "vendor" || name == "node_modules")
                     it.disable_recursion_pending();
             } else if (it->is_regular_file() && endsWith(name, ".az")) {
                 result.push_back(it->path().string());

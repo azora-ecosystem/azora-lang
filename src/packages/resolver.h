@@ -30,6 +30,7 @@ namespace azora {
 struct ResolutionOptions {
     bool offline = false;
     bool locked = false;
+    bool vendored = false;
 };
 
 /** Every function that reads a manifest, a lockfile or a repository throws PackageError when it cannot. */
@@ -61,7 +62,9 @@ struct PackageResolver {
 
     /** [progress] is told what takes time: fetching a repository, checking one out. */
     explicit PackageResolver(std::function<void(const std::string&)> progress, ResolutionOptions options = {})
-        : progress(std::move(progress)), options(options) {}
+        : progress(std::move(progress)), options(options) {
+        if (options.vendored) this->options.locked = this->options.offline = true;
+    }
 
     /** The manifest in [dir], under any of the names it may have; none when there is none. */
     std::optional<Manifest> readManifest(const std::string& dir) const;

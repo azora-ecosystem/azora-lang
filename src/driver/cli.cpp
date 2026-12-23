@@ -535,13 +535,16 @@ Usage: azora <command> [options]
 
 Commands:
   doc <path> [-o reference.md]  Generate Markdown from /** ... */ (--check for CI)
+    --validate                  Check parameter, generic and return tags
   fmt <path | ->                Format a file or stdin to stdout
+    --width N                   Wrap long comma-separated lists at N columns
     --check | --write           Check formatting or update a file or directory
   run <file.az> [args]          Compile and run a program
   test <file.az | dir>          Run `test` blocks (--strict also fails on a file
                                 that does not compile; --llvm builds them
                                 natively, with --link <arg> for the linker)
   test ... --filter <text>      Run tests whose names contain text (case-sensitive)
+  test ... --wasm               Execute a fresh WASM instance per test in Node.js
   test ... --list               List matching blocks without executing them
   test ... --release            Run optimized IR (also -O2 with --llvm)
   test ... --azon               Write an AZON report to stdout (files or projects)
@@ -573,6 +576,8 @@ Commands:
 Projects, packages and workspaces (a directory with azora.azon,
 package.azon or workspace.azon; --project <dir> names another):
   new <name>                    Create a project
+  vendor [--locked]             Copy the resolved graph into vendor/
+  --vendored                    Build, run or test from that snapshot only
   fetch [--update]              Resolve and cache dependencies without compiling
   --offline / --locked          For fetch, build, project run and project test:
                                 use cached sources / require an unchanged lock
@@ -580,7 +585,7 @@ package.azon or workspace.azon; --project <dir> names another):
                                 check every source of a package; at a workspace
                                 root, every member
   run [-- <args>]               Build the project and run it
-  test [--llvm]                 Run the `test` blocks (every member's at a root)
+  test [--llvm | --wasm]        Run the `test` blocks (every member's at a root)
   add <name> --path <dir>       Depend on a local package
   add <name> --git <url> [--rev <commit> | --tag <tag> | --branch <branch>]
                                 Depend on a package in a git repository
@@ -605,10 +610,10 @@ Compile targets:
 int run(const std::vector<std::string>& args) {
     if (!args.empty() && args[0] == "doc") return source::docCommand({args.begin() + 1, args.end()});
     if (!args.empty() && args[0] == "fmt") return source::fmtCommand({args.begin() + 1, args.end()});
-    if (!args.empty() && (args[0] == "new" || args[0] == "fetch" || args[0] == "build" || args[0] == "add" || args[0] == "remove")) {
+    if (!args.empty() && (args[0] == "new" || args[0] == "fetch" || args[0] == "vendor" || args[0] == "build" || args[0] == "add" || args[0] == "remove")) {
         std::vector<std::string> rest(args.begin() + 1, args.end());
         if (args[0] == "new") return ProjectCommands::create(rest);
-        if (args[0] == "fetch") return ProjectCommands::fetch(rest);
+        if (args[0] == "fetch" || args[0] == "vendor") return ProjectCommands::fetch(rest, args[0] == "vendor");
         if (args[0] == "build") return ProjectCommands::build(rest);
         return args[0] == "add" ? ProjectCommands::add(rest) : ProjectCommands::remove(rest);
     }

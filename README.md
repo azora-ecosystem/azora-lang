@@ -657,24 +657,31 @@ output.
 azora fmt src/main.az
 azora fmt - < src/main.az
 azora fmt src --check
-azora fmt src --write
-azora doc src -o API.md
+azora fmt src --write --width 100
+azora doc src --validate -o API.md
 azora doc src -o API.md --check
 ```
 
 A single file or standard input (`-`) prints to stdout. Only `--write`
 changes sources. Directory commands walk .az files in sorted order and skip
-symlinks, hidden directories, build, dist and node_modules. The formatter
+symlinks, hidden directories, build, dist, vendor and node_modules. The formatter
 normalizes indentation and horizontal spacing, keeps physical line breaks,
 checks the token sequence and preserves comments and literal contents.
-It leaves ambiguous punctuation such as generic angles conservative.
+Use `--width N` (20–1000 UTF-16 units) to split long argument and
+element lists across lines. This is a soft limit. Ambiguous angle brackets,
+comments and multiline strings can keep a line longer. Splitting rechecks
+the lexer’s significant newlines and token spellings.
 A formatting check exits with 1 when changes are needed. A directory write
 checks all inputs first and replaces each changed file individually.
 
 `azora doc` renders documented declarations and members from `/** ... */`
 comments, with source signatures, line numbers and `@param`, `@generic` and
 `@return` tags. It works directly from source tokens, including annotations.
-It does not resolve symbols, expand macros or validate tag names against types.
+Use `--validate` to check documented parameter names, declared generic names,
+duplicate tags and the presence of a result type for `@return`. The checks
+read the written signature without resolving aliases or expanding macros.
+Native hover can include a Markdown `documentation` field. Browser AZLS
+returns `docStart` and `docEnd` offsets for the source block.
 Omit `-o` for stdout. With `-o`, `--check` fails if the Markdown is missing
 or stale and leaves it untouched.
 
@@ -684,11 +691,22 @@ or stale and leaves it untouched.
 azora fetch
 azora test --list --locked --offline
 azora test --strict --release --llvm --locked --offline --azon
+azora vendor --locked
+azora test --vendored --wasm --azon
 ```
 
 `fetch` resolves the graph and populates the package cache without compiling.
 Commit the resulting `azora.lock`. On a fresh machine, run `azora fetch --locked`
 to populate the cache using the recorded revisions before going offline.
+
+For a portable checkout, commit the generated `vendor/` alongside the lock.
+`build`, project `run` and project `test` accept `--vendored`. See the
+[package rules](DIPs/PACKAGES_DIP.MD#vendoring) for the copied files.
+
+`azora test --wasm` uses the bundled assembler and Node.js (set `AZORA_NODE`
+to its executable). Each selected test runs in a fresh instance. Use
+`--list` to discover tests without launching a runtime. See the
+[WASM test report](ROADMAPs/WASM_TESTS.md) for backend limitations.
 
 ---
 

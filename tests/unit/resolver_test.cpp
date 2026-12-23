@@ -10,6 +10,7 @@
 #include "driver/compiler.h"
 #include "packages/package_host.h"
 #include "packages/resolver.h"
+#include "packages/vendor.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -437,4 +438,52 @@ TEST(lockedResolutionNeedsTheCompleteCurrentGraph) {
     place.project("app", "", "func main() {}");
     EXPECT_IN("would change", failure());
     EXPECT_EQ(original, readFile(place.dir("app/azora.lock")));
+}
+
+TEST(vendoredGitPackageRunsWithoutTheOriginAndCache) {
+    Place place;
+    auto repository = place.wordsRepository("snapshot");
+    place.project("app", "words: { git: \"file://" + repository + "\" }", PRINT_WORD);
+    auto app = place.dir("app");
+    auto resolved = place.resolve("app");
+    writeFile(app + "/azora.lock", resolved.lock.render());
+    Vendor::create(app, resolved.lock, {resolved});
+    Vendor::create(app, resolved.lock, {resolved});
+    renamePath(repository, place.dir("moved"));
+    renamePath(place.cache, place.dir("absent"));
+    PackageResolver vendored([](const std::string&) { EXPECT(false); }, {.vendored = true});
+    auto snapshot = vendored.resolve(app, false);
+    EXPECT_EQ(resolved.lock.packages, snapshot.lock.packages);
+    EXPECT_EQ("snapshot", runPlan(BuildPlan::of(snapshot)));
+    EXPECT(!pathExists(place.cache));
+    writeFile(app + "/vendor/packages/words/src/words.az", "edited");
+    std::string message;
+    try {
+        vendored.resolve(app, false);
+    } catch (const PackageError& error) {
+        message = error.message;
+    }
+    EXPECT_IN("vendored files have changed", message);
+}
+
+TEST(vendorProtectsExistingFilesAndRejectsEscapingNames) {
+    Place place;
+    place.write("app/vendor/user.txt", "keep");
+    bool refused = false;
+    try {
+        Vendor::create(place.dir("app"), {}, {});
+    } catch (const PackageError&) {
+        refused = true;
+    }
+    EXPECT(refused);
+    EXPECT_EQ("keep\n", readFile(place.dir("app/vendor/user.txt")));
+    for (const auto& name : {".", "..", "a/b", "/absolute", "a\\b"}) {
+        refused = false;
+        try {
+            Vendor::location(place.root, name);
+        } catch (const PackageError&) {
+            refused = true;
+        }
+        EXPECT(refused);
+    }
 }

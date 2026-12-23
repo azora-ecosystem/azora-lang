@@ -440,7 +440,9 @@ int runTests(std::vector<std::string> args) {
             continue;
         }
         std::vector<TestResult> results;
-        if (native) {
+        if (run.wasm) {
+            results = run.runWasm(program);
+        } else if (native) {
             auto ran = runTestsViaLlvm(result.llvm, run.selectNative(program, result.llvm), linkArgs, run.release);
             if (!ran) {
                 const std::string* reason = result.backendErrors.get("llvm");

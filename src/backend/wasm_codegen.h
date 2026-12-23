@@ -68,6 +68,8 @@ const std::string& wasmAllocatorRuntime();
 
 struct WasmCodegen {
     WasmCodegen() = default;
+    /** Test runners collect the assertion message before the trap. */
+    bool reportAssertions = false;
     WasmCodegen(const WasmCodegen&) = delete;
     WasmCodegen& operator=(const WasmCodegen&) = delete;
 

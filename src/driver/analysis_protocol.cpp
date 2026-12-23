@@ -2,6 +2,8 @@
 #include "driver/analysis_protocol.h"
 
 #include "base/text.h"
+#include "base/failure.h"
+#include "driver/source_tools.h"
 
 namespace azora {
 
@@ -61,7 +63,20 @@ std::string AnalysisProtocol::diagnostics() {
 std::string AnalysisProtocol::hover(const std::string& source, int32_t offset) {
     std::optional<SemanticHover> hover = snapshot.semanticFacts.hover(source, offset);
     if (!hover) return "null";
-    return "{\"range\":" + range(hover->span) + ",\"name\":" + (hover->name ? json(*hover->name) : "null") + ",\"type\":" + json(hover->type) + "}";
+    std::string documentation;
+    auto target = snapshot.semanticFacts.definition(source, offset);
+    if (target) {
+        if (const auto* unit = snapshot.sources.get(target->source)) {
+            int32_t line = index(target->source)->position(target->start, PositionEncoding::UTF8).line + 1;
+            try {
+                auto body = azora::source::hoverDocumentation(unit->text, line);
+                if (!body.empty()) documentation = ",\"documentation\":" + json(body);
+            } catch (const CompileFailure&) {
+                // Incomplete edits must not suppress a valid semantic hover.
+            }
+        }
+    }
+    return "{\"range\":" + range(hover->span) + ",\"name\":" + (hover->name ? json(*hover->name) : "null") + ",\"type\":" + json(hover->type) + documentation + "}";
 }
 
 std::string AnalysisProtocol::definition(const std::string& source, int32_t offset) {

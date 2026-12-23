@@ -291,6 +291,25 @@ The new manifest is kept only when the graph still resolves; otherwise the old
 text is put back and the error is reported - a typo in a URL never leaves a
 manifest that does not build.
 
+### Vendoring
+
+Run `azora vendor` to resolve the graph and copy dependencies into
+`vendor/packages/<name>/`. The root also contains a normalized copy of
+`azora.lock` and a SHA-256 digest of the snapshot. The command accepts
+`--project`, `--locked`, `--offline` and `--update` with the same resolution
+rules as `fetch`. Invoking it on a workspace member includes the whole workspace.
+
+Each copy includes the manifest, Azora source tree, declared native sources,
+adjacent .h, .hpp and .inc files, and top-level license and notice files.
+Arbitrary data files, external include trees, system libraries and frameworks
+remain outside that scope. Symlinks and source paths escaping a package are
+rejected. Refreshing a snapshot refuses local changes and unrelated directories.
+
+Commit `vendor/` and `azora.lock` together. With `--vendored`, project build,
+run and test require the current lock, verify the digest and resolve all
+transitive packages from that directory, without consulting the Git cache.
+The digest detects drift. Its trust comes from the same checkout as the sources.
+
 ## 7. One reader
 
 `Azon`, `Manifest`, `Lockfile`, `PackageResolver` and `BuildPlan` are written
@@ -317,5 +336,4 @@ These wait for a registry (roadmap D5) or for a need:
 - a package registry, version ranges and a version solver;
 - checksums of git checkouts in the lockfile (the commit hash pins the
   content today);
-- per-target dependencies and optional features;
-- vendoring.
+- per-target dependencies and optional features.

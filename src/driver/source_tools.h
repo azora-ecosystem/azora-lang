@@ -17,8 +17,9 @@ struct Piece {
 std::vector<Piece> scan(const std::string& text);
 std::vector<std::string> files(const std::string& path);
 std::string read(const std::string& path);
-std::string format(const std::string& text);
-std::string documentation(const std::string& path, const std::string& text);
+std::string format(const std::string& text, int width = 0);
+std::string documentation(const std::string& path, const std::string& text, bool validate = false);
+std::string hoverDocumentation(const std::string& text, int32_t line);
 int docCommand(const std::vector<std::string>& args);
 int fmtCommand(const std::vector<std::string>& args);
 

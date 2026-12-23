@@ -156,7 +156,7 @@ azora test --project <directory> --filter=greeting --llvm --azon
 
 A directory is walked recursively for `.az` files, in sorted path order.
 
-Both engines accept `--filter <text>` or `--filter=<text>` for files,
+All three engines accept `--filter <text>` or `--filter=<text>` for files,
 directories, projects and workspaces. The filter is a case-sensitive substring
 of the declared test name. Compilation still checks the entire file. Only
 matching blocks run, in declaration order. An aggregate is selected by its
@@ -193,20 +193,26 @@ running test bodies or invoking the native linker. An AZON listing contains
 Each test record contains only `file` and `name`. Filtering and the exit
 rules for compile errors apply to discovery too.
 
-### 3.1 Two engines
+### 3.1 Execution backends
 
 | flag      | runs                                        |
 |-----------|---------------------------------------------|
 | (default) | the interpreter                             |
 | `--llvm`  | compiled natively through `clang`, per test |
+| `--wasm`  | compiled to WebAssembly, per-test Node.js process |
 
 `--llvm` is what makes the test suite a parity check rather than an interpreter
 check: the same `test` block, the same assertions, a different backend. If no
 `clang` is present, or the IR carries no test symbols, that file is reported as
 unrunnable rather than silently skipped.
 
-- ⬜ There is no `--wasm`. The third backend cannot be tested this way, which is
-  part of why its degradations went unnoticed
+`--wasm` exports the selected IR blocks as functions, assembles one module
+per file and starts each test with fresh memory and globals. A trap fails
+that test. Other selected tests still run. An unavailable runtime, an
+unsupported operation, or an assembly error fails the selected tests with
+the reason. Node.js is found as `node` on PATH or via `AZORA_NODE`. The
+runtime limit is 120 seconds per test. `--llvm` and `--link` conflict with
+`--wasm`. The `--list` path uses no external runtime.
 
 ### 3.2 Exit codes
 
@@ -224,7 +230,7 @@ them without turning the whole run red. `--strict` is what CI should use.
 ### 3.3 Compilation mode
 
 Tests use the default lowering unless `--release` is requested. In release
-mode, both engines consume the optimized IR and the LLVM runner also passes
+mode, all three engines consume the optimized IR and the LLVM runner also passes
 `-O2` to clang. The file, directory, project and workspace runners accept
 the same selection and reporting options. Combining `--debug` with
 `--release` is a usage error.
@@ -299,7 +305,7 @@ The gap between this and a runner worth depending on.
 - ⬜ **Tests are not isolated.** They share one interpreter and one global
   scope, in declaration order, so one test's globals are visible to the next
 - ⬜ **No coverage.** Nothing measures which code the suite reaches
-- ⬜ **`--wasm` does not exist** (§3.1)
+- 🟨 **WASM parity** is tracked in the [test report](../ROADMAPs/WASM_TESTS.md).
 
 ---
 
