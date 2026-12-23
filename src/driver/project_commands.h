@@ -6,6 +6,8 @@
 #include <string>
 #include <vector>
 
+namespace azora { struct TestRun; }
+
 namespace azora::ProjectCommands {
 
 /** Whether [dir] holds a manifest - a project, package or workspace - a bare `azora run` or `azora test` applies to. */
@@ -32,6 +34,6 @@ int run(const std::vector<std::string>& args);
  * at a workspace root, every member's. `--llvm` runs them natively, linked as
  * `azora build` links.
  */
-int test(const std::vector<std::string>& args);
+int test(const std::vector<std::string>& args, TestRun& run);
 
 }  // namespace azora::ProjectCommands

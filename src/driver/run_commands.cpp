@@ -12,6 +12,7 @@
 #include "driver/build_config.h"
 #include "driver/compiler.h"
 #include "driver/project_commands.h"
+#include "driver/test_run.h"
 #include "driver/toolchain.h"
 
 #include <unistd.h>
@@ -244,13 +245,6 @@ OrderedMap<std::string, std::string> parseDefines(const std::vector<std::string>
 
 // -- Native test runs ---------------------------------------------------------------------------
 
-/** One test's verdict, from whichever backend ran it. */
-struct TestOutcome {
-    std::string name;
-    bool passed = false;
-    std::optional<std::string> message;
-};
-
 /**
  * Runs a file's `test` blocks as native code, one process per test: a driver
  * `main` is appended that runs the block whose index it is given. A failed
@@ -258,14 +252,14 @@ struct TestOutcome {
  * when the toolchain is unavailable, so no test is reported as passing that
  * never ran.
  */
-std::optional<std::vector<TestOutcome>> runTestsViaLlvm(const std::string& llvm, const std::vector<std::string>& testNames,
+std::optional<std::vector<TestResult>> runTestsViaLlvm(const std::string& llvm, const NativeTests& selected,
                                                        const std::vector<std::string>& linkArgs) {
-    if (testNames.empty()) return std::vector<TestOutcome>{};
+    const auto& testNames = selected.names;
+    const auto& symbols = selected.symbols;
+    if (testNames.empty()) return std::vector<TestResult>{};
     std::optional<std::string> clang = findClang();
     if (!clang) return std::nullopt;
 
-    // The symbols appear in declaration order, the order the IR lists the tests in.
-    std::vector<std::string> symbols = testSymbols(llvm);
     if (symbols.size() != testNames.size()) return std::nullopt;
 
     // A program's own `main` stays an ordinary function; the driver supplies the entry point.
@@ -306,20 +300,20 @@ std::optional<std::vector<TestOutcome>> runTestsViaLlvm(const std::string& llvm,
     build.insert(build.end(), linkArgs.begin(), linkArgs.end());
     for (const std::string& flag : systemLinkFlags()) build.push_back(flag);
     ProcessOutput built = captureProcess(build);
-    std::vector<TestOutcome> outcomes;
+    std::vector<TestResult> outcomes;
     if (built.status != 0) {
         for (const std::string& name : testNames) {
-            outcomes.push_back(TestOutcome{name, false, "native build failed: " + takeUnits(trim(built.output), 400)});
+            outcomes.push_back(TestResult{name, false, "native build failed: " + takeUnits(trim(built.output), 400)});
         }
         return outcomes;
     }
     for (size_t index = 0; index < testNames.size(); index++) {
         ProcessOutput ran = captureProcess({exe, str(index)});
         if (ran.status == 0) {
-            outcomes.push_back(TestOutcome{testNames[index], true, std::nullopt});
+            outcomes.push_back(TestResult{testNames[index], true, std::nullopt});
         } else {
             std::string output = trim(ran.output);
-            outcomes.push_back(TestOutcome{testNames[index], false, output.empty() ? "aborted with exit code " + str(ran.status) : output});
+            outcomes.push_back(TestResult{testNames[index], false, output.empty() ? "aborted with exit code " + str(ran.status) : output});
         }
     }
     return outcomes;
@@ -394,7 +388,10 @@ int runFile(const std::vector<std::string>& args) {
     return 0;
 }
 
-int runTests(const std::vector<std::string>& args) {
+int runTests(std::vector<std::string> args) {
+    TestRun run;
+    if (auto error = run.parse(args)) exitWith(ExitStatus::USAGE, *error);
+    if (namesProject(args)) return ProjectCommands::test(args, run);
     if (args.empty()) exitWith(ExitStatus::USAGE, "Usage: azora test <file.az | dir>");
     bool strict = std::find(args.begin(), args.end(), "--strict") != args.end();
     bool native = std::find(args.begin(), args.end(), "--llvm") != args.end();
@@ -419,9 +416,6 @@ int runTests(const std::vector<std::string>& args) {
         files.push_back(target);
     }
 
-    int64_t totalPassed = 0;
-    int64_t totalFailed = 0;
-    int64_t filesFailed = 0;
     for (const std::string& file : files) {
         Arena arena;
         CompileResult result;
@@ -432,57 +426,28 @@ int runTests(const std::vector<std::string>& args) {
             result = compiler.compile(arena, unit.source, false, false, parseDefines(args));
         } catch (const CompileFailure& failure) {
             if (failure.kind == FailureKind::StackOverflow) overflowed();
-            filesFailed++;
-            printOut("✗ " + file + " - parse/compile error");
-            printOut("    " + failure.message);
+            run.fileError(file, "parse/compile error", {failure.message});
             continue;
         }
         if (!result.success) {
-            filesFailed++;
-            printOut("✗ " + file + " - compile error");
-            for (const std::string& error : result.errors) printOut("    " + error);
+            run.fileError(file, "compile error", result.errors);
             continue;
         }
-        std::vector<TestOutcome> results;
+        std::vector<TestResult> results;
         if (native) {
-            std::vector<std::string> names;
-            for (const IrTopLevelTest* test : result.ir->tests()) names.push_back(test->name);
-            std::optional<std::vector<TestOutcome>> ran = runTestsViaLlvm(result.llvm, names, linkArgs);
+            auto ran = runTestsViaLlvm(result.llvm, run.selectNative(*result.ir, result.llvm), linkArgs);
             if (!ran) {
-                filesFailed++;
                 const std::string* reason = result.backendErrors.get("llvm");
-                printOut("✗ " + file + " - cannot run natively: " + (reason ? *reason : "there is no clang, or the IR has no test symbols"));
+                run.fileError(file, "cannot run natively: " + (reason ? *reason : "there is no clang, or the IR has no test symbols"));
                 continue;
             }
             results = std::move(*ran);
         } else {
-            std::vector<TestResult> interpreted = interpretTests(*result.ir);
-            for (TestResult& test : interpreted) results.push_back(TestOutcome{test.name, test.passed, test.message});
+            results = run.interpret(*result.ir);
         }
-        if (results.empty()) continue;
-        for (const TestOutcome& r : results) {
-            if (r.passed) {
-                totalPassed++;
-            } else {
-                totalFailed++;
-            }
-        }
-        for (const TestOutcome& r : results) {
-            if (r.passed) {
-                printOut("✓ " + file + " :: " + r.name);
-            } else {
-                printOut("✗ " + file + " :: " + r.name);
-                printOut("    " + r.message.value_or("null"));
-            }
-        }
+        for (const auto& result : results) run.record(file, result);
     }
-    std::string summary = str(totalPassed) + " passed, " + str(totalFailed) + " failed";
-    if (filesFailed > 0) summary += ", " + str(filesFailed) + " file(s) failed to compile";
-    printOut("\n" + summary);
-    std::fflush(stdout);
-    // A test failure always fails the run; a compile error only under `--strict`, since many
-    // test files exercise features not implemented yet.
-    return totalFailed > 0 || (strict && filesFailed > 0) ? 1 : 0;
+    return run.finish(strict);
 }
 
 int repl() {

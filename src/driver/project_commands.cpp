@@ -9,6 +9,7 @@
 #include "base/text.h"
 #include "driver/compiler.h"
 #include "driver/run_commands.h"
+#include "driver/test_run.h"
 #include "driver/toolchain.h"
 #include "packages/package_host.h"
 #include "packages/resolver.h"
@@ -243,21 +244,16 @@ bool hasTestBlock(const std::string& source) {
     return false;
 }
 
-struct Outcome {
-    std::string name;
-    bool passed = false;
-    std::optional<std::string> message;
-};
-
 /** Each test as its own process: a driver `main` calls the test whose index it is given. */
-std::vector<Outcome> runTestsNatively(const std::string& llvm, const std::vector<std::string>& names, const std::vector<std::string>& linkWith) {
+std::vector<TestResult> runTestsNatively(const std::string& llvm, const NativeTests& selected, const std::vector<std::string>& linkWith) {
+    const auto& names = selected.names;
+    const auto& symbols = selected.symbols;
     auto all = [&](const std::string& message) {
-        std::vector<Outcome> outcomes;
-        for (const std::string& name : names) outcomes.push_back(Outcome{name, false, message});
+        std::vector<TestResult> outcomes;
+        for (const std::string& name : names) outcomes.push_back(TestResult{name, false, message});
         return outcomes;
     };
     if (names.empty()) return {};
-    std::vector<std::string> symbols = testSymbols(llvm);
     if (symbols.size() != names.size()) return all("the native build has no symbol for this test");
     std::string body = withRenamedMain(llvm);
     std::string driver;
@@ -291,16 +287,16 @@ std::vector<Outcome> runTestsNatively(const std::string& llvm, const std::vector
     command.push_back(executable);
     ProcessOutput built = PackageHost::run(command);
     if (built.status != 0) return all("native build failed: " + takeUnits(trim(built.output), 400));
-    std::vector<Outcome> outcomes;
+    std::vector<TestResult> outcomes;
     for (size_t i = 0; i < names.size(); i++) {
         ProcessOutput ran = captureProcess({executable, str(i)}, std::nullopt, 120);
         std::string output = trim(ran.output);
         if (ran.timedOut) {
-            outcomes.push_back(Outcome{names[i], false, "timed out"});
+            outcomes.push_back(TestResult{names[i], false, "timed out"});
         } else if (ran.status == 0) {
-            outcomes.push_back(Outcome{names[i], true, std::nullopt});
+            outcomes.push_back(TestResult{names[i], true, std::nullopt});
         } else {
-            outcomes.push_back(Outcome{names[i], false, output.empty() ? "exited with " + str(ran.status) : output});
+            outcomes.push_back(TestResult{names[i], false, output.empty() ? "exited with " + str(ran.status) : output});
         }
     }
     return outcomes;
@@ -407,13 +403,10 @@ int run(const std::vector<std::string>& args) {
     return runProcessIn(plan.projectDir, command);
 }
 
-int test(const std::vector<std::string>& args) {
+int test(const std::vector<std::string>& args, TestRun& run) {
     refuseCrossTarget(args);
     std::string dir = projectDir(args);
     bool native = has(args, "--llvm");
-    size_t passed = 0;
-    size_t failed = 0;
-    size_t broken = 0;
     for (const BuildPlan& plan : plansFor(dir, false)) {
         for (const auto& [file, own] : plan.ownSources) {
             if (!hasTestBlock(own.source)) continue;
@@ -421,38 +414,24 @@ int test(const std::vector<std::string>& args) {
             Arena arena;
             CompileResult result = compileEntry(arena, plan, file, false, true);
             if (!result.success) {
-                broken++;
-                printOut("✗ " + shown + " - compile error");
-                for (const std::string& error : result.errors) printOut("    " + error);
+                run.fileError(shown, "compile error", result.errors);
                 continue;
             }
-            std::vector<Outcome> outcomes;
+            std::vector<TestResult> outcomes;
             if (native) {
-                std::vector<std::string> names;
-                for (const IrTopLevelTest* test : result.ir->tests()) names.push_back(test->name);
+                NativeTests selected = run.selectNative(*result.ir, result.llvm);
                 if (const std::string* reason = result.backendErrors.get("llvm")) {
-                    for (const std::string& name : names) outcomes.push_back(Outcome{name, false, "cannot run natively: " + *reason});
+                    for (const auto& name : selected.names) outcomes.push_back(TestResult{name, false, "cannot run natively: " + *reason});
                 } else {
-                    outcomes = runTestsNatively(result.llvm, names, linkArguments(plan));
+                    outcomes = runTestsNatively(result.llvm, selected, linkArguments(plan));
                 }
             } else {
-                for (const TestResult& test : interpretTests(*result.ir)) outcomes.push_back(Outcome{test.name, test.passed, test.message});
+                outcomes = run.interpret(*result.ir);
             }
-            for (const Outcome& outcome : outcomes) {
-                if (outcome.passed) {
-                    passed++;
-                } else {
-                    failed++;
-                }
-                printOut((outcome.passed ? "✓ " : "✗ ") + shown + " :: " + outcome.name);
-                if (!outcome.passed && outcome.message) printOut("    " + *outcome.message);
-            }
+            for (const auto& outcome : outcomes) run.record(shown, outcome);
         }
     }
-    std::string summary = "\n" + str(passed) + " passed, " + str(failed) + " failed";
-    if (broken > 0) summary += ", " + str(broken) + " file(s) failed to compile";
-    printOut(summary);
-    return failed > 0 || broken > 0 ? 1 : 0;
+    return run.finish(true);
 }
 
 }  // namespace azora::ProjectCommands

@@ -150,11 +150,19 @@ test's failure text. That is the whole protocol - which is why there is no
 azora test <file.az>
 azora test <directory>
 azora test <file.az> --llvm
+azora test <directory> --filter "duration" --strict
+azora test --project <directory> --filter=greeting --llvm --azon
 ```
 
 A directory is walked recursively for `.az` files, in sorted path order.
 
-Output is one line per test:
+Both engines accept `--filter <text>` or `--filter=<text>` for files,
+directories, projects and workspaces. The filter is a case-sensitive substring
+of the declared test name. Compilation still checks the entire file. Only
+matching blocks run, in declaration order. An aggregate is selected by its
+own name and runs all its children together.
+
+The default output gives one line per test.
 
 ```
 ✓ std/time.az :: duration normalizes positive nanosecond overflow
@@ -162,6 +170,21 @@ Output is one line per test:
     Assertion failed: Instant serializer wire form changed
 
 12 passed, 1 failed
+```
+
+With `--azon`, stdout carries a single AZON document. The test records are
+in execution order. Each file error includes the file, reason and a list of
+diagnostics. An example with one passing test follows.
+
+```azon
+version: 1
+passed: 1
+failed: 0
+filesFailed: 0
+tests: [
+  { file: "src/main.az" name: "greeting" passed: true message: null }
+]
+fileErrors: []
 ```
 
 ### 3.1 Two engines
@@ -181,8 +204,10 @@ unrunnable rather than silently skipped.
 
 ### 3.2 Exit codes
 
-A failing **assertion** always fails the run. A **compile error** only fails it
-under `--strict`.
+A failing assertion always fails the run. A compile error fails a project
+or workspace run and fails a file or directory run under `--strict`.
+A filter that selects no tests exits with status 1. An empty, missing or
+repeated filter is a usage error (status 2).
 
 That asymmetry is deliberate and worth knowing: many test files exercise
 features that do not compile yet, so a plain `azora test` over the tree reports
@@ -257,14 +282,10 @@ The gap between this and a runner worth depending on.
 - ⬜ **No assertion diagnostics.** `assert a == b` reports the author's message,
   never the operand values (§2). This is the first thing to fix - everything
   else here is convenience by comparison
-- ⬜ **No test filtering.** No `--filter`, no name pattern, no way to run one
-  test out of a file
 - ⬜ **No setup or teardown**, and no fixtures. A test that needs a prepared
   world builds it inline, every time
 - ⬜ **No parametrised tests.** `inline for` over a compile-time list could
   generate them, and nothing tries
-- ⬜ **No machine-readable output.** No JUnit XML, no AZON report - so no CI
-  integration, no history, no flake tracking
 - ⬜ **No timing.** Nothing reports how long a test took, so a slow suite has no
   way to be diagnosed
 - ⬜ **No skip or expected-failure marker.** A test for an unimplemented feature
@@ -287,8 +308,7 @@ The gap between this and a runner worth depending on.
 5. `assert` is the whole assertion mechanism; the runner turns a raised
    assertion into a failure with its message.
 6. `azora test` runs the interpreter by default and native code under `--llvm`.
-7. A failing assertion always fails the run; a compile error does so only under
-   `--strict`.
+7. The exit status follows the rules in §3.2, including for AZON reports.
 8. `trace` prints `[LEVEL] message` unconditionally. `inline trace` prints at
    compile time and leaves nothing behind.
 

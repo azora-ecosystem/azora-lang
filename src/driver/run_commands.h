@@ -28,12 +28,8 @@ bool namesProject(const std::vector<std::string>& args);
 /** `azora run <file.az> [args…]`: compiles the file with its siblings and interprets it. Answers the exit status. */
 int runFile(const std::vector<std::string>& args);
 
-/**
- * `azora test <file.az | dir> [--strict] [--llvm] [--link <arg>]`: runs every
- * `test` block of the file, or of each `.az` file under the directory, each on
- * its own. Answers the exit status.
- */
-int runTests(const std::vector<std::string>& args);
+/** Run tests in a file, directory or project, with optional --filter and --azon. */
+int runTests(std::vector<std::string> args);
 
 /** Every `test` block of [ir], interpreted; a stack overflow ends the process. */
 std::vector<TestResult> interpretTests(const IrProgram& ir);

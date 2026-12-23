@@ -537,6 +537,8 @@ Commands:
   test <file.az | dir>          Run `test` blocks (--strict also fails on a file
                                 that does not compile; --llvm builds them
                                 natively, with --link <arg> for the linker)
+  test ... --filter <text>      Run tests whose names contain text (case-sensitive)
+  test ... --azon               Write an AZON report to stdout (files or projects)
   check [--experimental] <file.az>
                                 Type-check without running; warnings go to
                                 stderr (--experimental also reports uses of
@@ -639,9 +641,8 @@ int run(const std::vector<std::string>& args) {
         }
         compileCommand(args);
     } else if (command == "run" || command == "test") {
-        // With no file named, `run` and `test` act on the project here.
-        if (namesProject(rest)) return command == "run" ? ProjectCommands::run(rest) : ProjectCommands::test(rest);
-        return command == "run" ? runFile(rest) : runTests(rest);
+        if (command == "test") return runTests(std::move(rest));
+        return namesProject(rest) ? ProjectCommands::run(rest) : runFile(rest);
     } else if (command == "repl") {
         return repl();
     } else if (command == "analyze") {
