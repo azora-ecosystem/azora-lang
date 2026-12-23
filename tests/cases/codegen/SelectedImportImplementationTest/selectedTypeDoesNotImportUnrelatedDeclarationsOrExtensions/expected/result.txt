@@ -1,9 +1,0 @@
-failure
-errors:
-- line 2: undefined function 'unrelated' - 'unrelated' is provided by 'lib.values': add 'import lib.values::unrelated'
-diagnostics:
-- AZ-SYM-0001 ERROR SYMBOLS memory-main:39-48 "not imported here"
-  undefined function 'unrelated' - 'unrelated' is provided by 'lib.values': add 'import lib.values::unrelated'
-  symbol unrelated FUNCTION provider lib.values
-  fix import-lib.values-unrelated QUICK_FIX MACHINE_APPLICABLE preferred - Import 'unrelated' from 'lib.values'
-  edit memory-main memory-main:0-24 "import lib.values::{Value, unrelated}" expects "import lib.values::Value" version -

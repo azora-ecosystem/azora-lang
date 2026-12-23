@@ -1,6 +1,0 @@
-failure
-errors:
-- line 8: non-exhaustive when: missing variants None
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:96-108
-  non-exhaustive when: missing variants None

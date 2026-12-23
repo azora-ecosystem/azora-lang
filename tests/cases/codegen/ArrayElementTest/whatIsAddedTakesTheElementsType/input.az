@@ -1,0 +1,20 @@
+module sample
+import std.io
+pack Named { var text: String }
+enum Side { Left
+ Right }
+func main() {
+    var names: Array<Named> = []
+    names.add(.("a"))
+    fin i = 4
+    names.insert(0, .("n$i"))
+    var reals: Array<Double> = []
+    reals.add(5)
+    reals.insert(0, 7)
+    var sides: Array<Side> = []
+    sides.add(.Right)
+    var longs: Array<Long> = []
+    longs.add(3)
+    longs.add(i as Long)
+    println("${names[0].text} ${reals[0] / 2} ${reals[1]} ${sides[0] == .Right} ${longs[0] + longs[1]}")
+}

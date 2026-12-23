@@ -1,8 +1,0 @@
-Program
-    FuncDecl(name=shift, returnType=Explicit(ref=Int))
-        Param(name=value, type=Int)
-        body:
-            Return
-                Binary(op=SHIFT_RIGHT)
-                    Identifier(value)
-                    IntLiteral(1)

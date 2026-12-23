@@ -6,16 +6,21 @@
 #include "base/collections.h"
 #include "base/failure.h"
 #include "base/text.h"
+#include "frontend/ast_rewriter.h"
 #include "frontend/ast_util.h"
 #include "frontend/lexer.h"
+
+#include <utility>
 
 namespace azora {
 
 /** Parse one statement together with any tuple or expression prelude. */
 std::vector<Stmt> Parser::parseStmts() {
+    // What stands before the statement around this one, a lambda's or a branch's, is not for this one to take.
+    std::vector<Stmt> around = std::exchange(pendingPrelude, {});
     Stmt firstStmt = parseStmt();
-    std::vector<Stmt> before = pendingPrelude;
-    pendingPrelude.clear();
+    std::vector<Stmt> before = std::exchange(pendingPrelude, around);
+    typeForValues(before, firstStmt);
     std::vector<Stmt> rest = pendingStmts;
     pendingStmts.clear();
     std::vector<Stmt> out = before;
@@ -27,22 +32,15 @@ std::vector<Stmt> Parser::parseStmts() {
 /** One statement, where the grammar has room for exactly one. */
 Stmt Parser::parseSingleStmt(const std::string& what) {
     (void)what;
+    std::vector<Stmt> around = std::exchange(pendingPrelude, {});
     Stmt stmt = parseStmt();
-    if (!pendingStmts.empty()) {
-        std::vector<Stmt> rest = pendingStmts;
-        pendingStmts.clear();
-        std::vector<Stmt> before = pendingPrelude;
-        pendingPrelude.clear();
-        std::vector<Stmt> body = before;
-        body.push_back(stmt);
-        body.insert(body.end(), rest.begin(), rest.end());
-        return make(arena, StmtScope{.body = body, .line = stmt.line(), .column = stmt.column()});
-    }
-    if (pendingPrelude.empty()) return stmt;
+    std::vector<Stmt> body = std::exchange(pendingPrelude, around);
+    typeForValues(body, stmt);
+    std::vector<Stmt> rest = std::exchange(pendingStmts, {});
+    if (body.empty() && rest.empty()) return stmt;
     // Room for one statement is room for one *scope*.
-    std::vector<Stmt> body = pendingPrelude;
-    pendingPrelude.clear();
     body.push_back(stmt);
+    body.insert(body.end(), rest.begin(), rest.end());
     return make(arena, StmtScope{.body = body, .line = stmt.line(), .column = stmt.column()});
 }
 
@@ -66,7 +64,7 @@ std::vector<Stmt> Parser::parseThenOrBracedBody(const std::string& what) {
 
 /** The body after `else`, accepting both `else { … }` and `else stmt`. */
 std::vector<Stmt> Parser::parseElseBody(const std::string& what) {
-    if (check(TokenType::IF)) return {parseIf()};
+    if (check(TokenType::IF)) return {parseSingleStmt(what + " else body")};
     if (check(TokenType::L_BRACE)) return parseThenOrBracedBody("if else");
     if (check(TokenType::THEN)) return parseThenOrBracedBody("if else");
     skipNewlines();
@@ -159,7 +157,9 @@ Stmt Parser::parseWhile(const std::optional<std::string>& label /*= std::nullopt
     // As in parseIf: `while f() { … }` - the `{` is the loop body.
     bool savedTrailing = allowTrailingLambda;
     allowTrailingLambda = false;
+    size_t mark = pendingPrelude.size();
     Expr condition = parseExpr();
+    refuseLoopsSince(mark, "the condition of a 'while', which is asked each time round,");
     allowTrailingLambda = savedTrailing;
     std::vector<Stmt> body = parseThenOrBracedBody("while condition");
     skipNewlines();

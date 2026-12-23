@@ -1,8 +1,0 @@
-Program
-    FuncDecl(name=main, returnType=inferred)
-        body:
-            FinDecl(name=f, type=inferred)
-                init:
-                    Lambda(params=[])
-                        Return
-                            IntLiteral(1)

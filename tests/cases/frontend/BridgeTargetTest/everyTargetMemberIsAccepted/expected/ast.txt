@@ -1,5 +1,0 @@
-Program
-    Bridge(target=Compiler, funcs=[a], values=[])
-    Bridge(target=C, funcs=[b], values=[])
-    Bridge(target=ObjectiveC, funcs=[c], values=[])
-    Bridge(target=WebAssembly, funcs=[e], values=[])

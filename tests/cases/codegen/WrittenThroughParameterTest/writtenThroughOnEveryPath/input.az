@@ -1,0 +1,116 @@
+module sample
+
+import std.io
+import std.container.array
+enum Mode: Int { Off(0) On(1) }
+impl Mode { func !.turnOn() { self = .On } }
+pack Bag {
+    var names: Array<Int> = []
+    var n: Int = 1
+    var wide: Long = 2
+    var mode: Mode = .Off
+}
+impl Bag { func !.reset() { self = .([7]) } }
+error Bad { Always }
+spec Filler {
+    func &.fill(n: Int!, bag: Bag!, at: Mode!, maybe: Int?!, text: String!): Int
+    func &.touch(n: Long!)
+}
+pack Tens
+impl Filler for Tens {
+    func &.fill(n: Int!, bag: Bag!, at: Mode!, maybe: Int?!, text: String!): Int {
+        n = 10
+        bag = .([1, 2, 3], 5, 6)
+        at = .On
+        maybe = 5
+        text = "done"
+        return n + 1
+    }
+    func &.touch(n: Long!) { n += 5_000_000_000 }
+}
+pack Quiet
+impl Filler for Quiet {
+    func &.fill(n: Int!, bag: Bag!, at: Mode!, maybe: Int?!, text: String!): Int = n
+    func &.touch(n: Long!) {}
+}
+spec Holder<T> { func &.give(slot: T!, value: T) }
+pack Longs
+impl Holder<Long> for Longs { func &.give(slot: Long!, value: Long) { slot = value + 1 } }
+pack Reals
+impl Holder<Double> for Reals { func &.give(slot: Double!, value: Double) { slot = value * 0.5 } }
+func<T> given(h: Holder<T>&, slot: T!, value: T) { h.give(slot, take value) }
+func number(v: Int!) { v += 1 }
+func real(v: Double!) { v *= 0.5 }
+func text(v: String!) { v = "${v}!" }
+func maybe(v: Int?!) { v = null }
+func swapped(a: Bag!, b: Bag) { a = take b }
+func deep(bag: Bag!) { shallow(bag) }
+func shallow(bag: Bag!) { bag = .([4, 4]) }
+func fails(n: Int!) ?! Bad {
+    n = 9
+    return .Always
+}
+func half(n: Int!): Int ?! Bad {
+    defer { n += 1 }
+    n = 20
+    if n > 3 then return .Always
+    return n
+}
+func countdown(n: Int!, steps: Int!) {
+    if n == 0 then return
+    n -= 1
+    steps += 1
+    countdown(n, steps)
+}
+func through(f: Filler&, n: Int!, bag: Bag!, at: Mode!, maybe: Int?!, text: String!): Int = f.fill(n, bag, at, maybe, text)
+func next(calls: Int!): Int {
+    calls += 1
+    return calls
+}
+func main() {
+    var m: Mode = .Off
+    m.turnOn()
+    println(m)
+    var bag: Bag = .([1])
+    bag.reset()
+    println("${bag.names.size} ${bag.names[0]}")
+    swapped(bag, .([5, 6], 8, 9))
+    println("${bag.names.size} ${bag.names[0]} ${bag.n} ${bag.wide}")
+    deep(bag)
+    println("${bag.names.size} ${bag.names[0]} ${bag.n} ${bag.wide}")
+    number(bag.n)
+    number(bag.names[1])
+    var calls = 0
+    number(bag.names[next(calls)])
+    println("${bag.n} ${bag.names[0]} ${bag.names[1]} ${calls}")
+    var mode: Mode = .Off
+    var hope: Int? = null
+    var n = 0
+    var t = "t"
+    println(through(Tens(), n, bag, mode, hope, t))
+    println("${n} ${bag.names.size} ${bag.n} ${bag.wide} ${mode} ${hope ?? -1} ${t}")
+    println(through(Quiet(), n, bag, mode, hope, t))
+    println("${n} ${bag.names.size} ${mode} ${hope ?? -1} ${t}")
+    fin tens: Filler = Tens()
+    tens.touch(bag.wide)
+    println(bag.wide)
+    maybe(hope)
+    println(hope ?? -1)
+    text(t)
+    println(t)
+    var r: Double = 0.3
+    real(r)
+    println(r)
+    var long: Long = 1
+    given(Longs(), long, 6_000_000_000)
+    given(Reals(), r, 0.3)
+    println("${long} ${r}")
+    var k = 1
+    fails(k) catch println("failed")
+    println(k)
+    println(half(k) catch -1)
+    println(k)
+    var steps = 0
+    countdown(k, steps)
+    println("${k} ${steps}")
+}

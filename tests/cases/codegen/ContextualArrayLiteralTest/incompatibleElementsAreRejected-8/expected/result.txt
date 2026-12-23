@@ -1,6 +1,0 @@
-failure
-errors:
-- line 1: collection element must have type Int, got String
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:0-50
-  collection element must have type Int, got String

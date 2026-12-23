@@ -1,4 +1,0 @@
-digest ast 0c972436f6680ff87fea8b61468a0be36dbbb58e188afda48d43da5e070e19d9
-digest analyzed 0c972436f6680ff87fea8b61468a0be36dbbb58e188afda48d43da5e070e19d9
-semantic:
-- line 4: duplicate decorator binding 'X<>' via 'D -> A -> X' and 'D -> B -> X'

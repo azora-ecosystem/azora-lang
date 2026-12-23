@@ -1,1 +1,0 @@
-(Failure IllegalStateException "a scope declares only 'fin' bindings, so 'let' is not one of its members at line 2; a binding that can be rebound or mutated needs an owner - declare it in a 'solo' namespace")

@@ -1,6 +1,0 @@
-failure
-errors:
-- line 3: an element of a 'List' literal must have type Int, got String
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:52-56
-  an element of a 'List' literal must have type Int, got String

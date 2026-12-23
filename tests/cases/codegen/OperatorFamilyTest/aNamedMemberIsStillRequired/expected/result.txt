@@ -1,6 +1,0 @@
-failure
-errors:
-- line 8: 'Buffer' does not implement 'Sized.capacity'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:111-117
-  'Buffer' does not implement 'Sized.capacity'

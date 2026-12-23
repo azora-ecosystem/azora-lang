@@ -1,6 +1,0 @@
-failure
-errors:
-- line 12: 'Opt<NoShape>' does not satisfy its 'where' clause: 'T is Shape': NoShape does not implement Shape
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:274-279
-  'Opt<NoShape>' does not satisfy its 'where' clause: 'T is Shape': NoShape does not implement Shape

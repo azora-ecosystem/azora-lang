@@ -1,5 +1,0 @@
-====== ir
-=== output
-price is $5
-
-

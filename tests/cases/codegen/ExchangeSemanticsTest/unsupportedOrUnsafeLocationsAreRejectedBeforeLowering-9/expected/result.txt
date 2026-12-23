@@ -1,5 +1,0 @@
-digest ast 9e1251fe80d2ad08ac0d06f8eaf2129ab88519d849ded56d53797763a70ecaaf
-digest analyzed 9e1251fe80d2ad08ac0d06f8eaf2129ab88519d849ded56d53797763a70ecaaf
-semantic:
-- line 2: exchanging a borrowed binding requires address-preserving borrow lowering
-- line 2: exchange locations partially overlap an owner and its projection

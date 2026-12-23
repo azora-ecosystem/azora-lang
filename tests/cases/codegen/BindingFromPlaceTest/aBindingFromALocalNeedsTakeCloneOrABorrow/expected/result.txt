@@ -1,6 +1,0 @@
-failure
-errors:
-- line 11: cannot initialise 'b' from 'a' - 'Handle' is not Copy; transfer ownership with 'take a', or create an independent value with 'a.clone()', or borrow it with 'a.&'
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:273-274
-  cannot initialise 'b' from 'a' - 'Handle' is not Copy; transfer ownership with 'take a', or create an independent value with 'a.clone()', or borrow it with 'a.&'

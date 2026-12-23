@@ -1,7 +1,0 @@
-failure
-errors:
-- line 3: undefined function 'removed' - 'removed' is provided by 'lib.filter': add 'import lib.filter::removed'
-diagnostics:
-- AZ-SYM-0001 ERROR SYMBOLS memory-main:58-65 "not imported here"
-  undefined function 'removed' - 'removed' is provided by 'lib.filter': add 'import lib.filter::removed'
-  symbol removed FUNCTION provider lib.filter

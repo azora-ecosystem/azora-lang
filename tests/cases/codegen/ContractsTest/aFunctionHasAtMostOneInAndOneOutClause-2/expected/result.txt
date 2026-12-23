@@ -1,6 +1,0 @@
-failure
-errors:
-- A function may have one 'out' contract at line 2 - put every postcondition in the same clause
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:20-23
-  A function may have one 'out' contract at line 2 - put every postcondition in the same clause

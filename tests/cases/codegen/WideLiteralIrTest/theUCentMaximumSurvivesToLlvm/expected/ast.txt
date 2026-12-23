@@ -1,7 +1,0 @@
-Program
-    Pack(name=UCent, fields=[])
-    FuncDecl(name=main, returnType=inferred)
-        body:
-            VarDecl(name=largest, type=Explicit(ref=UCent))
-                init:
-                    IntLiteral(-1)

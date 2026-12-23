@@ -1,0 +1,85 @@
+// Values given away on one way through the code: each is freed once, whichever way ran.
+import std.io
+import std.container.array
+import std.container.list
+pack Crate { var label: String }
+func show(crate: Crate) { println(crate.label) }
+func early(crate: Crate, now: Bool): String {
+    if now {
+        show(take crate)
+        return "early"
+    }
+    return crate.label
+}
+func pick(a: Crate, b: Crate, first: Bool): Crate = if first then take a else take b
+func either(a: Crate, first: Bool): String {
+    fin one = if first then take a else a.clone()
+    return one.label
+}
+func once(crates: Array<Crate>, wanted: String): Int {
+    var spare: Crate = .("spare")
+    for turn in 0..<3 {
+        if turn == 1 {
+            show(take spare)
+            break
+        }
+    }
+    spare = .("new")
+    show(take spare)
+    return crates.size
+}
+func again() {
+    var held: Crate = .("held")
+    for turn in 0..<2 {
+        show(take held)
+        held = .(if turn == 0 then "first" else "second")
+    }
+    show(take held)
+}
+func search(crates: Array<Crate>, wanted: String): Crate? {
+    for crate in crates {
+        if crate.label == wanted then return take crate
+    }
+    return null
+}
+func byCase(n: Int) {
+    fin crate: Crate = .("case")
+    when n {
+        0 -> show(take crate)
+        1 -> {
+            println("one")
+            return
+        }
+        else -> show(take crate)
+    }
+}
+pack Pile {
+    var crates: Array<Crate> = []
+    var tags: Array<Int> = []
+}
+func weigh(pile: Pile): Int = pile.crates.size + pile.tags.size
+func piles(now: Bool): Int {
+    var pile: Pile = .([.("p")], [1, 2])
+    var sum = 0
+    if now {
+        sum = weigh(take pile)
+        pile = .([.("q"), .("r")])
+    }
+    sum = sum * 10 + pile.crates.size
+    for crate in pile.crates then show(take crate)
+    pile.crates.clear()
+    return sum + weigh(take pile)
+}
+func main() {
+    println(early(.("x"), true))
+    println(early(.("y"), false))
+    show(pick(.("a"), .("b"), false))
+    println(either(.("e"), true))
+    println(once([.("q")], "q"))
+    again()
+    fin found = search([.("m"), .("n")], "n")
+    if found != null then println(found.label)
+    byCase(0)
+    byCase(1)
+    println("${piles(true)} ${piles(false)}")
+}

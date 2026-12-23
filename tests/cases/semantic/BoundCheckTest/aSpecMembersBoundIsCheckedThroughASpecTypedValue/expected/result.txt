@@ -1,6 +1,0 @@
-failure
-errors:
-- line 10: 'fold' does not satisfy its 'where' clause here: 'U is Shape': NoShape does not implement Shape
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:354-358
-  'fold' does not satisfy its 'where' clause here: 'U is Shape': NoShape does not implement Shape

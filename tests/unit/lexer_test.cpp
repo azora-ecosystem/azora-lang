@@ -56,6 +56,8 @@ TEST(operatorsAreReadWhole) {
                      "IDENTIFIER", "IDENTIFIER", "LESS", "IDENTIFIER", "LESS", "IDENTIFIER", "SHIFT_RIGHT"}),
               types("a>..b a>b a>=b A<B<C>>"));
     EXPECT_EQ(">..", tokens("a>..b").at(1).lexeme);
+    EXPECT_EQ((Types{"SHIFT_RIGHT_UNSIGNED", "SHIFT_RIGHT_UNSIGNED_EQUAL", "SHIFT_RIGHT", "GREATER", "SHIFT_RIGHT_EQUAL"}),
+              types(">>> >>>= >> > >>="));
 }
 
 TEST(aWideOperatorMovesTheColumnsAfterIt) {

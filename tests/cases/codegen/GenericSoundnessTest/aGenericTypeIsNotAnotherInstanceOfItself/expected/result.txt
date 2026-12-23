@@ -1,9 +1,0 @@
-failure
-errors:
-- line 13: type mismatch in 's': declared Box<String> but initializer is Box<Int>
-- line 14: arg 1 of 'show': expected Box<String>, got Box<Int>
-diagnostics:
-- AZ-TYP-0001 ERROR TYPES memory-main:263-264
-  expected Box<String>, found Box<Int>
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:294-298
-  arg 1 of 'show': expected Box<String>, got Box<Int>

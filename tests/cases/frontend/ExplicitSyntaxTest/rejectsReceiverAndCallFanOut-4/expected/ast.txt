@@ -1,1 +1,0 @@
-(Failure IllegalStateException "Expected type name at line 1, got '{'")

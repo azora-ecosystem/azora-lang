@@ -1,1 +1,0 @@
-(Failure IllegalStateException "'deepinline prop Wider' must declare ': Type' - it returns a type, not a value, at line 1")

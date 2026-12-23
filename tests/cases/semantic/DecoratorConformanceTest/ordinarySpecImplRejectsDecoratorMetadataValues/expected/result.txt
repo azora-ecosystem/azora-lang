@@ -1,4 +1,0 @@
-digest ast f9aab17a2b5ab7d8c61659c53d0ba8984cca8f39d03e6c9f382c131f8318ad56
-digest analyzed f9aab17a2b5ab7d8c61659c53d0ba8984cca8f39d03e6c9f382c131f8318ad56
-semantic:
-- line 4: implementation values are only allowed for decorators; 'Serializer' is a spec

@@ -1,6 +1,0 @@
-failure
-errors:
-- line 2: case 'Mercury' of enum 'Planet' has 1 value; '(Int, String)' takes 2
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:33-40
-  case 'Mercury' of enum 'Planet' has 1 value; '(Int, String)' takes 2

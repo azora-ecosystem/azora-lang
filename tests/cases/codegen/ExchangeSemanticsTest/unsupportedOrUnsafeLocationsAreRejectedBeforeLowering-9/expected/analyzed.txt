@@ -1,9 +1,0 @@
-Program
-    Pack(name=Recursive, fields=[child: Recursive])
-    FuncDecl(name=exchange, returnType=inferred)
-        Param(name=node, type=Recursive)
-        body:
-            Exchange
-                Identifier(node)
-                Member(name=child)
-                    Identifier(node)

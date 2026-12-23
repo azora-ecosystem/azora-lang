@@ -1,0 +1,34 @@
+module sample
+
+import std.io
+import std.container.array
+variant enum Shape {
+    Dot
+    Circle(radius: Double)
+    Named(name: String, corners: Array<Int>)
+}
+pack Holder {
+    var name: String = ""
+    var shape: Shape = Shape.Dot
+}
+func tell(shape: Shape&) {
+    when shape {
+        .Dot -> println("dot")
+        .Circle(radius) -> println("circle ${radius}")
+        .Named(name, corners) -> println("${name} ${corners}")
+    }
+}
+func main() {
+    var a: Shape = Shape.Named("tri", [1, 2, 3])
+    var b = a.clone()
+    when b { .Named(name, corners) -> { println("${corners.size}") } else -> {} }
+    b = Shape.Circle(0.5)
+    tell(a)
+    tell(b)
+    var h: Holder = .("one", Shape.Named("sq", [4]))
+    var k = h.clone()
+    k.name = "two"
+    k.shape = Shape.Dot
+    tell(h.shape)
+    tell(k.shape)
+}

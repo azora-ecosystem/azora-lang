@@ -1,9 +1,0 @@
-Program
-    Impl(type=Byte, methods=[])
-    InlineFin(name=Byte__minValue)
-        init:
-            Unary(op=MINUS)
-                IntLiteral(128)
-    InlineFin(name=Byte__maxValue)
-        init:
-            IntLiteral(127)

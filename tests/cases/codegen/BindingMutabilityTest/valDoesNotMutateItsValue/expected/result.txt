@@ -1,6 +1,0 @@
-failure
-errors:
-- line 7: cannot assign to member 'x' through 'p' - its value is immutable; declare it 'var' (or 'let' to fix only the name)
-diagnostics:
-- AZ-CMP-9000 ERROR TYPES memory-main:121-122
-  cannot assign to member 'x' through 'p' - its value is immutable; declare it 'var' (or 'let' to fix only the name)

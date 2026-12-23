@@ -1,6 +1,0 @@
-====== ir
-=== output
-APP
-postgres://localhost
-
-

@@ -1,6 +1,0 @@
-failure
-errors:
-- line 4: enum 'Kind' cannot carry 'Box' values - a case's value is written as a literal, so its type is a number, Bool, Char, String or a tuple of them
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:33-37
-  enum 'Kind' cannot carry 'Box' values - a case's value is written as a literal, so its type is a number, Bool, Char, String or a tuple of them

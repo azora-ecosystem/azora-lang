@@ -1,6 +1,0 @@
-failure
-errors:
-- a `when` expression cannot destructure a slot payload at line 6 - a binding has nowhere to live in an expression. Use `return when …` or a statement `when` instead.
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:79-99
-  a `when` expression cannot destructure a slot payload at line 6 - a binding has nowhere to live in an expression. Use `return when …` or a statement `when` instead.

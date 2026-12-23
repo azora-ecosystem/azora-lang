@@ -1,0 +1,35 @@
+module sample
+
+import std.io
+import std.container.array
+import std.simd
+enum Layer: Int { Play(0) Menu(1) }
+pack Point {
+    var x: Int = 0
+    var name: Array<Int> = []
+}
+func main() {
+    var layers: Array<Layer?> = [.Menu, null]
+    var ints: Array<Int?> = [1, null, 3]
+    var bytes: Array<Byte?> = [1, null, 3, null, 5, null, 7, null, 9]
+    var flags: Array<Bool?> = [true, null, false]
+    var reals32: Array<Float?> = [0.5, null, 2]
+    var longs: Array<Long?> = [1, null, 5_000_000_000]
+    var reals: Array<Double?> = [0.1, null, 1.0 / 3.0]
+    var texts: Array<String?> = ["a", null]
+    var points: Array<Point?> = [.(4, [1, 2]), null, .(5)]
+    println("${layers[0] ?? .Play} ${layers[1] == null} ${ints[0] ?? -1} ${ints[1] ?? -1} ${ints[2] ?? -1}")
+    println("${bytes[8] ?? 0} ${bytes[7] == null} ${flags[0] ?? false} ${flags[2] ?? true} ${flags[1] == null}")
+    println("${reals32[0] ?? 0} ${reals32[2] ?? 0}")
+    println("${longs[2] ?? 0} ${longs[1] == null} ${reals[2] ?? 0} ${reals[1] == null}")
+    println("${texts[0] ?? "none"} ${texts[1] ?? "none"}")
+    println("${points[0] != null} ${points[1] == null} ${points[2] != null}")
+    for i: Int in 0..<40 then ints.add(if i % 2 == 0 then i else null)
+    var total = 0
+    for v in ints then total += v ?? 0
+    println("${ints.size} ${total}")
+    points.removeAt(0)
+    ints.removeAt(0)
+    layers.removeAt(0)
+    println("${points.size} ${ints[0] ?? -7} ${layers[0] == null}")
+}

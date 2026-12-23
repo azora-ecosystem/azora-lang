@@ -59,6 +59,7 @@ struct IrOptimizer {
     };
     struct Reach {
         OrderedSet<std::string> functions;
+        /** Every name read, and for each drop descriptor written, `describedName` of it. */
         OrderedSet<std::string> names;
     };
 
@@ -68,6 +69,13 @@ struct IrOptimizer {
     std::function<void(const IrExprLambda&)> lambdaSink;
     std::function<void(const IrStmtExchange&)> exchangeSink;
     std::function<void(const IrExprIncDec&)> incrementSink;
+    /** While [reach] follows a program, its functions: a variable that is no function is a local that shares one's name. */
+    const OrderedMap<std::string, const IrFunction*>* reachedFrom = nullptr;
+    /** While [demandsOf] looks at a program, its functions and globals: any other variable is a local. */
+    const OrderedSet<std::string>* declaredNames = nullptr;
+    bool namesLocal(const std::string& name) const {
+        return declaredNames ? !declaredNames->contains(name) : reachedFrom && reachedFrom->contains(name);
+    }
     std::function<void(const IrExprCall&)> callSink;
 
     IrProgram constantFold(const IrProgram& program);
@@ -98,6 +106,9 @@ struct IrOptimizer {
     OrderedSet<std::string> implicitTargetsAmong(const ImplicitUses& uses, const std::vector<std::string>& candidates,
                                                  const OrderedSet<std::string>& visited);
     static std::optional<std::string> declaredName(const IrStmt& stmt);
+    static std::string describedName(int64_t descriptor);
+    static std::optional<int64_t> describedBranch(const IrStmt& stmt);
+    static bool isDescriptorDispatch(const IrFunction& func);
     Reach reach(const IrProgram& program, const std::vector<std::string>& roots);
     IrProgram unusedSymbolElimination(const IrProgram& program);
     IrFunction removeUnusedLocals(const IrFunction& func);

@@ -1,6 +1,0 @@
-failure
-errors:
-- line 4: 'key' is excluded from this lambda's captures by 'without key' at line 4; remove that fence, pass the value, or supply it as a receiver
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:92-95
-  'key' is excluded from this lambda's captures by 'without key' at line 4; remove that fence, pass the value, or supply it as a receiver

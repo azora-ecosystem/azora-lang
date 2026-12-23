@@ -1,9 +1,0 @@
-failure
-errors:
-- line 16: cannot pass 'b.res' by ownership - 'Res' is not Copy; transfer ownership with 'take b.res', or create an independent value with 'b.res.clone()', or declare the parameter 'Res&' to borrow it
-- line 18: cannot pass 'all[…]' by ownership - 'Array<Int>' is not Copy; transfer ownership with 'take all[…]', or create an independent value with 'all[…].clone()', or declare the parameter 'Array<Int>&' to borrow it
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:339-342
-  cannot pass 'b.res' by ownership - 'Res' is not Copy; transfer ownership with 'take b.res', or create an independent value with 'b.res.clone()', or declare the parameter 'Res&' to borrow it
-- AZ-CMP-9000 ERROR BORROWING memory-main:411-437
-  cannot pass 'all[…]' by ownership - 'Array<Int>' is not Copy; transfer ownership with 'take all[…]', or create an independent value with 'all[…].clone()', or declare the parameter 'Array<Int>&' to borrow it

@@ -1,6 +1,0 @@
-failure
-errors:
-- line 4: a key of a 'Pairs' literal must have type Int, got String
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:160-165
-  a key of a 'Pairs' literal must have type Int, got String

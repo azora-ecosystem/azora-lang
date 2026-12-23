@@ -1,6 +1,0 @@
-failure
-errors:
-- line 20: 'firstArea' does not satisfy its 'where' clause here: 'T is Shape': NoShape does not implement Shape
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:685-694
-  'firstArea' does not satisfy its 'where' clause here: 'T is Shape': NoShape does not implement Shape

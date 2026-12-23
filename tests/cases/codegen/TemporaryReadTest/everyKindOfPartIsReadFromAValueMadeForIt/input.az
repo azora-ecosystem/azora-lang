@@ -1,0 +1,66 @@
+module sample
+
+import std.io
+import std.traits
+import std.container.array
+
+pack Point derives (Copy, Clone) {
+    var x: Double = 0.0
+    var y: Double = 0.0
+}
+pack Leaf {
+    var values: Array<Int> = []
+    var at: Point = .()
+}
+pack Tree {
+    var leaf: Leaf = .()
+    var names: Array<String> = []
+    var mark: Mark = .Low
+    var shape: Shape = .Dot
+}
+enum Mark { Low
+    High }
+variant enum Shape { Dot
+    Line(Point)
+    Path(Array<Int>) }
+pack Loud {
+    var leaf: Leaf = .()
+    var id: Int = 0
+}
+impl Loud { dtor .() { println("gone ${self.id} ${self.leaf.values.size}") } }
+
+func grow(n: Int): Tree = .(.([n, n + 1], .(n as Double, 2.0)), ["a", "b${n}"], .High, .Path([n, n, n]))
+func loud(n: Int): Loud = .(.([n], .(1.0, 2.0)), n)
+func pair(n: Int): Tuple<Leaf, Int> = (Leaf([n], .(3.0, 4.0)), n)
+func sum(leaf: Leaf&): Int = leaf.values[0] + leaf.values[1]
+func keep(leaf: Leaf): Leaf = take leaf
+
+func wordOf(shape: Shape): String {
+    return when shape {
+        .Dot -> "dot"
+        .Line(p) -> "line ${p.x}"
+        .Path(steps) -> "path ${steps.size}"
+    }
+}
+
+func main() {
+    for i: Int in 0..<3 {
+        println("${grow(i).leaf.values.size} ${grow(i).leaf.at.x} ${grow(i).names[1]} ${grow(i).mark == .High}")
+        println("${sum(grow(i).leaf)}")
+        fin leaf = grow(i).leaf
+        println("${leaf.values[1]} ${leaf.at.y}")
+        fin at = grow(i).leaf.at
+        println("${at.x}")
+        fin kept = keep(grow(i).leaf)
+        println("${kept.values.size}")
+        fin names = grow(i).names
+        println("${names.size} ${names[1]}")
+        var into: Array<Leaf> = []
+        into.add(grow(i).leaf)
+        println("${into[0].values[0]}")
+        println(wordOf(grow(i).shape))
+        println("${loud(i).id}")
+        println("${loud(i).leaf.values.size}")
+        println("${pair(i).0.values.size} ${pair(i).1}")
+    }
+}

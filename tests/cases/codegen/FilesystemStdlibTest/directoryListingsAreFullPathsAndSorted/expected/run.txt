@@ -1,7 +1,0 @@
-====== ir
-=== output
-3
-a.txt b.txt sub
-true
-
-

@@ -1,0 +1,12 @@
+module sample
+
+import std.io
+import std.container.array
+import std.string
+func main() {
+    var n = 0
+    for i: Int in 0..<10 {
+        for each in toChars("abc") then if each == 'b' then n++
+    }
+    println("${n}")
+}

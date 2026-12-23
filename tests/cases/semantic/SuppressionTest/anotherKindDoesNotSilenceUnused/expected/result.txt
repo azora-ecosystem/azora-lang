@@ -1,6 +1,0 @@
-digest ast 6747f5f8399b8acc377b3878d388dcd343e13789ec7141b40904a511f9245de3
-validator:
-- line 1: unknown decorator '@Supress'
-digest analyzed 6747f5f8399b8acc377b3878d388dcd343e13789ec7141b40904a511f9245de3
-semantic:
-- warning: line 3: variable 'unread' in function 'main' is never used

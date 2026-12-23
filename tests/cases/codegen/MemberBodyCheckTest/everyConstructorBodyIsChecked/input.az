@@ -1,0 +1,11 @@
+module sample
+import std.io
+pack P { var x: Int = 0 }
+impl P {
+    ctor .(a: Int) { self.x = "text" }
+    ctor .(a: Int, b: Int) { self.x = undefinedThing() }
+}
+func main() {
+    fin a = P(1, 2)
+    println(a.x)
+}

@@ -1,6 +1,0 @@
-failure
-errors:
-- a `when` expression needs at least one branch (line 3)
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:42-62
-  a `when` expression needs at least one branch (line 3)

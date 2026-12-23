@@ -1,6 +1,0 @@
-failure
-errors:
-- a '.' walks down the module path and '::' reaches inside a module, so write 'import std::*' at line 1
-diagnostics:
-- AZ-CMP-9000 ERROR MODULE_LOADING memory-main:0-12
-  a '.' walks down the module path and '::' reaches inside a module, so write 'import std::*' at line 1

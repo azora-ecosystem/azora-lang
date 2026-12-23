@@ -1,6 +1,0 @@
-failure
-errors:
-- line 6: duplicate decorator 'Serializable' on 'UserId'
-diagnostics:
-- AZ-CMP-9000 ERROR SYMBOLS memory-main:96-108
-  duplicate decorator 'Serializable' on 'UserId'

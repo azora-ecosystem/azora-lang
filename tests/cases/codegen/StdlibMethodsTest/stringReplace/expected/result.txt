@@ -1,6 +1,0 @@
-success
-wasm error:
-- method 'replace' of String is not supported by the WebAssembly target
-llvm error:
-- LLVM cannot call '.replace' on String yet
-digest ast ec9a5ca71276cb5b379fb22511d00a9f8ae81b567a3c375faa76177de6089aa2

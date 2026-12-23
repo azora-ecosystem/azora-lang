@@ -1,6 +1,0 @@
-failure
-errors:
-- line 1: type mismatch in 'y': declared Any but initializer is Any?
-diagnostics:
-- AZ-TYP-0001 ERROR TYPES memory-main:25-26
-  expected Any, found Any?

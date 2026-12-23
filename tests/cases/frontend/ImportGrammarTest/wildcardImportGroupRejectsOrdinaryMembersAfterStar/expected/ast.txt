@@ -1,1 +1,0 @@
-(Failure IllegalStateException "A wildcard import group may contain only 'without name' after '*', got 'x' (IDENTIFIER) at line 1")

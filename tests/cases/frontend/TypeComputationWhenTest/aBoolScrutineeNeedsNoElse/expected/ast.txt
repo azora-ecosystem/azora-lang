@@ -1,2 +1,0 @@
-Program
-    TypeFunction(name=Nullable, params=[T: Type])

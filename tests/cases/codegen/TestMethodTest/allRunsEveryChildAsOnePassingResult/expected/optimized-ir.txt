@@ -1,8 +1,0 @@
-test TestMethod.All "everything" {
-    scope "first" {
-        assert true { "first" }
-    }
-    scope "second" {
-        assert true { "second" }
-    }
-}

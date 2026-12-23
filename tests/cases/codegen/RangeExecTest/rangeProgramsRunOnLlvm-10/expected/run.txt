@@ -1,9 +1,0 @@
-====== ir
-=== output
-true
-false
-true
-false
-true
-
-

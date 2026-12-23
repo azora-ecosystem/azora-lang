@@ -1,9 +1,0 @@
-failure
-errors:
-- line 25: ref must borrow a stable variable, field, index, or dereference, or what a call lends - 'a' would outlive the value the call returns
-- line 26: ref must borrow a stable variable, field, index, or dereference, or what a call lends - 'b' would outlive the value the call returns
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:393-394
-  ref must borrow a stable variable, field, index, or dereference, or what a call lends - 'a' would outlive the value the call returns
-- AZ-CMP-9000 ERROR BORROWING memory-main:418-419
-  ref must borrow a stable variable, field, index, or dereference, or what a call lends - 'b' would outlive the value the call returns

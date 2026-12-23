@@ -1,5 +1,0 @@
-digest ast 807c3e1f0a175808b8b5a63d8c8c78e9b6e2a494ca7f075212a1cea925f08aef
-digest analyzed 807c3e1f0a175808b8b5a63d8c8c78e9b6e2a494ca7f075212a1cea925f08aef
-semantic:
-- line 2: cannot exchange an array element through 'values' - its value is immutable; declare it 'var' (or 'let' to fix only the name)
-- line 2: cannot exchange an array element through 'values' - its value is immutable; declare it 'var' (or 'let' to fix only the name)

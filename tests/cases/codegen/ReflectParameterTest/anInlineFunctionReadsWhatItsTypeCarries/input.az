@@ -1,0 +1,26 @@
+module sample
+
+import std.io
+
+enum Fate { Detach, Follow }
+
+annot @Relation for .Pack {
+    fin exclusive: Bool = true
+    fin fate: Fate = .Detach
+    fin label: String = ""
+}
+
+@Relation(exclusive: false, label: "wire") pack Wire
+@Relation(fate: .Follow) pack Parent
+pack Plain { var a: Int }
+
+inline func<R> related(): Bool = reflect<R>.hasAnnot<Relation>
+inline func<R> exclusiveOf(): Bool = reflect<R>.annotMeta<Relation>.exclusive
+inline func<R> fateOf(): Fate = reflect<R>.annotMeta<Relation>.fate
+inline func<R> labelOf(): String = reflect<R>.annotMeta<Relation>.label
+
+func main() {
+    println("${related<Wire>()} ${exclusiveOf<Wire>()} ${labelOf<Wire>()}")
+    println("${related<Parent>()} ${exclusiveOf<Parent>()} ${fateOf<Parent>() == Fate.Follow}")
+    println(related<Plain>())
+}

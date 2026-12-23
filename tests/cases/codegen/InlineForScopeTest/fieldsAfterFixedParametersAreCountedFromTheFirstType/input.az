@@ -1,0 +1,11 @@
+module sample
+
+import std.io
+pack Pair<F, ...T> {
+    var count: Int
+    inline for Ty in ...T with index { inline "part$index: $Ty" }
+}
+func main() {
+    var pair: Pair<Bool, Int, String> = .(2, 5, "five")
+    println("${pair.count} ${pair.part0} ${pair.part1}")
+}

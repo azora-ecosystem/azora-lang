@@ -1,6 +1,0 @@
-failure
-errors:
-- Set type syntax '![T]' was removed; use 'Set<T>' at line 1
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:0-35
-  Set type syntax '![T]' was removed; use 'Set<T>' at line 1

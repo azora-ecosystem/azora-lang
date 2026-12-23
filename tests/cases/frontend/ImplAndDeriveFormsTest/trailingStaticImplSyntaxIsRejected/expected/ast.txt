@@ -1,1 +1,0 @@
-(Failure IllegalStateException "the trailing '::' implementation form was removed at line 1; write 'impl ReflectedParam { ... }' and declare receiver-free members normally")

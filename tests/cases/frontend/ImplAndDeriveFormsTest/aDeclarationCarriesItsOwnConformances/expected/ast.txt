@@ -1,6 +1,0 @@
-Program
-    Pack(name=Char, fields=[])
-    Impl(type=Char for PartialEqual, methods=[])
-    Impl(type=Char for Equal, methods=[])
-    Impl(type=Char for Order, methods=[])
-    Impl(type=Char for Hash, methods=[])

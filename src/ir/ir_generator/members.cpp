@@ -164,7 +164,11 @@ IrExpr IrGenerator::lowerExprInner(const Expr& expr) {
             IrType tt = typeOf(target);
             // Structural tuple `(a, b).0` -> positional access.
             if (const IrTypeTuple* t = irAs<IrTypeTuple>(tt); t && e.index >= 0 && (size_t)e.index < t->elements.size()) {
-                return make(arena, IrExprTupleAccess{target, e.index, t->elements[(size_t)e.index]});
+                IrExpr part = make(arena, IrExprTupleAccess{target, e.index, t->elements[(size_t)e.index]});
+                // A pattern reads each part once: what the tuple owns moves to the part's binding.
+                const IrExprVar* whole = as<IrExprVar>(target);
+                const std::vector<bool>* taken = whole ? ownedTuples.get(whole->name) : nullptr;
+                return taken && taken->at((size_t)e.index) ? call("__take", {part}, typeOf(part)) : part;
             }
             // Nominal tuple pack `__Tuple_<types>` -> numeric-named field read.
             if (const IrTypeNamed* n = irAs<IrTypeNamed>(tt)) {
@@ -183,14 +187,15 @@ IrExpr IrGenerator::lowerExprInner(const Expr& expr) {
             IrExpr elseExpr = narrowing(e.condition, false, [&] { return lowerExpr(e.elseExpr); });
             // Branches that are different packs are the spec the resolver found the `if` expected to be.
             IrType spec = table.lookupBranchSpec(e);
-            return make(arena, IrExprIfExpr{condition, thenExpr, elseExpr, spec ? spec : branchJoin(thenExpr, elseExpr)});
+            IrType type = spec ? spec : branchJoin(thenExpr, elseExpr);
+            return make(arena, IrExprIfExpr{condition, numberAs(thenExpr, type), numberAs(elseExpr, type), type});
         }
         case ExprKind::CatchExpr: {
             const ExprCatchExpr& c = cast<ExprCatchExpr>(expr);
             IrExpr e = lowerExpr(c.expr);
             IrExpr f = lowerExpr(c.fallback);
             IrType type = irIs<IrTypeNothing>(typeOf(e)) ? typeOf(f) : typeOf(e);
-            return make(arena, IrExprCatchExpr{e, f, type});
+            return make(arena, IrExprCatchExpr{e, numberAs(f, type), type});
         }
         // Runtime failure transport already propagates when uncaught.
         case ExprKind::TryPropagate: return lowerExpr(cast<ExprTryPropagate>(expr).expr);
@@ -238,6 +243,19 @@ IrExpr IrGenerator::lowerMapLit(const ExprMapLit& expr) {
     return make(arena, IrExprMapLit{std::move(entries), make(arena, IrTypeMap{keyType, valType})});
 }
 
+/** Whether moving a [type] out of its place empties the place; any other value is only read from it. */
+bool IrGenerator::movedOut(const IrType& type) {
+    switch (type.kind()) {
+        case IrTypeKind::Named:
+        case IrTypeKind::Pointer:
+        case IrTypeKind::Nullable:
+        case IrTypeKind::Array:
+        case IrTypeKind::Function: return true;
+        case IrTypeKind::Tuple: return hasOwner(type);
+        default: return false;
+    }
+}
+
 IrExpr IrGenerator::lowerIsolated(const ExprIsolated& expr) {
     // `take opt.require()` - the primitive that moves a value out of an optional, emptying it.
     const ExprMethodCall* unwrapped = as<ExprMethodCall>(expr.value);
@@ -260,8 +278,7 @@ IrExpr IrGenerator::lowerIsolated(const ExprIsolated& expr) {
     // Every ownership operation moves or borrows; none duplicates.
     IrExpr value = lowerExpr(expr.value);
     IrType t = typeOf(value);
-    if (expr.op == OwnershipOp::TAKE && (irIs<IrTypeNamed>(t) || irIs<IrTypePointer>(t) || irIs<IrTypeNullable>(t) || irIs<IrTypeArray>(t) ||
-                                         irIs<IrTypeFunction>(t) || irIs<IrTypeAny>(t))) {
+    if (expr.op == OwnershipOp::TAKE && (movedOut(t) || irIs<IrTypeAny>(t))) {
         return call("__take", {value}, t);
     }
     return value;
@@ -281,6 +298,10 @@ IrExpr IrGenerator::lowerIndex(const ExprIndex& expr) {
             if (!f) failWith(FailureKind::NullPointer, "");
             FunctionSymbol func = instantiateMember(arena, table, *n, *f);
             IrExpr index = lowerExpr(expr.index);
+            if (func.params.size() > 1) {
+                const IrType& bound = func.params[1].second;
+                index = seenAsBound(coerceToFloat(index, bound), f->params[1].second, bound);
+            }
             std::vector<IrExpr> args{target, index};
             for (const IrExpr& d : operatorDescriptorArgs(*n, *mangled, expr.target, expr.line)) args.push_back(d);
             return call(*mangled, std::move(args), func.returnType);
@@ -288,7 +309,7 @@ IrExpr IrGenerator::lowerIndex(const ExprIndex& expr) {
         // A spec's own `oper[]` is one of its members, dispatched on the value like any other.
         if (const SpecMethodSig* sig = table.lookupSpecMethod(n->name, "index")) {
             SpecMethodSig required = instantiateSpecMember(arena, table, *n, *sig);
-            IrExpr index = coerceToFloat(lowerExpr(expr.index), required.paramTypes.empty() ? IrTypes::any() : required.paramTypes[0]);
+            IrExpr index = givenToSpec(expr.index, *sig, required, 0);
             return make(arena, IrExprMethodCall{target, "index", {index}, required.returnType});
         }
     }
@@ -354,8 +375,8 @@ IrExpr IrGenerator::lowerMember(const ExprMember& expr) {
     if (irIs<IrTypeVector>(tt2)) {
         if (IrExpr lowered = lowerVectorMember(target, expr.name)) return lowered;
     }
-    // ...and hashes part by part, by each part's own `hash`.
-    if (expr.name == "hash" && isStructural(tt2)) return structuralCall(StructuralKind::HASH, tt2, {target}, IrTypes::ulongType());
+    // ...and hashes part by part, by each part's own `hash`; an optional hashes as what it holds.
+    if (expr.name == "hash" && (isStructural(tt2) || irIs<IrTypeNullable>(tt2))) return structuralCall(StructuralKind::HASH, tt2, {target}, IrTypes::ulongType());
     std::optional<int32_t> position = toIntOrNull(expr.name, 10);
     if (const IrTypeTuple* t = irAs<IrTypeTuple>(tt2); t && position && *position >= 0 && (size_t)*position < t->elements.size()) {
         return make(arena, IrExprTupleAccess{target, *position, t->elements[(size_t)*position]});
@@ -472,6 +493,13 @@ IrExpr IrGenerator::lowerMethodCall(const ExprMethodCall& expr) {
             return witnessCall("__witness_clone", {descriptorFor(*param), value}, typeOf(value));
         }
         IrExpr target = lowerExpr(expr.target);
+        // An array of such values, which only the type itself can copy.
+        std::optional<std::string> element = elementParamOf(expr.target);
+        const IrTypeArray* erasedArray = irAs<IrTypeArray>(typeOf(target));
+        if (element && erasedArray && irIs<IrTypeAny>(erasedArray->element) && bounded(*element, Witnesses::CLONE)) {
+            witnessDispatchers.add("__witness_clone");
+            return witnessCall("__witness_clone_all", {descriptorFor(*element), target}, typeOf(target));
+        }
         // A pack registers its conformance under its name, a primitive under its own spelling,
         // an aggregate builtin under its type constructor.
         IrType t = typeOf(target);
@@ -482,7 +510,8 @@ IrExpr IrGenerator::lowerMethodCall(const ExprMethodCall& expr) {
         else if (irIs<IrTypeSet>(t)) name = "Set";
         else if (irIs<IrTypeTuple>(t)) name = "Tuple";
         else name = toString(t);
-        bool conforms = table.conformsTo(name, "Clone") || (!irIs<IrTypeNamed>(t) && table.isClonable(t));
+        // A value of a spec that extends `Clone` is copied as the pack it is.
+        bool conforms = table.conformsTo(name, "Clone") || (!irIs<IrTypeNamed>(t) && table.isClonable(t)) || table.extendsClone(name);
         if (!table.lookupMethod(name, "clone") && conforms) return call("__isolated", {target}, t);
     }
     // `opt.require()` / `opt.take()` - a change of type, not of representation.
@@ -568,10 +597,7 @@ IrExpr IrGenerator::lowerMethodCall(const ExprMethodCall& expr) {
             SpecMethodSig sig = instantiateSpecMember(arena, table, *n, *found);
             if (!sig.isProperty) {
                 std::vector<IrExpr> args;
-                for (size_t i = 0; i < expr.args.size(); i++) {
-                    if (i < sig.paramTypes.size()) args.push_back(coerceToFloat(lowerExpr(expr.args[i]), sig.paramTypes[i]));
-                    else args.push_back(lowerExpr(expr.args[i]));
-                }
+                for (size_t i = 0; i < expr.args.size(); i++) args.push_back(givenToSpec(expr.args[i], *found, sig, i));
                 for (const IrExpr& d : specDescriptorArgs(*n, sig.owner.empty() ? n->name : sig.owner, expr.name, expr.target, expr.line)) args.push_back(d);
                 return make(arena, IrExprMethodCall{target, expr.name, std::move(args), sig.returnType});
             }
@@ -597,6 +623,13 @@ IrExpr IrGenerator::lowerMethodCall(const ExprMethodCall& expr) {
     }
     std::vector<IrExpr> args;
     for (const Expr& a : expr.args) args.push_back(lowerExpr(a));
+    // What a collection is given is held as its element: `reals.add(1)` adds 1.0.
+    const IrTypeArray* array = irAs<IrTypeArray>(typeOf(target));
+    const IrTypeSet* set = irAs<IrTypeSet>(typeOf(target));
+    if (IrType element = array ? array->element : set ? set->element : IrType{}; element && !args.empty()) {
+        bool given = expr.name == "add" || expr.name == "insert" || expr.name == "contains" || (set && expr.name == "remove");
+        if (given) args.back() = coerceToFloat(args.back(), element);
+    }
     return make(arena, IrExprMethodCall{target, expr.name, std::move(args), builtinMethodReturnType(typeOf(target), expr.name)});
 }
 
@@ -653,12 +686,12 @@ IrExpr IrGenerator::lowerLambda(const ExprLambda& expr) {
                 break;
             }
             case CaptureMode::MOVE:
-                if (irIs<IrTypeNamed>(t) || irIs<IrTypePointer>(t) || irIs<IrTypeNullable>(t) || irIs<IrTypeArray>(t) || irIs<IrTypeFunction>(t)) {
+                if (movedOut(t)) {
                     initializer = call("__take", {value}, t);
                 }
                 break;
             case CaptureMode::COPY: {
-                bool copies = irIs<IrTypeFunction>(t);
+                bool copies = irIs<IrTypeFunction>(t) || (irIs<IrTypeTuple>(t) && copiedByValue(t));
                 if (const IrTypeNamed* n = irAs<IrTypeNamed>(t)) {
                     const StructType* st = table.lookupStruct(n->name);
                     copies = st && !st->isBridge;

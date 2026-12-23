@@ -1,0 +1,22 @@
+module sample
+
+import std.io
+pack Score { var value: Int }
+pack Shelf { var names: Array<String> = [] }
+func<T> placed(shelf: Shelf!, name: String, value: T): Int {
+    shelf.names.add(name)
+    return shelf.names.size
+}
+inline func<T> place(shelf: Shelf!, value: T): Int = placed<T>(shelf, T.typeName, take value)
+inline func<T> chosen(first: Bool, one: T&, other: T&): String {
+    if first { return T.typeName }
+    return "other ${T.typeName}"
+}
+func main() {
+    var shelf: Shelf = .()
+    println(place(shelf, Score(3)))
+    println(place(shelf, "text"))
+    fin a: Score = .(1)
+    fin b: Score = .(2)
+    println("${shelf.names[0]} ${shelf.names[1]} ${chosen(false, a, b)}")
+}

@@ -139,6 +139,9 @@ struct Builder {
     }
 };
 
+/** Whether [name] is a type NaN belongs to, which is neither equal to itself nor before or after anything. */
+bool isFloatingPoint(const std::string& name) { return name == "Double" || name == "Float" || name == "Quad" || name == "Half"; }
+
 /**
  * §7.2: a field-wise `Equal`, `Order` or `Hash` holds only when every field's
  * type has it. Returns the first refusal, naming the field.
@@ -146,18 +149,30 @@ struct Builder {
 std::optional<std::string> refusal(const TopLevelPack& pack, const Caps& caps,
                                    const OrderedMap<std::string, Caps>& requested, const OrderedMap<std::string, Caps>& stated,
                                    const OrderedSet<std::string>& programPacks, const OrderedSet<std::string>& enums,
+                                   const std::unordered_map<std::string, TypeRef>& aliases,
                                    const std::function<int32_t(const std::string&)>& lineOf) {
     // true / false / unknown (nullopt)
     auto has = [&](const std::string& name, const std::string& cap) -> std::optional<bool> {
         if (std::find(pack.typeParams.begin(), pack.typeParams.end(), name) != pack.typeParams.end()) return std::nullopt;
         // A payload-free enum derives `Equal` and `Order` by position; whether it hashes is not decided here.
         if (enums.contains(name)) return cap == HASH ? std::nullopt : std::optional<bool>(true);
+        // A type has what is said of it under any of its names: `Long` is `Int<64>`, and it is `Int` that is `Equal`.
         Caps own;
-        if (const Caps* s = stated.get(name)) for (const std::string& c : s->items) own.add(c);
-        if (const Caps* r = requested.get(name)) for (const std::string& c : r->items) own.add(c);
+        std::string type = name;
+        OrderedSet<std::string> names;
+        while (!names.contains(type)) {
+            names.add(type);
+            if (const Caps* s = stated.get(type)) for (const std::string& c : s->items) own.add(c);
+            if (const Caps* r = requested.get(type)) for (const std::string& c : r->items) own.add(c);
+            auto alias = aliases.find(type);
+            const TypeRefNamed* target = alias == aliases.end() ? nullptr : as<TypeRefNamed>(alias->second);
+            if (alias != aliases.end() && !target) return std::nullopt;
+            if (target) type = target->name;
+        }
         // A total order is an equivalence too.
         if (own.contains(cap) || (cap == EQUAL && own.contains(ORDER))) return true;
-        if (!own.empty() || programPacks.contains(name)) return false;
+        if (programPacks.contains(type) || isFloatingPoint(type)) return false;
+        // A type the program holds no declaration of may have more than was brought along with it.
         return std::nullopt;
     };
     std::function<std::optional<bool>(const TypeRef&, const std::string&)> provides =
@@ -193,7 +208,7 @@ std::optional<std::string> refusal(const TopLevelPack& pack, const Caps& caps,
             if (!provided || *provided) continue;
             std::string why;
             TypeRefNamed* named = as<TypeRefNamed>(f.type);
-            if (named && (named->name == "Double" || named->name == "Float" || named->name == "Quad" || named->name == "Half")) {
+            if (named && isFloatingPoint(named->name)) {
                 std::string type = toString(f.type);
                 if (std::string(cap) == ORDER) why = " - " + type + " is PartialOrder: NaN does not relate to anything";
                 else if (std::string(cap) == EQUAL) why = " - " + type + " is PartialEqual: NaN is not equal to itself";
@@ -212,12 +227,13 @@ std::optional<std::string> refusal(const TopLevelPack& pack, const Caps& caps,
 Result derive(Arena& arena, const Program& program) {
     // By name: the last pack of a name wins.
     std::unordered_map<std::string, const TopLevelPack*> packs;
+    /** Every pack declared here, whoever writes its body: what is not said of one of these does not hold. */
     OrderedSet<std::string> packNames;
     for (const TopLevel& item : program.items) {
         TopLevelPack* pack = as<TopLevelPack>(item);
-        if (pack == nullptr || pack->isBridge || pack->isUnion) continue;
-        packs[pack->name] = pack;
+        if (pack == nullptr) continue;
         packNames.add(pack->name);
+        if (!pack->isBridge && !pack->isUnion) packs[pack->name] = pack;
     }
     if (packs.empty()) return Result{program, {}};
 
@@ -252,6 +268,10 @@ Result derive(Arena& arena, const Program& program) {
     for (const TopLevel& item : program.items) {
         if (TopLevelEnum* e = as<TopLevelEnum>(item)) enums.add(e->name);
     }
+    std::unordered_map<std::string, TypeRef> aliases;
+    for (const TopLevel& item : program.items) {
+        if (const TopLevelTypeAlias* alias = as<TopLevelTypeAlias>(item)) aliases[alias->name] = alias->type;
+    }
     // (typeName, traitName) → the request's line; a later request replaces an earlier one.
     std::unordered_map<std::string, int32_t> requestLines;
     auto requestKey = [](const std::string& type, const std::optional<std::string>& trait) {
@@ -280,7 +300,7 @@ Result derive(Arena& arena, const Program& program) {
             }
             return pack.line;
         };
-        std::optional<std::string> refused = refusal(pack, missing, requested, stated, packNames, enums, lineOf);
+        std::optional<std::string> refused = refusal(pack, missing, requested, stated, packNames, enums, aliases, lineOf);
         if (refused) {
             errors.push_back(*refused);
             continue;

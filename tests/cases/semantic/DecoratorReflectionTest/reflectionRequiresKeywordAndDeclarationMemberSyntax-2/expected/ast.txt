@@ -1,1 +1,0 @@
-(Failure IllegalStateException "Reflected declaration members use '::', for example 'reflect<Type::value>' at line 4")

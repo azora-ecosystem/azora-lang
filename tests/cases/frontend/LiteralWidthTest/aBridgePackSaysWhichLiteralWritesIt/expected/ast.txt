@@ -1,4 +1,0 @@
-Program
-    Pack(name=Byte, fields=[])
-    FuncDecl(name=main, returnType=inferred)
-        body:

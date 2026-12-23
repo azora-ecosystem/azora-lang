@@ -1,6 +1,0 @@
-failure
-errors:
-- Failed to parse library source 'examples/scratch.az': Expected function name, got '(' (L_PAREN) at line 3
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:24-38
-  Failed to parse library source 'examples/scratch.az': Expected function name, got '(' (L_PAREN) at line 3

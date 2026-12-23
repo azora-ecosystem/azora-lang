@@ -286,6 +286,31 @@ int32_t lineOf(const Stmt& stmt) {
         stmt.v);
 }
 
+Expr onlyNumber(Arena& arena, int64_t number, int32_t line) {
+    ExprRange range;
+    range.from = make(arena, ExprIntLiteral{number, line});
+    range.to = range.from;
+    range.inclusive = true;
+    range.line = line;
+    return make(arena, std::move(range));
+}
+
+std::vector<Stmt> withTurnIndex(Arena& arena, const StmtInlineFor& loop, size_t index, std::vector<Stmt> turn) {
+    if (!loop.indexName) return turn;
+    StmtInlineFor numbered;
+    numbered.name = *loop.indexName;
+    numbered.iterable = onlyNumber(arena, (int64_t)index, loop.line);
+    numbered.body = std::move(turn);
+    numbered.line = loop.line;
+    numbered.column = loop.column;
+    return {make(arena, std::move(numbered))};
+}
+
+Expr withArgumentIndex(Arena& arena, const ExprInlineForArgs& loop, size_t index, const Expr& argument) {
+    if (!loop.indexName) return argument;
+    return make(arena, ExprInlineForArgs{*loop.indexName, onlyNumber(arena, (int64_t)index, loop.line), argument, loop.line, loop.column});
+}
+
 std::string simpleKindName(const Expr& expr) { return substringAfter(kindName(expr.kind()), "."); }
 
 }  // namespace azora

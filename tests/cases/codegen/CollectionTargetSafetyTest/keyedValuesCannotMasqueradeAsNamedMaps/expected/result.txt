@@ -1,9 +1,0 @@
-failure
-errors:
-- line 4: cannot initialise 'value' from 'data' - 'std__container__map__LinkedHashMap' is not Copy; transfer ownership with 'take data', or create an independent value with 'data.clone()', or borrow it with 'data.&'
-- line 4: type mismatch in 'value': declared Map<Int, Int> but initializer is std__container__map__LinkedHashMap<Int, Int>
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:79-84
-  cannot initialise 'value' from 'data' - 'std__container__map__LinkedHashMap' is not Copy; transfer ownership with 'take data', or create an independent value with 'data.clone()', or borrow it with 'data.&'
-- AZ-TYP-0001 ERROR TYPES memory-main:79-84
-  expected Map<Int, Int>, found std__container__map__LinkedHashMap<Int, Int>

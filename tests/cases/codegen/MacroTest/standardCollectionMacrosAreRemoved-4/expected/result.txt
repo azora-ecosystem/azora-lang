@@ -1,6 +1,0 @@
-failure
-errors:
-- macro 'set' is not defined at line 2
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:52-55
-  macro 'set' is not defined at line 2

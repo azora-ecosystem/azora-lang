@@ -1,9 +1,0 @@
-failure
-errors:
-- line 5: undefined spec or decorator 'Clone' - 'Clone' is provided by 'std.traits': add 'import std.traits::Clone'
-diagnostics:
-- AZ-SYM-0001 ERROR SYMBOLS memory-main:32-37 "not imported here"
-  undefined spec or decorator 'Clone' - 'Clone' is provided by 'std.traits': add 'import std.traits::Clone'
-  symbol Clone SPEC_OR_DECORATOR provider std.traits
-  fix import-std.traits-Clone QUICK_FIX MACHINE_APPLICABLE preferred - Import 'Clone' from 'std.traits'
-  edit memory-main memory-main:0-0 "import std.traits::Clone\n\n" expects "" version -

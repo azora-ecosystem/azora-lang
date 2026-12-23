@@ -36,7 +36,7 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
             });
             declareRef(s.name, s.type, s.initializer);
             IrType type = resolveTypeAnnotation(s.type, init);
-            std::string mangled = registerLocal(s.name, type);
+            std::string mangled = registerLocal(s.name);
             table.defineVariable(variable(s.name, type, true));
             if (IrExprEnumLiteral* e = as<IrExprEnumLiteral>(init)) knownEnumValues.set(mangled, e);
             else knownEnumValues.remove(mangled);
@@ -52,13 +52,16 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
             });
             declareRef(s.name, s.type, s.initializer);
             IrType type = resolveTypeAnnotation(s.type, init);
-            std::string mangled = registerLocal(s.name, type);
+            std::string mangled = registerLocal(s.name);
             table.defineVariable(variable(s.name, type, false));
             if (IrExprEnumLiteral* e = as<IrExprEnumLiteral>(init)) knownEnumValues.set(mangled, e);
             else knownEnumValues.remove(mangled);
             if (s.lazy) registerLazyReactiveDependencies(mangled, init);
             else stampDrops(mangled, type, s.initializer);
-            return make(arena, IrStmtFinDecl{mangled, type, init, std::nullopt, s.lazy, ownsBinding(s.type, s.initializer, init)});
+            bool owns = ownsBinding(s.type, s.initializer, init);
+            if (owns && irIs<IrTypeTuple>(type)) ownedTuples.set(mangled, takenParts(s.initializer, init));
+            else ownedTuples.remove(mangled);
+            return make(arena, IrStmtFinDecl{mangled, type, init, std::nullopt, s.lazy, owns});
         }
         case StmtKind::LetDecl: {
             const StmtLetDecl& s = cast<StmtLetDecl>(stmt);
@@ -69,7 +72,7 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
             });
             declareRef(s.name, s.type, s.initializer);
             IrType type = resolveTypeAnnotation(s.type, init);
-            std::string mangled = registerLocal(s.name, type);
+            std::string mangled = registerLocal(s.name);
             table.defineVariable(variable(s.name, type, false));
             if (IrExprEnumLiteral* e = as<IrExprEnumLiteral>(init)) knownEnumValues.set(mangled, e);
             else knownEnumValues.remove(mangled);
@@ -125,16 +128,22 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
                     const FunctionSymbol* f = table.lookupFunction(*mangled);
                     if (!f) failWith(FailureKind::NullPointer, "");
                     FunctionSymbol typed = instantiateMember(arena, table, *n, *f);
-                    IrExpr index = coerceToFloat(lowerExpr(s.index), typed.params.size() > 1 ? typed.params[1].second : IrTypes::any());
-                    IrExpr value = coerceToFloat(lowerExpr(s.value), typed.params.size() > 2 ? typed.params[2].second : IrTypes::any());
+                    auto given = [&](const Expr& argument, size_t slot) {
+                        if (slot >= typed.params.size()) return lowerExpr(argument);
+                        const IrType& bound = typed.params[slot].second;
+                        IrExpr value = coerceToFloat(lowerExpr(argument), bound);
+                        return slot < f->params.size() ? seenAsBound(value, f->params[slot].second, bound) : value;
+                    };
+                    IrExpr index = given(s.index, 1);
+                    IrExpr value = given(s.value, 2);
                     std::vector<IrExpr> args{target, index, value};
                     for (const IrExpr& d : operatorDescriptorArgs(*n, *mangled, s.target, s.line)) args.push_back(d);
                     return make(arena, IrStmtExprStmt{call(*mangled, std::move(args), IrTypes::unit())});
                 }
                 if (const SpecMethodSig* sig = table.lookupSpecMethod(n->name, "indexSet")) {
                     SpecMethodSig required = instantiateSpecMember(arena, table, *n, *sig);
-                    IrExpr index = coerceToFloat(lowerExpr(s.index), !required.paramTypes.empty() ? required.paramTypes[0] : IrTypes::any());
-                    IrExpr value = coerceToFloat(lowerExpr(s.value), required.paramTypes.size() > 1 ? required.paramTypes[1] : IrTypes::any());
+                    IrExpr index = givenToSpec(s.index, *sig, required, 0);
+                    IrExpr value = givenToSpec(s.value, *sig, required, 1);
                     return make(arena, IrStmtExprStmt{make(arena, IrExprMethodCall{target, "indexSet", {index, value}, IrTypes::unit()})});
                 }
             }
@@ -258,7 +267,7 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
             const StmtRemDecl& s = cast<StmtRemDecl>(stmt);
             IrExpr init = lowerExpr(s.initializer);
             IrType type = resolveTypeAnnotation(s.type, init);
-            std::string mangled = registerLocal(s.name, type);
+            std::string mangled = registerLocal(s.name);
             VariableSymbol v = variable(s.name, type, nameRebindable(s.binding));
             v.valueMutable = valueMutable(s.binding);
             table.defineVariable(v);
@@ -338,7 +347,7 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
                         irPatterns.push_back(make(arena, IrExprSlotPattern{parts->slot, parts->variant, bindNames,
                                                                            variant ? variant->second : std::vector<IrType>{}}));
                     } else {
-                        irPatterns.push_back(casePattern(lowerExpr(pat), typeOf(scrutinee)));
+                        irPatterns.push_back(casePattern(patternAt(pat, typeOf(scrutinee)), typeOf(scrutinee)));
                     }
                 }
                 std::vector<IrStmt> body;
@@ -441,11 +450,11 @@ IrStmt IrGenerator::lowerFor(const StmtFor& stmt) {
         }
         table.pushScope();
         pushNameScope();
-        std::string counter = registerLocal(stmt.name, IrTypes::intType());
+        std::string counter = registerLocal(stmt.name);
         table.defineVariable(variable(stmt.name, IrTypes::intType(), true));
         std::optional<std::string> index;
         if (stmt.indexName) {
-            index = registerLocal(*stmt.indexName, IrTypes::intType());
+            index = registerLocal(*stmt.indexName);
             table.defineVariable(variable(*stmt.indexName, IrTypes::intType(), false));
         }
         std::vector<IrStmt> body = lowerBody(stmt.body);
@@ -469,6 +478,7 @@ IrStmt IrGenerator::lowerFor(const StmtFor& stmt) {
     // For-in over a non-range iterable (array, flow, channel): for-each.
     IrExpr iterable = lowerExpr(stmt.iterable);
     IrType iterableType = typeOf(iterable);
+    bool owned = ownsBinding(TypeAnnotation{}, stmt.iterable, iterable);
     // An iterator walks itself: `for row in query` positions it, asks whether there is a row, and binds it.
     IrType iteratorElement;
     if (const IrTypeNamed* n = irAs<IrTypeNamed>(iterableType)) {
@@ -480,11 +490,18 @@ IrStmt IrGenerator::lowerFor(const StmtFor& stmt) {
     if (iteratorElement) {
         table.pushScope();
         pushNameScope();
-        std::string row = registerLocal(stmt.name, iteratorElement);
+        std::vector<IrStmt> scope;
+        // One a call makes or lends is asked for once.
+        if (!is<IrExprVar>(iterable) && !is<IrExprMember>(iterable) && !is<IrExprIndex>(iterable)) {
+            std::string walked = registerName("__walked_" + std::to_string(stmt.line) + "_" + std::to_string(stmt.column));
+            scope.push_back(make(arena, IrStmtVarDecl{walked, iterableType, iterable, std::nullopt, true, false, owned}));
+            iterable = var(walked, iterableType);
+        }
+        std::string row = registerLocal(stmt.name);
         table.defineVariable(variable(stmt.name, iteratorElement, false));
         std::optional<std::string> index;
         if (stmt.indexName) {
-            index = registerLocal(*stmt.indexName, IrTypes::intType());
+            index = registerLocal(*stmt.indexName);
             table.defineVariable(variable(*stmt.indexName, IrTypes::intType(), false));
         }
         IrStmt bind = make(arena, IrStmtVarDecl{row, iteratorElement, iteratorCall(iterable, "next", iteratorElement)});
@@ -494,7 +511,7 @@ IrStmt IrGenerator::lowerFor(const StmtFor& stmt) {
         table.popScope();
         IrStmt reset = make(arena, IrStmtExprStmt{iteratorCall(iterable, "reset", IrTypes::unit())});
         IrExpr cond = iteratorCall(iterable, "hasNext", IrTypes::boolean());
-        std::vector<IrStmt> scope{reset};
+        scope.push_back(reset);
         if (index) scope.push_back(make(arena, IrStmtVarDecl{*index, IrTypes::intType(), make(arena, IrExprIntLiteral{0}), std::nullopt, true}));
         std::vector<IrStmt> loopBody{bind};
         loopBody.insert(loopBody.end(), body.begin(), body.end());
@@ -505,13 +522,13 @@ IrStmt IrGenerator::lowerFor(const StmtFor& stmt) {
         scope.push_back(make(arena, IrStmtWhile{cond, std::move(loopBody), stmt.label}));
         return make(arena, IrStmtScope{std::move(scope)});
     }
-    if (IrType element = indexedElementType(arena, table, iterableType)) return lowerIndexedWalk(stmt, iterable, element);
+    if (IrType element = indexedElementType(arena, table, iterableType)) return lowerIndexedWalk(stmt, iterable, element, owned);
     IrType elemType = IrTypes::any();
     if (const IrTypeArray* a = irAs<IrTypeArray>(iterableType)) elemType = a->element;
     else if (const IrTypeSet* s = irAs<IrTypeSet>(iterableType)) elemType = s->element;
     table.pushScope();
     pushNameScope();
-    std::string elem = registerLocal(stmt.name, elemType);
+    std::string elem = registerLocal(stmt.name);
     table.defineVariable(variable(stmt.name, elemType, false));
     const TypeRef* savedRef = declaredRefs.get(stmt.name);
     TypeRef savedElementRef = savedRef ? *savedRef : TypeRef{};
@@ -520,7 +537,7 @@ IrStmt IrGenerator::lowerFor(const StmtFor& stmt) {
     else declaredRefs.set(stmt.name, elementRef);
     std::optional<std::string> index;
     if (stmt.indexName) {
-        index = registerLocal(*stmt.indexName, IrTypes::intType());
+        index = registerLocal(*stmt.indexName);
         table.defineVariable(variable(*stmt.indexName, IrTypes::intType(), false));
     }
     std::vector<IrStmt> body = lowerBody(stmt.body);
@@ -528,7 +545,7 @@ IrStmt IrGenerator::lowerFor(const StmtFor& stmt) {
     else declaredRefs.set(stmt.name, savedElementRef);
     popNameScope();
     table.popScope();
-    return make(arena, IrStmtForEach{elem, iterable, std::move(body), index, stmt.label});
+    return make(arena, IrStmtForEach{elem, iterable, std::move(body), index, stmt.label, owned});
 }
 
 /**
@@ -552,7 +569,7 @@ IrStmt IrGenerator::lowerDescribedWhen(const StmtWhen& stmt) {
         const std::string name = "__subject";
         IrExpr value = lowerExpr(subject);
         declaredRefs.set(name, declaredRefOf(subject));
-        out.push_back(make(arena, IrStmtFinDecl{registerLocal(name, typeOf(value)), typeOf(value), value}));
+        out.push_back(make(arena, IrStmtFinDecl{registerLocal(name), typeOf(value), value}));
         table.defineVariable(variable(name, typeOf(value), false));
         subject = make(arena, ExprIdentifier{name, stmt.line, stmt.column});
     }

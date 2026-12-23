@@ -1,5 +1,0 @@
-digest ast d030701e8b5f9b70bd44d95e2b41ea07b88942de76bf91dc64cf865a20f106d2
-digest analyzed d030701e8b5f9b70bd44d95e2b41ea07b88942de76bf91dc64cf865a20f106d2
-semantic:
-- line 4: exchange requires a mutable stored pack field 'value'
-- line 4: exchange requires a mutable stored pack field 'value'

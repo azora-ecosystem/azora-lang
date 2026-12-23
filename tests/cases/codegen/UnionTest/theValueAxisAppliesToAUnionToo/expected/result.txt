@@ -1,6 +1,0 @@
-failure
-errors:
-- line 9: cannot assign to member 'i' through 'v' - its value is immutable; declare it 'var' (or 'let' to fix only the name)
-diagnostics:
-- AZ-CMP-9000 ERROR TYPES memory-main:165-166
-  cannot assign to member 'i' through 'v' - its value is immutable; declare it 'var' (or 'let' to fix only the name)

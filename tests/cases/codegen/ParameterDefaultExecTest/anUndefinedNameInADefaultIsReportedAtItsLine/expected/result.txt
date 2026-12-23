@@ -1,7 +1,0 @@
-failure
-errors:
-- line 3: undefined function 'missingValue'
-diagnostics:
-- AZ-SYM-0001 ERROR SYMBOLS memory-main:0-12 "not found here"
-  undefined function 'missingValue'
-  symbol missingValue FUNCTION provider -

@@ -1,6 +1,0 @@
-failure
-errors:
-- line 7: cannot pass 'h' by ownership - 'Handle' is not Copy; transfer ownership with 'take h', or create an independent value with 'h.clone()', or declare the parameter 'Handle&' to borrow it
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:236-237
-  cannot pass 'h' by ownership - 'Handle' is not Copy; transfer ownership with 'take h', or create an independent value with 'h.clone()', or declare the parameter 'Handle&' to borrow it

@@ -1,6 +1,0 @@
-====== ir
-=== output
-num 2
-failed
-
-

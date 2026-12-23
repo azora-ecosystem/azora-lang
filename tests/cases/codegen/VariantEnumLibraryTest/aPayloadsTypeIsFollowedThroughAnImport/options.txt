@@ -1,0 +1,4 @@
+kind	compile
+library	pkg/base.az
+library	pkg/use.az
+run	ir

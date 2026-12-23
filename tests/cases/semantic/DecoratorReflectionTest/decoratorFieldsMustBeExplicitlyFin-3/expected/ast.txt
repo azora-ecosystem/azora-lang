@@ -1,1 +1,0 @@
-(Failure IllegalStateException "Decorator fields must be declared with 'fin' at line 1")

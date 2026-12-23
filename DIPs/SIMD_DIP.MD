@@ -80,7 +80,7 @@ fin c = Float4(data, 2)              // data[2], data[3], data[4], data[5]
 | `+ - *` | all | lane by lane |
 | `/` | `Float`, `Double` | lane by lane; integer lanes have no vector division |
 | `& \| ^ ~` | integers | lane by lane |
-| `<< >>` | integers | each lane shifted; the count is a lane value or a vector of counts |
+| `<< >> >>>` | integers | each lane shifted, `>>>` opening zeros; the count is a lane value or a vector of counts |
 | unary `-` | signed and real | refused for unsigned lanes |
 | `== !=` | all | every lane compared; the answer is one `Bool` |
 | `< <= > >=` | none | refused, naming the mask that compares lane by lane |

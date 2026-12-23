@@ -1,9 +1,0 @@
-Program
-    FuncDecl(name=first, returnType=Explicit(ref=Int))
-        body:
-            Return
-                IntLiteral(1)
-    FuncDecl(name=second, returnType=Explicit(ref=Int))
-        body:
-            Return
-                IntLiteral(2)

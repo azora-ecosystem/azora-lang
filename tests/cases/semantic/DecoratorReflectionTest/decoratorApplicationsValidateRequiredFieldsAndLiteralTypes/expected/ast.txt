@@ -1,5 +1,0 @@
-Program
-    Deco(name=Name, fields=[value: String], targets=[Pack])
-    Pack(name=Feature, fields=[])
-    FuncDecl(name=main, returnType=inferred)
-        body:

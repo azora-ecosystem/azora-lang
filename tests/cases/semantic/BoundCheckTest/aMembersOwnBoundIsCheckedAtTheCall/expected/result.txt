@@ -1,6 +1,0 @@
-failure
-errors:
-- line 11: 'measure' does not satisfy its 'where' clause here: 'U is Shape': NoShape does not implement Shape
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:340-347
-  'measure' does not satisfy its 'where' clause here: 'U is Shape': NoShape does not implement Shape

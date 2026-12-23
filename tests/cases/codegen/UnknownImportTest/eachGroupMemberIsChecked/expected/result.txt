@@ -1,9 +1,0 @@
-failure
-errors:
-- line 2: there is no module 'std.nothere' to import
-- line 4: module 'std.math' has nothing named 'nothere' to import
-diagnostics:
-- AZ-CMP-9000 ERROR MODULE_LOADING memory-main:14-41
-  there is no module 'std.nothere' to import
-- AZ-CMP-9000 ERROR MODULE_LOADING memory-main:70-77
-  module 'std.math' has nothing named 'nothere' to import

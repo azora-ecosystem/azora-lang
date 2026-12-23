@@ -1,9 +1,0 @@
-Program
-    FuncDecl(name=f, returnType=inferred)
-        body:
-            VarDecl(name=r, type=Explicit(ref=Array<Int>))
-                init:
-                    Binary(op=STAR)
-                        Call(name=Array)
-                            IntLiteral(5)
-                        IntLiteral(10)

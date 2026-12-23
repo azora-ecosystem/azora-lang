@@ -201,6 +201,9 @@ spec UnaryNeg<Out = Self> {
  * `Shift` is its own parameter because a shift count is not a value of the
  * shifted type - `primitive.az` declares the shifts over `UInt` while `&`
  * takes a `Self`, and one `Rhs` could not express both.
+ *
+ * `>>` fills the bits it opens at the top with the sign, `>>>` with zeros. For
+ * a type without a sign the two are one.
  */
 @Since("0.1")
 spec Bitwise<Rhs = Self, Shift = UInt, Out = Self> {
@@ -209,11 +212,13 @@ spec Bitwise<Rhs = Self, Shift = UInt, Out = Self> {
     oper^ &.(rhs: Rhs&): Out
     oper<< &.(rhs: Shift&): Out
     oper>> &.(rhs: Shift&): Out
+    oper>>> &.(rhs: Shift&): Out
     oper&= !.(rhs: Rhs&)
     oper|= !.(rhs: Rhs&)
     oper^= !.(rhs: Rhs&)
     oper<<= !.(rhs: Shift&)
     oper>>= !.(rhs: Shift&)
+    oper>>>= !.(rhs: Shift&)
     oper~ &.(): Out
 }
 

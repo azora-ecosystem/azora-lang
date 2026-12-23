@@ -1,0 +1,12 @@
+module sample
+
+import std.io
+
+func main() {
+    var total = 0
+    inline for i in 0..<3 {
+        fin twice = i * 2
+        total += twice + 1
+    }
+    println(total)
+}

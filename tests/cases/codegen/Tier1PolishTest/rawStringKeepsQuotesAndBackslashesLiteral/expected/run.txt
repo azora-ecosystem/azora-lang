@@ -1,5 +1,0 @@
-====== ir
-=== output
-a "quote" and a back\slash
-
-

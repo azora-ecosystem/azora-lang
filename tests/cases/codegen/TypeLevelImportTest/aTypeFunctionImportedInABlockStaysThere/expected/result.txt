@@ -1,6 +1,0 @@
-failure
-errors:
-- line 6: type mismatch in 'x': declared wider<Int, Double> but initializer is Float
-diagnostics:
-- AZ-TYP-0001 ERROR TYPES memory-main:73-74
-  expected wider<Int, Double>, found Float

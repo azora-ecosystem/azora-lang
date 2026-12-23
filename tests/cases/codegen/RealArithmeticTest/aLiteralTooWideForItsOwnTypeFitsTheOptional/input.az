@@ -1,0 +1,13 @@
+module sample
+
+import std.io
+func third(): Double? = 1.0 / 3.0
+func plain(): Double = 1.0 / 3.0
+func large(n: Int): Long? = if n > 0 then 3_000_000_000 else null
+func largest(): Long? = 3_000_000_000
+func main() {
+    fin x: Double? = 1.0 / 3.0
+    fin y: Long? = 3_000_000_000
+    fin z: Long? = 3_000_000_000 * 2
+    println("${third() ?? 0.0} ${plain()} ${large(1) ?? 0} ${largest() ?? 0} ${x ?? 0.0} ${y ?? 0} ${z ?? 0}")
+}

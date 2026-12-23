@@ -1,9 +1,0 @@
-failure
-errors:
-- line 1: integer literal 300 does not fit Byte
-- line 1: collection element 300 does not fit Byte
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:0-42
-  integer literal 300 does not fit Byte
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:0-42
-  collection element 300 does not fit Byte

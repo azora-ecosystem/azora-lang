@@ -1,0 +1,17 @@
+module sample
+
+import std.io
+import std.container.array
+import std.container.list
+pack Box { var name: Int = 0 }
+pack Many<T> {
+    var one: T
+    var rest: ArrayList<T> = .()
+}
+func main() {
+    var b: Many<Box> = .(Box(9))
+    b.rest = ArrayList<Int>(1, 2)
+    b.one = 5
+    b.rest = .(1, 2)
+    println("${b.rest.size}")
+}

@@ -1,0 +1,50 @@
+module sample
+import std.io
+import std.reflection
+
+enum MatrixOrder { RowMajor
+ ColumnMajor }
+
+pack M<T, R: Int, C: Int, O: MatrixOrder = .RowMajor> where T is Number && R in 2..4 && C in 2..4 {
+    inline when O {
+        .RowMajor => inline for r in 0..<R then inline for c in 0..<C then var m$r$c: T = 0
+        .ColumnMajor => inline for c in 0..<C then inline for r in 0..<R then var m$r$c: T = 0
+    }
+}
+
+impl M<T, R, C, O> {
+    ctor .(all: T)
+    scope inline for f in reflect<Self>.fields then self.${f.name} = all
+
+    prop identity: M<T, R, C, O> where R == C =
+        .(inline for r in 0..<R then inline for c in 0..<C then m$r$c: if r == c then 1 as T else 0 as T)
+
+    prop &.transposed: M<T, C, R, O> =
+        .(inline for r in 0..<R then inline for c in 0..<C then m$c$r: self.m$r$c)
+
+    inline for op in ["+", "-"] {
+        inline fin assignOp = "${op}="
+        oper$op &.(rhs: Self&): Self = .(inline for f in reflect<Self>.fields then self.${f.name} $op rhs.${f.name})
+        oper$assignOp !.(rhs: Self&): Unit
+        scope inline for f in reflect<Self>.fields then self.${f.name} $assignOp rhs.${f.name}
+    }
+
+    prop &.diagonalSum: T where R == C {
+        var total: T = 0
+        inline for i in 0..<R then total += self.m$i$i
+        return total
+    }
+}
+
+func main() {
+    fin m: M<Double, 2, 3> = .(1.0, 2.0, 3.0, 4.0, 5.0, 6.0)
+    fin t = m.transposed
+    println("${t.m00} ${t.m01} ${t.m10} ${t.m11} ${t.m20} ${t.m21}")
+    fin i = M<Float, 3, 3>::identity
+    println("${i.m00} ${i.m01} ${i.m11} ${i.m22} ${i.m21}")
+    fin c = M<Int, 2, 3, .ColumnMajor>(1, 2, 3, 4, 5, 6)
+    fin ct = c.transposed
+    println("${c.m01} ${ct.m10} ${ct.m00} ${ct.m21}")
+    fin s = m + m
+    println("${s.m12}")
+}

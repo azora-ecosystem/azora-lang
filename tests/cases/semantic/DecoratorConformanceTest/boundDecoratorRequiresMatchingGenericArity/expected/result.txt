@@ -1,4 +1,0 @@
-digest ast 9547d709b7d80c448c5893f5d4f47fae1f7249e3500fbdd898cab786679ec9ae
-digest analyzed 9547d709b7d80c448c5893f5d4f47fae1f7249e3500fbdd898cab786679ec9ae
-semantic:
-- line 2: binding 'Codec' expects 1 trailing type argument(s), got 0

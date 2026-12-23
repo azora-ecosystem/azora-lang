@@ -1,7 +1,0 @@
-Program
-    Spec(name=X<T>, methods=[])
-    Deco(name=A, fields=[], bindings=[X])
-    Deco(name=B, fields=[], bindings=[X])
-    Deco(name=D, fields=[], bindings=[A, B])
-    FuncDecl(name=main, returnType=inferred)
-        body:

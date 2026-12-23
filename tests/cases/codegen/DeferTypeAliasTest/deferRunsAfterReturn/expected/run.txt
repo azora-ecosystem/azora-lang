@@ -1,7 +1,0 @@
-====== ir
-=== output
-work
-cleanup
-42
-
-

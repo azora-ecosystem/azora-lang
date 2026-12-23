@@ -1,8 +1,0 @@
-diagnostics:
-- AZ-SEM-0001 WARNING SEMANTIC main:41-47
-  Variable 'result' is never used
-  fix rename-unused-result QUICK_FIX MACHINE_APPLICABLE preferred - Rename unused 'result' to '_'
-  edit main main:41-47 "_" expects "result" version 7
-  tags UNNECESSARY
-  suppression Unused
-program true

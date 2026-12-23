@@ -1,6 +1,0 @@
-failure
-errors:
-- a 'for' used as a value must produce one: no iteration of the loop at line 2 ends in a value, so the answer could only ever be the 'else'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:26-29
-  a 'for' used as a value must produce one: no iteration of the loop at line 2 ends in a value, so the answer could only ever be the 'else'

@@ -1,4 +1,0 @@
-success
-wasm error:
-- WebAssembly cannot share Array<String, 1> as Array<Any> yet: its elements are 4 bytes apart where this code reads 8; generic code is not specialized for String (GENERICS_DIP §21.2)
-digest ast 86cb516cb08be4ea5d6e4dd6d109ad4c865cffc8f8e02557d5857ddd329f2cb6

@@ -166,7 +166,7 @@ std::string LlvmCodegen::emitVectorBinary(const IrExprBinary& expr) {
         emit("  " + tmp + " = xor i1 " + all + ", true");
         return tmp;
     }
-    if (expr.op == IrBinaryOp::SHL || expr.op == IrBinaryOp::SHR) {
+    if (isShift(expr.op)) {
         // Any lane's count outside the lane's width panics; unsigned, a negative count is one.
         std::string width = nextTmp();
         std::string bits = emitVectorSplat(str((long long)integerBitWidth(shape.element)), type);
@@ -188,6 +188,7 @@ std::string LlvmCodegen::emitVectorBinary(const IrExprBinary& expr) {
     case IrBinaryOp::BIT_XOR: inst = "xor"; break;
     case IrBinaryOp::SHL: inst = "shl"; break;
     case IrBinaryOp::SHR: inst = u ? "lshr" : "ashr"; break;
+    case IrBinaryOp::USHR: inst = "lshr"; break;
     default: fail(std::string("LLVM cannot apply ") + name(expr.op) + " to " + shape.name);
     }
     std::string tmp = nextTmp();

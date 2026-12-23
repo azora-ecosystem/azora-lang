@@ -1,9 +1,0 @@
-failure
-errors:
-- line 10: use of taken value 'res' - its ownership transferred at line 9; use 'res.clone()' instead when both owners need a value
-diagnostics:
-- AZ-OWN-0002 ERROR OWNERSHIP memory-main:230-233 "used here after transfer"
-  'res' is unavailable after ownership was transferred
-  related memory-main:213-216 ownership was transferred here
-  suggestion use 'lend' when the callee returns ownership
-  suggestion clone explicitly when two independent values are intended

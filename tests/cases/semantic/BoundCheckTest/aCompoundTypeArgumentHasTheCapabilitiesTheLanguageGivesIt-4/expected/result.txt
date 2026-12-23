@@ -1,6 +1,0 @@
-failure
-errors:
-- line 10: 'HashSet<(U, Int)>' does not satisfy its 'where' clause: 'T is Hash': (U, Int) does not implement Hash: 'U' is not declared to be Hash; add 'where U: Hash'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:270-275
-  'HashSet<(U, Int)>' does not satisfy its 'where' clause: 'T is Hash': (U, Int) does not implement Hash: 'U' is not declared to be Hash; add 'where U: Hash'

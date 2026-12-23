@@ -2,6 +2,10 @@
 # bundles under build/<release|debug|asan>/
 build/
 
+# What the compiler answers for each recorded case: tools/run-cases.sh --update
+# writes it. The cases themselves (input.az, options.txt, sources, libraries) are ours
+tests/cases/**/expected/
+
 # Azora build output: `azora build` writes .azora-build/ in a project,
 # packages land in .azora/, and the IR preview saves unsaved buffers as
 # .azora-preview-<name>.az beside their source

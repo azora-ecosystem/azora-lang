@@ -1,1 +1,0 @@
-(Failure IllegalStateException "case 'First' of enum 'Tag' carries a payload; write 'variant enum Tag { … }' for a tagged union, or 'enum Tag: Type { First(value) }' for a fixed value, at line 2")

@@ -1,0 +1,57 @@
+import std.io
+import std.traits::{Copy, Clone}
+
+pack Box<T> { var value: T }
+
+pack Bits derives (Copy, Clone) { var bits: Int }
+
+impl Bits {
+    oper>>> &.(count: Int): Bits = .(self.bits >>> count)
+    oper>>>= !.(count: Int) scope self.bits = self.bits >>> count
+}
+
+inline func high(x: Long): Long = x >>> 60
+inline func mix(x: Int): Int = (x ^ (x >>> 16)) * 7
+inline func low(x: Byte): Byte = x >>> 1
+
+func nested(b: Box<Box<Box<Int>>>): Int = b.value.value.value
+
+func main() {
+    var b: Byte = -7
+    var s: Short = -7
+    var i: Int = -7
+    var l: Long = -7
+    var c: Cent = -7
+    var ub: UByte = 249
+    var ui: UInt = 4294967289
+    var ul: ULong = 18446744073709551609
+    var n: Int = 2
+    println("${b >> n} ${b >>> n} ${b << n} ${b >>> 0}")
+    println("${s >> n} ${s >>> n} ${s << n} ${s >>> 0}")
+    println("${i >> n} ${i >>> n} ${i << n} ${i >>> 0} ${i >>> 31}")
+    println("${l >> n} ${l >>> n} ${l << n} ${l >>> 0} ${l >>> 63}")
+    println("${c >> n} ${c >>> 100} ${c << n} ${c >>> 0}")
+    println("${ub >>> n} ${ui >>> n} ${ul >>> n}")
+    var long: Long = 3
+    println("${i >>> long} ${b >> long} ${l >>> n} ${1 << long}")
+    i >>>= 28
+    println(i)
+    l >>>= long
+    println(l)
+    var k = Bits(-1)
+    println((k >>> 30).bits)
+    k >>>= 24
+    println(k.bits)
+    fin a: Long = high(-1)
+    inline fin m = mix(-12345)
+    println("$a $m ${mix(i - 12345)} ${low(-2)}")
+    inline fin flag = 1 << 5
+    println(flag)
+    println(-1 >>> 28 + 1)
+    println(nested(Box(Box(Box(41)))) + 1)
+    var many: Array<Array<Array<Int>>> = [[[1, 2], [3]]]
+    println(many[0][0].size)
+    println(if 9 >> 1 > 3 then "yes" else "no")
+    var wide: Long = 1
+    println("${wide << 40 >>> 38}")
+}

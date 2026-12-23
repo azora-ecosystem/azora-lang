@@ -1,0 +1,19 @@
+module pkg.use
+
+import std.time::{Duration}
+import pkg.base
+
+pack Plan {
+    var pace: Pace = .Always
+}
+
+func secs(d: Duration&): Double = d.seconds as Double
+
+impl Plan {
+    func !.wait(): Double {
+        return when self.pace {
+            .Always -> 0
+            .Every(d) -> secs(d)
+        }
+    }
+}

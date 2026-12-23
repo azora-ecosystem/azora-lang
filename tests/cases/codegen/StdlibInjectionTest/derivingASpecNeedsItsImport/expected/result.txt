@@ -1,9 +1,0 @@
-failure
-errors:
-- line 1: undefined spec or decorator 'Equal' - 'Equal' is provided by 'std.traits': add 'import std.traits::Equal'
-diagnostics:
-- AZ-SYM-0001 ERROR SYMBOLS memory-main:19-24 "not imported here"
-  undefined spec or decorator 'Equal' - 'Equal' is provided by 'std.traits': add 'import std.traits::Equal'
-  symbol Equal SPEC_OR_DECORATOR provider std.traits
-  fix import-std.traits-Equal QUICK_FIX MACHINE_APPLICABLE preferred - Import 'Equal' from 'std.traits'
-  edit memory-main memory-main:0-0 "import std.traits::Equal\n\n" expects "" version -

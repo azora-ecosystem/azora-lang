@@ -1,6 +1,0 @@
-Program
-    FuncDecl(name=outer__inner__abs, returnType=Explicit(ref=Int))
-        Param(name=x, type=Int)
-        body:
-            Return
-                Identifier(x)

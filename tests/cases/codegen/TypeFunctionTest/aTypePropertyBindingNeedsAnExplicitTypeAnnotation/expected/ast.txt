@@ -1,1 +1,0 @@
-(Failure IllegalStateException "The binding 'result' needs an explicit ': Type' annotation at line 2")

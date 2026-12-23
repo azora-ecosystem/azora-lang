@@ -1,0 +1,23 @@
+module sample
+
+import std.io
+import std.container.array
+spec Source {
+    func &.strength(code: Int): Double
+    prop &.name: String
+}
+pack Reader { var sum: Double = 0.0, var from: Source? = null }
+impl Reader {
+    func !.read(source: Source&) {
+        self.sum += source.strength(2)
+        println(source.name)
+    }
+    func !.all(sources: Array<Source>&) {
+        for each in sources then self.read(each)
+    }
+}
+func main() {
+    var reader: Reader = .()
+    reader.all([])
+    println("${reader.sum} ${reader.from == null}")
+}

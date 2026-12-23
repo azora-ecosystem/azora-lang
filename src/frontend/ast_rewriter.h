@@ -69,4 +69,22 @@ struct AstRewriter {
     std::vector<Param> params(const std::vector<Param>& items);
 };
 
+/** [t] with every `Self` in it [target]. */
+TypeRef selfTo(Arena& arena, const TypeRef& t, TypeRefNamed* target);
+
+/**
+ * [decl], a member that belongs to its type rather than to a value of it, with
+ * `Self` written out everywhere: it leaves the implementation, so nothing
+ * around it says what `Self` is. A generic type's `Self` is it applied to
+ * [typeParams], the implementation's parameters.
+ */
+FuncDecl bindStaticSelf(Arena& arena, const FuncDecl& decl, const std::string& typeName, const std::vector<std::string>& typeParams);
+
+/**
+ * `Self::name` in the body of a member of [typeName], which a value of the type
+ * is given to: the member of the type it says. `Self` standing alone stays, for
+ * the type it names comes with the value's arguments.
+ */
+FuncDecl bindStaticNames(Arena& arena, const FuncDecl& decl, const std::string& typeName);
+
 }  // namespace azora

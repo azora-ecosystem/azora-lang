@@ -1,6 +1,0 @@
-failure
-errors:
-- line 8: cannot assign to immutable field 'x' of struct Point
-diagnostics:
-- AZ-CMP-9000 ERROR TYPES memory-main:103-104
-  cannot assign to immutable field 'x' of struct Point

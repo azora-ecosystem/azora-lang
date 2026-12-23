@@ -1,7 +1,0 @@
-pack User {
-    name: String
-    password: String
-}
-
-func main(): Unit {
-}

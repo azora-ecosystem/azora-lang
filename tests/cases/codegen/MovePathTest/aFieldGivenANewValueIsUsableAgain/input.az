@@ -1,0 +1,12 @@
+module sample
+
+import std.io
+pack Name { var text: String }
+pack Both { var left: Name, var right: Name }
+func show(name: Name) { println(name.text) }
+func main() {
+    var both: Both = .(.("l"), .("r"))
+    show(take both.left)
+    both.left = .("again")
+    println(both.left.text)
+}

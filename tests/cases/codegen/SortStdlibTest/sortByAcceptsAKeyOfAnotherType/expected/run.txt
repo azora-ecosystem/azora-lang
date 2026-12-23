@@ -1,6 +1,0 @@
-====== ir
-=== output
-bob cy ann 
-ann bob cy 
-
-

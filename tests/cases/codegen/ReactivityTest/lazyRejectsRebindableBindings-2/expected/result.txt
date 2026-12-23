@@ -1,6 +1,0 @@
-failure
-errors:
-- 'lazy' requires 'fin' or 'let' at line 1; a rebindable lazy name has ambiguous initialization semantics
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:14-18
-  'lazy' requires 'fin' or 'let' at line 1; a rebindable lazy name has ambiguous initialization semantics

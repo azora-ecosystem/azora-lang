@@ -1,2 +1,0 @@
-Program
-    Wrap(name=AppGraph, registrations=[Repository(1 args), LoginViewModel(1 args), ProfileViewModel(1 args)])

@@ -1793,6 +1793,15 @@ ordinary generic packs erase must not remain if ordinary packs store `T` inline.
 > being freed as the wrong type. No program observes the field or the
 > parameter (§21.1).
 >
+> **A function that computes with a `T` is copied for its types (2026-12-20).**
+> `a + b`, `a < b` or `-a` on values of a type parameter needs to know what the
+> slot holds. A function whose body does so - or that hands its `T` to one that
+> does - is called through a copy of it made for the types of the call, checked
+> as the function one would have written for them. The one erased body stays for
+> code that only moves its values about. What belongs to a type, `T::name()`, is
+> found where the type is written or in an `inline func`; an ordinary generic
+> function does not find it yet.
+>
 > **Equality goes through the same descriptor (2026-12-16).** `a == b`, `!=`
 > and a `when` pattern on a `T` no bound says is `Equal` compare as the
 > concrete type's own `==` does, through `__witness_same`. A type with nothing

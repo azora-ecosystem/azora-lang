@@ -1,6 +1,0 @@
-Program
-    FuncDecl(name=findIndex, returnType=Explicit(ref=T))
-        Param(name=value, type=T)
-        body:
-            Return
-                Identifier(value)

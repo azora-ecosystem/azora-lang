@@ -1,6 +1,0 @@
-====== ir
-=== output
-plain 7
-react 8
-
-

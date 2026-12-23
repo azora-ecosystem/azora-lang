@@ -1,7 +1,0 @@
-====== ir
-=== output
-ok0
-ok1
-ok2
-
-

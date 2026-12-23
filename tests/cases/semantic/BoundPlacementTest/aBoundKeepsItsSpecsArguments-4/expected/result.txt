@@ -1,6 +1,0 @@
-failure
-errors:
-- line 12: 'twice' does not satisfy its 'where' clause here: 'T is Shape': Text does not implement Shape
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:460-465
-  'twice' does not satisfy its 'where' clause here: 'T is Shape': Text does not implement Shape

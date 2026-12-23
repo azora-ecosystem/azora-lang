@@ -1,1 +1,0 @@
-(Failure IllegalStateException "A 'solo pack' holds fields; put its members in 'impl Config { … }' at line 2")

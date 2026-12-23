@@ -1,9 +1,0 @@
-success
-warnings:
-- warning: [DEBUG] in main
-diagnostics:
-- AZ-CMP-9000 WARNING SEMANTIC memory-main:0-13
-  [DEBUG] in main
-digest ast 6a9918c5d69e5bacdf32ce909c46dcf98774064c7edc8943d9a9247e05397ca6
-digest wasm-host 5ba5c0cea6fdf7faf74fe39d014141d8b304cde2ddbf25e24529569ef0e6a37a
-digest wasm-binary 4e1f29ea7e4b3e5914bc0834d995595cb3c8dfc968527128b11d94a64ca26390

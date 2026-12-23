@@ -1,7 +1,0 @@
-====== ir
-=== output
-true
-hi
-42
-
-

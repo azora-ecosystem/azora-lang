@@ -1,9 +1,0 @@
-failure
-errors:
-- line 5: undefined function 'Rows' - 'Rows' is provided by 'lib.seq': add 'import lib.seq::Rows'
-diagnostics:
-- AZ-SYM-0001 ERROR SYMBOLS memory-main:141-145 "not imported here"
-  undefined function 'Rows' - 'Rows' is provided by 'lib.seq': add 'import lib.seq::Rows'
-  symbol Rows FUNCTION provider lib.seq
-  fix import-lib.seq-Rows QUICK_FIX MACHINE_APPLICABLE preferred - Import 'Rows' from 'lib.seq'
-  edit memory-main memory-main:0-28 "import lib.seq::{Seq, Table, Rows}" expects "import lib.seq::{Seq, Table}" version -

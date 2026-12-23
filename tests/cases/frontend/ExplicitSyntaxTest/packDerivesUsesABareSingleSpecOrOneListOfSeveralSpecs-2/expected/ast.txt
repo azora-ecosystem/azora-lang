@@ -1,1 +1,0 @@
-(Failure IllegalStateException "Use one derives clause containing all specs: 'pack NavOwnerId derives (Spec, Other)' at line 1")

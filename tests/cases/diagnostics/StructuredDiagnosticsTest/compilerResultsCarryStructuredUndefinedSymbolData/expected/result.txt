@@ -1,7 +1,0 @@
-failure
-errors:
-- line 1: undefined function 'missing'
-diagnostics:
-- AZ-SYM-0001 ERROR SYMBOLS memory-main:14-21 "not found here"
-  undefined function 'missing'
-  symbol missing FUNCTION provider -

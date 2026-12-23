@@ -6,6 +6,7 @@
 #include "base/text.h"
 #include "ir/mangling.h"
 #include "semantic/comparison_dispatch.h"
+#include "semantic/member_types.h"
 #include "semantic/optional_narrowing.h"
 #include "semantic/program_passes.h"
 
@@ -34,8 +35,8 @@ IrFunction IrGenerator::lowerMethodInternal(const std::string& typeName, const F
     std::optional<std::string> previousOwner = currentTraceOwner;
     currentTraceOwner = mangled;
     knownEnumValues.clear();
-    OrderedMap<std::string, IrType> savedLocalTypes = localTypes;
-    localTypes = {};
+    OrderedSet<std::string> savedLocalNames = localNames;
+    localNames = {};
     table.pushScope();
     pushNameScope();
     OrderedSet<std::string> savedReactiveNames = reactiveNames;
@@ -137,7 +138,7 @@ IrFunction IrGenerator::lowerMethodInternal(const std::string& typeName, const F
             OrderedSet<std::string> savedReactiveNames;
             OrderedMap<std::string, OrderedSet<std::string>> savedLazyDependencies;
             std::optional<std::string> previousOwner;
-            OrderedMap<std::string, IrType> savedLocalTypes;
+            OrderedSet<std::string> savedLocalNames;
             ~Restore() {
                 self.reactiveNames = std::move(savedReactiveNames);
                 self.lazyReactiveDependencies = std::move(savedLazyDependencies);
@@ -145,9 +146,9 @@ IrFunction IrGenerator::lowerMethodInternal(const std::string& typeName, const F
                 self.popNameScope();
                 self.table.popScope();
                 self.currentTraceOwner = previousOwner;
-                self.localTypes = std::move(savedLocalTypes);
+                self.localNames = std::move(savedLocalNames);
             }
-        } restore{*this, savedReactiveNames, savedLazyDependencies, previousOwner, savedLocalTypes};
+        } restore{*this, savedReactiveNames, savedLazyDependencies, previousOwner, savedLocalNames};
         // A precompiled member keeps its signature and leaves its code to the package interface.
         if (!method.precompiled) {
             OrderedSet<std::string> typeParams;
@@ -188,6 +189,9 @@ IrFunction IrGenerator::lowerMethodInternal(const std::string& typeName, const F
     out.exclusiveParams = symbol->exclusiveParams;
     // A lent parameter is written in the caller's place, as an exclusive borrow is.
     for (int32_t i : symbol->returnedParams) out.exclusiveParams.add(i);
+    std::vector<IrType> paramTypes;
+    for (const IrParam& p : out.params) paramTypes.push_back(p.second);
+    out.placeParams = placesAmong(paramTypes, out.exclusiveParams);
     out.variadicParam = variadicIndex(method.params, symbol->params);
     out.isPrecompiled = method.precompiled;
     return out;
@@ -323,7 +327,7 @@ bool IrGenerator::ownsBinding(const TypeAnnotation& annotation, const Expr& sour
     // `V.Empty` reads like a member but builds a value, which the binding owns.
     bool built = (loweredCall && loweredCall->name == "__isolated") || is<IrExprStructCtor>(lowered);
     if ((is<ExprMember>(source) || is<ExprIndex>(source) || is<ExprDeref>(source)) && !built) return false;
-    if (is<IrExprVar>(lowered) || is<IrExprMember>(lowered) || is<IrExprIndex>(lowered)) return false;
+    if (is<IrExprVar>(lowered) || is<IrExprMember>(lowered) || is<IrExprIndex>(lowered) || is<IrExprTupleAccess>(lowered)) return false;
     if (loweredCall && loweredCall->name == "__deref") return false;
     // `inject T` answers the program's one instance; a binding only names it.
     if (loweredCall && loweredCall->name == "__inject") return false;
@@ -337,18 +341,26 @@ bool IrGenerator::ownsBinding(const TypeAnnotation& annotation, const Expr& sour
         }
     }
     IrType type = typeOf(lowered);
+    if (irIs<IrTypePointer>(type)) {
+        return loweredCall && (loweredCall->name == "__alloc" || loweredCall->name == "__allocBuffer" || loweredCall->name == "__take");
+    }
+    return hasOwner(type);
+}
+
+/** Whether a value of [type] is a block which one place owns, and frees. */
+bool IrGenerator::hasOwner(const IrType& type) {
     switch (type.kind()) {
         case IrTypeKind::Named: {
             const std::string& name = irCast<IrTypeNamed>(type).name;
             const StructType* st = table.lookupStruct(name);
             return (st && !st->isBridge) || table.lookupSpec(name) || table.lookupSlot(name);
         }
-        case IrTypeKind::Pointer:
-            return loweredCall && (loweredCall->name == "__alloc" || loweredCall->name == "__allocBuffer" || loweredCall->name == "__take");
         case IrTypeKind::Array:
         case IrTypeKind::Function:
             return true;
+        case IrTypeKind::Tuple: return table.conformsTo("Int", "Copy");
         case IrTypeKind::Nullable: {
+            if (irIs<IrTypeTuple>(irCast<IrTypeNullable>(type).inner)) return table.conformsTo("Int", "Copy");
             const IrTypeNamed* inner = irAs<IrTypeNamed>(irCast<IrTypeNullable>(type).inner);
             if (!inner) return false;
             const StructType* st = table.lookupStruct(inner->name);
@@ -357,6 +369,48 @@ bool IrGenerator::ownsBinding(const TypeAnnotation& annotation, const Expr& sour
         default:
             return false;
     }
+}
+
+/** Whether part [part] of a tuple declared [ref] is a borrow, or a tuple with one in it: what it shows is someone else's. */
+bool IrGenerator::lendsTuplePart(const TypeRef& ref, size_t part) {
+    if (!ref) return false;
+    if (const TypeRefFailable* failable = as<TypeRefFailable>(ref)) return lendsTuplePart(failable->ok, part);
+    const TypeRefTuple* tuple = as<TypeRefTuple>(ref);
+    if (!tuple || part >= tuple->elements.size()) return false;
+    const TypeRef& held = tuple->elements[part];
+    if (borrowedRef(held)) return true;
+    const TypeRefTuple* inner = as<TypeRefTuple>(held);
+    for (size_t i = 0; inner && i < inner->elements.size(); i++) {
+        if (lendsTuplePart(held, i)) return true;
+    }
+    return false;
+}
+
+/**
+ * The parts of [lowered], a tuple a pattern takes apart, that the pattern's
+ * bindings take over: those the tuple owns. One declared a borrow (`(T&, Int)`)
+ * and one written as a place nobody took it from stay where they are.
+ */
+std::vector<bool> IrGenerator::takenParts(const Expr& source, const IrExpr& lowered) {
+    IrType type = typeOf(lowered);
+    const IrTypeTuple* tuple = irAs<IrTypeTuple>(type);
+    if (!tuple) return {};
+    TypeRef declared;
+    if (const ExprCall* c = as<ExprCall>(source)) {
+        const FunctionSymbol* f = table.lookupFunction(c->callee);
+        if (f) declared = f->returnTypeRef;
+    } else if (const ExprMethodCall* c = as<ExprMethodCall>(source)) {
+        declared = memberRefOf(c->target, c->name);
+    }
+    const IrExprTupleLit* literal = as<IrExprTupleLit>(lowered);
+    std::vector<bool> taken;
+    for (size_t i = 0; i < tuple->elements.size(); i++) {
+        const IrType& part = tuple->elements[i];
+        bool lent = lendsTuplePart(declared, i);
+        if (literal && leavesPlace(literal->elements[i]) && !copiedByValue(part)) lent = true;
+        taken.push_back(!lent && (hasOwner(part) || irIs<IrTypeAny>(part)));
+    }
+    return taken;
 }
 
 /** Whether returning [value] would hand the caller something this function does not own. */
@@ -386,6 +440,7 @@ bool IrGenerator::leavesPlace(const IrExpr& expr) {
         case IrExprKind::Var:
         case IrExprKind::Member:
         case IrExprKind::Index:
+        case IrExprKind::TupleAccess:
             return true;
         case IrExprKind::IfExpr: return leavesPlace(cast<IrExprIfExpr>(expr).thenExpr) || leavesPlace(cast<IrExprIfExpr>(expr).elseExpr);
         case IrExprKind::Call: return cast<IrExprCall>(expr).name == "__deref" || borrowsResult(expr);
@@ -464,8 +519,10 @@ IrExpr IrGenerator::withImplicitCopy(const Expr& source, const IrExpr& lowered) 
     }
     // A place is someone else's value, and so is what a call lends (`view()`
     // of `func view(): Box&`): a new owner gets a copy of either.
-    bool place = is<ExprIdentifier>(source) || is<ExprMember>(source) || is<ExprIndex>(source) || is<ExprDeref>(source);
+    bool place = is<ExprIdentifier>(source) || is<ExprMember>(source) || is<ExprIndex>(source) || is<ExprDeref>(source) || is<ExprTupleAccess>(source);
     if (!place && !lentResult(lowered) && !lendsResult(source)) return lowered;
+    // `Shape.Dot` reads as a member, and builds the value; a part a pattern moved out is already its own.
+    if (is<IrExprStructCtor>(lowered) || (is<IrExprCall>(lowered) && cast<IrExprCall>(lowered).name == "__take")) return lowered;
     IrType type = typeOf(lowered);
     if (irIs<IrTypeFunction>(type)) return call("__isolated", {lowered}, type);
     // A value of a type parameter is an erased slot; the copy is the concrete type's clone, through the descriptor.
@@ -477,6 +534,7 @@ IrExpr IrGenerator::withImplicitCopy(const Expr& source, const IrExpr& lowered) 
             return witnessCall("__witness_clone", {*descriptor, lowered}, type);
         }
     }
+    if (irIs<IrTypeTuple>(type) || irIs<IrTypeNullable>(type)) return copiedByValue(type) ? call("__isolated", {lowered}, type) : lowered;
     const IrTypeNamed* n = irAs<IrTypeNamed>(type);
     if (!n) return lowered;
     if (table.lookupEnum(n->name) || table.lookupFail(n->name)) return lowered;
@@ -502,12 +560,15 @@ IrStmt IrGenerator::inPlaceCompound(const std::optional<TokenType>& compoundOp, 
     if (!mangled) return IrStmt{};
     const FunctionSymbol* func = table.lookupFunction(*mangled);
     if (!func) return IrStmt{};
-    return make(arena, IrStmtExprStmt{call(*mangled, {receiver, operandAt(operand, *func)}, func->returnType)});
+    return make(arena, IrStmtExprStmt{call(*mangled, {receiver, operandAt(operand, *n, *func)}, func->returnType)});
 }
 
 /** An operator's operand read at the type its member declares, when it is an untyped literal at its default width. */
-IrExpr IrGenerator::operandAt(const IrExpr& operand, const FunctionSymbol& func) {
+IrExpr IrGenerator::operandAt(const IrExpr& operand, const IrTypeNamed& receiver, const FunctionSymbol& func) {
     if (func.params.size() < 2) return operand;
+    // The operator's parameter reads the receiver's arguments: `bag += null` on a `Bag<Int?>`.
+    IrType bound = instantiateMember(arena, table, receiver, func).params[1].second;
+    if (irIs<IrTypeAny>(func.params[1].second)) return seenAsBound(coerceToFloat(operand, bound), func.params[1].second, bound);
     const IrType& wanted = func.params[1].second;
     IrType have = typeOf(operand);
     if (irEquals(wanted, have) || !IrTypes::isNumeric(wanted) || !IrTypes::isNumeric(have)) return operand;
@@ -528,6 +589,7 @@ std::optional<std::string> IrGenerator::compoundAssignName(TokenType op) {
         case TokenType::CARET: return std::string("oper^=");
         case TokenType::SHIFT_LEFT: return std::string("oper<<=");
         case TokenType::SHIFT_RIGHT: return std::string("oper>>=");
+        case TokenType::SHIFT_RIGHT_UNSIGNED: return std::string("oper>>>=");
         default: return std::nullopt;
     }
 }
@@ -535,8 +597,9 @@ std::optional<std::string> IrGenerator::compoundAssignName(TokenType op) {
 /**
  * `for x in xs` over an `Indexed` collection: by position. The collection is
  * evaluated once; `xs.size` is read before every row, and the row is `xs.get(i)`.
+ * One made for the loop ([owned]) goes with it.
  */
-IrStmt IrGenerator::lowerIndexedWalk(const StmtFor& stmt, const IrExpr& iterable, const IrType& element) {
+IrStmt IrGenerator::lowerIndexedWalk(const StmtFor& stmt, const IrExpr& iterable, const IrType& element, bool owned) {
     int32_t line = stmt.line;
     int32_t column = stmt.column;
     table.pushScope();
@@ -575,7 +638,7 @@ IrStmt IrGenerator::lowerIndexedWalk(const StmtFor& stmt, const IrExpr& iterable
     getCall.line = line;
     getCall.column = column;
     IrExpr read = lowerExpr(make(arena, std::move(getCall)));
-    std::string row = registerLocal(stmt.name, element);
+    std::string row = registerLocal(stmt.name);
     {
         VariableSymbol v;
         v.name = stmt.name;
@@ -585,7 +648,7 @@ IrStmt IrGenerator::lowerIndexedWalk(const StmtFor& stmt, const IrExpr& iterable
     }
     std::optional<std::string> index;
     if (stmt.indexName) {
-        index = registerLocal(*stmt.indexName, IrTypes::intType());
+        index = registerLocal(*stmt.indexName);
         VariableSymbol v;
         v.name = *stmt.indexName;
         v.type = IrTypes::intType();
@@ -602,7 +665,7 @@ IrStmt IrGenerator::lowerIndexedWalk(const StmtFor& stmt, const IrExpr& iterable
     loopBody.insert(loopBody.end(), body.begin(), body.end());
     loopBody.push_back(advance);
     std::vector<IrStmt> scope{
-        make(arena, IrStmtFinDecl{collection, iterableType, iterable}),
+        make(arena, IrStmtFinDecl{collection, iterableType, iterable, std::nullopt, false, owned}),
         make(arena, IrStmtVarDecl{position, IrTypes::intType(), make(arena, IrExprIntLiteral{0}), std::nullopt, true}),
         make(arena, IrStmtWhile{make(arena, IrExprBinary{at, IrBinaryOp::LT, size, IrTypes::boolean()}), std::move(loopBody), stmt.label}),
     };

@@ -200,14 +200,28 @@ IrType TypeResolver::resolveExprInner(const Expr& expr) {
             if (!irEquals(conditionType, IrTypes::boolean())) {
                 errors.push_back("line " + str(branch.line) + ": if condition must be Bool, got " + toString(conditionType));
             }
-            IrType t1 = narrowing(branch.condition, true, [&] { return resolveExpr(branch.thenExpr); });
+            // Only one of the two is worked out: each may give away what the other does, or reads.
+            IrType t1;
+            Branch first = narrowing(branch.condition, true,
+                                     [&] { return inBranch([&] { t1 = resolveExpr(branch.thenExpr); }, table.scopeDepth()); });
             if (!t1) return IrType{};
-            IrType t2 = narrowing(branch.condition, false, [&] { return resolveExpr(branch.elseExpr); });
+            IrType t2;
+            Branch second = narrowing(branch.condition, false,
+                                      [&] { return inBranch([&] { t2 = resolveExpr(branch.elseExpr); }, table.scopeDepth()); });
             if (!t2) return IrType{};
+            goOnFrom({first, second}, true);
             // A literal branch states no width: it reads at the other branch's,
-            // so `if first { 0.0 } else { distance }` is a Double.
+            // so `if first { 0 } else { distance }` is a Double.
             IrType then = literalAdopting(branch.thenExpr, t1, t2);
             IrType otherwise = literalAdopting(branch.elseExpr, t2, t1);
+            // `fin limit: Long? = if n > 0 then 5 else null`: a literal is read at what the optional holds.
+            if (auto found = expectedBranchTypes.find(&branch); found != expectedBranchTypes.end()) {
+                const IrTypeNullable* optional = irAs<IrTypeNullable>(found->second);
+                if (optional && IrTypes::isNumeric(optional->inner)) {
+                    then = adoptLiteralType(branch.thenExpr, then, optional->inner);
+                    otherwise = adoptLiteralType(branch.elseExpr, otherwise, optional->inner);
+                }
+            }
             return joinBranches(branch, then, otherwise);
         }
         case ExprKind::NamedArg: return resolveExpr(cast<ExprNamedArg>(expr).value);
@@ -258,7 +272,7 @@ IrType TypeResolver::resolveExprInner(const Expr& expr) {
                 return IrType{};
             }
             IrType target = resolveDeclaredType(c.targetType);
-            if (!enumCastAllowed(c, source, target)) return IrType{};
+            if (!enumCastAllowed(c, source, target) || !packCastAllowed(c, source, target)) return IrType{};
             // `as*` between numbers and vectors reads the same bits as another type, so the sizes must agree.
             auto readsBits = [](const IrType& t) { return IrTypes::isNumeric(t) || irIs<IrTypeChar>(t) || irIs<IrTypeVector>(t); };
             if (c.kind == CastKind::REINTERPRET && readsBits(source) && readsBits(target)) {
@@ -370,7 +384,7 @@ IrType TypeResolver::resolveIdentifier(const ExprIdentifier& expr) {
     checkCapture(expr.name, expr.line);
     const VariableSymbol* found = table.lookupVariable(expr.name);
     if (!found) {
-        if (std::optional<std::string> aliased = throughTypeAlias(expr.name)) found = table.lookupVariable(*aliased);
+        if (std::optional<std::string> aliased = table.throughTypeAlias(expr.name)) found = table.lookupVariable(*aliased);
     }
     // `using self { purge (keys, values) }` names its receiver once and reaches
     // into it for the rest of the form - that is the whole point of `using`,
@@ -393,6 +407,7 @@ IrType TypeResolver::resolveIdentifier(const ExprIdentifier& expr) {
         }
     }
     const VariableSymbol* sym = openedMember ? nullptr : found;
+    if (sym && table.isGlobalOnly(expr.name) && !requireTestCaller(expr.name, expr.line)) return IrType{};
     if (!sym) {
         // Otherwise a bare name inside a member resolves to parameters and
         // locals only. A field belongs to the receiver, and reading it as
@@ -404,6 +419,10 @@ IrType TypeResolver::resolveIdentifier(const ExprIdentifier& expr) {
             receiverField = structType ? structType->field(expr.name) : nullptr;
         }
         if (openedMember) return openedMember->type;
+        // `Vec3f::zero`: a receiver-free property is read by its name.
+        if (const FunctionSymbol* property = staticPropertyRead(expr.name)) {
+            return resolveExpr(make(arena, ExprCall{property->name, {}, expr.line, expr.column, expr.length}));
+        }
         // Unit is both a type and the single value
         // inhabiting it. It needs no declaration in the value table: the
         // compiler supplies the singleton.
@@ -424,6 +443,12 @@ IrType TypeResolver::resolveIdentifier(const ExprIdentifier& expr) {
         return irCast<IrTypeNullable>(sym->type).inner;
     }
     return sym->type;
+}
+
+const FunctionSymbol* TypeResolver::staticPropertyRead(const std::string& name) {
+    if (const FunctionSymbol* property = table.staticProperty(name)) return property;
+    std::optional<std::string> aliased = table.throughTypeAlias(name);
+    return aliased ? table.staticProperty(*aliased) : nullptr;
 }
 
 IrType TypeResolver::resolveUpperScopeAccess(const ExprUpperScopeAccess& expr) {
@@ -460,11 +485,18 @@ IrType TypeResolver::resolveUnary(const ExprUnary& expr) {
         }
     }
     if (irIs<IrTypeVector>(operandType)) return resolveVectorUnary(expr.op, operandType, expr.line);
+    if (irIs<IrTypeAny>(operandType)) noteComputed();
     switch (expr.op) {
         case TokenType::MINUS:
             // Any (an erased generic T) negates at runtime.
             if (!IrTypes::isNumeric(operandType) && !irEquals(operandType, IrTypes::any())) {
                 errors.push_back("line " + str(expr.line) + ": cannot negate " + toString(operandType));
+                return IrType{};
+            }
+            return operandType;
+        case TokenType::PLUS:
+            if (!IrTypes::isNumeric(operandType) && !irEquals(operandType, IrTypes::any())) {
+                errors.push_back("line " + str(expr.line) + ": unary '+' requires a number, got " + toString(operandType));
                 return IrType{};
             }
             return operandType;
@@ -497,6 +529,7 @@ IrType TypeResolver::resolveIncDec(const ExprIncDec& expr) {
         errors.push_back("line " + str(expr.line) + ": " + tokenTypeName(expr.op) + " requires a numeric target, got " + toString(targetType));
         return IrType{};
     }
+    if (irIs<IrTypeAny>(targetType)) noteComputed();
     const ExprIdentifier* target = as<ExprIdentifier>(expr.target);
     const VariableSymbol* incremented = target ? table.lookupVariable(target->name) : nullptr;
     if (incremented && incremented->loopVariable) {
@@ -584,6 +617,7 @@ IrType TypeResolver::resolveBinary(const Expr& whole) {
         // create the ambiguous `.A == .B`.
         seedExpectedValue(expr.left, rightType);
     }
+    noteRealOverWholes(whole, leftType, rightType);
     IrType leftAt = adoptLiteralType(expr.left, leftType, laneOrSelf(rightType));
     IrType rightAt = adoptLiteralType(expr.right, rightType, laneOrSelf(leftType));
     return resolveBinaryType(expr.op, leftAt, rightAt, expr.line, expr.right, expr.left);

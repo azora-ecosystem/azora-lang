@@ -1,7 +1,0 @@
-Program
-    Pack(name=Cent, fields=[])
-    Pack(name=UCent, fields=[])
-    Impl(type=Cent, methods=[])
-    Impl(type=UCent, methods=[])
-    FuncDecl(name=main, returnType=inferred)
-        body:

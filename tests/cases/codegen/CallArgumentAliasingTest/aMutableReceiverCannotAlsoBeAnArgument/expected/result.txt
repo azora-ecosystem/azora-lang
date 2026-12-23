@@ -1,6 +1,0 @@
-failure
-errors:
-- line 7: cannot pass 'box' as the receiver and 'box' to 'source' of 'takeFrom' in one call - the receiver borrows 'box' mutably, and a mutable borrow must be exclusive for its lifetime; pass one of them a value of its own
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:134-137
-  cannot pass 'box' as the receiver and 'box' to 'source' of 'takeFrom' in one call - the receiver borrows 'box' mutably, and a mutable borrow must be exclusive for its lifetime; pass one of them a value of its own

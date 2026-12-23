@@ -1,0 +1,14 @@
+module sample
+import std.io
+pack Rows { var top: Int = 3 }
+impl Rows {
+    func !.each(body: inline (Int, Int) -> Unit) { for i: Int in 0..<self.top then body(slow(i), i) }
+}
+func slow(n: Int): Int {
+    println("slow ${n}")
+    return n * 2
+}
+func main() {
+    var rows = Rows()
+    rows.each { a, b -> println("${a} ${a} ${b}") }
+}

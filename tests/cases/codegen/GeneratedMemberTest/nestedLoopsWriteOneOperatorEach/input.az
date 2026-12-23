@@ -1,0 +1,27 @@
+module sample
+
+import std.io
+
+pack Pair<T> where T is Number {
+    var x: T = 0
+    var y: T = 0
+}
+
+inline for op in ["+", "-", "*"] {
+    inline for Ty in [Int, Double] {
+        oper$op Ty&.(rhs: Pair<Ty>&): Pair<Ty> = .(self $op rhs.x, self $op rhs.y)
+    }
+}
+
+impl Pair<T> {
+    inline for [name, x, y] in [["right", "up"], [1, 0], [0, 1]] {
+        prop $name: Self = .(x, y)
+    }
+}
+
+func main() {
+    fin a: Pair<Int> = .(1, 2)
+    fin b: Pair<Double> = .(1.5, 2.5)
+    println("${(10 + a).x} ${(10 - a).y} ${(10 * a).y} ${(1.0 + b).x} ${(1.0 - b).y} ${(2.0 * b).y}")
+    println("${Pair<Int>::right.x} ${Pair<Int>::up.y} ${Pair<Double>::up.x}")
+}

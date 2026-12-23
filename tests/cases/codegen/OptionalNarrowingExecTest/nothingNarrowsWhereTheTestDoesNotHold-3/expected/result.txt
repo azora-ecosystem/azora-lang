@@ -1,6 +1,0 @@
-failure
-errors:
-- line 9: arg 1 of 'twice': expected Int, got Int?
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:210-215
-  arg 1 of 'twice': expected Int, got Int?

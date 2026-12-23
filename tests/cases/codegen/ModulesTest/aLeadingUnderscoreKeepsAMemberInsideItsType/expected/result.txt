@@ -1,6 +1,0 @@
-failure
-errors:
-- line 6: cannot access private field '_cache' of Body - the leading underscore keeps the member inside the type and module that declare Body
-diagnostics:
-- AZ-CMP-9000 ERROR MODULE_LOADING memory-main:82-88
-  cannot access private field '_cache' of Body - the leading underscore keeps the member inside the type and module that declare Body

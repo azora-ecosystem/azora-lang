@@ -1,6 +1,0 @@
-Program
-    FuncDecl(name=f, returnType=inferred)
-        body:
-            ExprStmt
-                PrefixIncDec(op=MINUS_MINUS)
-                    Identifier(x)

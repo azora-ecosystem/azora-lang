@@ -1,0 +1,54 @@
+module sample
+
+import std.io
+import std.math
+pack P { var x: Double = 0 }
+func half(d: Double): Double = d / 2.0
+func third(n: Int): Double = n / 3.0
+func maybe(n: Int): Double? = if n > 0 then n * 0.1 else null
+func pick(n: Int, d: Double): Double = if n > 2 then n * 0.1 else d
+func main() {
+    fin n = 3
+    fin long: Long = 16777217
+    fin a: Double = n * 40.1
+    fin b: Double = 1.0 / n
+    println("${a} ${b} ${half(1.0 / n)} ${third(n)} ${maybe(n) ?? 0.0} ${pick(n, 2.0)}")
+    var p: P = .(40.0 + n * 40.1)
+    p.x += n * 0.1
+    println(p.x)
+    p.x = -(n * 0.1) + (if n > 2 then n * 0.7 else 0.1) * 2
+    println(p.x)
+    println(a + n * 0.1)
+    println(0.1 * n + a)
+    println(sqrt(n * 0.1))
+    fin list: Array<Double> = [n * 0.1, 0.2, 1.0 / n]
+    println("${list[0]} ${list[1]} ${list[2]}")
+    fin loose = n * 0.1
+    println(loose)
+    fin exact: Double = long * 1.0
+    fin cut = a * 0 + (long as Float) * 1.0
+    println("${exact as Long} ${cut as Long}")
+    println(max(n * 0.1, a))
+    for i: Int in 0..<2 then println(half(i * 0.1 + 0.05))
+    var sum: Double = 0
+    for i: Int in 1..3 then sum += 1.0 / i
+    println(sum)
+    more(n, 0.1, 0.1)
+}
+
+func either(n: Int, d: Double): Double = if n > 2 then d else 1.0 / 3.0
+func wholeOr(n: Int): Double {
+    fin v: Double = if n > 2 then 3 else n * 0.7
+    fin w = if n > 2 then 3 else 0.5
+    return v + w
+}
+test "x" {}
+func more(n: Int, f: Float, d: Double) {
+    println("${either(n, 0.1)} ${either(1, 0.1)} ${wholeOr(3)} ${wholeOr(1)}")
+    fin inferred = if n > 9 then n * 0.1 else d
+    println(inferred)
+    fin caught = if n > 9 then d else (if n > 1 then n * 0.1 else 0.2)
+    println(caught)
+    println(f * 0.1 + n * 0.1)
+    println(d + (if n > 1 then n * 0.1 else 0.2))
+}

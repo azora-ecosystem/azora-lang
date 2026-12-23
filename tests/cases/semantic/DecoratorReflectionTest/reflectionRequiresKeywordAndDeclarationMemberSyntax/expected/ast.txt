@@ -1,1 +1,0 @@
-(Failure IllegalStateException "'hasAnnot' requires an explicit reflect<receiver>, for example 'reflect<Type>.hasAnnot<Decorator>' at line 4")

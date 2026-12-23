@@ -1,8 +1,0 @@
-failure
-errors:
-- line 7: undefined value 'five'; 'five' is part of scope 'Const', use 'Const::five' instead
-diagnostics:
-- AZ-SYM-0001 ERROR SYMBOLS memory-main:86-90 "not found here"
-  undefined value 'five'; 'five' is part of scope 'Const', use 'Const::five' instead
-  symbol five VALUE provider -
-  candidate Const::five -

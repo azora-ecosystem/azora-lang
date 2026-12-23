@@ -1,7 +1,0 @@
-Program
-    Deco(name=Marker, fields=[], targets=[Field])
-    Pack(name=User, fields=[name: String, password: String])
-    Impl(type=User::* for Marker, methods=[])
-    Impl(type=User::name for Marker, methods=[])
-    FuncDecl(name=main, returnType=inferred)
-        body:

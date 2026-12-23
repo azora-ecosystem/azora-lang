@@ -1,6 +1,0 @@
-failure
-errors:
-- line 8: 'count' is a field of Counter - write 'self.count'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:167-172
-  'count' is a field of Counter - write 'self.count'

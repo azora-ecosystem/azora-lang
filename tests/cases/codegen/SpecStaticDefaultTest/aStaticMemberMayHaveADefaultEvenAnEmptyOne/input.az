@@ -1,0 +1,24 @@
+module sample
+
+import std.io
+
+spec Sieve {
+    func pass(n: Int): Int
+    func tell(n: Int) { println("nothing ${n}") }
+    func quiet(n: Int) {}
+}
+pack A
+pack B
+impl Sieve for A {
+    func pass(n: Int): Int = n
+}
+impl Sieve for B {
+    func pass(n: Int): Int = n + 1
+    func tell(n: Int) { println("b ${n}") }
+}
+
+func main() {
+    A::tell(1)
+    B::tell(A::pass(2))
+    A::quiet(3)
+}

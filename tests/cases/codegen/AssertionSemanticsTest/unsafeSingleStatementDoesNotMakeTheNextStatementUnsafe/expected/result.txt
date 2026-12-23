@@ -1,4 +1,0 @@
-digest ast 73f4a0fad264b12f968db15e78ba85757e3b3341097547456a02ecc0f4d0a9e4
-digest analyzed 73f4a0fad264b12f968db15e78ba85757e3b3341097547456a02ecc0f4d0a9e4
-semantic:
-- line 4: call to unsafe 'raw' requires an unsafe block or unsafe function

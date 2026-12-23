@@ -1,6 +1,0 @@
-failure
-errors:
-- 'use' is not a keyword at line 3; declare the alias at its own name instead: 'inline prop to${T.typeName}: T = into<T>'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:41-44
-  'use' is not a keyword at line 3; declare the alias at its own name instead: 'inline prop to${T.typeName}: T = into<T>'

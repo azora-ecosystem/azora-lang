@@ -1,0 +1,21 @@
+module sample
+
+import std.io
+import std.container.array
+import std.container.list
+pack Box { var items: Array<Int> = [] }
+pack Bag {
+    var name: String = ""
+    var list: ArrayList<Box> = .()
+}
+func main() {
+    var bag: Bag = .("a")
+    bag.list.add(.([1, 2]))
+    var other = bag.clone()
+    other.list.add(.([3]))
+    bag.list[0].items.add(9)
+    println("${bag.list.size} ${other.list.size} ${other.list[0].items} ${bag.list[0].items}")
+    var held: List<Box> = other.list.clone()
+    var twin = held.clone()
+    println("${twin.size} ${twin[1].items}")
+}

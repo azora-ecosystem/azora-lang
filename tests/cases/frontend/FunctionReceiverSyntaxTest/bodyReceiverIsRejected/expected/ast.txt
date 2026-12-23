@@ -1,1 +1,0 @@
-(Failure IllegalStateException "Function receivers must be declared in the signature: write 'func &.greeting(...)', not '{ self& -> ... }', at line 4")

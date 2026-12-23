@@ -104,6 +104,7 @@ std::optional<std::string> binaryOperatorSymbol(IrBinaryOp op) {
         case IrBinaryOp::BIT_XOR: return std::string("oper^");
         case IrBinaryOp::SHL: return std::string("oper<<");
         case IrBinaryOp::SHR: return std::string("oper>>");
+        case IrBinaryOp::USHR: return std::string("oper>>>");
         default: return std::nullopt;
     }
 }

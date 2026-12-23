@@ -1,6 +1,0 @@
-pack Inner {}
-
-pack Outer {}
-
-func main(): Unit {
-}

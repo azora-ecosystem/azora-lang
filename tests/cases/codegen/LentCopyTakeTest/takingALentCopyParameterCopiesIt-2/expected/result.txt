@@ -1,4 +1,0 @@
-success
-wasm error:
-- method 'add' of Array<Material> is not supported by the WebAssembly target
-digest ast 190097e6da133fe74e3f9a1eff391403f913fc1983a0d6c4b3d9c77d37652051

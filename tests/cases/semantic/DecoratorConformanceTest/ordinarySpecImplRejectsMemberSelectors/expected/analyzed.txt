@@ -1,6 +1,0 @@
-Program
-    Spec(name=Readable, methods=[])
-    Pack(name=User, fields=[name: String])
-    Impl(type=User::name for Readable, methods=[])
-    FuncDecl(name=main, returnType=inferred)
-        body:

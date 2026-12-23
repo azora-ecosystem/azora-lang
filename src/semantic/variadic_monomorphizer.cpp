@@ -75,6 +75,10 @@ std::string canonicalSymbol(const std::string& raw) {
     return out;
 }
 
+bool madeFrom(const std::string& specialization, const std::string& templateName) {
+    return startsWith(specialization, canonicalSymbol(templateName) + "_");
+}
+
 std::string mangleType(const TypeRef& type) {
     switch (type.kind()) {
         case TypeRefKind::Named: {
@@ -92,7 +96,11 @@ std::string mangleType(const TypeRef& type) {
         case TypeRefKind::Nullable: return mangleType(cast<TypeRefNullable>(type).inner) + "_N";
         case TypeRefKind::Failable: return mangleType(cast<TypeRefFailable>(type).ok) + "_F";
         case TypeRefKind::Pointer: return mangleType(cast<TypeRefPointer>(type).inner) + "_P";
-        case TypeRefKind::Reference: return mangleType(cast<TypeRefReference>(type).inner) + "_R";
+        case TypeRefKind::Reference: {
+            // `A&` and `A!` are two arguments: what a pack does may turn on which it was given.
+            const TypeRefReference& r = cast<TypeRefReference>(type);
+            return mangleType(r.inner) + (r.kind == RefKind::MUTABLE ? "_X" : "_R");
+        }
         case TypeRefKind::Const: return str((long long)cast<TypeRefConst>(type).value);
         default: AZORA_UNREACHABLE();
     }
@@ -144,6 +152,33 @@ std::optional<std::string> returnedVariadicPackName(const FuncDecl& decl) {
     return std::nullopt;
 }
 
+/** Whether an operator's `inline if Ty is Integer { inline "?! E" }` still has to be decided. */
+bool hasOpenSignature(const Program& program) {
+    for (const TopLevel& item : program.items) {
+        const TopLevelImpl* impl = as<TopLevelImpl>(item);
+        if (!impl) continue;
+        for (const FuncDecl& method : impl->methods) {
+            const TypeRefFailable* failable = as<TypeRefFailable>(method.returnType.ref);
+            if (failable && failable->condition) return true;
+        }
+    }
+    return false;
+}
+
+/** Whether anything `inline` has type parameters: what types its calls are expanded for is found here. */
+bool expandsTypes(const Program& program) {
+    for (const TopLevel& item : program.items) {
+        const TopLevelFunc* func = as<TopLevelFunc>(item);
+        if (func && expandsWithItsTypes(func->decl)) return true;
+        const TopLevelImpl* impl = as<TopLevelImpl>(item);
+        if (!impl) continue;
+        for (const FuncDecl& method : impl->methods) {
+            if (expandsWithItsTypes(method)) return true;
+        }
+    }
+    return false;
+}
+
 /** Whether any body reads `reflect<X>.fields` - such a loop needs this pass even with nothing generic. */
 bool reflectsFields(Arena& arena, const Program& program) {
     bool found = false;
@@ -167,6 +202,20 @@ bool reflectsFields(Arena& arena, const Program& program) {
         }
     }
     return found;
+}
+
+/** The name [item] gives to a type, when it declares one. */
+std::optional<std::string> typeDeclaredBy(const TopLevel& item) {
+    switch (item.kind()) {
+        case TopLevelKind::Pack: return cast<TopLevelPack>(item).name;
+        case TopLevelKind::Solo: return cast<TopLevelSolo>(item).name;
+        case TopLevelKind::Slot: return cast<TopLevelSlot>(item).name;
+        case TopLevelKind::Enum: return cast<TopLevelEnum>(item).name;
+        case TopLevelKind::Fail: return cast<TopLevelFail>(item).name;
+        case TopLevelKind::Spec: return cast<TopLevelSpec>(item).name;
+        case TopLevelKind::TypeAlias: return cast<TopLevelTypeAlias>(item).name;
+        default: return std::nullopt;
+    }
 }
 
 std::string shapeKey(const std::vector<TypeRef>& shape) {
@@ -198,7 +247,8 @@ Program specializeTuples(Arena& arena, const Program& program, const std::vector
     family.typeParams = {*variadic};
     family.line = 0;
     family.variadicParam = variadic;
-    MonoContext ctx(arena);
+    ConstraintEvaluator::DeclaredConformances conformances(program);
+    MonoContext ctx(arena, conformances);
     ctx.typeNamespaces = program.scopeTypeNamespaces;
     std::unordered_set<std::string> existing;
     for (const TopLevel& item : program.items) {
@@ -244,7 +294,7 @@ Program monomorphize(Arena& arena, const Program& program) {
                 TopLevelPack* pack = as<TopLevelPack>(item);
                 constructibleTypes.set(pack->name, pack->typeParams);
                 // A pack is monomorphised when its layout depends on its arguments.
-                bool conditional = std::any_of(pack->fields.begin(), pack->fields.end(), [](const PackField& f) { return (bool)f.condition; });
+                bool conditional = std::any_of(pack->fields.begin(), pack->fields.end(), [](const PackField& f) { return f.condition || !f.repeats.empty(); });
                 if (!isStructuralTuple(*pack) &&
                     (pack->variadicParam || conditional ||
                      (!pack->typeParams.empty() && compileTimeOwners.count(pack->name) && !pack->isBridge))) {
@@ -298,7 +348,8 @@ Program monomorphize(Arena& arena, const Program& program) {
         }
         return monomorphize(arena, next);
     }
-    if (packTemplates.empty() && funcTemplates.empty() && program.typeMacroRules.empty() && !reflectsFields(arena, program)) {
+    if (packTemplates.empty() && funcTemplates.empty() && program.typeMacroRules.empty() && !hasOpenSignature(program) &&
+        !expandsTypes(program) && !reflectsFields(arena, program)) {
         return program;
     }
 
@@ -326,7 +377,8 @@ Program monomorphize(Arena& arena, const Program& program) {
         }
     }
 
-    MonoContext ctx(arena);
+    ConstraintEvaluator::DeclaredConformances conformances(program);
+    MonoContext ctx(arena, conformances);
     ctx.packTemplates = packTemplates;
     ctx.funcTemplates = funcTemplates;
     ctx.constructibleTypes = constructibleTypes;
@@ -337,6 +389,7 @@ Program monomorphize(Arena& arena, const Program& program) {
     ctx.typeNamespaces = program.scopeTypeNamespaces;
     std::unordered_map<std::string, TopLevelPack*> firstPacks;
     for (const TopLevel& item : program.items) {
+        if (std::optional<std::string> name = typeDeclaredBy(item)) ctx.declaredTypes.add(*name);
         if (TopLevelPack* pack = as<TopLevelPack>(item)) {
             ctx.plainPackFields.set(pack->name, pack->fields);
             firstPacks.emplace(pack->name, pack);
@@ -346,17 +399,27 @@ Program monomorphize(Arena& arena, const Program& program) {
             ctx.decorators.set(deco->name, deco);
         }
     }
+    for (const TopLevel& item : program.items) {
+        const TopLevelImpl* impl = as<TopLevelImpl>(item);
+        if (!impl) continue;
+        for (const TypeRef& arg : impl->traitArgs) {
+            const TypeRefNamed* n = as<TypeRefNamed>(arg);
+            if (n && n->args.empty()) ctx.writtenConformances.insert(MonoContext::conformanceKey(*impl, n->name));
+        }
+    }
     // A `typealias Vec2i = Vec<Int, 2>` names one specialization; resolving the aliases first
     // gives every later rewrite the mangled name to use.
     ctx.resolveStaticAliases(program.items);
+    ctx.liftInlineMembers(program.items);
     std::vector<TopLevel> expanded;
     expanded.reserve(program.items.size());
     for (const TopLevel& item : program.items) expanded.push_back(ctx.expandPlainImplReflection(item, firstPacks));
-    for (TopLevel& item : expanded) item = ctx.expandConstGenericMembers(item);
     // A static block's members are templates for a monomorphised pack, re-emitted per specialization.
     std::vector<TopLevel> staticTemplates;
     std::vector<TopLevel> rest;
-    for (const TopLevel& item : expanded) {
+    for (const TopLevel& written : expanded) {
+        TopLevel item = ctx.takeConstGenericMembers(written);
+        if (!item) continue;
         if (ctx.isStaticTemplateMember(item)) {
             staticTemplates.push_back(item);
         } else {
@@ -367,9 +430,19 @@ Program monomorphize(Arena& arena, const Program& program) {
     for (const TopLevel& item : rest) {
         if (TopLevel rewritten = ctx.rewriteTopLevel(item)) finalItems.push_back(rewritten);
     }
-    // Expanded before the specialization tables are read: expanding is what fills them.
-    std::vector<TopLevelImpl*> impls = ctx.expandImpls();
-    std::vector<TopLevel> statics = ctx.expandStaticMembers(staticTemplates);
+    for (TopLevelFunc* func : ctx.liftedMembers) finalItems.push_back(ctx.rewriteTopLevel(func));
+    // Expanded before the specialization tables are read: expanding is what fills them, so it goes on until nothing new appears.
+    std::vector<TopLevelImpl*> impls;
+    std::vector<TopLevel> statics;
+    for (size_t known = 0; known != ctx.packArguments.size();) {
+        known = ctx.packArguments.size();
+        for (TopLevelImpl* impl : ctx.expandAwaitingImpls()) impls.push_back(impl);
+        for (TopLevelImpl* impl : ctx.expandConstGenericMembers()) impls.push_back(impl);
+        for (TopLevelImpl* impl : ctx.expandImpls()) impls.push_back(impl);
+        for (TopLevelImpl* impl : ctx.expandOpenTraitImpls()) impls.push_back(impl);
+        for (TopLevelImpl* impl : ctx.expandOpenMembers()) impls.push_back(impl);
+        for (const TopLevel& item : ctx.expandStaticMembers(staticTemplates)) statics.push_back(item);
+    }
     for (const auto& [_, pack] : ctx.packs) finalItems.push_back(pack);
     for (const auto& [_, func] : ctx.funcs) finalItems.push_back(func);
     for (TopLevelImpl* impl : impls) finalItems.push_back(impl);

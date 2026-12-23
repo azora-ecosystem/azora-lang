@@ -6,6 +6,7 @@
 #include "base/collections.h"
 #include "base/failure.h"
 #include "base/text.h"
+#include "frontend/ast_rewriter.h"
 #include "frontend/ast_util.h"
 
 namespace azora {
@@ -192,12 +193,21 @@ std::vector<FuncDecl> Parser::bindSelf(const std::vector<FuncDecl>& methods, con
     std::vector<FuncDecl> out;
     for (const FuncDecl& m : methods) {
         FuncDecl copy = m;
-        for (Param& param : copy.params) param.type = selfTo(param.type, target);
-        if (m.returnType.isExplicit()) copy.returnType = explicitType(selfTo(m.returnType.ref, target));
-        if (copy.extensionReceiver) copy.extensionReceiver->type = selfTo(copy.extensionReceiver->type, target);
+        for (Param& param : copy.params) param.type = selfTo(arena, param.type, target);
+        if (m.returnType.isExplicit()) copy.returnType = explicitType(selfTo(arena, m.returnType.ref, target));
+        if (copy.extensionReceiver) copy.extensionReceiver->type = selfTo(arena, copy.extensionReceiver->type, target);
         out.push_back(copy);
     }
     return out;
+}
+
+/** Whether `Self::` is written since token [from], inside a string's `${…}` too. */
+bool Parser::saysMemberOfSelf(int32_t from) {
+    for (int32_t i = from; i < current; i++) {
+        const std::string& text = tokens[(size_t)i].lexeme;
+        if (text == "Self" ? typeIs(i + 1, TokenType::DOUBLE_COLON) : text.find("Self::") != std::string::npos) return true;
+    }
+    return false;
 }
 
 bool Parser::declMentionsSelf(const FuncDecl& m) {
@@ -234,55 +244,6 @@ bool Parser::mentionsSelf(const TypeRef& t) {
             return anyOf(f.params) || anyOf(f.receivers) || mentionsSelf(f.ret);
         }
         default: return false;
-    }
-}
-
-TypeRef Parser::selfTo(const TypeRef& t, TypeRefNamed* target) {
-    auto each = [&](const std::vector<TypeRef>& types) {
-        std::vector<TypeRef> out;
-        for (const TypeRef& type : types) out.push_back(selfTo(type, target));
-        return out;
-    };
-    switch (t.kind()) {
-        case TypeRefKind::Named: {
-            const TypeRefNamed& n = cast<TypeRefNamed>(t);
-            if (n.name == "Self" && n.args.empty()) return target;
-            TypeRefNamed copy = n;
-            copy.args = each(n.args);
-            return make(arena, copy);
-        }
-        case TypeRefKind::Array: return make(arena, TypeRefArray{selfTo(cast<TypeRefArray>(t).element, target)});
-        case TypeRefKind::Map: {
-            TypeRef key = selfTo(cast<TypeRefMap>(t).key, target);
-            TypeRef value = selfTo(cast<TypeRefMap>(t).value, target);
-            return make(arena, TypeRefMap{key, value});
-        }
-        case TypeRefKind::Set: return make(arena, TypeRefSet{selfTo(cast<TypeRefSet>(t).element, target)});
-        case TypeRefKind::Tuple: return make(arena, TypeRefTuple{each(cast<TypeRefTuple>(t).elements)});
-        case TypeRefKind::Nullable: return make(arena, TypeRefNullable{selfTo(cast<TypeRefNullable>(t).inner, target)});
-        case TypeRefKind::Failable: {
-            TypeRefFailable copy = cast<TypeRefFailable>(t);
-            copy.ok = selfTo(copy.ok, target);
-            return make(arena, copy);
-        }
-        case TypeRefKind::Pointer: {
-            TypeRefPointer copy = cast<TypeRefPointer>(t);
-            copy.inner = selfTo(copy.inner, target);
-            return make(arena, copy);
-        }
-        case TypeRefKind::Reference: {
-            TypeRefReference copy = cast<TypeRefReference>(t);
-            copy.inner = selfTo(copy.inner, target);
-            return make(arena, copy);
-        }
-        case TypeRefKind::Function: {
-            TypeRefFunction copy = cast<TypeRefFunction>(t);
-            copy.params = each(copy.params);
-            copy.receivers = each(copy.receivers);
-            copy.ret = selfTo(copy.ret, target);
-            return make(arena, copy);
-        }
-        default: return t;
     }
 }
 
@@ -497,10 +458,8 @@ std::optional<Parser::PropReceiver> Parser::parseTypedMemberReceiver(bool operat
             TokenType t = tokens[(size_t)close].type;
             if (t == TokenType::LESS) {
                 depth++;
-            } else if (t == TokenType::GREATER) {
-                depth--;
-            } else if (t == TokenType::SHIFT_RIGHT) {
-                depth -= 2;
+            } else if (closingLevels(t) > 0) {
+                depth -= closingLevels(t);
             } else if (t == TokenType::L_PAREN || t == TokenType::L_BRACE || t == TokenType::NEWLINE ||
                        t == TokenType::EOF_) {
                 break;
@@ -521,10 +480,8 @@ std::optional<Parser::PropReceiver> Parser::parseTypedMemberReceiver(bool operat
         TokenType t = tokens[(size_t)i].type;
         if (t == TokenType::LESS) {
             angleDepth++;
-        } else if (t == TokenType::GREATER) {
-            if (angleDepth > 0) angleDepth--;
-        } else if (t == TokenType::SHIFT_RIGHT) {
-            angleDepth = angleDepth > 2 ? angleDepth - 2 : 0;
+        } else if (closingLevels(t) > 0) {
+            angleDepth = std::max(angleDepth - closingLevels(t), 0);
         } else if (t == TokenType::AMP || t == TokenType::BANG) {
             if (angleDepth == 0 && typeIs(i + 1, TokenType::DOT)) found = true;
             break;
@@ -680,7 +637,7 @@ TopLevelTypeAlias* Parser::parseTypeAlias(const std::vector<Annotation>& annotat
     consume(TokenType::EQUAL, "Expected '=' in typealias");
     TypeRef type = parseTypeName();
     consumeNewline();
-    return make(arena, TopLevelTypeAlias{name, type, start.line, start.column, annotations, tp.names, tp.boundClause});
+    return make(arena, TopLevelTypeAlias{name, type, start.line, start.column, annotations, tp.names, tp.boundClause, tp.variadic});
 }
 
 /**
@@ -729,9 +686,11 @@ int32_t Parser::indexAfterBalanced(int32_t from, TokenType open, TokenType close
     while (i < (int32_t)tokens.size()) {
         TokenType t = tokens[(size_t)i].type;
         if (t == open) depth++;
-        if (t == close) {
-            depth--;
-            if (depth == 0) return i + 1;
+        // A `>>` or `>>>` closes that many type argument lists at once.
+        int32_t closed = t == close ? 1 : close == TokenType::GREATER ? closingLevels(t) : 0;
+        if (closed > 0) {
+            depth -= closed;
+            if (depth <= 0) return i + 1;
         }
         i++;
     }

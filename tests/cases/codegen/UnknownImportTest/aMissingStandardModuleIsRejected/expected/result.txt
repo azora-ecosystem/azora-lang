@@ -1,6 +1,0 @@
-failure
-errors:
-- line 2: there is no module 'std.nothere' to import
-diagnostics:
-- AZ-CMP-9000 ERROR MODULE_LOADING memory-main:14-32
-  there is no module 'std.nothere' to import

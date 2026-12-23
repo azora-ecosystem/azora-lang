@@ -1,6 +1,0 @@
-failure
-errors:
-- line 12: two impls of 'Arithmetic' for 'V' differ only in Out - 'Arithmetic<V, V>' and 'Arithmetic<V, W>' both match the same operands; a family's result type is fixed per Rhs - merge them or change the Rhs
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:233-243
-  two impls of 'Arithmetic' for 'V' differ only in Out - 'Arithmetic<V, V>' and 'Arithmetic<V, W>' both match the same operands; a family's result type is fixed per Rhs - merge them or change the Rhs

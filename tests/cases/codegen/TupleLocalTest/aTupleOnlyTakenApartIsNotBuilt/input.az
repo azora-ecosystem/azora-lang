@@ -1,0 +1,26 @@
+module sample
+
+import std.io
+import std.traits::{Copy, Clone}
+
+pack Id derives (Copy, Clone) {
+    var id: Int
+    var gen: Int
+}
+func pair(n: Int): Tuple<Id, Int> {
+    fin id: Id = .(n, 1)
+    return (id, n * 2)
+}
+func same(whole: Tuple<Id, Int>&): Int = whole.0.id * 100 + whole.1
+
+func main() {
+    let (id, twice) = pair(4)
+    fin p = pair(5)
+    println("${id.id} ${twice} ${p.0.id} ${p.1} ${pair(6).1}")
+    var q = pair(7)
+    q.0.gen = 9
+    fin kept = q.0
+    println("${q.0.gen} ${kept.gen}")
+    fin whole = pair(8)
+    println("${same(whole)} ${whole.1}")
+}

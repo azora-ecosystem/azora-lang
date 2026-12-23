@@ -1,5 +1,0 @@
-====== ir
-=== output
-point x = 3
-
-

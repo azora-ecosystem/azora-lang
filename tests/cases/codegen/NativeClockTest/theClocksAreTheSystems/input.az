@@ -1,0 +1,14 @@
+module sample
+
+import std.io
+import std.time
+
+func main() {
+    fin clock = SystemClock()
+    fin began = clock.monotonicNow().readingNanoseconds
+    var sum = 0
+    for i: Int in 0..<100000 then sum = (sum + i) % 1000
+    fin took = clock.monotonicNow().readingNanoseconds - began
+    fin year = clock.now().epochSecond / 31556952 + 1970
+    println("${took > 0} ${year >= 2026} ${sum}")
+}

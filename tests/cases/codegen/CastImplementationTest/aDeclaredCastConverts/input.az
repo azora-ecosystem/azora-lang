@@ -1,0 +1,19 @@
+module sample
+import std.io
+pack A {
+    var x: Int = 0
+}
+pack B {
+    var x: Int = 0
+}
+impl Cast<B> for A {
+    prop &.castValue: B = B(self.x * 2)
+}
+impl Cast<A> for Int {
+    prop &.castValue: A = A(self)
+}
+func main() {
+    println((A(4) as B).x)
+    println((7 as A).x)
+    println((A(5) as A).x)
+}

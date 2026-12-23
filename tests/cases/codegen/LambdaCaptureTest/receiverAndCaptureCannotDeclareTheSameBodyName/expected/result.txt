@@ -1,6 +1,0 @@
-failure
-errors:
-- line 3: 'value' cannot be both a receiver and a capture
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:54-59
-  'value' cannot be both a receiver and a capture

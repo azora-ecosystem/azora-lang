@@ -1,4 +1,0 @@
-Program
-    Pack(name=Opaque, fields=[])
-    FuncDecl(name=main, returnType=inferred)
-        body:

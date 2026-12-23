@@ -1,4 +1,0 @@
-digest ast d9f3f2d614012c747b673e2869f008811a9c94c12c67f2c04855fce448bf2de4
-digest analyzed 2e0f0a382a4a289ea1b887de9ed6ba1fce19044c829e93a52bce575a8929dd74
-semantic:
-- warning: line 6: variable 'value' in function 'probe' is never used

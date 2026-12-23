@@ -1,6 +1,0 @@
-failure
-errors:
-- line 18: 'Counter.value' is written without a receiver, so it is a member of the type, but 'Reader.value' is a member of a value; write 'func &.value(…)'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:252-275
-  'Counter.value' is written without a receiver, so it is a member of the type, but 'Reader.value' is a member of a value; write 'func &.value(…)'

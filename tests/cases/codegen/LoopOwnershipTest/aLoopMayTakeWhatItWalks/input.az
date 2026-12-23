@@ -1,0 +1,18 @@
+module sample
+
+import std.io
+import std.container.array
+import std.traits::Clone
+pack Box derives Clone { var parts: Array<Int> = [] }
+func boxes(n: Int): Array<Box> {
+    var made: Array<Box> = []
+    for i: Int in 0..<n then made.add(Box([i, i]))
+    return made
+}
+func main() {
+    var kept: Array<Box> = []
+    for each in boxes(3) then kept.add(take each)
+    var place = boxes(2)
+    for each in place then kept.add(take each)
+    println("${kept.size} ${kept[2].parts[1]}")
+}

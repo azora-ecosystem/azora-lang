@@ -1,9 +1,0 @@
-failure
-errors:
-- line 7: cannot use 'box' while a mutable borrow of it is active from line 7; the borrow is exclusive for its lifetime
-- line 8: cannot pass 'box' to 'target' and 'box' to 'source' of 'copyInto' in one call - 'target' borrows 'box' mutably, and a mutable borrow must be exclusive for its lifetime; pass one of them a value of its own
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:154-157
-  cannot use 'box' while a mutable borrow of it is active from line 7; the borrow is exclusive for its lifetime
-- AZ-CMP-9000 ERROR BORROWING memory-main:179-182
-  cannot pass 'box' to 'target' and 'box' to 'source' of 'copyInto' in one call - 'target' borrows 'box' mutably, and a mutable borrow must be exclusive for its lifetime; pass one of them a value of its own

@@ -1,6 +1,0 @@
-failure
-errors:
-- line 4: duplicate lambda capture name 'value'
-diagnostics:
-- AZ-CMP-9000 ERROR SYMBOLS memory-main:61-66
-  duplicate lambda capture name 'value'

@@ -1,0 +1,9 @@
+module sample
+
+import std.io
+
+func up(a: Int): Int = a + 1
+
+func main() {
+    println(up(2147483647))
+}

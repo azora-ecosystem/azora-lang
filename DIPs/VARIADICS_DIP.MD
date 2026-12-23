@@ -67,7 +67,7 @@ line this way.
 ### 1.1 The call-site spread
 
 ```azora
-fin xs = @arr[1, 2, 3]
+fin xs = [1, 2, 3]
 sum(...xs)          // intended: 6
 ```
 
@@ -154,6 +154,8 @@ index is written, the end is not, and `...` closes it. It is what lets a fold
 over a pack be written as an ordinary loop with an accumulator - `promote` above
 seeds `result` from `T.0` and folds `T[1...]` into it.
 
+`(...T).size` is the same number, and the word the standard library writes.
+
 - ⬜ **Two spellings for one question.** A pack's `where` writes
   `(...T).length`, a type property's writes `T.length`, and both mean the number
   of types in `T`. One of them should go
@@ -164,25 +166,22 @@ seeds `result` from `T.0` and folds `T[1...]` into it.
 
 ---
 
-## 4. `where` on a pack is accepted and not enforced
+## 4. `where` on a pack
 
 ```azora
-pack P<...T> where (...T).length >= 2 {
-    inline for Ty in ...T with index { inline "f$index: $Ty" }
+pack P<...T> where (...T).size >= 2 {
+    inline for Ty in ...T with index {
+        inline "f$index: $Ty"
+    }
 }
 
-fin p = P<Int>(1)       // compiles, runs
+fin p = P<Int>(1)
+// variadic pack 'P' does not satisfy its 'where' clause: 'T.size >= 2': 1 vs 2
 ```
 
-The constraint parses, is recorded, and is never checked: a one-element `P`
-builds and its field reads. The same `where` on a **type property** does hold,
-so the machinery exists - it is the pack declaration that skips it.
-
-- ⬜ **This is the worst defect in the document.** A constraint that is written,
-  read by a maintainer, and silently ignored is worse than no constraint: it
-  states a guarantee the compiler does not provide, and `Tuple` is declared
-  with one (`(...T).length >= 2`), so the standard library is currently making a
-  promise it cannot keep
+The clause is checked for the types each `P` is made of. A body may hold several
+such loops, and fields of its own before and between them; `$index` counts from
+the first type of the pack in each.
 
 ---
 
@@ -319,8 +318,6 @@ angle brackets rather than being inferred.
 
 Everything here was measured, not predicted.
 
-- ⬜ **The spread does not run** (§1.1)
-- ⬜ **A pack's `where` is not enforced** (§4), including `Tuple`'s
 - ⬜ **`Tuple` cannot be constructed.** `Tuple<Int, Int>(1, 2)`
   reports *undefined function 'std__Tuple'*, so the standard library's flagship
   variadic pack is unreachable by its own name. A program's own variadic pack

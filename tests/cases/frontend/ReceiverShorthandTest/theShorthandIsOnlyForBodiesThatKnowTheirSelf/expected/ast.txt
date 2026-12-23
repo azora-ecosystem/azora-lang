@@ -1,1 +1,0 @@
-(Failure IllegalStateException "line 1: '&.', '!.' and '.' receiver shorthands require an impl or spec; a free extension writes its receiver type, for example 'func Type&.x()'")

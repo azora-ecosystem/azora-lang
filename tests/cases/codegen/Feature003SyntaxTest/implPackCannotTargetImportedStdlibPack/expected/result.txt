@@ -1,6 +1,0 @@
-failure
-errors:
-- line 3: 'impl pack StringBuilder' is only allowed in the file that declares pack StringBuilder; 'StringBuilder' already comes from module 'std.string'
-diagnostics:
-- AZ-CMP-9000 ERROR MODULE_LOADING memory-main:42-55
-  'impl pack StringBuilder' is only allowed in the file that declares pack StringBuilder; 'StringBuilder' already comes from module 'std.string'

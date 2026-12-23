@@ -1,1 +1,0 @@
-(Failure IllegalStateException "Expected 'pack' after 'solo' - a singleton is written 'solo pack Name', got 'Alloc' (IDENTIFIER) at line 1")

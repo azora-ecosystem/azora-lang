@@ -1,0 +1,18 @@
+module sample
+
+import std.io
+import std.traits::{Copy, Clone}
+
+pack Bits derives (Copy, Clone) { var bits: Int }
+
+impl Bits {
+    oper>>> &.(count: Int): Bits = .(self.bits >>> count)
+    oper>>>= !.(count: Int) scope self.bits = self.bits >>> count
+}
+
+func main() {
+    var k = Bits(-1)
+    println((k >>> 30).bits)
+    k >>>= 24
+    println(k.bits)
+}

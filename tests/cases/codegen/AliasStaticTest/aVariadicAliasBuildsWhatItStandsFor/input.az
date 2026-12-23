@@ -1,0 +1,18 @@
+module sample
+
+import std.io
+pack Box<...T> {
+    var n: Int = 7
+}
+typealias Two<...T> = Box<...T>
+typealias Mixed<...T> = Box<Int, ...T>
+
+func made(): Two<Int, String> = .(3)
+func take2(box: Two<Int, String>&): Int = box.n
+
+func main() {
+    fin a: Two<Int, String> = .()
+    fin b: Mixed<String> = .(5)
+    fin c = Two<Int, String>(9)
+    println("${a.n} ${b.n} ${c.n} ${made().n} ${take2(.(4))}")
+}

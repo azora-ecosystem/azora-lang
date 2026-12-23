@@ -653,6 +653,7 @@ bool isCopied(const std::string& name) {
         return wordThenSuffixNumber(name, from, "_body_") || wordThenSuffixNumber(name, from, "_entry_");
     }
     if (startsWith(name, "__structural_")) return lowersThenNumber(name, 13);
+    if (startsWith(name, "__copy_value_")) return allIn(name, 13, name.size(), isDigitAscii);
     if (startsWith(name, "__enum_")) {
         if (name.compare(7, 6, "value_") == 0) return allIn(name, 13, name.size(), isDigitAscii);
         if (name.compare(7, 5, "case_") == 0) return allIn(name, 12, name.size(), isDigitAscii);

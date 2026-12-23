@@ -52,6 +52,8 @@ struct WideInt {
     WideInt inv() const;
     WideInt shiftedLeft(int32_t count) const;
     WideInt shiftedRight(int32_t count) const;
+    /** Shifted right with zeros coming in, whatever the sign. */
+    WideInt shiftedRightUnsigned(int32_t count) const;
 
     /** -1, 0 or 1, signed or unsigned as the type reads the value. */
     int compareTo(const WideInt& other) const;

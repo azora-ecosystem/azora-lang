@@ -25,7 +25,8 @@ enum class TokenType : uint8_t {
     EQUAL_EQUAL, BANG_EQUAL, LESS, LESS_EQUAL, GREATER, GREATER_EQUAL, SPACESHIP, EXCHANGE, AND_AND,
     OR_OR, BANG, DOT, DOT_DOT, DOT_DOT_LESS, GREATER_DOT_DOT, PLUS_EQUAL, MINUS_EQUAL, STAR_EQUAL,
     SLASH_EQUAL, PERCENT_EQUAL, AMP_EQUAL, PIPE_EQUAL, CARET_EQUAL, SHIFT_LEFT_EQUAL, SHIFT_RIGHT_EQUAL,
-    PLUS_PLUS, MINUS_MINUS, AMP, PIPE, CARET, TILDE, SHIFT_LEFT, SHIFT_RIGHT, AS, IS, QMARK, QMARK_QMARK,
+    SHIFT_RIGHT_UNSIGNED_EQUAL, PLUS_PLUS, MINUS_MINUS, AMP, PIPE, CARET, TILDE, SHIFT_LEFT, SHIFT_RIGHT,
+    SHIFT_RIGHT_UNSIGNED, AS, IS, QMARK, QMARK_QMARK,
     QMARK_DOT, QMARK_EQUAL, QMARK_BANG, QMARK_PLUS_EQUAL, QMARK_MINUS_EQUAL, QMARK_STAR_EQUAL, QMARK_SLASH_EQUAL,
     QMARK_PERCENT_EQUAL, QMARK_PLUS_PLUS, QMARK_MINUS_MINUS, NULL_, IMPORT, USING, BY, AT, WITH, WITHOUT,
     OPER, ERROR, ALLOC, PURGE, UNSAFE, TAKE, AWAIT, DELAY, BRIDGE, SOLO, INJECT, GRAPH, SCOPED, DIRECT,
@@ -35,10 +36,20 @@ enum class TokenType : uint8_t {
     FAT_ARROW, SEMICOLON, NEWLINE, EOF_,
 };
 
-constexpr int TOKEN_TYPE_COUNT = 166;
+constexpr int TOKEN_TYPE_COUNT = 168;
 
 /** The token type's name, e.g. "IDENTIFIER". */
 const char* tokenTypeName(TokenType type);
+
+/** How many type argument lists a token closes where it ends one: `>`, `>>` and `>>>`; 0 for every other. */
+constexpr int32_t closingLevels(TokenType type) {
+    return type == TokenType::GREATER ? 1 : type == TokenType::SHIFT_RIGHT ? 2 : type == TokenType::SHIFT_RIGHT_UNSIGNED ? 3 : 0;
+}
+
+/** Whether [type] is `<<`, `>>` or `>>>`. */
+constexpr bool isShift(TokenType type) {
+    return type == TokenType::SHIFT_LEFT || type == TokenType::SHIFT_RIGHT || type == TokenType::SHIFT_RIGHT_UNSIGNED;
+}
 
 /**
  * A number as it was written.
@@ -67,6 +78,9 @@ struct StringPart {
     Kind kind;
     /** Literal: the text; Expr: the source. */
     std::string text;
+    /** Expr: where its source starts in the file. */
+    int32_t line = 1;
+    int32_t column = 1;
 };
 
 /** A token's literal value, narrowed to what the lexer stores. */

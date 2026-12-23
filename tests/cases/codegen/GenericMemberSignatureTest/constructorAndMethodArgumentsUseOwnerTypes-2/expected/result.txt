@@ -1,6 +1,0 @@
-failure
-errors:
-- line 8: arg 1 of 'set': expected Int, got String
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:250-253
-  arg 1 of 'set': expected Int, got String

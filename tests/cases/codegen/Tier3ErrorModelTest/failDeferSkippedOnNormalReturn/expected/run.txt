@@ -1,6 +1,0 @@
-====== ir
-=== output
-always
-5
-
-

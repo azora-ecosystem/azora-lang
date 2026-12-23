@@ -1,4 +1,0 @@
-digest ast fc8ab7ec4fc14eb8a2ac31c4d59d41692924e8a2bb432f847b4491f4bde475fb
-digest analyzed fc8ab7ec4fc14eb8a2ac31c4d59d41692924e8a2bb432f847b4491f4bde475fb
-semantic:
-- line 2: PLUS_PLUS requires a numeric target, got Bool

@@ -1,6 +1,0 @@
-failure
-errors:
-- export 'pair': the result must be an integer, floating point, Bool, String or nothing
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:0-4
-  export 'pair': the result must be an integer, floating point, Bool, String or nothing

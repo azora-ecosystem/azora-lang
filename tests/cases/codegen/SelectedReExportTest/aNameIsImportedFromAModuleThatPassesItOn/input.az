@@ -1,0 +1,10 @@
+module sample
+
+import std.io
+import m.top::{Spot, helper, limit, only}
+import m.top::Place
+
+func main() {
+    fin a: Spot = .()
+    println(a.x + helper() + limit + only() + Place::zero.x)
+}

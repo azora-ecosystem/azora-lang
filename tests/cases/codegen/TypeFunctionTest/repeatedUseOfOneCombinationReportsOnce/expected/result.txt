@@ -1,6 +1,0 @@
-failure
-errors:
-- line 5: 'Vec<Int,9>' does not satisfy its 'where' clause: 'N in 2..4': N is 9
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:101-106
-  'Vec<Int,9>' does not satisfy its 'where' clause: 'N in 2..4': N is 9

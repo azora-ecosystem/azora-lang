@@ -39,7 +39,8 @@ bool integerOperator(TokenType op) {
         case TokenType::PIPE:
         case TokenType::CARET:
         case TokenType::SHIFT_LEFT:
-        case TokenType::SHIFT_RIGHT: return true;
+        case TokenType::SHIFT_RIGHT:
+        case TokenType::SHIFT_RIGHT_UNSIGNED: return true;
         default: return false;
     }
 }
@@ -60,7 +61,9 @@ const char* binaryOperator(TokenType op) {
         case TokenType::PIPE: return "|";
         case TokenType::CARET: return "^";
         case TokenType::SHIFT_LEFT: return "<<";
-        case TokenType::SHIFT_RIGHT: return ">>";
+        case TokenType::SHIFT_RIGHT:
+        // Shader code has the one `>>`, which fills by its left side's sign: see render().
+        case TokenType::SHIFT_RIGHT_UNSIGNED: return ">>";
         case TokenType::AND_AND: return "&&";
         case TokenType::OR_OR: return "||";
         case TokenType::EQUAL_EQUAL: return "==";
@@ -667,6 +670,10 @@ GpuValue GpuBody::unary(const ExprUnary& expr, const std::optional<GpuType>& exp
             site.require(numeric && numeric->scalar == GpuScalar::BOOL, "! requires Bool");
             if (numeric->width > 1 && target == GpuTarget::VULKAN) return gpuValue(operand.type, "not(" + operand.code + ")");
             return gpuValue(operand.type, "(!" + operand.code + ")");
+        case TokenType::PLUS:
+            site.require((numeric && numeric->scalar != GpuScalar::BOOL) || operand.type.is(GpuType::Kind::Matrix),
+                         "unary + needs number components");
+            return operand;
         case TokenType::MINUS:
             site.require((numeric && (numeric->scalar == GpuScalar::INT || numeric->scalar == GpuScalar::FLOAT)) ||
                              operand.type.is(GpuType::Kind::Matrix),
@@ -730,7 +737,18 @@ std::string GpuBody::render(TokenType op, const GpuValue& left, const GpuValue& 
         }
         return std::string(function) + "(" + spread(left, width) + ", " + spread(right, width) + ")";
     }
+    if (op == TokenType::SHIFT_RIGHT_UNSIGNED && l && l->scalar == GpuScalar::INT) {
+        // The same bits read without a sign, shifted, and read with it again.
+        GpuType bits = GpuType::numeric(GpuScalar::UINT, l->width);
+        return converted(result, "(" + converted(bits, left.code) + " " + spelled + " " + right.code + ")");
+    }
     return "(" + left.code + " " + spelled + " " + right.code + ")";
+}
+
+/** [code] read as a [type]: what the shader languages write as a constructor or a cast. */
+std::string GpuBody::converted(const GpuType& type, const std::string& code) const {
+    if (target == GpuTarget::DIRECTX) return "((" + emitter.type(type) + ")(" + code + "))";
+    return emitter.type(type) + "(" + code + ")";
 }
 
 std::string GpuBody::multiply(const GpuValue& left, const GpuValue& right) const {
@@ -743,8 +761,7 @@ std::string GpuBody::spread(const GpuValue& value, int32_t width) const {
     const GpuType& numeric = value.type;
     if (numeric.width == width) return value.code;
     GpuType vector = GpuType::numeric(numeric.scalar, width);
-    if (target == GpuTarget::DIRECTX) return "((" + emitter.type(vector) + ")(" + value.code + "))";
-    return emitter.type(vector) + "(" + value.code + ")";
+    return converted(vector, value.code);
 }
 
 GpuType GpuBody::checkBinary(TokenType op, const GpuType& left, const GpuType& right, const GpuSite& site) const {

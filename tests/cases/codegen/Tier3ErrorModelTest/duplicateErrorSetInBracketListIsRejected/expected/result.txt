@@ -1,6 +1,0 @@
-failure
-errors:
-- Duplicate error set in failable type at line 2
-diagnostics:
-- AZ-CMP-9000 ERROR SYMBOLS memory-main:14-47
-  Duplicate error set in failable type at line 2

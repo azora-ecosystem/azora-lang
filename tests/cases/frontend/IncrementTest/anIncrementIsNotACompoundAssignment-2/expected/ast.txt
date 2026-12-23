@@ -1,8 +1,0 @@
-Program
-    FuncDecl(name=f, returnType=inferred)
-        body:
-            Assignment(name=x)
-                value:
-                    Binary(op=PLUS)
-                        Identifier(x)
-                        IntLiteral(1)

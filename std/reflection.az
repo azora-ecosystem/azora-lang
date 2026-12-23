@@ -53,6 +53,14 @@ impl Reflected<T> {
     @Experimental(since: "0.1")
     bridge deepinline prop<D> &.annotMeta: D
 
+    /**
+     * How `T` was written where the type argument was given: `A`, `A&` or
+     * `A!`. Asked of a parameter of a variadic pack, whose arguments may
+     * borrow: `inline if reflect<Ty>.mutability == ParamMutability.Exclusive`.
+     */
+    @Experimental(since: "0.1")
+    bridge deepinline prop &.mutability: ParamMutability
+
     /** The enclosing lexical scope of `T`, or null at global scope. */
     @Experimental(since: "0.1")
     bridge deepinline prop &.enclosingScope: Scope?

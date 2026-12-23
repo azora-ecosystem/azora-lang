@@ -1,4 +1,0 @@
-digest ast 6de8865dfd7ba9864e5bcd0d3fdab44547e52aed00d328d584e20c24dff8b6d2
-digest analyzed 6de8865dfd7ba9864e5bcd0d3fdab44547e52aed00d328d584e20c24dff8b6d2
-semantic:
-- line 4: decorator 'Config' is not applied to this declaration

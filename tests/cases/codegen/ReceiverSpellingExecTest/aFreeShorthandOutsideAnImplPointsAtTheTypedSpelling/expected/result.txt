@@ -1,6 +1,0 @@
-failure
-errors:
-- line 1: '&.', '!.' and '.' receiver shorthands require an impl or spec; a free extension writes its receiver type, for example 'func Type&.x()'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:0-13
-  '&.', '!.' and '.' receiver shorthands require an impl or spec; a free extension writes its receiver type, for example 'func Type&.x()'

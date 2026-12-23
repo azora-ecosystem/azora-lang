@@ -1,4 +1,0 @@
-digest ast 4bd0cb4f54806280067a416347fa0d2ce24e713d9a3a716d69d130d60ebfcdfe
-digest analyzed 4bd0cb4f54806280067a416347fa0d2ce24e713d9a3a716d69d130d60ebfcdfe
-semantic:
-- line 11: decorator field 'prefix' is sealed for this '@Log' and cannot be set here - its value follows from the other fields

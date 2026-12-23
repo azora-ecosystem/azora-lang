@@ -1,0 +1,41 @@
+module sample
+
+import std.io
+
+spec Shape {
+    func name(): String
+    func title(): String = "a ${Self::name()}"
+    func &.sides(): Int
+    func &.told(): String = "${Self::title()} of ${self.sides()} sides"
+    func !.reset() {}
+}
+
+pack Disc
+
+pack Box {
+    var sides: Int = 4
+}
+
+impl Shape for Disc {
+    func name(): String = "disc"
+    func &.sides(): Int = 0
+}
+
+impl Shape for Box {
+    func name(): String = "box"
+    func title(): String = "one ${Self::name()}"
+    func &.sides(): Int = self.sides
+    func !.reset() {
+        self.sides = 4
+    }
+}
+
+func main() {
+    var disc: Disc = .()
+    var box: Box = .(6)
+    println("${Disc::title()}, ${Box::title()}")
+    println("${disc.told()}, ${box.told()}")
+    disc.reset()
+    box.reset()
+    println(box.told())
+}

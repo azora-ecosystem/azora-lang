@@ -1,9 +1,0 @@
-====== optimized
-=== output
-40
-42
-main
-42
-42
-
-

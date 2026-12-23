@@ -1,6 +1,0 @@
-failure
-errors:
-- case 'Red' of enum 'Color' carries a payload; write 'variant enum Color { … }' for a tagged union, or 'enum Color: Type { Red(value) }' for a fixed value, at line 2
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:17-20
-  case 'Red' of enum 'Color' carries a payload; write 'variant enum Color { … }' for a tagged union, or 'enum Color: Type { Red(value) }' for a fixed value, at line 2

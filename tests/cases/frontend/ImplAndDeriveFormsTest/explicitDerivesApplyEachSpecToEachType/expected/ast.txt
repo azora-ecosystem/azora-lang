@@ -1,5 +1,0 @@
-Program
-    Impl(type=A for Clone, methods=[])
-    Impl(type=A for Copy, methods=[])
-    Impl(type=B for Clone, methods=[])
-    Impl(type=B for Copy, methods=[])

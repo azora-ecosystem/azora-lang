@@ -1,8 +1,0 @@
-====== ir
-=== output
-start
-end
-cleanup1
-cleanup2
-
-

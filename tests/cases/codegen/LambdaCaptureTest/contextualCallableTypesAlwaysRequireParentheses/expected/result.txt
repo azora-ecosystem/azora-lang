@@ -1,6 +1,0 @@
-failure
-errors:
-- Expected '(' after the callable receiver dot, got '->' (ARROW) at line 1
-diagnostics:
-- AZ-CMP-9000 ERROR PARSER memory-main:0-71
-  Expected '(' after the callable receiver dot, got '->' (ARROW) at line 1

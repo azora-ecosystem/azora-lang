@@ -32,7 +32,7 @@ IrExpr IrGenerator::lowerEntriesFactoryLiteral(const ExprMapLit& expr, const std
     for (const auto& [key, value] : expr.entries) {
         IrExpr k = coerceToFloat(lowerExpr(key), keyType);
         IrExpr v = coerceToFloat(lowerExpr(value), valueType);
-        entries.push_back(make(arena, IrExprTupleLit{{k, v}, slots.element}));
+        entries.push_back(make(arena, IrExprTupleLit{partsAtSlots({k, v}, irCast<IrTypeTuple>(slots.element), IrType(const_cast<IrTypeTuple*>(&entryType))), slots.element}));
     }
     int64_t count = (int64_t)entries.size();
     std::vector<IrExpr> args{make(arena, IrExprArrayLiteral{std::move(entries), make(arena, IrTypeArray{slots.element, count})})};
@@ -51,7 +51,7 @@ IrExpr IrGenerator::lowerFactoryLiteral(const ExprArrayLiteral& expr, const std:
     const IrTypeArray& slots = irCast<IrTypeArray>(factory->params[0].second);
     IrType element = literalFactoryTypes(arena, table, target, *factory).first;
     std::vector<IrExpr> elements;
-    for (const Expr& e : expr.elements) elements.push_back(coerceToFloat(lowerExpr(e), element));
+    for (const Expr& e : expr.elements) elements.push_back(seenAsBound(coerceToFloat(lowerExpr(e), element), slots.element, element));
     int64_t count = (int64_t)elements.size();
     std::vector<IrExpr> args{make(arena, IrExprArrayLiteral{std::move(elements), make(arena, IrTypeArray{slots.element, count})})};
     for (const IrExpr& d : factoryDescriptorArgs(factoryName, target, expr.line)) args.push_back(d);
@@ -147,8 +147,9 @@ IrExpr IrGenerator::boundedSelf(const std::string& pack, const std::vector<TypeR
     IrTypeNamed type;
     type.name = pack;
     type.args = resolved;
-    OrderedMap<std::string, IrExpr> drops = constructionDrops(pack, typeArgs, inferred);
-    std::vector<IrExpr> values = withDescriptors(pack, names, loweredFieldValues(*structType, {}, resolved, drops), typeArgs, line);
+    std::vector<TypeRef> built = constructionArgs(pack, typeArgs, inferred);
+    OrderedMap<std::string, IrExpr> drops = packDrops(pack, built);
+    std::vector<IrExpr> values = withDescriptors(pack, names, loweredFieldValues(*structType, {}, built, resolved, drops), typeArgs, line);
     appendDrops(drops, names, values);
     return make(arena, IrExprStructCtor{pack, names, values, make(arena, std::move(type))});
 }

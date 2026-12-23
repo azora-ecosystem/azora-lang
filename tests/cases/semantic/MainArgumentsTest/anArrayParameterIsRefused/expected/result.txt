@@ -1,6 +1,0 @@
-failure
-errors:
-- line 3: 'main' takes no parameters, or its command-line arguments as '...args: String'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:20-24
-  'main' takes no parameters, or its command-line arguments as '...args: String'

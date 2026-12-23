@@ -1,0 +1,51 @@
+module sample
+import std.io
+import std.reflection
+
+annot @Job for .Func
+pack World {
+    var n: Int = 5
+}
+pack Frame {
+    var world: World!
+    var clock: Int = 7
+}
+spec OfWorld {
+    func fromWorld(world: World!): Self
+}
+pack Clock {
+    var n: Int
+}
+pack Look<...T> {
+    var n: Int = 0
+}
+impl OfWorld for Look<...T> {
+    func fromWorld(world: World!): Look<...T> = .(world.n + 2)
+}
+pack Plain {
+    var n: Int = 0
+}
+impl OfWorld for Plain {
+    func fromWorld(world: World!): Plain = Plain(world.n * 100)
+}
+impl Clock {
+    func fromFrame(frame: Frame!): Clock = Clock(frame.clock)
+}
+impl World {
+    func fromFrame(frame: Frame!): World! = frame.world
+}
+
+@Job func one(clock: Clock, look: Look<Int!, Bool&>, plain: Plain, world: World!) {
+    world.n++
+    println("${clock.n} ${look.n} ${plain.n} ${world.n}")
+}
+
+func main() {
+    var world: World = .()
+    var frame: Frame = .(world)
+    for i: Int in 0..<2 {
+        inline for S in reflect<*>.withAnnot<Job> {
+            S(inline for P in reflect<S>.params { if P is OfWorld then P::fromWorld(frame.world) else P::fromFrame(frame) })
+        }
+    }
+}

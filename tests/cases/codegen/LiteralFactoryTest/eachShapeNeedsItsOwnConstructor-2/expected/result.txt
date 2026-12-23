@@ -1,6 +1,0 @@
-failure
-errors:
-- line 3: type 'Digits' has no variadic constructor for a '[k: v]' literal; declare 'ctor .(...entries: (K, V))' in its impl (a spec: 'ctor .(...entries: (K, V)): Self { … }') or construct it explicitly
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:127-133
-  type 'Digits' has no variadic constructor for a '[k: v]' literal; declare 'ctor .(...entries: (K, V))' in its impl (a spec: 'ctor .(...entries: (K, V)): Self { … }') or construct it explicitly

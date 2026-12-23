@@ -1,0 +1,2 @@
+module m.b
+exposed import m.a

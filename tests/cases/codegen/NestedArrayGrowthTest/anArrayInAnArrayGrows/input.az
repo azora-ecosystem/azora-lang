@@ -1,0 +1,30 @@
+module sample
+
+import std.io
+
+pack Bag {
+    var rows: Array<Array<String>> = []
+}
+
+func turn(calls: Array<Int>!): Int {
+    calls.add(1)
+    return 1
+}
+
+func main() {
+    var grid: Array<Array<Int>> = [[], [], []]
+    for i: Int in 0..<30 then grid[i % 3].add(i)
+    var calls: Array<Int> = []
+    grid[turn(calls)].add(99)
+    grid[2].insert(0, -5)
+    println("${grid[0].size} ${grid[1][10]} ${grid[2][0]} ${calls.size}")
+    var bag: Bag = .()
+    for i: Int in 0..<3 then bag.rows.add([])
+    for i: Int in 0..<9 then bag.rows[i / 3].add("${i}")
+    println("${bag.rows[2][1]} ${bag.rows[0].size}")
+    var deep: Array<Array<Array<Int>>> = [[[], []], [[]]]
+    deep[0][1].add(4)
+    deep[0].add([7, 8])
+    deep[0][2].add(9)
+    println("${deep[0][1][0]} ${deep[0][2].size}")
+}

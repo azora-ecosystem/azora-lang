@@ -8,7 +8,9 @@
 #include "driver/compiler.h"
 #include "frontend/lexer.h"
 #include "frontend/parser.h"
+#include "frontend/test_scopes.h"
 #include "ir/mangling.h"
+#include "ir/value_copies.h"
 #include "stdlib/az_stdlib.h"
 
 #include <algorithm>
@@ -224,7 +226,7 @@ std::optional<Program> parsed(Arena& arena, const std::string& entry) {
         EnumEnv enums = AzStdlib::declaredEnums();
         TypeListScopes scopes = AzStdlib::comptimeListScopes();
         Parser parser(arena, Lexer(entry).tokenize(), &lists, &enums, false, &scopes);
-        return parser.parse();
+        return withoutTests(parser.parse());
     } catch (const CompileFailure& error) {
         if (error.kind != FailureKind::IllegalState && error.kind != FailureKind::IllegalArgument && error.kind != FailureKind::NumberFormat) throw;
         return std::nullopt;
@@ -234,6 +236,14 @@ std::optional<Program> parsed(Arena& arena, const std::string& entry) {
 }  // namespace
 
 // -- The interface ------------------------------------------------------------------------
+
+OrderedSet<std::string> PackageInterface::copiedSpecs() const {
+    OrderedSet<std::string> out;
+    for (const SpecImpl& impl : specImpls) {
+        if (impl.methods.contains(ValueCopies::COPIED_VIEW + impl.spec)) out.add(impl.spec);
+    }
+    return out;
+}
 
 std::string PackageInterface::render() const {
     std::string out;
@@ -450,6 +460,7 @@ struct Build {
                                      const OrderedMap<std::string, std::string>& defines, bool release, InterfaceContext& context,
                                      Arena& arena) {
         Compiler compiler(libraries);
+        compiler.tests = false;
         return compiler.compileWithContext(arena, entry, defines, release, context);
     }
 
@@ -809,13 +820,17 @@ struct Build {
         return hash.hex();
     }
 
+    /** Whether the members are the same, but for those that copy a value: each side has the ones its own code asks for. */
     static bool sameEntries(const OrderedMap<std::string, std::string>& a, const OrderedMap<std::string, std::string>& b) {
-        if (a.size() != b.size()) return false;
-        for (const auto& [key, value] : a) {
-            const std::string* other = b.get(key);
-            if (!other || *other != value) return false;
-        }
-        return true;
+        auto within = [](const OrderedMap<std::string, std::string>& some, const OrderedMap<std::string, std::string>& all) {
+            for (const auto& [key, value] : some) {
+                if (startsWith(key, ValueCopies::COPIED_VIEW)) continue;
+                const std::string* other = all.get(key);
+                if (!other || *other != value) return false;
+            }
+            return true;
+        };
+        return within(a, b) && within(b, a);
     }
 
     static bool sameInts(const OrderedSet<int32_t>& a, const OrderedSet<int32_t>& b) {

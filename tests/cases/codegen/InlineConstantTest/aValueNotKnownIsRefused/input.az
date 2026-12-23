@@ -1,0 +1,9 @@
+module sample
+
+import std.io
+
+func main() {
+    var n = 3
+    inline fin twice = n * 2
+    println(twice)
+}

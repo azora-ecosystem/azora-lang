@@ -1,0 +1,64 @@
+module sample
+
+import std.io
+import std.traits::{Copy, Clone}
+
+spec Source {
+    func &.strength(code: Int): Int
+}
+
+pack Hand derives (Copy, Clone) {
+    var grip: Int
+}
+
+pack Pad {
+    var name: String
+    var held: Array<Int> = []
+}
+
+pack Pad2 {
+    var name: String = "x"
+}
+
+pack Kit {
+    var sources: Array<Source> = [Hand(1)]
+    var spare: Source? = null
+}
+
+impl Source for Hand {
+    func &.strength(code: Int): Int = self.grip * code
+}
+
+impl Source for Pad {
+    func &.strength(code: Int): Int = self.held.size + code
+}
+
+func total(sources: Array<Source>&): Int {
+    var sum = 0
+    for source in sources then sum += source.strength(2)
+    return sum
+}
+
+func kept(sources: Array<Source>): Array<Source> = take sources
+func made(n: Int): Array<Source> = [Hand(n), Pad("p", [1, 2])]
+func maybe(n: Int): Array<Source?> = [Hand(n), null, Pad("p")]
+
+func main() {
+    println("${total([Hand(3), Pad("a", [1, 2, 3])])}")
+    var xs: Array<Source> = [Hand(3), Pad2()]
+    println("${total(xs)}")
+    xs.add(Pad("b"))
+    println("${total(xs)}")
+    fin hand: Hand = .(5)
+    var mixed: Array<Source> = [hand, Hand(1)]
+    println("${total(mixed)} ${hand.grip}")
+    var pad: Pad = .("c", [9, 9])
+    var given: Array<Source> = [take pad]
+    println("${total(kept(take given))}")
+    println("${total(made(7))} ${total(Kit().sources)}")
+    for one in maybe(2) then println(if one == null then "none" else "some")
+    var grid: Array<Array<Source>> = [[Hand(1)], [Hand(2), Pad("d")]]
+    println("${total(grid[1])}")
+    var kit: Kit = .([Hand(10), Pad("e", [1])])
+    println("${total(kit.sources)}")
+}

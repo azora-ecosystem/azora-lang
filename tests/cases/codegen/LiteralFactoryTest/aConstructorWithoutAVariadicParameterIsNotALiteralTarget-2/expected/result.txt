@@ -1,6 +1,0 @@
-failure
-errors:
-- a spec's constructor takes one variadic parameter at line 3; write 'ctor .(...elements: T): Self { … }'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:39-89
-  a spec's constructor takes one variadic parameter at line 3; write 'ctor .(...elements: T): Self { … }'

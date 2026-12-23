@@ -1,6 +1,0 @@
-failure
-errors:
-- line 2: trace level must be LogLevel, got String
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:14-42
-  trace level must be LogLevel, got String

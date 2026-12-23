@@ -1,1 +1,0 @@
-(Failure IllegalStateException "'Wider@(…)' type-function call syntax was removed; a 'deepinline prop' is called like the type it is - 'Wider<…>' - at line 1")

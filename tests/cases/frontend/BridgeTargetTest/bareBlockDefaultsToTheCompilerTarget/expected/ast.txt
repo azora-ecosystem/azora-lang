@@ -1,2 +1,0 @@
-Program
-    Bridge(target=Compiler, funcs=[hostTick], values=[])

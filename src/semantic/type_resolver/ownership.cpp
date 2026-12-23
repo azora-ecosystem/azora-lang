@@ -37,7 +37,28 @@ void TypeResolver::checkByValueTransfer(const Expr& arg, const IrType& argType, 
         }
         return;
     }
-    bool aggregate = irIs<IrTypeArray>(argType) || irIs<IrTypeSet>(argType) || irIs<IrTypeMap>(argType);
+    // `a ?? b` and `a catch b` give one of two values: a tuple given so is judged as an arm is.
+    if (const ExprNullCoalesce* coalesce = as<ExprNullCoalesce>(value); coalesce && ownedTuple(argType)) {
+        for (const Expr& given : {coalesce->left, coalesce->right}) {
+            checkByValueTransfer(given, argType, line, construction, storeInto, bindTo, returned, annotated);
+        }
+        return;
+    }
+    if (const ExprCatchExpr* caught = as<ExprCatchExpr>(value); caught && ownedTuple(argType)) {
+        for (const Expr& given : {caught->expr, caught->fallback}) {
+            checkByValueTransfer(given, argType, line, construction, storeInto, bindTo, returned, annotated);
+        }
+        return;
+    }
+    // An array literal owns its elements, and a tuple has one owner as an array has.
+    if (const ExprArrayLiteral* literal = as<ExprArrayLiteral>(value); literal && irIs<IrTypeArray>(argType)) {
+        const IrType& element = irCast<IrTypeArray>(argType).element;
+        if (ownedTuple(element)) {
+            for (const Expr& e : literal->elements) checkByValueTransfer(e, element, line, true);
+        }
+        return;
+    }
+    bool aggregate = irIs<IrTypeArray>(argType) || irIs<IrTypeSet>(argType) || irIs<IrTypeMap>(argType) || ownedTuple(argType);
     const IrTypeNamed* named = irAs<IrTypeNamed>(argType);
     const StructType* pack = named ? table.lookupStruct(named->name) : nullptr;
     bool stores = construction || storeInto || bindTo;
@@ -90,6 +111,9 @@ void TypeResolver::checkByValueTransfer(const Expr& arg, const IrType& argType, 
         } else if (borrowedRoot) {
             fixes.push_back("return a borrow by declaring the result '" + shownType + "&|" + substringBefore(substringBefore(*place, "."), "[") + "|'");
         }
+    } else if (bindTo && lender && !lentBorrow(value)) {
+        // A part of what a call lends: the part is what is borrowed.
+        fixes.push_back("borrow it with '" + *place + (lentBorrow(lender)->kind == RefKind::MUTABLE ? ".!'" : ".&'"));
     } else if (bindTo && lender) {
         // A borrow is never rebound: only the fixed names hold one, and a
         // declared type that owns its value has to become the borrow's.
@@ -111,6 +135,9 @@ void TypeResolver::checkByValueTransfer(const Expr& arg, const IrType& argType, 
     std::string action;
     if (returned) {
         action = "cannot return '" + *place + "' by ownership";
+    } else if (bindTo && startsWith(*bindTo, "__tuple_value_")) {
+        // The hidden local a `let (a, b) = …` reads its parts from.
+        action = "cannot take '" + *place + "' apart";
     } else if (bindTo) {
         action = "cannot initialise '" + *bindTo + "' from '" + *place + "'";
     } else if (storeInto) {
@@ -161,6 +188,31 @@ IrType TypeResolver::resolveDefaultClone(const ExprMethodCall& expr) {
     // An aggregate builtin is clonable by what it holds; see isClonable.
     if (!table.conformsTo(*name, "Clone") && (irIs<IrTypeNamed>(receiver) || !table.isClonable(receiver))) return IrType{};
     return receiver;
+}
+
+bool TypeResolver::ownedTuple(const IrType& type) {
+    const IrTypeNullable* nullable = irAs<IrTypeNullable>(type);
+    const IrType& held = nullable ? nullable->inner : type;
+    return irIs<IrTypeTuple>(held) && table.conformsTo("Int", "Copy") && !copiedByValue(held);
+}
+
+bool TypeResolver::copiedByValue(const IrType& type) {
+    switch (type.kind()) {
+        case IrTypeKind::Array:
+        case IrTypeKind::Set:
+        case IrTypeKind::Map: return false;
+        case IrTypeKind::Nullable: return copiedByValue(irCast<IrTypeNullable>(type).inner);
+        case IrTypeKind::Tuple: {
+            const std::vector<IrType>& parts = irCast<IrTypeTuple>(type).elements;
+            return std::all_of(parts.begin(), parts.end(), [&](const IrType& part) { return copiedByValue(part); });
+        }
+        case IrTypeKind::Named: {
+            const std::string& name = irCast<IrTypeNamed>(type).name;
+            if (currentFuncTypeParams.contains(name)) return typeParamBoundBy(name, "Copy");
+            return table.conformsTo(name, "Copy");
+        }
+        default: return true;
+    }
 }
 
 std::optional<std::string> TypeResolver::conformanceName(const IrType& type) {
@@ -384,7 +436,7 @@ IrType TypeResolver::resolveOwnershipOp(const ExprIsolated& expr) {
             if (is<ExprMember>(expr.value)) {
                 if (std::optional<std::string> path = movablePath(expr.value)) {
                     checkNotMoved(*path, expr.line);
-                    movedBindings.set(*path, expr.line);
+                    markMoved(*path, substringBefore(*path, "."), expr.line);
                 }
             }
         }
@@ -516,7 +568,7 @@ void TypeResolver::resolveBinding(const std::string& name, const TypeAnnotation&
     if (borrowTyped) {
         if (const VariableSymbol* variable = table.lookupVariable(name)) borrowBindings.push_back(variable);
     }
-    movedBindings.remove(name);
+    placeRestored(name);
     // `let m: User! = user.!` - the borrow now lives as long as `m` does,
     // rather than ending with the expression that made it.
     bindPendingBorrow(name);
@@ -744,6 +796,33 @@ bool TypeResolver::enumCastAllowed(const ExprCast& expr, const IrType& source, c
         return false;
     }
     return true;
+}
+
+/**
+ * `value as Pack`: a pack is built by the conversion the value's type declares
+ * for it. Without one the bits would only be read as the other type, which is
+ * what the compiler's own types and a pointer-sized integer (a foreign address)
+ * are cast for, and never what a number or another pack is.
+ */
+bool TypeResolver::packCastAllowed(const ExprCast& expr, const IrType& source, const IrType& target) {
+    if (expr.kind != CastKind::STATIC || !target) return true;
+    auto declaredPack = [&](const IrType& type) -> const StructType* {
+        const IrTypeNamed* named = irAs<IrTypeNamed>(type);
+        const StructType* found = named && !table.lookupSpec(named->name) ? table.lookupStruct(named->name) : nullptr;
+        return found && !found->isBridge ? found : nullptr;
+    };
+    const StructType* to = declaredPack(target);
+    if (!to) return true;
+    const StructType* from = declaredPack(source);
+    const IrTypeInteger* integer = irAs<IrTypeInteger>(source);
+    bool address = IrTypes::isInteger(source) && (!integer || integer->bits >= 64);
+    bool value = IrTypes::isNumeric(source) || irIs<IrTypeChar>(source) || irIs<IrTypeBool>(source);
+    if (from ? from->name == to->name : (!value || address)) return true;
+    if (table.castMethod(from ? from->name : toString(source), "operas", to->name)) return true;
+    errors.push_back("line " + str(expr.line) + ": '" + shown(source) + "' cannot be cast to '" + shown(target) +
+                     "' - declare the conversion with 'impl Cast<" + shown(target) + "> for " + shown(source) + " { prop &.castValue: " +
+                     shown(target) + " = … }'");
+    return false;
 }
 
 }  // namespace azora

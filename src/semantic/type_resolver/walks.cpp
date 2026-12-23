@@ -81,15 +81,19 @@ IrType TypeResolver::boundMemberType(const ExprMethodCall& expr) {
     }
     if (!sig) return IrType{};
     if (sig->isProperty || sig->paramTypes.size() != expr.args.size()) return IrType{};
-    for (const Expr& arg : expr.args) {
-        if (!resolveExpr(arg)) return IrType{};
-    }
     std::function<IrType(const IrType&)> erased = [&](const IrType& type) -> IrType {
         const IrTypeNamed* named = irAs<IrTypeNamed>(type);
         if (named && named->name == "Self") return IrTypes::any();
         if (const IrTypeNullable* nullable = irAs<IrTypeNullable>(type)) return make(arena, IrTypeNullable{erased(nullable->inner)});
         return type;
     };
+    for (size_t i = 0; i < expr.args.size(); i++) {
+        IrType expected = erased(sig->paramTypes[i]);
+        if (!(isErased(expected) ? resolveExpr(expr.args[i]) : resolveContextualArgument(expr.args[i], expected))) return IrType{};
+    }
+    // Which implementer answers is known where the type parameter is: in the copy made for the call's types. The
+    // compiler's own capabilities have a dispatcher that generic code calls as it is.
+    if (sig->owner != "Equal" && sig->owner != "Hash" && sig->owner != "Clone") noteComputed();
     return erased(sig->returnType);
 }
 

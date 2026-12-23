@@ -1,0 +1,5 @@
+module sample
+import std.io
+import std.math
+func main() { println(clamp(3.0, 0.0, 1.0))
+ println(clamp(3, 0, 10)) }

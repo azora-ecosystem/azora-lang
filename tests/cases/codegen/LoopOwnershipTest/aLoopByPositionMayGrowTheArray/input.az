@@ -1,0 +1,12 @@
+module sample
+
+import std.io
+import std.container.array
+pack Box { var items: Array<Int> = [1, 2] }
+func main() {
+    var box: Box = .()
+    for next: Int in 0..<box.items.size {
+        if box.items[next] < 4 then box.items.add(box.items[next] + 2)
+    }
+    println("${box.items}")
+}

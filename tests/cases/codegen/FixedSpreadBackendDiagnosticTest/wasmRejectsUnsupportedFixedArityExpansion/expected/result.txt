@@ -1,6 +1,0 @@
-success
-wasm error:
-- WebAssembly cannot expand a spread into fixed call parameters yet
-llvm error:
-- LLVM cannot expand a spread into fixed call parameters yet
-digest ast 6a85a642c7c6600839c614f2bb4545dfbb6bfdafb2852423dab6462466d1ab40

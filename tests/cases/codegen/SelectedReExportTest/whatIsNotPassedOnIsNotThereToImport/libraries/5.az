@@ -1,0 +1,2 @@
+module m.less
+exposed import m.deep::{*, without helper}

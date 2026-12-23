@@ -1,0 +1,9 @@
+module sample
+import std.io
+pack Spot { var x: Int }
+impl Spot {
+    prop zero: Self = .(5)
+    func at(x: Int): Self = .(x)
+}
+typealias Place = Spot
+func main() { println(Place::at(3).x + Place::zero.x) }

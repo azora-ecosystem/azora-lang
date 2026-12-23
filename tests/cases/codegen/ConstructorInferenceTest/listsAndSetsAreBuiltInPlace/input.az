@@ -1,0 +1,25 @@
+module sample
+
+import std.io
+import std.container.array
+import std.container.list
+import std.container.set
+pack Box {
+    var name: Int = 0
+    var other: String = ""
+}
+func main() {
+    var words: ArrayList<String> = .("a", "b")
+    words.add("c")
+    println("${words[0]}${words[1]}${words[2]} ${words.size}")
+    var numbers: HashSet<Int> = .(1, 2, 2)
+    println("${numbers.size}")
+    var names: HashSet<String> = .("x", "y", "x")
+    println("${names.size} ${names.contains("x")}")
+    var wide: ArrayList<Long> = .(1, 2)
+    println("${wide[0] + wide[1]}")
+    var boxes: ArrayList<Box> = .(.(1, "o"), .(2, "p"))
+    println("${boxes[1].other} ${boxes[0].name}")
+    var reals: ArrayList<Double> = .(0.5, 1.5)
+    println("${reals[1]}")
+}

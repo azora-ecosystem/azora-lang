@@ -1,6 +1,0 @@
-failure
-errors:
-- export 'missing': the program declares no top-level function by that name
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:0-7
-  export 'missing': the program declares no top-level function by that name

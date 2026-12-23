@@ -1,9 +1,0 @@
-Program
-    FuncDecl(name=main, returnType=inferred)
-        body:
-            FinDecl(name=x, type=inferred)
-                init:
-                    IfExpr
-                        IntLiteral(42)
-                        IntLiteral(1)
-                        IntLiteral(2)

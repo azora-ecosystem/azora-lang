@@ -1,6 +1,0 @@
-failure
-errors:
-- line 2: @Experimental(since: ...) requires a string version literal
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:14-37
-  @Experimental(since: ...) requires a string version literal

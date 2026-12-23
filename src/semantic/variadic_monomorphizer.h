@@ -19,6 +19,8 @@ std::string mangle(const std::string& templateName, const std::vector<TypeRef>& 
 /** [raw] with one leading `__` and no repeated separators anywhere after it. */
 std::string canonicalSymbol(const std::string& raw);
 std::string mangleType(const TypeRef& type);
+/** Whether [specialization] is a name [mangle] gave to the declaration called [templateName], whatever its arguments. */
+bool madeFrom(const std::string& specialization, const std::string& templateName);
 }  // namespace MonoNames
 
 namespace VariadicMonomorphizer {

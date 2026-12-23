@@ -1,6 +1,0 @@
-failure
-errors:
-- line 3: mutable capture borrows use the dotted ownership spelling; write 'n.!'
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:28-61
-  mutable capture borrows use the dotted ownership spelling; write 'n.!'

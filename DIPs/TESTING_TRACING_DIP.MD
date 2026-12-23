@@ -9,8 +9,8 @@ a block, and `assert` is the language's own statement.
 
 ```azora
 test "duration normalizes overflow" {
-    fin value = duration(2L, 1500000000L)
-    assert value.seconds == 3L { "overflow must carry into seconds" }
+    fin value = duration(2, 1500000000)
+    assert value.seconds == 3 panic "overflow must carry into seconds"
 }
 ```
 
@@ -66,47 +66,62 @@ test scope {
 }
 
 test "the fixture is reachable from a test" {
-    assert fixture() == 7 { "fixture should be usable from a test" }
+    assert fixture() == 7 panic "fixture should be usable from a test"
 }
 ```
 
-Whatever is declared inside is ordinary code, emitted like any other
-declaration - the scope changes *who may refer to it*, not what it compiles to.
-It is not a namespace either: the names stay unmangled, so a test calls
+Whatever is declared inside is ordinary code - packs, enums, specs, functions,
+values, `impl`s - with annotations and all. It exists only while the tests are
+compiled: `azora test` and `azora check` see it, `azora run`, `azora compile` and
+`azora build` leave it out together with the tests themselves, so a fixture costs
+a build nothing and an `@Component` written for a test is no component of the
+program. It is not a namespace either: the names stay unmangled, so a test calls
 `fixture()` and not `test__fixture()`.
 
-Reaching one from the program is an error:
+Reaching one from the program is an error, in a build and in the tests' own
+compile alike - a function, a value, a type, a static member of a type, and a
+method the scope adds to a type of the program:
 
 ```
 func main() { fin unused = fixture() }
 // 'fixture' is declared in a 'test scope' and can only be used from a test in this file
 ```
 
-A test-scope member may use its siblings, since it is already test-only.
+A test-scope member may use its siblings, since it is already test-only: a
+function, a method, the default of a field and the initializer of a value. So may
+generic code of the program that a test calls with a type of its own.
 
 #### Reach
 
-The ordinary `expose` / `protect` / `confine` ladder bounds which tests can see
+The ordinary `exposed` / `protected` / `confined` ladder bounds which tests can see
 it, and a bare `test scope` is file-local rather than public - the opposite
 default to an ordinary declaration, because a fixture is local until it says
 otherwise:
 
-| form                  | visible to               |
-|-----------------------|--------------------------|
-| `test scope`          | tests in this file       |
-| `confine test scope`  | tests in this file       |
-| `protect test scope`  | tests in this folder     |
-| `expose test scope`   | tests in any file        |
+| form                   | visible to               |
+|------------------------|--------------------------|
+| `test scope`           | tests in this file       |
+| `confined test scope`  | tests in this file       |
+| `protected test scope` | tests in this folder     |
+| `exposed test scope`   | tests in any file        |
+
+A file imported by another gives its tests and its file-local fixtures to nobody:
+two files may both declare a `TestBody`. One that declares fixtures for others
+says so, and their tests import it like anything else:
+
+```azora
+// solids.az
+exposed test scope {
+    func testBox(center: Vec3, half: Vec3): Solid = …
+}
+```
 
 A `test scope` may not nest inside another - the inner one would say nothing the
 outer has not already said.
 
-- ⬜ **Reach is recorded, not yet enforced across files.** The rule that only a
-  test may use these declarations is enforced; *which* file's tests is carried
-  on the declaration and waits on the same module-system check that `protect`
-  waits on (`MODULES_REALMS_DIP.MD` §5.1)
-- ⬜ **Only calls are checked.** A test scope's packs and enums are recorded, but
-  referring to one as a *type* from program code is not yet refused
+- ⬜ **The folder is not checked.** `protected test scope` reaches the tests of any
+  file, as `exposed` does; "this folder" waits on the same module-system check
+  that `protected` waits on (`MODULES_REALMS_DIP.MD` §5.1)
 
 ---
 
@@ -116,7 +131,7 @@ Covered in full by `CONTRACTS_ASSERTION_DIP.MD`; what matters here is that the
 test framework **is** the assert statement:
 
 ```azora
-assert condition { message }
+assert condition panic message
 ```
 
 A failing assertion raises, the runner catches it, and the message becomes the

@@ -1,8 +1,0 @@
-====== optimized
-=== output
-2
-tea
-3.25
-15
-
-

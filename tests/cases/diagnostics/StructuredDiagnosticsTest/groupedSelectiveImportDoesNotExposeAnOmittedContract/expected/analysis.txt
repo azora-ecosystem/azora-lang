@@ -1,3 +1,0 @@
-{"protocol":1,"version":0,"snapshot":"a-7a1c2281","completeness":"blocked","diagnostics":[{"code":"AZ-SYM-0001","severity":"error","message":"undefined spec or decorator 'PartialEqual' - 'PartialEqual' is provided by 'std.traits': add 'import std.traits::PartialEqual'","source":"char","start":90,"end":102,"startLine":2,"startByte":26,"endLine":2,"endByte":38}]}
-=== char
-=== facts

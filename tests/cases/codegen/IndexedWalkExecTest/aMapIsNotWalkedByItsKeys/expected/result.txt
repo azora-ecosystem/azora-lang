@@ -1,6 +1,0 @@
-failure
-errors:
-- line 4: for loop iterable must be a range, an array, an iterator, or an Indexed collection, got HashMap<Int, String>
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:81-99
-  for loop iterable must be a range, an array, an iterator, or an Indexed collection, got HashMap<Int, String>

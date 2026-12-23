@@ -1,6 +1,0 @@
-failure
-errors:
-- Expected 'else' - a 'for' used as a value needs one for when nothing is produced, got '}' (R_BRACE) at line 5
-diagnostics:
-- AZ-CMP-9000 ERROR PARSER memory-main:73-74
-  Expected 'else' - a 'for' used as a value needs one for when nothing is produced, got '}' (R_BRACE) at line 5

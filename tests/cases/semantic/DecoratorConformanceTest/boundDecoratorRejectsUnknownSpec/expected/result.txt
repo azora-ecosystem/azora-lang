@@ -1,4 +1,0 @@
-digest ast 118901fcc114eef87d4392706a7460e0656e2ba87401b2ca007b35607ebe86af
-digest analyzed 118901fcc114eef87d4392706a7460e0656e2ba87401b2ca007b35607ebe86af
-semantic:
-- line 1: decorator 'Serializable' binds unknown spec or decorator 'MissingSpec'

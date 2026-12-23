@@ -79,6 +79,16 @@ func decode(b: Bytes): Value ?! [ParseError, IoError] { … }
   function declares several sets and the variant carries a payload).
 - In a `= when` / `= if` body each branch is a `return`, so `-> .Variant` fails.
 - `return value` yields the success value.
+- In code made for several types, only some of which can fail, the error set is
+  written as a fragment under an `inline if`, before the `where`:
+
+  ```azora
+  oper/ &.(rhs: Self&): Self
+  inline if T is Integer then inline "?! MathError"
+  where N in 2..4 { … }
+  ```
+
+  Whole vectors divide with `MathError`, real ones without.
 - `return Other.X` for a set the signature does not declare is an error:
   "function declares '!E' but returns an error from 'Other'".
 

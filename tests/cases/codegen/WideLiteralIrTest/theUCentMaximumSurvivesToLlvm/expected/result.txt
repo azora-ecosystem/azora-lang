@@ -1,4 +1,0 @@
-digest ast 664713978d79b0146dd9b47af5c5c64203911a3b917d6717f0fe87ea3e1bd07f
-digest analyzed 664713978d79b0146dd9b47af5c5c64203911a3b917d6717f0fe87ea3e1bd07f
-semantic:
-- warning: line 4: variable 'largest' in function 'main' is never used

@@ -1,6 +1,0 @@
-failure
-errors:
-- A borrow-origin fence cannot be empty; omit '||' at line 1
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:0-46
-  A borrow-origin fence cannot be empty; omit '||' at line 1

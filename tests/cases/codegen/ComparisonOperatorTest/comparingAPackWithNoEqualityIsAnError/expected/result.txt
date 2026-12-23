@@ -1,6 +1,0 @@
-failure
-errors:
-- line 7: cannot compare two 'Vec2' values - Vec2 does not implement PartialEqual; add 'derive Equal for Vec2' to compare it field by field, or declare 'oper== Vec2&.(rhs: Vec2&): Bool'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:84-88
-  cannot compare two 'Vec2' values - Vec2 does not implement PartialEqual; add 'derive Equal for Vec2' to compare it field by field, or declare 'oper== Vec2&.(rhs: Vec2&): Bool'

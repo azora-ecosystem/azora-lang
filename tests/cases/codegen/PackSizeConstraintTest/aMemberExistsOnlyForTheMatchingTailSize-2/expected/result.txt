@@ -1,6 +1,0 @@
-failure
-errors:
-- line 8: no method 'single' on __Bundle_Int_String_Bool
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:265-271
-  no method 'single' on __Bundle_Int_String_Bool

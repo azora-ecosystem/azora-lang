@@ -1,0 +1,29 @@
+module sample
+
+import std.io
+import std.container.array
+pack Hit { var damage: Int = 0 }
+pack Events<T> {
+    var previous: Array<T> = []
+    var current: Array<T> = []
+    var at: Array<Int> = []
+}
+impl Events<T> {
+    func !.send(event: T) {
+        self.current.add(take event)
+        self.at.add(1)
+    }
+    func !.endFrame() {
+        self.previous = take self.current
+        self.current = []
+        self.at = []
+    }
+}
+func main() {
+    var events: Events<Hit> = .()
+    for i: Int in 0..<10 {
+        events.send(Hit(i))
+        events.endFrame()
+    }
+    println("${events.previous.size} ${events.previous[0].damage}")
+}

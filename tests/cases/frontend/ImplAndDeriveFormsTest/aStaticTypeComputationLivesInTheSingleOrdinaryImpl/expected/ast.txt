@@ -1,3 +1,0 @@
-Program
-    TypeFunction(name=ReflectedParam__DefaultValueType, params=[T: Type])
-    Impl(type=ReflectedParam, methods=[name])

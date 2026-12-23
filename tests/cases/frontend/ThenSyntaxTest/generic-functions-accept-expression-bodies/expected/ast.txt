@@ -1,6 +1,0 @@
-Program
-    FuncDecl(name=identity, returnType=Explicit(ref=T))
-        Param(name=x, type=T)
-        body:
-            Return
-                Identifier(x)

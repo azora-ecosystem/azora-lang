@@ -1,0 +1,11 @@
+module sample
+import std.io
+pack P { var x: Int = 0 }
+impl P {
+    oper[] &.(i: Int): Int = undefinedThing()
+    oper== &.(rhs: Self&): Bool = 3
+}
+func main() {
+    fin a = P(1)
+    println(a[0])
+}

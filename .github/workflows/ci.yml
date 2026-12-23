@@ -26,6 +26,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      # git holds the cases' sources, not the answers. The release build records
+      # them here, so what follows shows a crash, an answer that depends on the
+      # build or on the cases compiled before it, and a failing program - not an
+      # answer that this change made different: that is compared before pushing.
+      - name: Record the cases' answers
+        run: tools/run-cases.sh --update
       # Unit tests, the recorded cases, the whole programs (interpreter,
       # native, WebAssembly, leak checker) and the standard library's tests.
       - name: Every test

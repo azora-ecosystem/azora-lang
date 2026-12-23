@@ -1,0 +1,22 @@
+module sample
+import std.io
+pack Rows { var at: Int = 0
+    var top: Int = 3 }
+pack Cols { var at: Int = 0 }
+impl Rows {
+    func !.each(body: inline (Int) -> Unit) {
+        for i: Int in 0..<self.top {
+            fin row = i * 10
+            body(row)
+        }
+    }
+}
+func main() {
+    var rows = Rows(0, 4)
+    fin row = 7
+    rows.each { r ->
+        if r == 10 then return
+        println("r ${r} outer ${row}")
+    }
+    println("after")
+}

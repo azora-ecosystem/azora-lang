@@ -1,0 +1,50 @@
+module sample
+import std.io
+import std.math
+import std.traits::{Copy, Equal}
+
+derive Copy for Money
+derive Equal for Money
+pack Money { var cents: Int }
+oper+ Money&.(rhs: Money&): Money = .(self.cents + rhs.cents)
+oper<=> Money&.(rhs: Money&): Compare = self.cents <=> rhs.cents
+
+func<T> largest(first: T, second: T, third: T): T where T: Copy = pickLarger(pickLarger(first, second), third)
+func<T> pickLarger(a: T, b: T): T where T: Copy = if a > b then a else b
+func<T> total(values: Array<T>&, start: T): T where T: Copy {
+    var sum = start
+    for value in values { sum = sum + value }
+    return sum
+}
+func<T> countAbove(values: Array<T>&, limit: T): Int where T: Copy {
+    var found = 0
+    for value in values { if value > limit { found += 1 } }
+    return found
+}
+func<T> negated(value: T): T = -value
+func<T> twice(value: T, step: (T) -> T): T where T: Copy = step(step(value)) + value
+func<T, U> firstIsLess(a: T, b: T, label: U): U = when {
+    a < b -> label
+    else -> label
+}
+func<T> same(a: T, b: T): Bool where T: Copy = !(a < b) && !(b < a)
+func half(): Double = 0.5
+
+func main() {
+    println(largest(half(), 2.5, -7.25))
+    println(largest("pear", "apple", "quince"))
+    println(largest(3, 9, 4))
+    println(largest<Money>(.(5), .(70), .(6)).cents)
+    println(total([half(), 1.5, 2.0].&, 0.0))
+    println(total([1, 2, 3].&, 10))
+    println(total([Money(1), Money(20)].&, Money(300)).cents)
+    println(countAbove([half(), 1.5, -2.0].&, 0.0))
+    println(negated(half()))
+    println(negated(7))
+    println(twice(half()) { x -> x * 3.0 })
+    println(firstIsLess(half(), 1.0, "ok"))
+    println(same(half(), 0.5))
+    println(clamp(-half(), -0.25, 1.0))
+    println(clamp('q', 'a', 'f'))
+    println(max(half() as Float, 0.25))
+}

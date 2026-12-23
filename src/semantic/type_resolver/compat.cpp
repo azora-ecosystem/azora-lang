@@ -65,6 +65,10 @@ bool TypeResolver::isCompatible(const IrType& declared, const IrType& actual) {
     const IrTypeArray* declaredArray = irAs<IrTypeArray>(declared);
     const IrTypeArray* actualArray = irAs<IrTypeArray>(actual);
     if (declaredArray && actualArray && isUnboundTypeParam(actualArray->element)) return true;
+    // The same for `T?`, which a function returning one may hand on from another.
+    const IrTypeNullable* declaredNullable = irAs<IrTypeNullable>(declared);
+    const IrTypeNullable* actualNullable = irAs<IrTypeNullable>(actual);
+    if (declaredNullable && actualNullable && isUnboundTypeParam(actualNullable->inner)) return true;
     const IrTypeNamed* declaredNamed = irAs<IrTypeNamed>(declared);
     const IrTypeNamed* actualNamed = irAs<IrTypeNamed>(actual);
     if (declaredNamed && actualNamed && declaredNamed->name == actualNamed->name && declaredNamed->args.size() == actualNamed->args.size() &&
@@ -133,10 +137,11 @@ bool TypeResolver::isCompatible(const IrType& declared, const IrType& actual) {
     // so is a value of a spec that refines it.
     if (declaredNamed && actualNamed && table.lookupSpec(declaredNamed->name) && conformsAsSpec(*declaredNamed, *actualNamed)) return true;
     // null (Any) is compatible with any Nullable type
-    const IrTypeNullable* declaredNullable = irAs<IrTypeNullable>(declared);
     if (isAnyType(actual) && declaredNullable) return true;
     // non-nullable is compatible with its nullable version
     if (declaredNullable && irEquals(declaredNullable->inner, actual)) return true;
+    // `[1, 2]` where there may be an array of any length, or none
+    if (declaredNullable && actualArray && irIs<IrTypeArray>(declaredNullable->inner)) return isCompatible(declaredNullable->inner, actual);
     // Any is compatible with anything
     if (isAnyType(declared) || isAnyType(actual)) return true;
     // A value of type T is assignable to a `Var<…>` (Variant) when T is one of its alternatives.
@@ -400,7 +405,7 @@ bool TypeResolver::typeArgumentsAgree(const IrType& declared, const IrType& actu
 }
 
 IrType TypeResolver::literalAdopting(const Expr& branch, const IrType& type, const IrType& other) {
-    if (isUntypedDoubleLiteral(branch) && IrTypes::isFloat(other)) return other;
+    if ((isUntypedReal(branch) || isUntypedIntLiteral(branch)) && IrTypes::isFloat(other)) return other;
     if (isUntypedIntLiteral(branch) && IrTypes::isInteger(other) && IrTypes::isInteger(type)) return other;
     return type;
 }
@@ -489,6 +494,19 @@ std::optional<std::string> TypeResolver::operandKeyOf(const IrType& type) {
     return toString(type);
 }
 
+/**
+ * `x = value` through an `x: T!` parameter writes the caller's place, so it
+ * must be one the value fits: what is lent as a spec is some pack that
+ * implements it, whose place holds no other.
+ */
+void TypeResolver::checkReplacedParameter(const StmtAssignment& stmt, const IrType& type) {
+    if (irIs<IrTypeAny>(type)) noteComputed();
+    const IrTypeNamed* named = irAs<IrTypeNamed>(type);
+    if (!named || !table.lookupSpec(named->name)) return;
+    errors.push_back("line " + str(stmt.line) + ": cannot replace '" + stmt.name + "' - it is some pack that implements '" + shown(type) +
+                     "', and its place holds no other; change it through its members, or declare the parameter 'T!' where T: " + shown(type));
+}
+
 bool TypeResolver::resolvesInPlace(const std::optional<TokenType>& compoundOp, const Expr& desugared, const IrType& targetType) {
     if (!compoundOp) return false;
     const IrTypeNamed* named = irAs<IrTypeNamed>(targetType);
@@ -526,6 +544,7 @@ std::optional<std::string> TypeResolver::compoundAssignMemberName(TokenType op) 
         case TokenType::CARET: return "oper^=";
         case TokenType::SHIFT_LEFT: return "oper<<=";
         case TokenType::SHIFT_RIGHT: return "oper>>=";
+        case TokenType::SHIFT_RIGHT_UNSIGNED: return "oper>>>=";
         default: return std::nullopt;
     }
 }
@@ -558,9 +577,11 @@ IrType TypeResolver::resolveBinaryType(TokenType op, const IrType& leftIn, const
             std::optional<std::string> key = operandKeyOf(rightIn);
             if (key && *key != toString(leftIn)) {
                 if (std::optional<std::string> mangled = table.lookupMethod(toString(leftIn), *operName + "@" + *key)) {
-                    checkOperatorBound(*operName, *mangled, rightIn, line, operand);
-                    const FunctionSymbol* function = table.lookupFunction(*mangled);
-                    return function ? function->returnType : IrType{};
+                    // A `bridge` operator registers its name and no function: the built-in arithmetic below answers.
+                    if (const FunctionSymbol* function = table.lookupFunction(*mangled)) {
+                        checkOperatorBound(*operName, *mangled, rightIn, line, operand);
+                        return function->returnType;
+                    }
                 }
                 // `2.0 * v` with the operator on `Double`: the literal on the
                 // left states no width, so it is read at the primitive that
@@ -629,6 +650,8 @@ IrType TypeResolver::resolveBinaryType(TokenType op, const IrType& leftIn, const
         errors.push_back("line " + str(line) + ": cannot apply '" + opName + "' to " + toString(left) + " and " + toString(right));
         return IrType{};
     };
+    bool erased = isAnyType(left) || isAnyType(right);
+    if (erased && op != TokenType::EQUAL_EQUAL && op != TokenType::BANG_EQUAL) noteComputed();
     switch (op) {
         case TokenType::PLUS:
             if (irIs<IrTypeString>(left) || irIs<IrTypeString>(right)) return IrTypes::string();
@@ -732,8 +755,13 @@ IrType TypeResolver::resolveBinaryType(TokenType op, const IrType& leftIn, const
         case TokenType::CARET:
         case TokenType::SHIFT_LEFT:
         case TokenType::SHIFT_RIGHT:
+        case TokenType::SHIFT_RIGHT_UNSIGNED:
             if (!IrTypes::isInteger(left) || !IrTypes::isInteger(right)) {
                 errors.push_back("line " + str(line) + ": '" + opName + "' requires integer operands, got " + toString(left) + " and " + toString(right));
+                return IrType{};
+            }
+            if (isShift(op) && irCast<IrTypeInteger>(right).bits > 64 && irCast<IrTypeInteger>(left).bits <= 64) {
+                errors.push_back("line " + str(line) + ": " + toString(left) + " is shifted by a count of at most 64 bits, got " + toString(right));
                 return IrType{};
             }
             return left;

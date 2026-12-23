@@ -32,10 +32,7 @@ IrExpr IrGenerator::lowerCast(const ExprCast& expr) {
     std::string targetKey = targetNamed ? targetNamed->name : toString(target);
     std::optional<std::string> userCast;
     const IrTypeNamed* innerNamed = irAs<IrTypeNamed>(innerType);
-    if (innerNamed) {
-        userCast = table.lookupMethod(innerNamed->name, castMember + "@" + targetKey);
-        if (!userCast) userCast = table.lookupMethod(innerNamed->name, castMember);
-    }
+    if (innerType) userCast = table.castMethod(innerNamed ? innerNamed->name : toString(innerType), castMember, targetKey);
     // `raw as? Key` - the case of a valued enum whose value is `raw`.
     if (expr.kind == CastKind::DYNAMIC && targetNamed && !irEquals(innerType, target)) {
         if (const EnumValues* values = table.lookupEnumValues(targetNamed->name)) return enumCaseOf(coerceToFloat(inner, values->type), *targetNamed);
@@ -161,7 +158,7 @@ IrExpr IrGenerator::lowerIdentifier(const ExprIdentifier& expr) {
     }
     const VariableSymbol* sym = table.lookupVariable(expr.name);
     // `Vec3f::zero` names a member of whatever `Vec3f` aliases.
-    std::optional<std::string> aliased = !sym ? throughTypeAlias(expr.name) : std::nullopt;
+    std::optional<std::string> aliased = !sym ? table.throughTypeAlias(expr.name) : std::nullopt;
     const VariableSymbol* aliasedSym = aliased ? table.lookupVariable(*aliased) : nullptr;
     if (sym) {
         IrExpr read = var(resolveName(expr.name), sym->type);
@@ -170,6 +167,10 @@ IrExpr IrGenerator::lowerIdentifier(const ExprIdentifier& expr) {
         return read;
     }
     if (aliasedSym) return var(resolveName(*aliased), aliasedSym->type);
+    // `Vec3f::zero`: a receiver-free property is read by its name.
+    const FunctionSymbol* property = table.staticProperty(expr.name);
+    if (!property && aliased) property = table.staticProperty(*aliased);
+    if (property) return lowerExpr(make(arena, ExprCall{property->name, {}, expr.line, expr.column, expr.length}));
     if (expr.name == "Unit") return irUnit();
     // Implicit self: a bare field name in a method reads the receiver's field.
     const StructField* field = nullptr;
@@ -210,6 +211,7 @@ IrExpr IrGenerator::lowerUnary(const ExprUnary& expr) {
     }
     IrUnaryOp op;
     switch (expr.op) {
+        case TokenType::PLUS: return operand;
         case TokenType::MINUS: op = IrUnaryOp::NEG; break;
         case TokenType::BANG: op = IrUnaryOp::NOT; break;
         case TokenType::TILDE: op = IrUnaryOp::BIT_NOT; break;
@@ -383,7 +385,7 @@ IrExpr IrGenerator::lowerBinary(const ExprBinary& expr) {
                 case ComparisonPlan::Kind::Direct: {
                     const FunctionSymbol* func = table.lookupFunction(plan->mangled);
                     if (!func) failWith(FailureKind::NullPointer, "");
-                    std::vector<IrExpr> args{left, operandAt(right, *func)};
+                    std::vector<IrExpr> args{left, operandAt(right, *lt, *func)};
                     for (const IrExpr& d : operatorDescriptorArgs(*lt, plan->mangled, expr.left, expr.line)) args.push_back(d);
                     return call(plan->mangled, std::move(args), func->returnType);
                 }

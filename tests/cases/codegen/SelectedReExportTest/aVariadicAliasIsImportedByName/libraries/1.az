@@ -1,0 +1,6 @@
+module m.a
+pack Box<...T> {
+    var n: Int = 0
+}
+typealias Two<...T> = Box<...T>
+typealias Pair = Box<Int, Int>

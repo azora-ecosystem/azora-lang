@@ -12,6 +12,7 @@
 #include "base/ordered.h"
 #include "frontend/ast.h"
 #include "frontend/ast_util.h"
+#include "semantic/constraints.h"
 #include "semantic/pack_specializer.h"
 #include "semantic/symbol_table.h"
 
@@ -89,7 +90,9 @@ TypeRef mapChildren(Arena& arena, const TypeRef& ref, F&& f, S&& spread, bool tu
         case TypeRefKind::Nullable: return edit<TypeRefNullable>(arena, ref, [&](TypeRefNullable& c) { c.inner = f(c.inner); });
         case TypeRefKind::Failable: {
             const TypeRefFailable& failable = cast<TypeRefFailable>(ref);
-            return makeFailable(arena, f(failable.ok), failable.errSets);
+            TypeRefFailable* mapped = makeFailable(arena, f(failable.ok), failable.errSets);
+            mapped->condition = failable.condition;
+            return mapped;
         }
         case TypeRefKind::Pointer: return edit<TypeRefPointer>(arena, ref, [&](TypeRefPointer& c) { c.inner = f(c.inner); });
         case TypeRefKind::Reference: return edit<TypeRefReference>(arena, ref, [&](TypeRefReference& c) { c.inner = f(c.inner); });
@@ -116,12 +119,35 @@ struct FieldBinding {
     PackField field;
 };
 
+/** Specializations of packs: the name each was given and the arguments it was made with. */
+using Specializations = std::vector<std::pair<std::string, std::vector<TypeRef>>>;
+
+/**
+ * A member with a const parameter of its own, on a specialization of a pack: `oper*<K: Int> &.(rhs: Mat<T, C, K, O>&)`
+ * of a `Mat<Float, 2, 3>`. It is written once per specialization that gives the parameter a value.
+ */
+struct OpenMember {
+    TopLevelImpl* impl;
+    const FuncDecl* method;
+    const TopLevelPack* packTemplate;
+    /** The specialization the member is on, its fields and the arguments that made it. */
+    std::string owner;
+    TypeRef selfType;
+    std::vector<PackField> fields;
+    std::vector<TypeRef> arguments;
+    TypeMap bindings;
+    /** The specializations it has been matched against. */
+    std::unordered_set<std::string> seen;
+};
+
 struct MonoContext {
-    explicit MonoContext(Arena& arena) : arena(arena) {}
+    MonoContext(Arena& arena, const ConstraintEvaluator::DeclaredConformances& conformances) : arena(arena), conformances(conformances) {}
     MonoContext(const MonoContext&) = delete;
     MonoContext& operator=(const MonoContext&) = delete;
 
     Arena& arena;
+    /** What the program's types are written to implement, to decide a member's `where T is Integer`. */
+    const ConstraintEvaluator::DeclaredConformances& conformances;
 
     // Constructor state --------------------------------------------------------
     OrderedMap<std::string, TopLevelPack*> packTemplates;
@@ -136,6 +162,8 @@ struct MonoContext {
     OrderedMap<std::string, std::vector<PackField>> plainPackFields;
     /** Every declared enum's variants, for resolving variant const arguments. */
     OrderedMap<std::string, std::vector<std::string>> enumVariants;
+    /** Every name a declaration gives to a type; any other bare name in an implementation's head is a parameter of it. */
+    OrderedSet<std::string> declaredTypes;
     /** Every declared decorator, so a reflected field can answer what it was annotated with. */
     OrderedMap<std::string, TopLevelDeco*> decorators;
 
@@ -147,6 +175,8 @@ struct MonoContext {
     OrderedMap<std::string, TopLevelPack*> packs;
     OrderedMap<std::string, TopLevelFunc*> funcs;
     OrderedMap<std::string, std::string> generatedPackNamespaces;
+    /** The pack each specialization is one of: what that one is, the specialization is too. */
+    OrderedMap<std::string, std::string> specializedFrom;
     OrderedMap<std::string, std::vector<TypeRef>> packArguments;
 
     /** In-scope value bindings to their pre-rewrite types, for inferring variadic call arguments. */
@@ -160,12 +190,42 @@ struct MonoContext {
     OrderedMap<std::string, int64_t> constBindings;
     /** Alias name -> the mangled specialization it names, for `Alias::member`. */
     OrderedMap<std::string, std::string> staticAliases;
+    /** The aliases with parameters of their own that name a specialized pack: `typealias Query<...T> = Rows<All, ...T>`. */
+    OrderedMap<std::string, const TopLevelTypeAlias*> genericAliases;
+    /**
+     * The functions `inline` members with type parameters of their own are lifted to, by the type and the member's name:
+     * `world.insert(entity, value)` is a call of `World__insert`, expanded where the types are known.
+     */
+    std::map<std::pair<std::string, std::string>, TopLevelFunc*> inlineMembers;
+    /** Those of them the program does not hold yet. */
+    std::vector<TopLevelFunc*> liftedMembers;
+    /** The `inline` functions with type parameters: expanding one needs the types its call may leave to its arguments. */
+    std::unordered_map<std::string, const FuncDecl*> inlineFunctions;
     /** The fields of the pack currently being expanded, for argument splats. */
     std::vector<PackField> currentFields;
+    /**
+     * Implementations holding only the members with a const parameter of their own (`oper*<N: Int> Float&.(rhs: Vec<Float, N>&)`):
+     * each is written once per specialization its signature matches.
+     */
+    std::vector<TopLevelImpl*> constGenericImpls;
+    /**
+     * Implementations of a spec applied to a specialization (`impl Cast<Vec<Float, 3>> for Float`): each is written once
+     * something else in the program names that specialization, so converting to it never makes it exist.
+     */
+    std::vector<TopLevelImpl*> awaitingSpecialization;
+    /** The ones the program already holds written out, by [conformanceKey]. */
+    std::unordered_set<std::string> writtenConformances;
+    /** The specializations each kind of member has been written for. */
+    std::unordered_set<std::string> implsOf;
+    std::unordered_set<std::string> staticMembersOf;
+    std::unordered_set<std::string> constGenericMembersOf;
+    std::vector<OpenMember> openMembers;
+    /** The pairs an implementation of an open spec application has been written for. */
+    std::unordered_set<std::string> openTraitImplsOf;
 
     // MEMBERS BEGIN (generated by tools/member-decls.py)
     // mono_context.cpp
-    std::vector<TypeRef> resolveVariantArguments(const std::vector<TypeRef>& arguments);
+    std::vector<TypeRef> resolveVariantArguments(const TopLevelPack& tpl, const std::vector<TypeRef>& arguments);
     void checkConstraints(const std::string& what, const Expr& clause, const std::optional<std::string>& variadicParam, const std::vector<TypeRef>& args, const TopLevelPack* declaration = nullptr);
     std::string instantiatePack(const std::string& templateName, const std::vector<TypeRef>& supplied);
     std::string instantiateFunc(const std::string& templateName, const std::vector<TypeRef>& elementTypes);
@@ -180,10 +240,17 @@ struct MonoContext {
     TypeRef substituteLoopVar(const TypeRef& type, const std::string& loopVar, const TypeRef& replacement);
     TopLevelFunc* expandFunc(const std::string& mangled, const FuncDecl& tpl, const std::vector<TypeRef>& elementTypes, const std::string& packMangled);
     TopLevel expandPlainImplReflection(const TopLevel& item, const std::unordered_map<std::string, TopLevelPack*>& firstPacks);
-    TopLevel expandConstGenericMembers(const TopLevel& item);
+    TopLevel takeConstGenericMembers(const TopLevel& item);
+    TypeRefNamed* constGenericApplication(const FuncDecl& method);
+    std::optional<std::string> closedTraitApplication(const TopLevelImpl& impl);
+    static std::string conformanceKey(const TopLevelImpl& impl, const std::string& specialization);
+    std::vector<TopLevelImpl*> expandAwaitingImpls();
+    std::vector<TopLevelImpl*> expandConstGenericMembers();
+    Specializations unseenSpecializations(std::unordered_set<std::string>& seen);
     std::vector<TypeRefNamed*> signatureApplications(const FuncDecl& method);
-    std::optional<TypeMap> matchApplication(const TypeRefNamed& application, const TopLevelPack& tpl, const std::vector<TypeRef>& concrete);
+    std::optional<TypeMap> matchApplication(const FuncDecl& method, const TypeRefNamed& application, const TopLevelPack& tpl, const std::vector<TypeRef>& concrete);
     FuncDecl specializeConstGenericMember(const FuncDecl& method, const TypeMap& bound, const std::string& mangled);
+    void rekeyCast(TopLevelImpl& impl);
     FuncDecl rekeyOperator(const FuncDecl& method);
     std::optional<std::string> operandKey(const TypeRef& type);
     std::optional<std::string> staticMemberOwner(const TopLevel& item);
@@ -192,8 +259,14 @@ struct MonoContext {
     std::vector<TopLevel> expandStaticMembers(const std::vector<TopLevel>& templates);
     TopLevel substituteStaticMember(const TopLevel& item, const TypeMap& bound);
     std::vector<TopLevelImpl*> expandImpls();
+    std::optional<std::string> templateOf(const std::string& mangled);
+    std::vector<std::string> targetParams(const TopLevelImpl& impl, const TopLevelPack* packTemplate);
+    TypeRefNamed* openTraitApplication(const TopLevelImpl& impl);
+    std::vector<TopLevelImpl*> expandOpenTraitImpls();
     std::vector<TopLevelImpl*> expandImplsOf(const std::string& mangled, const std::vector<TypeRef>& arguments);
-    std::vector<TopLevelImpl*> specializeImpls(const std::string& templateName, const std::string& owner, const TypeRef& selfType, const std::vector<PackField>& fields, const std::vector<TypeRef>& arguments, const TopLevelPack* packTemplate, const std::vector<TopLevelImpl*>& templates);
+    std::vector<TopLevelImpl*> specializeImpls(const std::string& templateName, const std::string& owner, const TypeRef& selfType, const std::vector<PackField>& fields, const std::vector<TypeRef>& arguments, const TopLevelPack* packTemplate, const std::vector<TopLevelImpl*>& templates, const TypeMap& open = {});
+    FuncDecl specializeMember(const TopLevelImpl& tpl, const FuncDecl& method, const TopLevelPack* packTemplate, const std::string& mangled, const TypeRef& selfType, const std::vector<PackField>& fields, const std::vector<TypeRef>& arguments, const TypeMap& argumentBindings);
+    std::vector<TopLevelImpl*> expandOpenMembers();
     TypeAnnotation substituteSelf(const TypeAnnotation& annotation, const TypeRef& selfType);
     TypeRef substituteSelf(const TypeRef& type, const TypeRef& selfType);
     bool reflectedSelfFields(const Expr& expr);
@@ -203,6 +276,8 @@ struct MonoContext {
     std::vector<Stmt> expandReflectedFieldsInner(const std::vector<Stmt>& body, const std::vector<PackField>& fields);
     std::vector<Stmt> expandReflectedStmt(const Stmt& stmt, const std::vector<PackField>& fields, const FieldBinding* binding);
     std::optional<std::string> foldFieldNameExpr(const Expr& nameExpr, const FieldBinding& binding);
+    /** [name] with a reflected loop's index written into it: `m$row$c` in the second field is `m1$c`. */
+    static std::string withIndex(const std::string& name, const FieldBinding* binding);
     std::vector<Expr> expandArgument(const Expr& arg, const FieldBinding* binding);
     Expr substituteReflectedExpr(const Expr& expr, const FieldBinding* binding);
     // mono_context_rewrite.cpp
@@ -212,10 +287,17 @@ struct MonoContext {
     Param rewriteParam(const Param& param);
     TypeAnnotation rewriteTypeAnnotation(const TypeAnnotation& ann);
     TypeRef rewriteType(const TypeRef& ref);
+    std::optional<bool> decided(const Expr& condition);
     std::vector<TypeRef> spreadPacks(const std::vector<TypeRef>& args);
     TypeRef expandNamedTypeMacro(const TypeRefNamed& call);
     TypeRef substituteTypeMacroTemplate(const TypeRef& type, const OrderedMap<std::string, std::vector<TypeRef>>& bound);
     void resolveStaticAliases(const std::vector<TopLevel>& items);
+    void liftInlineMembers(const std::vector<TopLevel>& items);
+    Expr throughInlineMember(const ExprMethodCall& call);
+    TypeMap typesGiven(const FuncDecl& decl, const std::vector<Expr>& args, size_t offset, TypeMap bound);
+    std::vector<TypeRef> typeArgsGiven(const ExprCall& call);
+    bool bindParameters(const TypeRef& declared, const TypeRef& given, const std::vector<std::string>& params, TypeMap& bound);
+    TypeRef throughGenericAlias(const std::string& name, const std::vector<TypeRef>& args);
     std::optional<std::string> throughGenericOwner(const std::string& callee, const std::vector<TypeRef>& typeArgs);
     std::optional<std::string> throughBoundTypeParam(const std::string& callee);
     std::string throughStaticAlias(const std::string& name);

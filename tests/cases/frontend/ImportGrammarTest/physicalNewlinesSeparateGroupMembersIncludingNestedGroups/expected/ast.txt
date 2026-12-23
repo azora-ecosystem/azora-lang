@@ -1,2 +1,0 @@
-Program
-    UseImport(a.b.x, a.y, a.z)

@@ -1,1 +1,0 @@
-(Failure IllegalStateException "A contextual receiver group cannot be empty at line 2")

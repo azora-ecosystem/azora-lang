@@ -2,6 +2,9 @@
 // a hook may count or record what it visits.
 #include "frontend/ast_rewriter.h"
 
+#include "base/text.h"
+#include "frontend/ast_util.h"
+
 namespace azora {
 
 std::vector<Expr> AstRewriter::exprs(const std::vector<Expr>& items) {
@@ -80,6 +83,7 @@ TypeRef AstRewriter::baseTypeRef(const TypeRef& ref) {
         case TypeRefKind::Failable: {
             TypeRefFailable c = cast<TypeRefFailable>(ref);
             c.ok = typeRef(c.ok);
+            if (c.condition) c.condition = expr(c.condition);
             return make(arena, std::move(c));
         }
         case TypeRefKind::Pointer: {
@@ -369,8 +373,13 @@ Expr AstRewriter::baseExpr(const Expr& e) {
             c.value = expr(c.value);
             return make(arena, std::move(c));
         }
+        case ExprKind::Identifier: {
+            if (cast<ExprIdentifier>(e).ownerArgs.empty()) return e;
+            ExprIdentifier c = cast<ExprIdentifier>(e);
+            c.ownerArgs = typeRefs(c.ownerArgs);
+            return make(arena, std::move(c));
+        }
         case ExprKind::None:
-        case ExprKind::Identifier:
         case ExprKind::IntLiteral:
         case ExprKind::DoubleLiteral:
         case ExprKind::CharLiteral:
@@ -581,6 +590,104 @@ Expr AstRewriter::baseExpr(const Expr& e) {
         }
     }
     return e;
+}
+
+TypeRef selfTo(Arena& arena, const TypeRef& t, TypeRefNamed* target) {
+    auto each = [&](const std::vector<TypeRef>& types) {
+        std::vector<TypeRef> out;
+        for (const TypeRef& type : types) out.push_back(selfTo(arena, type, target));
+        return out;
+    };
+    switch (t.kind()) {
+        case TypeRefKind::Named: {
+            const TypeRefNamed& n = cast<TypeRefNamed>(t);
+            if (n.name == "Self" && n.args.empty()) return target;
+            TypeRefNamed copy = n;
+            copy.args = each(n.args);
+            return make(arena, copy);
+        }
+        case TypeRefKind::Array: return make(arena, TypeRefArray{selfTo(arena, cast<TypeRefArray>(t).element, target)});
+        case TypeRefKind::Map: {
+            TypeRef key = selfTo(arena, cast<TypeRefMap>(t).key, target);
+            TypeRef value = selfTo(arena, cast<TypeRefMap>(t).value, target);
+            return make(arena, TypeRefMap{key, value});
+        }
+        case TypeRefKind::Set: return make(arena, TypeRefSet{selfTo(arena, cast<TypeRefSet>(t).element, target)});
+        case TypeRefKind::Tuple: return make(arena, TypeRefTuple{each(cast<TypeRefTuple>(t).elements)});
+        case TypeRefKind::Nullable: return make(arena, TypeRefNullable{selfTo(arena, cast<TypeRefNullable>(t).inner, target)});
+        case TypeRefKind::Failable: {
+            TypeRefFailable copy = cast<TypeRefFailable>(t);
+            copy.ok = selfTo(arena, copy.ok, target);
+            return make(arena, copy);
+        }
+        case TypeRefKind::Pointer: {
+            TypeRefPointer copy = cast<TypeRefPointer>(t);
+            copy.inner = selfTo(arena, copy.inner, target);
+            return make(arena, copy);
+        }
+        case TypeRefKind::Reference: {
+            TypeRefReference copy = cast<TypeRefReference>(t);
+            copy.inner = selfTo(arena, copy.inner, target);
+            return make(arena, copy);
+        }
+        case TypeRefKind::Function: {
+            TypeRefFunction copy = cast<TypeRefFunction>(t);
+            copy.params = each(copy.params);
+            copy.receivers = each(copy.receivers);
+            copy.ret = selfTo(arena, copy.ret, target);
+            return make(arena, copy);
+        }
+        default: return t;
+    }
+}
+
+FuncDecl bindStaticSelf(Arena& arena, const FuncDecl& decl, const std::string& typeName, const std::vector<std::string>& typeParams) {
+    TypeRefNamed* target = make(arena, TypeRefNamed{});
+    target->name = typeName;
+    for (const std::string& param : typeParams) target->args.push_back(make(arena, TypeRefNamed{param}));
+    auto owned = [&](const std::string& name) { return startsWith(name, "Self__") ? typeName + name.substr(4) : name; };
+    AstRewriter self(arena);
+    self.onTypeRef = [&](AstRewriter&, const TypeRef& ref) { return selfTo(arena, ref, target); };
+    self.onExpr = [&](AstRewriter& rewriter, const Expr& e) -> Expr {
+        if (const ExprIdentifier* id = as<ExprIdentifier>(e)) {
+            ExprIdentifier bound = *id;
+            bound.name = id->name == "Self" ? typeName : owned(id->name);
+            return make(arena, std::move(bound));
+        }
+        const ExprCall* call = as<ExprCall>(e);
+        if (!call) return rewriter.baseExpr(e);
+        ExprCall bound = cast<ExprCall>(rewriter.baseExpr(e));
+        bound.callee = call->callee == "Self" ? typeName : owned(call->callee);
+        // `reflect<Self>` names the type with its arguments.
+        const ExprIdentifier* reflected = call->callee == "__reflect" && call->args.size() == 1 ? as<ExprIdentifier>(call->args[0]) : nullptr;
+        if (reflected && reflected->name == "Self") bound.typeArgs = target->args;
+        return make(arena, std::move(bound));
+    };
+    FuncDecl bound = decl;
+    bound.params = self.params(decl.params);
+    bound.returnType = self.typeAnnotation(decl.returnType);
+    bound.body = self.stmts(decl.body);
+    return bound;
+}
+
+FuncDecl bindStaticNames(Arena& arena, const FuncDecl& decl, const std::string& typeName) {
+    auto ofType = [](const std::string& name) { return startsWith(name, "Self__"); };
+    AstRewriter self(arena);
+    self.onExpr = [&](AstRewriter& rewriter, const Expr& e) -> Expr {
+        if (const ExprIdentifier* id = as<ExprIdentifier>(e); id && ofType(id->name)) {
+            ExprIdentifier bound = *id;
+            bound.name = typeName + id->name.substr(4);
+            return make(arena, std::move(bound));
+        }
+        const ExprCall* call = as<ExprCall>(e);
+        if (!call || !ofType(call->callee)) return rewriter.baseExpr(e);
+        ExprCall bound = cast<ExprCall>(rewriter.baseExpr(e));
+        bound.callee = typeName + call->callee.substr(4);
+        return make(arena, std::move(bound));
+    };
+    FuncDecl bound = decl;
+    bound.body = self.stmts(decl.body);
+    return bound;
 }
 
 }  // namespace azora

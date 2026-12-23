@@ -26,6 +26,8 @@ bool isAnyType(const IrType& type) { return irIs<IrTypeAny>(type); }
 }  // namespace
 
 IrType TypeResolver::resolveArrayLiteral(ExprArrayLiteral& expr) {
+    // Where there may be nothing, the elements are of what there is otherwise.
+    if (const TypeRefNullable* optional = as<TypeRefNullable>(expr.contextualType)) expr.contextualType = optional->inner;
     IrType expected = expr.contextualType ? tryResolveType(expr.contextualType, expr.line) : IrType{};
     const IrTypeArray* target = irAs<IrTypeArray>(expected);
     if (expected && !isAnyType(expected) && !isUnboundTypeParam(expected) && !target) return resolveFactoryLiteral(expr, expected);
@@ -101,9 +103,16 @@ IrType TypeResolver::resolveFactoryLiteral(ExprArrayLiteral& expr, const IrType&
                              ", got " + shown(own));
             return IrType{};
         }
+        checkHeldByLiteral(value, own);
     }
     expr.literalFactory = factory->name;
     return target;
+}
+
+void TypeResolver::checkHeldByLiteral(const Expr& element, const IrType& type) {
+    // A generic function never destroys a value of its own type parameter, so the collection is its one owner.
+    if (placeTypeParam(element)) return;
+    checkByValueTransfer(element, type, lineOf(element), true);
 }
 
 IrType TypeResolver::standardMapTarget(const IrType& key, const IrType& value) {
@@ -157,6 +166,7 @@ IrType TypeResolver::resolveEntriesFactoryLiteral(ExprMapLit& expr, const IrType
                              ", got " + shown(ownKey));
             return IrType{};
         }
+        checkHeldByLiteral(key, ownKey);
         seedExpectedValue(value, valueType);
         IrType ownValue = resolveExpr(value);
         if (!ownValue) return IrType{};
@@ -165,6 +175,7 @@ IrType TypeResolver::resolveEntriesFactoryLiteral(ExprMapLit& expr, const IrType
                              ", got " + shown(ownValue));
             return IrType{};
         }
+        checkHeldByLiteral(value, ownValue);
     }
     expr.literalFactory = factory->name;
     return target;
@@ -663,6 +674,14 @@ bool TypeResolver::constructorConstraintHolds(const IrTypeNamed& owner, const Ex
 
 bool TypeResolver::literalElementCompatible(const IrType& expected, const IrType& actual) {
     if (irEquals(expected, actual) || irIs<IrTypeNothing>(actual)) return true;
+    // `[.Menu, null]` in an `Array<Layer?>`: an element is one of what the optional holds, or none.
+    if (const IrTypeNullable* optional = irAs<IrTypeNullable>(expected)) {
+        const IrTypeNullable* given = irAs<IrTypeNullable>(actual);
+        return literalElementCompatible(optional->inner, given ? given->inner : actual);
+    }
+    // `[Hand(3), Pad()]` in an `Array<Source>`: an element is anything with the spec.
+    const IrTypeNamed* spec = irAs<IrTypeNamed>(expected);
+    if (spec && table.lookupSpec(spec->name)) return isCompatible(expected, actual);
     const IrTypeArray* e = irAs<IrTypeArray>(expected);
     const IrTypeArray* a = irAs<IrTypeArray>(actual);
     return e && a && (!e->size || e->size == a->size) && literalElementCompatible(e->element, a->element);
@@ -675,10 +694,9 @@ IrType TypeResolver::adoptLiteralType(const Expr& expr, const IrType& own, const
     }
     checkIntegerLiteral(expr, wanted);
     // `1.0` is written the same whether it means a `Double` or a `Float`, so an
-    // unsuffixed real literal takes the floating-point type asked for.
-    if (IrTypes::isFloat(own) && IrTypes::isFloat(wanted) && isUntypedDoubleLiteral(expr)) return wanted;
-    // So does arithmetic on real literals alone.
-    if (IrTypes::isFloat(own) && IrTypes::isFloat(wanted) && isRealLiteralArithmetic(expr)) return wanted;
+    // unsuffixed real literal takes the floating-point type asked for. So does
+    // arithmetic on such literals, and on whole numbers beside them.
+    if (IrTypes::isFloat(own) && IrTypes::isFloat(wanted) && isUntypedReal(expr)) return wanted;
     if (!IrTypes::isInteger(own) || !IrTypes::isNumeric(wanted)) return own;
     // Arithmetic on literals alone takes an integer width the same way. Not a
     // float's: `7 / 2` is integer division, whatever it lands in.

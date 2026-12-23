@@ -1,6 +1,0 @@
-success
-llvm error:
-- LLVM task cancellation is not supported until cancellation-safe ownership cleanup is implemented
-digest ast baa67673598c4c8d3f74f3d3eb4bc5d7ae1d3818674d845c2ed855ecd3c2d806
-digest wasm-host 5ba5c0cea6fdf7faf74fe39d014141d8b304cde2ddbf25e24529569ef0e6a37a
-digest wasm-binary c1888479f7f69fd4d07fe02cc8ff7d23ac86d853341fbe055854de04fc70907b

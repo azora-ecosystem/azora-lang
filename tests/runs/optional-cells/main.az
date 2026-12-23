@@ -1,0 +1,139 @@
+import std.io::println
+import std.container.array
+import std.container.list
+import std.container.map
+import std.traits::Clone
+
+// An optional whose null needs a flag beside its value - `Int?`, `Bool?`,
+// `Double?` - crosses an erased `T` as null, or as the address of a heap cell
+// that holds the value. Whatever keeps the slot frees the cell with itself, and
+// a cell handed back is freed once it has been read. Every program part runs in
+// a loop, so that one left behind is found by the leak checker (ways.txt).
+
+pack Slot<T> { var value: T }
+
+pack Pair<A, B> {
+    var first: A
+    var second: B
+}
+
+func<T> same(x: T): T = x
+
+func<T> some(x: T, present: Bool): T? {
+    if present { return x }
+    return null
+}
+
+func<T> present(x: T?): Bool = x != null
+
+func<T: Copy> firstOr(values: ArrayList<T>&, other: T): T {
+    if values.size == 0 { return other }
+    return values[0]
+}
+
+func<A, B: Copy> second(pair: (A, B)): B = pair.1
+
+func lists() {
+    var grown: ArrayList<Int?> = .()
+    grown.add(null)
+    grown.add(4)
+    grown.add(0)
+    println(grown[0] == null)
+    fin first = grown[0]
+    println(first == null)
+    println("${grown[1]} ${grown[2]} ${grown[2] == null}")
+    grown[1] = null
+    grown[0] = 9
+    println("${grown[0]} ${grown[1]}")
+    println("${grown.contains(null)} ${grown.contains(9)} ${grown.contains(4)}")
+    fin copy = grown.clone()
+    println(copy == grown)
+    grown[0] = 8
+    println("${copy == grown} ${copy[0]}")
+    fin gone = grown.removeAt(1)
+    println("${gone == null} ${grown.size} ${grown[1]}")
+    println(firstOr(grown&, 3) ?? 0)
+}
+
+func kinds() {
+    var longs: ArrayList<Long?> = .()
+    longs.add(null)
+    longs.add(9_000_000_000)
+    println("${longs[0] == null} ${longs[1]} ${longs.contains(9_000_000_000)}")
+    var doubles: ArrayList<Double?> = .()
+    doubles.add(0.0)
+    doubles.add(null)
+    println("${doubles[0] == null} ${doubles[1] == null} ${doubles.contains(0.0)}")
+    println((doubles[0] ?? 1.5) == 0.0)
+    var flags: ArrayList<Bool?> = .()
+    flags.add(false)
+    flags.add(null)
+    flags.add(true)
+    println("${flags[0]} ${flags[1] == null} ${flags[2]} ${flags[0] == null}")
+    var letters: ArrayList<Char?> = .()
+    letters.add(null)
+    letters.add('z')
+    println("${letters[0] == null} ${letters[1]}")
+    var bytes: ArrayList<Byte?> = .()
+    bytes.add(-1)
+    bytes.add(null)
+    println("${bytes[0]} ${bytes[1] == null}")
+}
+
+func maps() {
+    var counts: HashMap<String, Int?> = .()
+    counts.put("none", null)
+    counts.put("four", 4)
+    println("${counts["none"] == null} ${counts["four"]} ${counts.containsKey("none")}")
+    counts["four"] = null
+    println("${counts["four"] == null} ${counts.size}")
+    counts["four"] = 5
+    fin copy = counts.clone()
+    counts["four"] = 6
+    println("${copy["four"]} ${counts["four"]} ${copy == counts}")
+    var keyed: HashMap<Int?, String> = .()
+    keyed.put(null, "nothing")
+    keyed.put(0, "zero")
+    println("${keyed[null]} ${keyed[0]} ${keyed.containsKey(1)}")
+}
+
+func packs() {
+    var slot = Slot<Int?>(null)
+    println(slot.value == null)
+    slot.value = 3
+    println(slot.value ?? 0)
+    slot.value = null
+    println(slot.value == null)
+    fin pair = Pair<Bool?, Double?>(true, null)
+    println("${pair.first} ${pair.second == null}")
+    var rows: ArrayList<ArrayList<Int?>> = .()
+    var row: ArrayList<Int?> = .()
+    row.add(1)
+    row.add(null)
+    rows.add(take row)
+    println("${rows[0][0]} ${rows[0][1] == null}")
+}
+
+func generic() {
+    fin five: Int? = 5
+    fin none: Int? = null
+    println("${same(five)} ${same(none) == null} ${same<Int?>(7)}")
+    println("${some<Int?>(five, true)} ${some<Int?>(five, false) == null}")
+    println("${present<Int?>(five)} ${present<Int?>(null)}")
+    // A tuple held in a local is built again as generic code reads one.
+    fin pair = ("a", five)
+    println("${second(pair)} ${second(("b", none)) == null} ${second(("c", 6))}")
+    // A call worked out at compile time leaves a constant, which is not null.
+    println("${same<Int?>(0) == null} ${same<Bool?>(false) == null} ${same<String?>("a") == null}")
+}
+
+func main() {
+    for round in 0..<3 {
+        println("round $round")
+        lists()
+        kinds()
+        maps()
+        packs()
+        generic()
+    }
+}

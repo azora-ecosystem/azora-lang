@@ -1,9 +1,0 @@
-Program
-    Deco(name=Derive, fields=[generator: String, role: String, provider: String, conversionProvider: String, providerModule: String, conversionModule: String], targets=[Annot])
-    Deco(name=Serializable, fields=[ignoreUnknownFields: Bool, encodeDefaults: Bool], targets=[Pack])
-    Deco(name=AzonSerializable, fields=[ignoreUnknownFields: Bool, encodeDefaults: Bool], targets=[Pack])
-    Deco(name=SerialName, fields=[value: String], targets=[Field])
-    Deco(name=SerialIgnore, fields=[], targets=[Field])
-    Deco(name=SerialRequired, fields=[], targets=[Field])
-    Pack(name=Address, fields=[city: String])
-    Pack(name=User, fields=[address: Address])

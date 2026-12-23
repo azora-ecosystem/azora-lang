@@ -1,6 +1,0 @@
-failure
-errors:
-- A function may have one 'in' contract at line 2 - put every precondition in the same clause
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:20-22
-  A function may have one 'in' contract at line 2 - put every precondition in the same clause

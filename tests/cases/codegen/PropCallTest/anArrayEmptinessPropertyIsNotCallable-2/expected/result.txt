@@ -1,6 +1,0 @@
-failure
-errors:
-- line 4: property 'isNotEmpty' must be accessed without parentheses
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:58-68
-  property 'isNotEmpty' must be accessed without parentheses

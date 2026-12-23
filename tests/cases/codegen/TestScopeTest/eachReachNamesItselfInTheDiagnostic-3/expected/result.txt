@@ -1,6 +1,0 @@
-failure
-errors:
-- line 5: 'fixture' is declared in a 'test scope' and can only be used from a test in this folder
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:90-97
-  'fixture' is declared in a 'test scope' and can only be used from a test in this folder

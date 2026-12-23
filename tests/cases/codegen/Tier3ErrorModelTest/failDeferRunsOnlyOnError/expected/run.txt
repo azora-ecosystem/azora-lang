@@ -1,7 +1,0 @@
-====== ir
-=== output
-only on fail
-always
-Bad
-
-

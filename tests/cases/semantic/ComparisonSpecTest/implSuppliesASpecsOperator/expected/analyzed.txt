@@ -1,6 +1,0 @@
-Program
-    Spec(name=Eq, methods=[oper==])
-    Pack(name=Point, fields=[x: Int, y: Int])
-    Impl(type=Point for Eq, methods=[oper==@Point])
-    FuncDecl(name=main, returnType=inferred)
-        body:

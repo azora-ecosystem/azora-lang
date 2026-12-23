@@ -21,6 +21,14 @@ namespace {
 }  // namespace
 
 IrExpr IrGenerator::lowerCall(const ExprCall& expr) {
+    if (expr.typedCopy) {
+        ExprCall typed = expr;
+        typed.callee = *expr.typedCopy;
+        typed.typedCopy = std::nullopt;
+        typed.typeArgs.clear();
+        typed.inferredTypeArgs = std::nullopt;
+        return lowerCall(typed);
+    }
     if (expr.callee == "__step_stuck_text" && !expr.receiver) {
         if (expr.args.size() != 1) failArgument(expr.args.empty() ? "List is empty." : "List has more than one element.");
         return stepStuckText(expr.args[0]);
@@ -102,10 +110,11 @@ IrExpr IrGenerator::lowerCall(const ExprCall& expr) {
         bool anyNamed = false;
         for (const Expr& a : expr.args) anyNamed = anyNamed || is<ExprNamedArg>(a);
         std::vector<Expr> supplied = anyNamed ? mapNamedArguments(expr.args, fieldNames) : expr.args;
-        OrderedMap<std::string, IrExpr> drops =
-            constructionDrops(actualCallee, expr.typeArgs, expr.inferredTypeArgs ? expr.inferredTypeArgs : builtTypeArgs(actualCallee, fieldNames, supplied));
+        std::vector<TypeRef> built =
+            constructionArgs(actualCallee, expr.typeArgs, expr.inferredTypeArgs ? expr.inferredTypeArgs : builtTypeArgs(actualCallee, fieldNames, supplied));
+        OrderedMap<std::string, IrExpr> drops = packDrops(actualCallee, built);
         std::vector<IrExpr> args =
-            withDescriptors(actualCallee, fieldNames, loweredFieldValues(*structType, supplied, resolvedTypeArgs(), drops), expr.typeArgs, expr.line,
+            withDescriptors(actualCallee, fieldNames, loweredFieldValues(*structType, supplied, built, resolvedTypeArgs(), drops), expr.typeArgs, expr.line,
                             expr.inferredTypeArgs);
         // Only the built value carries the drop fields: they follow what the call wrote.
         std::vector<std::string> builtNames = fieldNames;
@@ -207,8 +216,8 @@ IrExpr IrGenerator::lowerCall(const ExprCall& expr) {
                 std::vector<IrExpr> callArgs = builtSelf;
                 for (const IrExpr& s : scopeArgs) callArgs.push_back(s);
                 auto argument = [&](const Expr& value, bool left, size_t parameter) {
-                    if (!left) return lowerExpr(value);
                     TypeRef declared = parameter < physicalCtor.paramTypeRefs.size() ? physicalCtor.paramTypeRefs[parameter] : TypeRef{};
+                    if (!left) return expecting(builtWith(actualCallee, built, declared), [&] { return lowerExpr(value); });
                     return defaulting(declared, drops, [&] { return lowerExpr(value); });
                 };
                 // `.(1, 2, 3)` into `ctor .(...args: T)`: the fixed parameters take theirs, the rest one array.
@@ -243,7 +252,7 @@ IrExpr IrGenerator::lowerCall(const ExprCall& expr) {
                         callArgs.push_back(whole);
                     } else {
                         std::vector<IrExpr> slotted;
-                        for (const IrExpr& r : rest) slotted.push_back(tupleAtSlot(r, element));
+                        for (const IrExpr& r : rest) slotted.push_back(seenAsBound(tupleAtSlot(r, element, logicalElement), element, logicalElement));
                         int64_t count = (int64_t)rest.size();
                         callArgs.push_back(make(arena, IrExprArrayLiteral{std::move(slotted), make(arena, IrTypeArray{element, count})}));
                     }
@@ -347,7 +356,7 @@ IrExpr IrGenerator::lowerCall(const ExprCall& expr) {
             if (!elemType) elemType = IrTypes::any();
             std::vector<IrExpr> rest;
             for (size_t i = fixedCount; i < args.size(); i++) {
-                IrExpr element = tupleAtSlot(args[i], elemType);
+                IrExpr element = tupleAtSlot(args[i], elemType, homogeneousVariadicType);
                 rest.push_back(homogeneousVariadicType ? seenAsBound(element, elemType, homogeneousVariadicType) : element);
             }
             std::optional<int64_t> restSize = hasSpread ? std::nullopt : std::optional<int64_t>((int64_t)(args.size() - fixedCount));
@@ -421,7 +430,7 @@ IrExpr IrGenerator::lowerCall(const ExprCall& expr) {
                     bound = resolveType(TypeFunctionEvaluator::resolve(arena, funcDecl->params[i].type, typeFunctions, substitutions));
                     if (IrTypes::isNumeric(bound)) width = bound;
                 }
-                IrExpr argument = coerceToFloat(tupleAtSlot(effectiveArgs[i], slot), width);
+                IrExpr argument = coerceToFloat(tupleAtSlot(effectiveArgs[i], slot, bound), width);
                 displayArgs.push_back(bound ? seenAsBound(argument, slot, bound) : argument);
             }
         }

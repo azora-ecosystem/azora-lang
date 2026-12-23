@@ -1,6 +1,0 @@
-failure
-errors:
-- line 13: 'impl Box<N>': 'N' is a type, but an implementation's target declares parameters, so this declares one called 'N' that hides it and implements every 'Box'; write a parameter ('T') - an implementation for one instantiation is not supported, since generics are erased
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:430-431
-  'impl Box<N>': 'N' is a type, but an implementation's target declares parameters, so this declares one called 'N' that hides it and implements every 'Box'; write a parameter ('T') - an implementation for one instantiation is not supported, since generics are erased

@@ -1,6 +1,0 @@
-failure
-errors:
-- line 3: type 'Digits' declares more than one variadic constructor a '[…]' literal could call
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:97-103
-  type 'Digits' declares more than one variadic constructor a '[…]' literal could call

@@ -1,0 +1,41 @@
+module sample
+
+import std.io
+import std.reflection
+
+enum Order2 {
+    Rows
+    Columns
+}
+
+pack Grid<T, R: Int, C: Int, O: Order2 = .Rows> where T is Number && R in 2..3 && C in 2..3 {
+    inline when O {
+        .Rows => inline for r in 0..<R then inline for c in 0..<C then var m$r$c: T = 0
+        .Columns => inline for c in 0..<C then inline for r in 0..<R then var m$r$c: T = 0
+    }
+}
+
+impl Grid<T, R, C, O> {
+    oper*<K: Int> &.(rhs: Grid<T, C, K, O>&): Grid<T, R, K, O>
+    where K in 2..3 {
+        var result: Grid<T, R, K, O> = .()
+        inline for r in 0..<R {
+            inline for k in 0..<K {
+                var sum: T = 0
+                inline for i in 0..<C then sum += self.m$r$i * rhs.m$i$k
+                result.m$r$k = sum
+            }
+        }
+        return result
+    }
+}
+
+func main() {
+    fin a: Grid<Int, 2, 3> = .(1, 2, 3, 4, 5, 6)
+    fin b: Grid<Int, 3, 2> = .(7, 8, 9, 10, 11, 12)
+    fin p = a * b
+    println("${p.m00} ${p.m01} ${p.m10} ${p.m11}")
+    fin c: Grid<Int, 2, 2, .Columns> = .(1, 2, 3, 4)
+    fin q = c * c
+    println("${c.m01} ${c.m10} ${q.m00} ${q.m01} ${q.m10} ${q.m11}")
+}

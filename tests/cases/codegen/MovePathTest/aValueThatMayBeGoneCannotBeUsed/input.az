@@ -1,0 +1,55 @@
+module sample
+
+import std.io
+import std.container.array
+import std.container.list
+pack Crate { var label: String }
+pack Store { var items: Array<Crate> }
+func show(crate: Crate) { println(crate.label) }
+func one(crate: Crate, now: Bool) {
+    if now then show(take crate)
+    println(crate.label)
+}
+func cases(crate: Crate, n: Int) {
+    when n {
+        0 -> show(take crate)
+        else -> println("other")
+    }
+    println(crate.label)
+}
+func broken(crate: Crate) {
+    for turn in 0..<3 {
+        if turn == 1 {
+            show(take crate)
+            break
+        }
+    }
+    println(crate.label)
+}
+func turns(crate: Crate) {
+    for turn in 0..<3 {
+        if turn == 1 {
+            show(take crate)
+            continue
+        }
+        println("turn")
+    }
+}
+func choose(crate: Crate, now: Bool): Crate {
+    fin first = if now then take crate else Crate("other")
+    println(crate.label)
+    return first
+}
+func lose(store: Store!, wanted: String): Crate? {
+    for item in store.items {
+        if item.label == wanted then return take item
+    }
+    return null
+}
+func fromList(crates: ArrayList<Crate>&): Crate? {
+    for crate in crates {
+        if crate.label == "a" then return take crate
+    }
+    return null
+}
+func main() {}

@@ -1,6 +1,0 @@
-failure
-errors:
-- line 12: 'List' is a spec, and a spec cannot be constructed; construct a type that implements it, such as 'ArrayList'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:215-219
-  'List' is a spec, and a spec cannot be constructed; construct a type that implements it, such as 'ArrayList'

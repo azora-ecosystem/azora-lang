@@ -1,4 +1,0 @@
-digest ast dac242bf9a439aeb690ea7af4c2bff06493b1b2c202edc70eb43e43f1b0c87e4
-digest analyzed dac242bf9a439aeb690ea7af4c2bff06493b1b2c202edc70eb43e43f1b0c87e4
-semantic:
-- line 6: duplicate decorator 'Serializable' on 'UserId'

@@ -1,5 +1,0 @@
-diagnostics:
-- AZ-SYM-0001 ERROR SYMBOLS partial:70-77 "not found here"
-  undefined function 'missing'
-  symbol missing FUNCTION provider -
-program false

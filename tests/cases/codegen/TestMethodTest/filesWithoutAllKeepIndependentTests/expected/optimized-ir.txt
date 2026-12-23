@@ -1,7 +1,0 @@
-test TestMethod.This "first" {
-    assert true { "first" }
-}
-
-test TestMethod.This "second" {
-    assert true { "second" }
-}

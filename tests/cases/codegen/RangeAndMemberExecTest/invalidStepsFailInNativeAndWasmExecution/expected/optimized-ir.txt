@@ -1,7 +1,0 @@
-func main(): Unit {
-    scope {
-        __panic("the step 'by 0' does not move the range forward")
-        for i in 0>..0 by 0 {
-        }
-    }
-}

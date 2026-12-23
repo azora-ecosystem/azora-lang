@@ -84,9 +84,20 @@ std::string bytes(const std::vector<int32_t>& indices) {
 
 }  // namespace
 
-/** A value wider than an erased slot's eight bytes, which crosses one in a heap cell: a 128-bit integer or a vector. */
+/**
+ * Whether a value of [type] crosses an erased slot in a heap cell: a 128-bit
+ * integer or a vector, wider than the slot's eight bytes, or an optional whose
+ * null needs a flag. A `Quad` here is a `Double`, in the slot itself.
+ */
 // static
-bool WasmCodegen::crossesInCell(const IrType& type) { return isWide(type) || irIs<IrTypeVector>(type); }
+bool WasmCodegen::crossesInCell(const IrType& type) { return IrTypes::crossesInCell(type) && !irIs<IrTypeQuad>(type); }
+
+/** Whether [type] is an optional of a sixteen-byte value, which holds the address of a cell of its own. */
+// static
+bool WasmCodegen::wideOptional(const IrType& type) {
+    const IrTypeNullable* optional = irAs<IrTypeNullable>(type);
+    return optional && crossesInCell(nullableInner(*optional));
+}
 
 /** [vector] with lane [lane] read through a lane index the program computes, checked against the lanes. */
 std::string WasmCodegen::vectorLaneAt(const IrType& type, const std::string& vector, const std::string& index) {
@@ -126,7 +137,7 @@ std::string WasmCodegen::emitVectorBinary(const IrExprBinary& expr) {
     IrType type = typeOf(expr.left);
     Shape shape = shapeOf(type);
     std::string left = emitExpr(expr.left);
-    if (expr.op == IrBinaryOp::SHL || expr.op == IrBinaryOp::SHR) return emitVectorShift(expr, type, left);
+    if (isShift(expr.op)) return emitVectorShift(expr, type, left);
     std::string right = emitExpr(expr.right);
     std::string op;
     switch (expr.op) {
@@ -157,11 +168,11 @@ std::string WasmCodegen::emitVectorBinary(const IrExprBinary& expr) {
     return "(" + op + " " + left + " " + right + ")";
 }
 
-/** `left << right` or `>>`: every lane's count is checked against the lane's width first. */
+/** `left << right`, `>>` or `>>>`: every lane's count is checked against the lane's width first. */
 std::string WasmCodegen::emitVectorShift(const IrExprBinary& expr, const IrType& type, const std::string& left) {
     Shape shape = shapeOf(type);
     int32_t width = shape.bytes * 8;
-    std::string kind = expr.op == IrBinaryOp::SHL ? "shl" : shape.isUnsigned ? "shr_u" : "shr_s";
+    std::string kind = expr.op == IrBinaryOp::SHL ? "shl" : shape.isUnsigned || expr.op == IrBinaryOp::USHR ? "shr_u" : "shr_s";
     std::string value = newTemp("v128");
     std::string counts = newTemp("v128");
     std::string sets = "(local.set " + value + " " + left + ") (local.set " + counts + " " + emitExpr(expr.right) + ") ";

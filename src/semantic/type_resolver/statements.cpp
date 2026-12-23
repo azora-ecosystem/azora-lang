@@ -32,6 +32,38 @@ VariableSymbol loopSymbol(const std::string& name, const IrType& type, bool valu
 
 }  // namespace
 
+namespace {
+
+/** Whether nothing of the block comes after [stmt]: the loop around it is left, or the function. */
+bool leavesLoop(const Stmt& stmt) {
+    switch (stmt.kind()) {
+        case StmtKind::Break:
+        case StmtKind::Return:
+        case StmtKind::Throw:
+        case StmtKind::Panic:
+            return true;
+        default:
+            return false;
+    }
+}
+
+}  // namespace
+
+void TypeResolver::resolveInOrder(const std::vector<Stmt>& stmts, const IrType& returnType) {
+    // The last of a block's statements that leaves it, and the loop around: what stands before it runs once.
+    size_t leave = stmts.size();
+    while (leave > 0 && !leavesLoop(stmts[leave - 1])) leave--;
+    for (size_t i = 0; i < stmts.size(); i++) {
+        if (i < leave) leavingBlocks++;
+        resolveStmt(stmts[i], returnType);
+        if (i < leave) leavingBlocks--;
+        if (is<StmtReturn>(stmts[i]) || is<StmtThrow>(stmts[i]) || is<StmtPanic>(stmts[i])) {
+            pathEnds = true;
+            for (WalkedArray& walked : walkedArrays) walked.returns = walked.returns || !is<StmtPanic>(stmts[i]);
+        }
+    }
+}
+
 void TypeResolver::resolveBody(const std::vector<Stmt>& stmts, const IrType& returnType) {
     bool hasScopes = std::any_of(stmts.begin(), stmts.end(), [](const Stmt& s) {
         const StmtScope* scope = as<StmtScope>(s);
@@ -39,7 +71,7 @@ void TypeResolver::resolveBody(const std::vector<Stmt>& stmts, const IrType& ret
     });
 
     if (!hasScopes) {
-        for (const Stmt& stmt : stmts) resolveStmt(stmt, returnType);
+        resolveInOrder(stmts, returnType);
         return;
     }
 
@@ -55,7 +87,7 @@ void TypeResolver::resolveBody(const std::vector<Stmt>& stmts, const IrType& ret
             // scope must not quietly drop the opt-in.
             bool savedUnsafe = unsafeContext;
             if (scope->unsafe) unsafeContext = true;
-            for (const Stmt& s : scope->body) resolveStmt(s, returnType);
+            resolveInOrder(scope->body, returnType);
             unsafeContext = savedUnsafe;
             table.exportCurrentScope(scopeScope);
             table.popScope();
@@ -162,7 +194,7 @@ void TypeResolver::resolveStmtInner(const Stmt& stmt, const IrType& returnType) 
             // `oper+` the type is entitled not to have. The lowerer makes the
             // same decision from the same table.
             if (resolvesInPlace(s.compoundOp, s.value, varSym->type)) {
-                if (rebinds) movedBindings.remove(s.name);
+                if (rebinds) placeRestored(s.name);
                 return;
             }
             // `total += 1 << 70` - the operand meets the target's value, as in `total + (1 << 70)`.
@@ -172,12 +204,15 @@ void TypeResolver::resolveStmtInner(const Stmt& stmt, const IrType& returnType) 
                 seedLiteralWidth(s.value, varSym->type);
             }
             IrType valueType = resolveExpr(s.value);
-            if (rebinds) movedBindings.remove(s.name);
+            if (rebinds) placeRestored(s.name);
             if (!valueType) return;
             // Replacing an owner's value hands it the new one. A borrow binding
-            // (`var x: T& = …`) is re-pointed instead: nothing moves.
-            bool borrowBinding = varSym->sharedBorrow || borrowedNames.contains(s.name) ||
+            // (`var x: T& = …`) is re-pointed instead: nothing moves. An `x: T!`
+            // parameter is the caller's place, which the new value goes into.
+            bool borrowBinding = varSym->sharedBorrow ||
                                  std::find(borrowBindings.begin(), borrowBindings.end(), varSym) != borrowBindings.end();
+            if (borrowedNames.contains(s.name)) checkReplacedParameter(s, varSym->type);
+            if (!walkedArrays.empty() && !s.compoundOp) checkNotWalked(std::vector<std::string>{s.name}, "replace", s.line);
             if (!s.compoundOp && !borrowBinding) checkByValueTransfer(s.value, valueType, s.line, false, s.name);
             rememberClosureBorrows(varSym, s.value, true);
             if (table.variableScopeIndex(s.name) == 0) checkEscapingValue(s.value, "is stored in global storage");
@@ -281,29 +316,28 @@ void TypeResolver::resolveStmtInner(const Stmt& stmt, const IrType& returnType) 
                 errors.push_back("line " + str(s.line) + ": if condition must be Bool, got " + toString(condType));
             }
             table.pushScope();
-            OrderedMap<std::string, int32_t> thenMoves = narrowing(s.condition, true, [&] {
+            std::vector<Branch> ways;
+            ways.push_back(narrowing(s.condition, true, [&] {
                 return inBranch([&] {
-                    for (const Stmt& inner : s.thenBranch) resolveStmt(inner, returnType);
+                    resolveInOrder(s.thenBranch, returnType);
                 });
-            });
+            }));
             table.popScope();
             if (s.elseBranch) {
                 table.pushScope();
-                OrderedMap<std::string, int32_t> elseMoves = narrowing(s.condition, false, [&] {
+                ways.push_back(narrowing(s.condition, false, [&] {
                     return inBranch([&] {
-                        for (const Stmt& inner : *s.elseBranch) resolveStmt(inner, returnType);
+                        resolveInOrder(*s.elseBranch, returnType);
                     });
-                });
+                }));
                 table.popScope();
-                // A value every path gives away is gone whichever path ran,
-                // so unlike a one-sided move this one outlives the branch.
-                for (const auto& [name, line] : thenMoves) {
-                    if (const int32_t* other = elseMoves.get(name)) movedBindings.set(name, std::min(line, *other));
-                }
             }
+            goOnFrom(ways, s.elseBranch.has_value());
             break;
         }
         case StmtKind::InlineIf:
+            // One that asks about a type parameter is answered in each place the function is put in.
+            if (inInlineFunction && !currentFuncTypeParams.empty()) break;
             errors.push_back("line " + str(cast<StmtInlineIf>(stmt).line) + ": inline if condition could not be evaluated at compile time");
             break;
         case StmtKind::InlineFor:
@@ -358,7 +392,7 @@ void TypeResolver::resolveStmtInner(const Stmt& stmt, const IrType& returnType) 
                 errors.push_back("line " + str(s.line) + ": while condition must be Bool, got " + toString(condType));
             }
             table.pushScope();
-            narrowing(s.condition, true, [&] { inLoop([&] { resolveBody(s.body, returnType); }); });
+            narrowing(s.condition, true, [&] { inLoop(s.label, [&] { resolveBody(s.body, returnType); }); });
             table.popScope();
             break;
         }
@@ -375,7 +409,7 @@ void TypeResolver::resolveStmtInner(const Stmt& stmt, const IrType& returnType) 
             }
             if (s.everySeconds) resolveExpr(s.everySeconds);
             table.pushScope();
-            inLoop([&] { resolveBody(s.body, returnType); });
+            inLoop(s.label, [&] { resolveBody(s.body, returnType); });
             table.popScope();
             break;
         }
@@ -385,10 +419,18 @@ void TypeResolver::resolveStmtInner(const Stmt& stmt, const IrType& returnType) 
                 resolveExpr(s.value);
                 errors.push_back("line " + str(s.line) +
                                  ": a break value is only valid in a for-expression; use 'break value' inside 'for … else …'");
+            } else {
+                checkLeavesLoop("break", s.label, s.line);
+                jumps(true, s.label);
             }
             break;
         }
-        case StmtKind::Continue: break;  // no type constraint
+        case StmtKind::Continue: {
+            const StmtContinue& s = cast<StmtContinue>(stmt);
+            checkLeavesLoop("continue", s.label, s.line);
+            jumps(false, s.label);
+            break;
+        }
         case StmtKind::Exchange: resolveExchange(cast<StmtExchange>(stmt)); break;
         case StmtKind::IndexAssign: resolveIndexAssign(cast<StmtIndexAssign>(stmt)); break;
         case StmtKind::DerefAssign: {
@@ -480,7 +522,7 @@ void TypeResolver::resolveFor(const StmtFor& stmt, const IrType& returnType) {
         TypeRef declared = isErased(row) ? table.lookupRangeBounds(stmt.iterable) : TypeRef{};
         table.defineVariable(loopSymbol(stmt.name, rowType, false, declared));
         defineIndex();
-        inLoop([&] { resolveBody(stmt.body, returnType); });
+        inLoop(stmt.label, [&] { resolveBody(stmt.body, returnType); });
         table.popScope();
         return;
     }
@@ -499,7 +541,7 @@ void TypeResolver::resolveFor(const StmtFor& stmt, const IrType& returnType) {
         TypeRef declared = walk->second ? TypeRef(make(arena, TypeRefNamed{*walk->second})) : TypeRef{};
         table.defineVariable(loopSymbol(stmt.name, rowType, false, declared));
         defineIndex();
-        inLoop([&] { resolveBody(stmt.body, returnType); });
+        inLoop(stmt.label, [&] { resolveBody(stmt.body, returnType); });
         table.popScope();
         return;
     }
@@ -516,7 +558,7 @@ void TypeResolver::resolveFor(const StmtFor& stmt, const IrType& returnType) {
         table.pushScope();
         table.defineVariable(loopSymbol(stmt.name, loopRowType(stmt, walked), true));
         defineIndex();
-        inLoop([&] { resolveBody(stmt.body, returnType); });
+        inLoop(stmt.label, [&] { resolveBody(stmt.body, returnType); });
         table.popScope();
         return;
     }
@@ -526,8 +568,13 @@ void TypeResolver::resolveFor(const StmtFor& stmt, const IrType& returnType) {
         table.pushScope();
         table.defineVariable(loopSymbol(stmt.name, loopRowType(stmt, positional), true));
         defineIndex();
-        inLoop([&] { resolveBody(stmt.body, returnType); });
+        // Such a collection lends an element at a time, and goes on owning it.
+        int32_t taken = takenOf(stmt.name, [&] { inLoop(stmt.label, [&] { resolveBody(stmt.body, returnType); }); });
         table.popScope();
+        if (taken && leavesItsPlace(positional)) {
+            errors.push_back("line " + str(taken) + ": cannot take '" + stmt.name + "' - " + shown(iterType) +
+                             " only lends its elements to the loop; remove them from it instead, or give away a copy with '" + stmt.name + ".clone()'");
+        }
         return;
     }
     if (!irIs<IrTypeArray>(iterType) && !irIs<IrTypeSet>(iterType)) {
@@ -539,7 +586,8 @@ void TypeResolver::resolveFor(const StmtFor& stmt, const IrType& returnType) {
     IrType elementType = irIs<IrTypeArray>(iterType) ? irCast<IrTypeArray>(iterType).element : irCast<IrTypeSet>(iterType).element;
     table.defineVariable(loopSymbol(stmt.name, loopRowType(stmt, elementType), true));
     defineIndex();
-    inLoop([&] { resolveBody(stmt.body, returnType); });
+    walking(stmt.iterable, stmt.name, elementType, stmt.line,
+            [&] { return inLoop(stmt.label, [&] { resolveBody(stmt.body, returnType); }); });
     table.popScope();
 }
 
@@ -562,16 +610,25 @@ void TypeResolver::resolveIndexAssign(const StmtIndexAssign& stmt) {
     if (const IrTypeNamed* named = irAs<IrTypeNamed>(targetType)) {
         std::optional<std::string> mangled = table.lookupMethod(named->name, "indexSet");
         std::optional<std::vector<IrType>> params;
+        // Which of the two the operator only borrows, by their places in [params].
+        OrderedSet<int32_t> lent;
         if (mangled) {
             std::vector<IrType> last;
             if (const FunctionSymbol* function = table.lookupFunction(*mangled)) {
                 FunctionSymbol member = instantiateMember(arena, table, *named, *function);
                 size_t from = member.params.size() > 2 ? member.params.size() - 2 : 0;
-                for (size_t i = from; i < member.params.size(); i++) last.push_back(member.params[i].second);
+                for (size_t i = from; i < member.params.size(); i++) {
+                    int32_t parameter = (int32_t)i;
+                    if (member.sharedParams.contains(parameter) || member.exclusiveParams.contains(parameter)) lent.add((int32_t)last.size());
+                    last.push_back(member.params[i].second);
+                }
             }
             params = std::move(last);
         } else if (const SpecMethodSig* sig = table.lookupSpecMethod(named->name, "indexSet")) {
             params = instantiateSpecMember(arena, table, *named, *sig).paramTypes;
+            for (size_t i = 0; i < sig->paramTypeRefs.size(); i++) {
+                if (is<TypeRefReference>(sig->paramTypeRefs[i])) lent.add((int32_t)i);
+            }
         }
         if (!params) {
             errors.push_back("line " + str(stmt.line) + ": '" + shown(targetType) + "' cannot be assigned by index - it declares no 'oper[]= " +
@@ -580,8 +637,15 @@ void TypeResolver::resolveIndexAssign(const StmtIndexAssign& stmt) {
         }
         IrType indexParam = params->size() > 0 ? (*params)[0] : IrType{};
         IrType valueParam = params->size() > 1 ? (*params)[1] : IrType{};
-        if (!subscriptArgument(stmt.index, indexParam, targetType, stmt.line)) return;
-        if (!subscriptArgument(stmt.value, valueParam, targetType, stmt.line, "value")) return;
+        IrType indexType = subscriptArgument(stmt.index, indexParam, targetType, stmt.line);
+        if (!indexType) return;
+        IrType valueType = subscriptArgument(stmt.value, valueParam, targetType, stmt.line, "value");
+        if (!valueType) return;
+        // What the operator takes by value it owns, as any call's argument.
+        std::optional<std::string> place = ownedPlaceSpelling(stmt.target);
+        std::string into = (place ? *place : std::string("the container")) + "[…]";
+        if (!lent.contains(0)) checkByValueTransfer(stmt.index, indexType, stmt.line, false, into);
+        if (!lent.contains(1)) checkByValueTransfer(stmt.value, valueType, stmt.line, false, into);
         return;
     }
     // Map index-assign: `map[key] = value`.
@@ -629,20 +693,11 @@ void TypeResolver::resolveIndexAssign(const StmtIndexAssign& stmt) {
         errors.push_back("line " + str(stmt.line) + ": array index must be Int, got " + toString(indexType));
         return;
     }
-    seedExpectedValue(stmt.value, array->element);
-    IrType valueType = resolveExpr(stmt.value);
+    IrType valueType = resolveElement(stmt.value, array->element, "assign", "to array", stmt.line);
     if (!valueType) return;
-    if (!isCompatible(array->element, adoptLiteralType(stmt.value, valueType, array->element))) {
-        errors.push_back("line " + str(stmt.line) + ": cannot assign " + toString(valueType) + " to array of " + toString(array->element));
-    }
     // The array owns its elements: storing one gives it away.
     std::optional<std::string> place = ownedPlaceSpelling(stmt.target);
     checkByValueTransfer(stmt.value, valueType, stmt.line, false, (place ? *place : std::string("the array")) + "[…]");
-    const IrTypeInteger* integer = irAs<IrTypeInteger>(array->element);
-    std::optional<int64_t> literal = untypedIntLiteral(stmt.value);
-    if (integer && literal && !integerLiteralFits(*literal, *integer)) {
-        errors.push_back("line " + str(stmt.line) + ": array element " + str(*literal) + " does not fit " + toString(array->element));
-    }
     std::optional<std::string> root = borrowRoot(stmt.target);
     rememberClosureBorrows(root ? table.lookupVariable(*root) : nullptr, stmt.value, true);
 }
@@ -653,6 +708,12 @@ void TypeResolver::resolveMemberAssign(const StmtMemberAssign& stmt) {
     if (!checkValueMutable(stmt.target, stmt.line, "assign to member '" + stmt.name + "'")) return;
     IrType resolvedTarget = resolveExpr(stmt.target);
     if (!resolvedTarget) return;
+    if (!walkedArrays.empty() && !stmt.compoundOp) {
+        for (std::vector<std::string> place : borrowedPlaces(stmt.target)) {
+            place.push_back("." + stmt.name);
+            checkNotWalked(place, "replace", stmt.line);
+        }
+    }
     // `holder.peek().n = 6`: what a member call lends is known once it resolved.
     if (refusesLentWrite(stmt.target, stmt.line, "assign to member '" + stmt.name + "'")) return;
     const IrTypePointer* pointer = irAs<IrTypePointer>(resolvedTarget);
@@ -676,7 +737,7 @@ void TypeResolver::resolveMemberAssign(const StmtMemberAssign& stmt) {
     // position that gave it a type is gone.
     if (const IrTypeNamed* named = irAs<IrTypeNamed>(targetType)) {
         if (const StructType* structType = table.lookupStruct(named->name)) {
-            if (const StructField* field = structType->field(stmt.name)) seedExpectedValue(stmt.value, field->type);
+            if (const StructField* field = structType->field(stmt.name)) seedExpectedValue(stmt.value, fieldTypeIn(*structType, *named, *field));
         }
     }
     IrType valueType = resolveExpr(stmt.value);
@@ -717,9 +778,12 @@ void TypeResolver::resolveMemberAssign(const StmtMemberAssign& stmt) {
         errors.push_back("line " + str(stmt.line) + ": cannot assign to immutable field '" + stmt.name + "' of struct " + named->name);
         return;
     }
-    if (!isCompatible(field->type, adoptLiteralType(stmt.value, valueType, field->type))) {
-        errors.push_back("line " + str(stmt.line) + ": cannot assign " + toString(valueType) + " to field '" + stmt.name + "' of type " +
-                         toString(field->type));
+    // The `rest: ArrayList<T>` of a `Many<Box>` takes an `ArrayList<Box>`.
+    const StructType* owner = table.lookupStruct(named->name);
+    IrType declared = owner ? fieldTypeIn(*owner, *named, *field) : field->type;
+    if (!isCompatible(declared, adoptLiteralType(stmt.value, valueType, declared))) {
+        errors.push_back("line " + str(stmt.line) + ": cannot assign " + shown(valueType) + " to field '" + stmt.name + "' of type " +
+                         shown(declared));
     }
     // A field that owns its value takes it over (§10 "moving into an existing mutable field").
     if (!is<TypeRefReference>(field->typeRef)) {
@@ -733,6 +797,8 @@ void TypeResolver::resolveMemberAssign(const StmtMemberAssign& stmt) {
         checkEscapingValue(stmt.value, "is stored in a field that outlives the call");
     }
     rememberClosureBorrows(root ? table.lookupVariable(*root) : nullptr, stmt.value, true);
+    // The field holds something again.
+    if (std::optional<std::string> whole = stmt.compoundOp ? std::nullopt : movablePath(stmt.target)) placeRestored(*whole + "." + stmt.name);
 }
 
 /** `when` statements. */
@@ -743,6 +809,7 @@ void TypeResolver::resolveWhenStmt(const StmtWhen& stmt, const IrType& returnTyp
     if (const IrTypeNamed* named = irAs<IrTypeNamed>(scrutineeType)) {
         if (table.lookupSlot(named->name)) scrutineeSlot = named->name;
     }
+    std::vector<Branch> ways;
     for (const WhenBranch& branch : stmt.branches) {
         bool handledBySlot = false;
         for (const Expr& pattern : branch.patterns) {
@@ -764,7 +831,7 @@ void TypeResolver::resolveWhenStmt(const StmtWhen& stmt, const IrType& returnTyp
                     table.defineVariable(std::move(symbol));
                 }
             }
-            inBranch([&] { resolveBody(branch.body, returnType); });
+            ways.push_back(inBranch([&] { resolveBody(branch.body, returnType); }));
             table.popScope();
             handledBySlot = true;
             break;
@@ -778,15 +845,18 @@ void TypeResolver::resolveWhenStmt(const StmtWhen& stmt, const IrType& returnTyp
             if (!resolveExpr(pattern)) return;
         }
         table.pushScope();
-        inBranch([&] { resolveBody(branch.body, returnType); });
+        ways.push_back(inBranch([&] { resolveBody(branch.body, returnType); }));
         table.popScope();
     }
     if (stmt.elseBranch) {
         table.pushScope();
-        inBranch([&] { resolveBody(*stmt.elseBranch, returnType); });
+        ways.push_back(inBranch([&] { resolveBody(*stmt.elseBranch, returnType); }));
         table.popScope();
+        goOnFrom(ways, true);
         return;
     }
+    // Without an `else` the cases are all there are, which is checked below, or one of them is.
+    goOnFrom(ways, true);
     // Exhaustiveness check for enum/slot
     const IrTypeNamed* named = irAs<IrTypeNamed>(scrutineeType);
     if (!named) return;

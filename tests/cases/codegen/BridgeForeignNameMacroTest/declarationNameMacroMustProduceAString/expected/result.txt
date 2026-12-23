@@ -1,6 +1,0 @@
-failure
-errors:
-- a bridge declaration-name macro must expand to exactly two String fragments: backend name then Azora name at line 5
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:46-57
-  a bridge declaration-name macro must expand to exactly two String fragments: backend name then Azora name at line 5

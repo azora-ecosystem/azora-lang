@@ -1,6 +1,0 @@
-failure
-errors:
-- line 9: 'Sq.fold' requires 'U: Shape', which 'Fold.fold' does not promise for 'U'; a caller through 'Fold' may pass any type there - bound the spec member, or drop the bound here
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:287-288
-  'Sq.fold' requires 'U: Shape', which 'Fold.fold' does not promise for 'U'; a caller through 'Fold' may pass any type there - bound the spec member, or drop the bound here

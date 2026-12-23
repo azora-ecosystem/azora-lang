@@ -1,0 +1,24 @@
+module sample
+
+import std.io
+spec Change { func &.change(n: Int!, more: Int) }
+pack Twice
+impl Change for Twice { func &.change(n: Int!, more: Int) { n = n * 2 + more } }
+impl Twice { func &.own(n: Int!) { n += 1 } }
+func add(n: Int!) { n = n + 1 }
+func through(n: Int, m: Change&): Int {
+    var x = n
+    m.change(x, 1)
+    return x
+}
+func main() {
+    var x = 3
+    add(x)
+    println("function ${x}")
+    fin t = Twice()
+    t.own(x)
+    println("method ${x}")
+    t.change(x, 0)
+    println("spec method, known type ${x}")
+    println("spec value ${through(3, t)}")
+}

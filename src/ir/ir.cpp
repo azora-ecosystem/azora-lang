@@ -30,6 +30,7 @@ const char* name(IrBinaryOp op) {
         case IrBinaryOp::BIT_XOR: return "BIT_XOR";
         case IrBinaryOp::SHL: return "SHL";
         case IrBinaryOp::SHR: return "SHR";
+        case IrBinaryOp::USHR: return "USHR";
     }
     return "";
 }
@@ -342,7 +343,7 @@ bool irExprEquals(const IrExpr& a, const IrExpr& b) {
         }
         case IrExprKind::TupleLit: {
             const IrExprTupleLit &x = cast<IrExprTupleLit>(a), &y = cast<IrExprTupleLit>(b);
-            return exprsEqual(x.elements, y.elements) && irEquals(x.type, y.type);
+            return x.owned == y.owned && exprsEqual(x.elements, y.elements) && irEquals(x.type, y.type);
         }
         case IrExprKind::VariantLit: {
             const IrExprVariantLit &x = cast<IrExprVariantLit>(a), &y = cast<IrExprVariantLit>(b);
@@ -487,7 +488,7 @@ bool irStmtEquals(const IrStmt& a, const IrStmt& b) {
         case IrStmtKind::ForEach: {
             const IrStmtForEach &x = cast<IrStmtForEach>(a), &y = cast<IrStmtForEach>(b);
             return x.elem == y.elem && irExprEquals(x.iterable, y.iterable) && stmtsEqual(x.body, y.body) && x.indexName == y.indexName &&
-                   x.label == y.label;
+                   x.label == y.label && x.ownsIterable == y.ownsIterable;
         }
     }
     return false;
@@ -592,6 +593,7 @@ const char* binarySymbol(IrBinaryOp op) {
         case IrBinaryOp::BIT_XOR: return "^";
         case IrBinaryOp::SHL: return "<<";
         case IrBinaryOp::SHR: return ">>";
+        case IrBinaryOp::USHR: return ">>>";
         case IrBinaryOp::OR: return "||";
     }
     return "";
@@ -1889,6 +1891,7 @@ void dumpValue(Dumper& d, const IrFunction& v, int ind) {
     d.field("isReactive", ind), dumpValue(d, v.isReactive, in);
     d.field("isLibrary", ind), dumpValue(d, v.isLibrary, in);
     d.field("exclusiveParams", ind), dumpValue(d, v.exclusiveParams, in);
+    if (!v.placeParams.empty()) d.field("placeParams", ind), dumpValue(d, v.placeParams, in);
     d.field("variadicParam", ind), dumpValue(d, v.variadicParam, in);
     d.field("isPrecompiled", ind), dumpValue(d, v.isPrecompiled, in);
     d.close(ind);
@@ -1911,6 +1914,7 @@ void dumpValue(Dumper& d, const IrSpecMethod& v, int ind) {
     d.field("name", ind), dumpValue(d, v.name, in);
     d.field("paramTypes", ind), dumpValue(d, v.paramTypes, in);
     d.field("returnType", ind), dumpValue(d, v.returnType, in);
+    if (!v.placeParams.empty()) d.field("placeParams", ind), dumpValue(d, v.placeParams, in);
     d.close(ind);
 }
 

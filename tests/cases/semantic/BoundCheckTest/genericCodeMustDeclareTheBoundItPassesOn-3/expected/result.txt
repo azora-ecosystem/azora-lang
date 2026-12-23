@@ -1,6 +1,0 @@
-failure
-errors:
-- line 9: 'T' of 'twice' must be Shape, and 'U' is not declared to be; add 'where U: Shape'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:270-271
-  'T' of 'twice' must be Shape, and 'U' is not declared to be; add 'where U: Shape'

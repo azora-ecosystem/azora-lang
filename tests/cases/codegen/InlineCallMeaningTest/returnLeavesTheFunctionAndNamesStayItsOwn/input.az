@@ -1,0 +1,46 @@
+module sample
+
+import std.io
+fin start = 40
+inline func block(x: Int): Int {
+    fin once = x
+    return once + x
+}
+inline func show(x: Int) {
+    if x > 100 then return
+    println("shown ${x}")
+}
+inline func<T> tell(x: T) {
+    if T.typeName == "String" then return
+    println("told ${T.typeName}")
+}
+inline func fromModule(): Int = start
+inline func<T> named(x: T, y: T): String = if x == y then T.typeName else "two ${T.typeName}"
+inline func count(n: Int) { for i: Int in 0..<n then println("at ${i}") }
+pack Tap { var made: Int = 0 }
+impl Tap {
+    func !.next(): Int {
+        self.made++
+        return self.made
+    }
+}
+
+inline func<T> same(x: T, y: T): Bool = x == y
+func main() {
+    var tap: Tap = .()
+    fin a = block(4)
+    println("after block ${a}")
+    show(200)
+    println("after show")
+    tell<String>("a")
+    tell<Int>(3)
+    println("after tell")
+    fin start = 1
+    println("${fromModule()} ${start}")
+    println(named(tap.next(), tap.next()))
+    println("${tap.made}")
+    count(tap.next())
+    println("${tap.made} ${same(tap.next(), tap.next())}")
+    fin once = 5
+    println("${block(once)}")
+}

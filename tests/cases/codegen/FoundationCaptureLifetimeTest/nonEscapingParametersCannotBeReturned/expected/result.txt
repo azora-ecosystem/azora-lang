@@ -1,6 +1,0 @@
-failure
-errors:
-- line 1: non-escaping callable 'callback' is returned; declare its parameter as escaping
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:10-18
-  non-escaping callable 'callback' is returned; declare its parameter as escaping

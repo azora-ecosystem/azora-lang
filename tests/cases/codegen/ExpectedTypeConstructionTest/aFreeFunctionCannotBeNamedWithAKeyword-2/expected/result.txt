@@ -1,6 +1,0 @@
-failure
-errors:
-- a function named 'alloc' could not be called by that name, which is a keyword; choose another name, or declare it as a member at line 1
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:5-10
-  a function named 'alloc' could not be called by that name, which is a keyword; choose another name, or declare it as a member at line 1

@@ -115,8 +115,9 @@ Expr Parser::parsePostfix(const Expr& initial /*= nullptr*/) {
             std::string member = consumeMemberName("Expected member name after '::'");
             const ExprIdentifier& owner = cast<ExprIdentifier>(expr);
             expr = make(arena, ExprIdentifier{owner.name + "__" + member, owner.line, owner.column,
-                                              u16len(owner.name) + 2 + u16len(member)});
-            pendingCallTypeArgs = args;
+                                              u16len(owner.name) + 2 + u16len(member), args});
+            // A call carries them itself.
+            if (check(TokenType::L_PAREN) || (allowTrailingLambda && check(TokenType::L_BRACE))) pendingCallTypeArgs = args;
         } else if (check(TokenType::DOUBLE_COLON)) {
             // Namespace member access `Name::member` → mangled identifier `Name__member`.
             advance();  // '::'
@@ -135,6 +136,9 @@ Expr Parser::parsePostfix(const Expr& initial /*= nullptr*/) {
             pendingCallTypeArgs.clear();
         } else if (check(TokenType::L_BRACKET)) {
             advance();
+            bool saved = lineBreaksSeparate;
+            lineBreaksSeparate = false;
+            Finally restore{[&] { lineBreaksSeparate = saved; }};
             // `a[start:stop:step]` - a Python-style slice → oper[:].
             if (check(TokenType::COLON)) {
                 Expr stop = parseExpr();
@@ -196,7 +200,7 @@ Expr Parser::parsePostfix(const Expr& initial /*= nullptr*/) {
             Expr start = expr;
             advance();  // '<'
             Expr target = parseReflectTarget();
-            if (pendingGreater) pendingGreater = false;
+            if (pendingGreater > 0) pendingGreater--;
             else consume(TokenType::GREATER, "Expected '>' to close 'reflect<...>'");
             ExprCall call;
             call.callee = "__reflect";
@@ -210,7 +214,7 @@ Expr Parser::parsePostfix(const Expr& initial /*= nullptr*/) {
             // `f<T, U>(args)` - explicit type arguments for the call.
             advance();  // '<'
             std::vector<TypeRef> tArgs;
-            if (!check(TokenType::GREATER) && !check(TokenType::SHIFT_RIGHT) && !pendingGreater) {
+            if (!check(TokenType::GREATER) && !check(TokenType::SHIFT_RIGHT) && !check(TokenType::SHIFT_RIGHT_UNSIGNED) && pendingGreater == 0) {
                 do {
                     tArgs.push_back(parseTypeArg());
                 } while (matchTypeArgumentComma());
@@ -470,8 +474,8 @@ bool Parser::isGenericStaticAccessAhead() {
         } else if (t == TokenType::GREATER) {
             depth--;
             if (depth == 0) return typeIs(i + 1, TokenType::DOUBLE_COLON);
-        } else if (t == TokenType::SHIFT_RIGHT) {
-            depth -= 2;
+        } else if (t == TokenType::SHIFT_RIGHT || t == TokenType::SHIFT_RIGHT_UNSIGNED) {
+            depth -= closingLevels(t);
             if (depth == 0) return typeIs(i + 1, TokenType::DOUBLE_COLON);
             if (depth < 0) return false;
         } else if (t == TokenType::EOF_) {
@@ -515,14 +519,14 @@ bool Parser::isGenericCallAhead() {
                 depth--;
                 if (depth == 0) return closesGenericApplication(i);
                 break;
-            // `>>` closes two nested generic levels at once.
-            case TokenType::SHIFT_RIGHT:
+            // `>>` closes two nested generic levels at once, and `>>>` three.
+            case TokenType::SHIFT_RIGHT: case TokenType::SHIFT_RIGHT_UNSIGNED:
                 if (parens > 0) {
                     i++;
                     steps++;
                     continue;
                 }
-                depth -= 2;
+                depth -= closingLevels(t);
                 if (depth == 0) return closesGenericApplication(i);
                 if (depth < 0) return false;
                 break;

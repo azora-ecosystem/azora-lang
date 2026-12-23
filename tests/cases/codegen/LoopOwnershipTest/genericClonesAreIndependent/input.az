@@ -1,0 +1,25 @@
+module sample
+
+import std.io
+import std.container.array
+import std.traits::Clone
+pack Box derives Clone { var parts: Array<Int> = [] }
+pack Bag<T> { var items: Array<T> = [] }
+impl Bag<T> {
+    func !.put(item: T) { self.items.add(take item) }
+    func &.all(): Array<T> where T: Clone = self.items.clone()
+    func &.count(): Int where T: Clone {
+        fin mine = self.items.clone()
+        fin others = self.all()
+        return mine.size + others.size
+    }
+}
+func main() {
+    var bag: Bag<Box> = .()
+    bag.put(Box([1, 2]))
+    bag.put(Box([3]))
+    println("${bag.count()}")
+    println("${bag.items[0].parts[1]} ${bag.items[1].parts[0]}")
+    fin copy = bag.all()
+    println("${copy[0].parts[1]} ${copy[1].parts[0]}")
+}

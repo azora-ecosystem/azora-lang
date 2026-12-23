@@ -1,6 +1,0 @@
-failure
-errors:
-- line 16: 'Day' implements Step already; a type steps one way
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:392-395
-  'Day' implements Step already; a type steps one way

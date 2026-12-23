@@ -1,6 +1,0 @@
-failure
-errors:
-- line 3: element-wise witness dispatch for heterogeneous pack 'Types' is not supported yet
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:87-92
-  element-wise witness dispatch for heterogeneous pack 'Types' is not supported yet

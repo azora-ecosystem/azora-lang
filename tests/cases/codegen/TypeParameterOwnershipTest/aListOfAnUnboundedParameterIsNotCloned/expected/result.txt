@@ -1,6 +1,0 @@
-failure
-errors:
-- line 2: 'T' of 'clone' must be Clone, and 'T' is not declared to be; add 'where T: Clone'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:31-32
-  'T' of 'clone' must be Clone, and 'T' is not declared to be; add 'where T: Clone'

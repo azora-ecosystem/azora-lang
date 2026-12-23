@@ -1,9 +1,0 @@
-failure
-errors:
-- line 10: 'P.describe' is written without a receiver, so it is a member of the type, but 'Describable.describe' is a member of a value; write 'func &.describe(…)'
-- line 9: 'P' does not implement 'Describable.detail'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:144-173
-  'P.describe' is written without a receiver, so it is a member of the type, but 'Describable.describe' is a member of a value; write 'func &.describe(…)'
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:140-141
-  'P' does not implement 'Describable.detail'

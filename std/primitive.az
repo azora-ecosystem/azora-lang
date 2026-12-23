@@ -340,7 +340,7 @@ inline for op in ["&", "|", "^"] {
     }
 }
 
-inline for op in ["<<", ">>"] {
+inline for op in ["<<", ">>", ">>>"] {
     inline for Ty in Integers {
         /**
          * Shift operator $op on an integer type; the shift count is a UInt.

@@ -1,6 +1,0 @@
-success
-llvm error:
-- LLVM cannot apply LT to Any yet (in 'lcm')
-digest ast c06b7ace513b260cb20aa996a8b48d42bef7fdd11230d6f9c9ce03c2b706e4af
-digest wasm-host 5ba5c0cea6fdf7faf74fe39d014141d8b304cde2ddbf25e24529569ef0e6a37a
-digest wasm-binary 7f06201a3aa663db7937c898919d4c58677715df300c1f22cf352cb81fa341ce

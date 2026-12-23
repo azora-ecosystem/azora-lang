@@ -1,0 +1,33 @@
+module sample
+import std.io
+import std.reflection
+pack Two<T, N: Int> where T is Number && N in 2..3 {
+    var x: T = 0
+    var y: T = 0
+    var z: T = 0 where N == 3
+}
+impl Two<T, N> {
+    inline for op in ["&", "|"] {
+        oper$op &.(rhs: Self&): Self where T is Integer = .(
+            inline for f in reflect<Self>.fields {
+                self.${f.name} $op rhs.${f.name}
+            }
+        )
+    }
+    oper^ &.(rhs: Self&): Self where T is Integer = .(
+        inline for f in reflect<Self>.fields {
+            self.${f.name} ^ rhs.${f.name}
+        }
+    )
+    func &.low(): Self where T is Integer = .(
+        inline for f in reflect<Self>.fields {
+            self.${f.name} & 1
+        }
+    )
+}
+func main() {
+    fin a: Two<Int, 2> = .(6, 5)
+    fin b: Two<Float, 2> = .(6, 5)
+    fin c = a & Two<Int, 2>(3, 1)
+    println("${c.x} ${c.y} ${b.x}")
+}

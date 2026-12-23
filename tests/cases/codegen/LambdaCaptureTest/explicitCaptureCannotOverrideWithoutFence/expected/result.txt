@@ -1,6 +1,0 @@
-failure
-errors:
-- line 3: 'secret' cannot be both captured and excluded with 'without'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:52-58
-  'secret' cannot be both captured and excluded with 'without'

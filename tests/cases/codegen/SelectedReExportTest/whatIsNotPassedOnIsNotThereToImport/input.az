@@ -1,0 +1,7 @@
+module sample
+
+import std.io
+import m.top::hidden
+import m.less::helper
+import m.top::nothing
+func main() { println(1) }

@@ -1,0 +1,15 @@
+module sample
+import std.io
+pack Box { var values: Array<Any> = [] }
+pack Name { var text: String }
+func<T> firstOf(box: Box&, name: String): T&? {
+    if box.values.size == 0 then return null
+    return box.values[0] as T&
+}
+inline func<T> first(box: Box&): T&? = firstOf<T>(box, T.typeName)
+impl Box { inline func<T> &.find(): T&? = firstOf<T>(self, T.typeName) }
+func main() {
+    var box: Box = .()
+    println(first<Name>(box) == null)
+    println(box.find<Name>() == null)
+}

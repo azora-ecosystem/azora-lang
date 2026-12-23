@@ -1,6 +1,0 @@
-failure
-errors:
-- line 5: cannot assign Unit to '__for_value_0' of type Int
-diagnostics:
-- AZ-CMP-9000 ERROR TYPES memory-main:58-71
-  cannot assign Unit to '__for_value_0' of type Int

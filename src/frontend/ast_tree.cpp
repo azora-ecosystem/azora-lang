@@ -641,7 +641,7 @@ void TreeWriter::write(const Expr& expr, const std::string& indent) {
         }
         case ExprKind::InlineForArgs: {
             const auto& loop = cast<ExprInlineForArgs>(expr);
-            over("InlineForArgs(" + loop.name + ")", {loop.iterable, loop.body});
+            over("InlineForArgs(" + loop.name + (loop.indexName ? ", index=" + *loop.indexName : "") + ")", {loop.iterable, loop.body});
             break;
         }
         case ExprKind::IsCheck: {

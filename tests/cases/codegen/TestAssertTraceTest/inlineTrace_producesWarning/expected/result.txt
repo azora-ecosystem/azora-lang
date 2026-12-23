@@ -1,9 +1,0 @@
-success
-warnings:
-- warning: [DEBUG] compiling module
-diagnostics:
-- AZ-CMP-9000 WARNING MODULE_LOADING memory-main:0-13
-  [DEBUG] compiling module
-digest ast bd7fbf5431483d5a6351db9647221dae378cbf972ab45a3abe1fac71fb00bbb6
-digest wasm-host 5ba5c0cea6fdf7faf74fe39d014141d8b304cde2ddbf25e24529569ef0e6a37a
-digest wasm-binary 4e1f29ea7e4b3e5914bc0834d995595cb3c8dfc968527128b11d94a64ca26390

@@ -1,6 +1,0 @@
-====== ir
-=== output
-speed true 0 10
-label false 0 1
-
-

@@ -1,4 +1,0 @@
-digest ast 331f7ca5e1d698d6eb5456acc009afa21392631bc8f5c4495bf9f0f533b4af57
-digest analyzed 331f7ca5e1d698d6eb5456acc009afa21392631bc8f5c4495bf9f0f533b4af57
-semantic:
-- line 4: duplicate decorator binding 'Shared' via 'Root -> A -> Shared' and 'Root -> B -> Shared'

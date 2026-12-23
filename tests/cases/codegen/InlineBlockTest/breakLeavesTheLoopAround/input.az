@@ -1,0 +1,22 @@
+module sample
+
+import std.io
+pack Walk {
+    var top: Int = 0
+}
+impl Walk {
+    func &.rows(body: inline (Int) -> Unit) {
+        var i = 0
+        while i < self.top {
+            body(i)
+            i++
+        }
+    }
+}
+func main() {
+    fin w = Walk(top: 4)
+    w.rows { i ->
+        if i == 2 then break
+        println("row ${i}")
+    }
+}

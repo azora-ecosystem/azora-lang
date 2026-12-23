@@ -1,6 +1,0 @@
-failure
-errors:
-- line 16: member 'extractInt' on Box requires a method call
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:287-297
-  member 'extractInt' on Box requires a method call

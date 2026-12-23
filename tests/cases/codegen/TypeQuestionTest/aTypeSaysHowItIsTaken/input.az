@@ -1,0 +1,15 @@
+module sample
+import std.io
+import std.reflection
+pack Position { var x: Double }
+pack Velocity { var x: Double }
+pack Q<...T> { var none: Int }
+impl Q<...T> {
+    func show() {
+        inline for Ty in ...T {
+            println("${Ty.typeName}")
+            inline if reflect<Ty>.mutability == ParamMutability.Exclusive { println("exclusive") } else { println("shared") }
+        }
+    }
+}
+func main() scope Q<Position!, Position&, Velocity!>::show()

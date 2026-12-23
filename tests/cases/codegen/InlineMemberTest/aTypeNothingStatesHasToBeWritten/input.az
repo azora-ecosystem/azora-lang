@@ -1,0 +1,40 @@
+module sample
+
+import std.io
+import std.traits::{Copy, Clone}
+
+pack Box<T> { var values: Array<T> = [] }
+
+pack Home {
+    var names: Array<Int> = []
+    var boxes: Array<Box<Any>> = []
+}
+
+func<T> boxNamed(home: Home!, key: Int): Box<T>! {
+    for i: Int in 0..<home.names.size then if home.names[i] == key then return home.boxes[i] as Box<T>!
+    var made = Box<T>()
+    home.names.add(key)
+    home.boxes.add(take made)
+    return home.boxes[home.boxes.size - 1] as Box<T>!
+}
+func<T> valueIn(box: Box<T>&, at: Int): T& = box.values[at]
+func<T> editIn(box: Box<T>!, at: Int): T! = box.values[at]
+inline func<T> boxOf(home: Home!): Box<T>! = boxNamed<T>(home, T.typeName.size)
+
+impl Home {
+    inline func<T> !.put(value: T) { boxOf<T>(self).values.add(take value) }
+    inline func<T> !.get(at: Int): T& = valueIn<T>(boxOf<T>(self), at)
+    inline func<T> !.edit(at: Int): T! = editIn<T>(boxOf<T>(self), at)
+    inline func<T> !.count(): Int = boxOf<T>(self).values.size
+}
+
+pack Position derives (Copy, Clone) {
+    var x: Double
+    var y: Double
+}
+pack Label { var text: String }
+
+func main() {
+    var home: Home = .()
+    home.put(.(3, 4))
+}

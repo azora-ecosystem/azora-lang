@@ -1,6 +1,0 @@
-failure
-errors:
-- line 11: cannot pass 'box' to 'target' and 'box' to 'source' of 'Holder' in one call - 'target' borrows 'box' mutably, and a mutable borrow must be exclusive for its lifetime; pass one of them a value of its own
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:242-245
-  cannot pass 'box' to 'target' and 'box' to 'source' of 'Holder' in one call - 'target' borrows 'box' mutably, and a mutable borrow must be exclusive for its lifetime; pass one of them a value of its own

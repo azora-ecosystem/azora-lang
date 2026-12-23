@@ -1,4 +1,0 @@
-digest ast c3ac2bf275f2426cc99b90341d05336dad33f1f54237f14bb97f27f10b6c0e58
-digest analyzed c3ac2bf275f2426cc99b90341d05336dad33f1f54237f14bb97f27f10b6c0e58
-semantic:
-- line 2: binding 'X' in decorator 'A' can never match its declared targets

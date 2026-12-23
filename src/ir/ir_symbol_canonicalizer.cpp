@@ -120,6 +120,16 @@ struct Canonicalizer {
         OrderedSet<std::string> slots;
         for (const std::string& s : p.ownedSlots) slots.add(symbol(s));
         out.ownedSlots = slots;
+        for (auto& [id, described] : out.described) described = type(described);
+        for (IrVariantShape& shape : out.variants) {
+            shape.name = symbol(shape.name);
+            for (IrVariantCase& c : shape.cases) {
+                for (IrVariantPayload& payload : c.payloads) {
+                    payload.type = type(payload.type);
+                    payload.cell = type(payload.cell);
+                }
+            }
+        }
         return out;
     }
 

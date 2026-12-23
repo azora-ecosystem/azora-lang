@@ -2,6 +2,7 @@
 // imports, globals, runtime pieces and data, in module order.
 #include "backend/wasm_codegen.h"
 
+#include "backend/bit_ops.h"
 #include "backend/wasm_utf8_runtime.h"
 #include "base/failure.h"
 #include "base/text.h"
@@ -46,6 +47,8 @@ std::string WasmCodegen::generate(const IrProgram& source) {
     usesOwnForeign = false;
     usesStrEq = false;
     usesNullableStrEq = false;
+    usesOptionalCell = false;
+    usesWideOptionalCell = false;
     usesStrCmp = false;
     usesStrHash = false;
     usesRepeat = false;
@@ -98,11 +101,15 @@ std::string WasmCodegen::generate(const IrProgram& source) {
         }
     }
     functionParams.clear();
+    placeParams.clear();
+    lentGlobals.clear();
+    lentParameters.clear();
     functionResults.clear();
     specTables.clear();
     specTypeIds.clear();
     neededDispatchers.clear();
     for (const IrSpecTable& table : program.specTables) specTables[table.specName] = &table;
+    ownsTuples = program.ownsTuples;
     elementReads = ElementReads(funcs);
     specViews = SpecViews(program);
     declaredTypeNames.clear();
@@ -127,6 +134,7 @@ std::string WasmCodegen::generate(const IrProgram& source) {
         for (const IrParam& p : func->params) types.push_back(p.second);
         functionParams[func->name] = std::move(types);
         functionResults[func->name] = func->returnType;
+        if (!func->placeParams.empty()) placeParams[func->name] = func->placeParams;
         if (func->isFailable) failableFunctions.insert(func->name);
     }
     for (const auto& [name, extern_] : externs) {
@@ -146,6 +154,7 @@ std::string WasmCodegen::generate(const IrProgram& source) {
     // Emit function bodies first (interns strings, sets runtime flags).
     std::string funcText;
     for (const IrFunction* f : funcs) funcText += emitFunction(*f);
+    lentParameters.clear();
     std::string globalInitText = emitGlobalInitializer(globals);
     size_t closureIndex = 0;
     while (closureIndex < closureFunctions.size()) {
@@ -158,8 +167,8 @@ std::string WasmCodegen::generate(const IrProgram& source) {
     }
     size_t copyIndex = 0;
     while (copyIndex < isolatedCopies.size()) {
-        std::pair<std::string, IrType> copy = isolatedCopies.entries[copyIndex++].second;
-        funcText += renderIsolatedCopy(copy.first, copy.second);
+        auto [key, copy] = isolatedCopies.entries[copyIndex++];
+        funcText += renderIsolatedCopy(copy.first, copy.second, startsWith(key, BLOCK_ONLY));
     }
     size_t dropIndex = 0;
     while (dropIndex < ownershipDrops.size()) {
@@ -196,7 +205,7 @@ std::string WasmCodegen::generate(const IrProgram& source) {
         // A `bridge func` that names a float operation WebAssembly has natively
         // is defined here rather than imported: the compiler supplies these
         // itself, so a program using `std` needs nothing from the host.
-        if (wasmFloatOpFor(extern_)) continue;
+        if (wasmFloatOpFor(extern_) || bitOpOf(extern_)) continue;
         if (std::optional<RoundedMath::Function> rounded = wasmRoundedMathFor(extern_)) {
             if (std::find(roundedMathUsed.begin(), roundedMathUsed.end(), *rounded) == roundedMathUsed.end()) {
                 roundedMathUsed.push_back(*rounded);
@@ -221,6 +230,13 @@ std::string WasmCodegen::generate(const IrProgram& source) {
             }
             sb += "  (func $" + name + ps + " (result f64)\n";
             sb += cat({"    (call $rm.", RoundedMath::nameOf(*rounded), " ", args, ")\n"});
+            sb += "  )\n";
+            continue;
+        }
+        if (std::optional<BitOp> counted = bitOpOf(extern_)) {
+            const char* instruction = *counted == BitOp::TrailingZeros ? "i64.ctz" : *counted == BitOp::LeadingZeros ? "i64.clz" : "i64.popcnt";
+            sb += "  (func $" + name + " (param $a0 i64) (result i32)\n";
+            sb += std::string("    (i32.wrap_i64 (") + instruction + " (local.get $a0)))\n";
             sb += "  )\n";
             continue;
         }
@@ -296,6 +312,9 @@ std::string WasmCodegen::generate(const IrProgram& source) {
     for (const auto& [name, type] : injectedSingletons) {
         sb += cat({"  (global $", name, " (mut ", wasmType(type), ") ", wasmZero(type), ")\n"});
     }
+    for (const auto& [name, type] : lentGlobals) {
+        sb += cat({"  (global $", name, " (mut ", wasmType(type), ") ", wasmZero(type), ")\n"});
+    }
     if (usesAlloc) sb += wasmAllocatorRuntime();
     if (usesConcat) sb += rtConcat();
     if (usesOwnForeign) sb += rtOwnForeign();
@@ -307,6 +326,8 @@ std::string WasmCodegen::generate(const IrProgram& source) {
     if (usesRepeat) sb += rtRepeat();
     if (usesFmod) sb += rtFmod();
     if (usesWide) sb += rtWide();
+    if (usesOptionalCell) sb += rtOptionalCell();
+    if (usesWideOptionalCell) sb += rtWideOptionalCell();
     if (usesIntToStr) sb += rtIntToStr();
     if (usesLongToStr) sb += rtLongToStr();
     sb += roundedMath.functions;
@@ -383,12 +404,14 @@ std::string WasmCodegen::emitFunction(const IrFunction& func) {
     errorHandlers.clear();
     for (const IrParam& p : func.params) localIrTypes.set(p.first, p.second);
     prepareDefers(func.body);
+    lentParameters.clear();
+    for (int32_t i : func.placeParams) lentParameters.emplace_back((size_t)i, func.params[(size_t)i]);
 
     out.clear();
     indent = 2;
     for (const IrStmt& stmt : func.body) emitStmt(stmt);
     if (!endsWithTerminator(func.body)) {
-        std::string deferred = deferredCode(false);
+        std::string deferred = exitCode(false);
         if (!deferred.empty()) line(deferred);
     }
     // A function that returns from inside a `when`/`if` - every arm of a

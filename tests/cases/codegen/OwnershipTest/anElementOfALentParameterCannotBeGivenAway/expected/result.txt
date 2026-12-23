@@ -1,6 +1,0 @@
-failure
-errors:
-- line 3: cannot take an element of 'b.names' - 'b' is lent to this function, which gives it back when the call ends; borrow the element with '.&', or give away a copy of it with '.clone()'
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:88-89
-  cannot take an element of 'b.names' - 'b' is lent to this function, which gives it back when the call ends; borrow the element with '.&', or give away a copy of it with '.clone()'

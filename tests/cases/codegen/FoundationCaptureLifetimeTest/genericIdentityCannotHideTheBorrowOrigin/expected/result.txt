@@ -1,6 +1,0 @@
-failure
-errors:
-- line 4: this closure is returned while borrowing 'value' through '&', which does not outlive it; write '[value.clone()]' or '[take value]'
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:108-113
-  this closure is returned while borrowing 'value' through '&', which does not outlive it; write '[value.clone()]' or '[take value]'

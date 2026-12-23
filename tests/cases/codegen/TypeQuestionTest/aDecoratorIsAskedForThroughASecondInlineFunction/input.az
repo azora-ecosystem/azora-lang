@@ -1,0 +1,13 @@
+module sample
+
+import std.io
+import std.reflection
+annot @Tag for .Pack { fin number: Int = 0 }
+@Tag(number: 4) pack Wall
+pack Plain
+inline func<T> numberOf(): Int {
+    inline if reflect<T>.hasAnnot<Tag> { return reflect<T>.annotMeta<Tag>.number }
+    return -1
+}
+inline func<T> twice(): Int = numberOf<T>() * 2
+func main() scope println("${twice<Wall>()} ${twice<Plain>()}")

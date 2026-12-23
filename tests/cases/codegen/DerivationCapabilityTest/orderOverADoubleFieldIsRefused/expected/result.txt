@@ -1,6 +1,0 @@
-failure
-errors:
-- line 6: cannot derive 'Order' for 'Sample': field 'value: Double' is not Order - Double is PartialOrder: NaN does not relate to anything; write 'impl Order for Sample' to define it yourself
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:93-98
-  cannot derive 'Order' for 'Sample': field 'value: Double' is not Order - Double is PartialOrder: NaN does not relate to anything; write 'impl Order for Sample' to define it yourself

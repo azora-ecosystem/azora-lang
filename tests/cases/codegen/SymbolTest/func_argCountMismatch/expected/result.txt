@@ -1,6 +1,0 @@
-failure
-errors:
-- line 6: 'add' expects at least 2 args, got 1
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:91-94
-  'add' expects at least 2 args, got 1

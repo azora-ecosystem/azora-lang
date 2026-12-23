@@ -213,6 +213,26 @@ bool isInteger(const IrType& type);
 bool isNumeric(const IrType& type);
 bool isFloat(const IrType& type);
 
+/** What an optional holds when it holds something; `T??` is `T?`. */
+IrType optionalInner(const IrTypeNullable& type);
+/** Whether no value of [type] is the null address: an optional of one is that address, or null. */
+bool hasNullNiche(const IrType& type);
+/**
+ * An optional whose null needs a flag beside the value (`Int?`), which the
+ * eight bytes of an erased slot have no room for: the slot holds null, or the
+ * address of a heap cell that holds the value.
+ */
+bool optionalInCell(const IrType& type);
+/** Whether a value of [type] crosses an erased slot in a heap cell: one wider than eight bytes, or an [optionalInCell]. */
+bool crossesInCell(const IrType& type);
+/**
+ * Whether code that reads a tuple as [read] finds each part where [held], the
+ * type it was built at, puts it. A part takes an erased slot, but for an
+ * optional whose null needs a flag: it is wider, and so is the `T?` of generic
+ * code, which holds the value beside its flag whatever `T` is.
+ */
+bool sameTupleSlots(const IrType& held, const IrType& read);
+
 /** The SIMD vector [name] names (`Float4`), or none. */
 IrType vectorNamed(const std::string& name);
 /** The SIMD vector of [lanes] lanes of [element], or none when std.simd has no such shape. */

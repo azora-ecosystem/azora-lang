@@ -1,6 +1,0 @@
-failure
-errors:
-- line 4: type 'MutableList' has no variadic constructor for a '[…]' literal; declare 'ctor .(...elements: T)' in its impl (a spec: 'ctor .(...elements: T): Self { … }') or construct it explicitly
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:81-92
-  type 'MutableList' has no variadic constructor for a '[…]' literal; declare 'ctor .(...elements: T)' in its impl (a spec: 'ctor .(...elements: T): Self { … }') or construct it explicitly

@@ -106,11 +106,19 @@ int64_t wrappingRem(int64_t a, int64_t b) { return b == -1 ? 0 : a % b; }
 
 OrderedMap<std::string, IrOptimizer::Demand> IrOptimizer::demandsOf(const IrProgram& program, const OrderedSet<std::string>& precompiled) {
     OrderedMap<std::string, const IrFunction*> functions;
+    OrderedSet<std::string> declared;
+    for (const IrTopLevel& item : program.items) {
+        if (const IrTopLevelFunc* f = as<IrTopLevelFunc>(item)) declared.add(f->function.name);
+        const IrTopLevelGlobal* g = as<IrTopLevelGlobal>(item);
+        if (std::optional<std::string> name = g ? declaredName(g->stmt) : std::nullopt) declared.add(*name);
+    }
     for (const IrFunction* f : program.functions()) {
         if (precompiled.contains(f->name)) functions.set(f->name, f);
     }
     OrderedMap<std::string, std::pair<OrderedSet<std::string>, ImplicitUses>> direct;
     ImplicitUses* savedSink = implicitSink;
+    // A local does not ask for the function a program may have by its name.
+    declaredNames = &declared;
     for (const auto& [name, function] : functions) {
         ImplicitUses uses;
         implicitSink = &uses;
@@ -118,6 +126,7 @@ OrderedMap<std::string, IrOptimizer::Demand> IrOptimizer::demandsOf(const IrProg
         direct.set(name, {refs, uses});
     }
     implicitSink = savedSink;
+    declaredNames = nullptr;
     OrderedMap<std::string, Demand> result;
     for (const auto& [name, function] : functions) {
         Demand demand;
@@ -973,7 +982,7 @@ IrProgram IrOptimizer::shakeLibrary(const IrProgram& program) {
     std::vector<std::string> own;
     for (const IrTopLevel& item : program.items) {
         if (const IrTopLevelFunc* f = as<IrTopLevelFunc>(item)) {
-            if (!f->function.isLibrary) own.push_back(f->function.name);
+            if (!f->function.isLibrary && !f->function.isCopied) own.push_back(f->function.name);
         } else if (const IrTopLevelGlobal* g = as<IrTopLevelGlobal>(item)) {
             if (std::optional<std::string> n = declaredName(g->stmt)) own.push_back(*n);
         }
@@ -983,7 +992,8 @@ IrProgram IrOptimizer::shakeLibrary(const IrProgram& program) {
     std::vector<IrTopLevel> items;
     for (const IrTopLevel& item : program.items) {
         const IrTopLevelFunc* f = as<IrTopLevelFunc>(item);
-        if (!f || !f->function.isLibrary || reached.contains(f->function.name)) items.push_back(item);
+        bool own = f && !f->function.isLibrary && !f->function.isCopied;
+        if (!f || own || reached.contains(f->function.name)) items.push_back(item);
     }
     if (items.size() == program.items.size()) return program;
     IrProgram out = program;
@@ -1065,6 +1075,21 @@ std::optional<std::string> IrOptimizer::declaredName(const IrStmt& stmt) {
     return std::nullopt;
 }
 
+std::string IrOptimizer::describedName(int64_t descriptor) { return "__described_" + str((long long)descriptor); }
+
+/** The drop descriptor [stmt], a branch of a `__witness_*` dispatcher, answers for (`if __descriptor == 3 { … }`). */
+std::optional<int64_t> IrOptimizer::describedBranch(const IrStmt& stmt) {
+    const IrStmtIf* branch = as<IrStmtIf>(stmt);
+    const IrExprBinary* test = branch && !branch->elseBranch ? as<IrExprBinary>(branch->condition) : nullptr;
+    const IrExprIntLiteral* described = test && test->op == IrBinaryOp::EQ ? as<IrExprIntLiteral>(test->right) : nullptr;
+    return described && described->descriptor ? std::optional<int64_t>(described->value) : std::nullopt;
+}
+
+bool IrOptimizer::isDescriptorDispatch(const IrFunction& func) {
+    return startsWith(func.name, "__witness_") &&
+           std::any_of(func.body.begin(), func.body.end(), [](const IrStmt& s) { return describedBranch(s).has_value(); });
+}
+
 IrOptimizer::Reach IrOptimizer::reach(const IrProgram& program, const std::vector<std::string>& roots) {
     OrderedSet<std::string> usedNames;
     OrderedMap<std::string, const IrFunction*> funcMap;
@@ -1110,10 +1135,14 @@ IrOptimizer::Reach IrOptimizer::reach(const IrProgram& program, const std::vecto
     ImplicitUses uses;
     ImplicitUses* savedSink = implicitSink;
     implicitSink = &uses;
+    reachedFrom = &funcMap;
     struct Restore {
         IrOptimizer& self;
         ImplicitUses* saved;
-        ~Restore() { self.implicitSink = saved; }
+        ~Restore() {
+            self.implicitSink = saved;
+            self.reachedFrom = nullptr;
+        }
     } restore{*this, savedSink};
     if (funcMap.contains("main")) worklist.push_back("main");
     OrderedSet<std::string> rootSet;
@@ -1140,6 +1169,8 @@ IrOptimizer::Reach IrOptimizer::reach(const IrProgram& program, const std::vecto
     }
     OrderedSet<std::string> reachableFuncs;
     OrderedSet<std::string> visited;
+    // A dispatcher's branches not reached yet: each waits for a value of its type to be described somewhere reached.
+    std::vector<IrStmt> undescribed;
     do {
         while (!worklist.empty()) {
             std::string name = worklist.front();
@@ -1154,6 +1185,10 @@ IrOptimizer::Reach IrOptimizer::reach(const IrProgram& program, const std::vecto
                     for (const std::string& o : demand->operators) uses.operators.add(o);
                     for (const std::string& t : demand->types) uses.types.add(t);
                     enqueue(demand->names);
+                } else if (isDescriptorDispatch(**func)) {
+                    std::vector<IrStmt> always;
+                    for (const IrStmt& s : (*func)->body) (describedBranch(s) ? undescribed : always).push_back(s);
+                    enqueue(collectReferencedNames(always));
                 } else {
                     enqueue(collectReferencedNames((*func)->body));
                 }
@@ -1161,6 +1196,15 @@ IrOptimizer::Reach IrOptimizer::reach(const IrProgram& program, const std::vecto
                 const IrExpr* init = globalInitializers.get(name);
                 enqueue(collectReferencedNamesFromExpr(init ? *init : IrExpr{}));
             }
+        }
+        for (bool grew = true; grew;) {
+            std::vector<IrStmt> waiting;
+            for (const IrStmt& branch : undescribed) {
+                if (usedNames.contains(describedName(*describedBranch(branch)))) enqueue(collectReferencedNames(cast<IrStmtIf>(branch).thenBranch));
+                else waiting.push_back(branch);
+            }
+            grew = waiting.size() != undescribed.size();
+            undescribed = std::move(waiting);
         }
         // Each function reached can ask for more members, so pairing runs until neither grows.
         std::vector<std::string> candidates;
@@ -1186,7 +1230,14 @@ IrProgram IrOptimizer::unusedSymbolElimination(const IrProgram& program) {
         }
         if (!keep) continue;
         if (const IrTopLevelFunc* f = as<IrTopLevelFunc>(item)) {
-            items.push_back(make(*arena, IrTopLevelFunc{removeUnusedLocals(f->function)}));
+            IrFunction function = f->function;
+            if (isDescriptorDispatch(function)) {
+                std::erase_if(function.body, [&](const IrStmt& s) {
+                    std::optional<int64_t> described = describedBranch(s);
+                    return described && !reached.names.contains(describedName(*described));
+                });
+            }
+            items.push_back(make(*arena, IrTopLevelFunc{removeUnusedLocals(function)}));
         } else {
             items.push_back(item);
         }
@@ -1310,7 +1361,7 @@ void IrOptimizer::collectReferencedNamesFromStmt(const IrStmt& stmt, OrderedSet<
         case IrStmtKind::FinDecl: ex(cast<IrStmtFinDecl>(stmt).initializer); break;
         case IrStmtKind::LetDecl: ex(cast<IrStmtLetDecl>(stmt).initializer); break;
         case IrStmtKind::Assignment:
-            names.add(cast<IrStmtAssignment>(stmt).name);
+            if (!namesLocal(cast<IrStmtAssignment>(stmt).name)) names.add(cast<IrStmtAssignment>(stmt).name);
             ex(cast<IrStmtAssignment>(stmt).value);
             break;
         case IrStmtKind::Return: ex(cast<IrStmtReturn>(stmt).value); break;
@@ -1402,13 +1453,18 @@ void IrOptimizer::collectReferencedNamesFromExpr(const IrExpr& expr, OrderedSet<
     if (!names.contains(Intrinsics::REALS) && writesRealText(expr)) names.add(Intrinsics::REALS);
     switch (expr.kind()) {
         case IrExprKind::None: return;
-        case IrExprKind::Var: names.add(cast<IrExprVar>(expr).name); break;
+        case IrExprKind::Var: {
+            const IrExprVar& e = cast<IrExprVar>(expr);
+            if (declaredNames && !declaredNames->contains(e.name)) break;
+            if (irIs<IrTypeFunction>(e.type) || irIs<IrTypeAny>(e.type) || !namesLocal(e.name)) names.add(e.name);
+            break;
+        }
         case IrExprKind::Call: {
             const IrExprCall& e = cast<IrExprCall>(expr);
             names.add(e.name);
             if (callSink) callSink(e);
             // `purge` runs the value's destructor, found by its type's name.
-            if (e.name == "__purge") {
+            if (e.name == "__purge" || e.name == "__replace") {
                 for (const IrExpr& a : e.args) noteMember(typeOf(a), "dtor");
             }
             ex(e.receiver);
@@ -1488,13 +1544,17 @@ void IrOptimizer::collectReferencedNamesFromExpr(const IrExpr& expr, OrderedSet<
         case IrExprKind::Lambda: {
             const IrExprLambda& e = cast<IrExprLambda>(expr);
             if (lambdaSink) lambdaSink(e);
+            // What a captured value is made by, a copy's function, is called where the closure is built.
+            for (const auto& [_, initializer] : e.captureInitializers) ex(initializer);
             for (const IrStmt& s : e.body) collectReferencedNamesFromStmt(s, names);
             break;
         }
         // An enum interpolated into a template is rendered through this.
         case IrExprKind::EnumToString: ex(cast<IrExprEnumToString>(expr).value); break;
-        case IrExprKind::UnitLiteral:
         case IrExprKind::IntLiteral:
+            if (cast<IrExprIntLiteral>(expr).descriptor) names.add(describedName(cast<IrExprIntLiteral>(expr).value));
+            break;
+        case IrExprKind::UnitLiteral:
         case IrExprKind::DoubleLiteral:
         case IrExprKind::StringLiteral:
         case IrExprKind::EnumLiteral:

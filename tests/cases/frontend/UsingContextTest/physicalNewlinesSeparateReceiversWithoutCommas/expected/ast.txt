@@ -1,8 +1,0 @@
-Program
-    FuncDecl(name=f, returnType=inferred)
-        body:
-            UsingContext
-                Identifier(left)
-                Identifier(right)
-                ExprStmt
-                    Call(name=run)

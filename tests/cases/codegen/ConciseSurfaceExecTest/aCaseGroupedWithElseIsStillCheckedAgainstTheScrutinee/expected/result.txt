@@ -1,6 +1,0 @@
-failure
-errors:
-- line 4: enum 'Alignment' has no variant 'Strat'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:97-106
-  enum 'Alignment' has no variant 'Strat'

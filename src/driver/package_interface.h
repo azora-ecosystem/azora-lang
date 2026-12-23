@@ -97,6 +97,8 @@ struct PackageInterface {
     OwnershipCleanup::Facts expectations;
 
     /** The interface as the text kept beside its parts. */
+    /** The specs whose values its code copies. */
+    OrderedSet<std::string> copiedSpecs() const;
     std::string render() const;
     /** The interface [text] records, or none when it is not one (another version, or cut short). */
     static std::optional<PackageInterface> parse(Arena& arena, const std::string& text);

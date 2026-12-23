@@ -79,6 +79,22 @@ IrType TypeResolver::resolveStringMethod(const std::string& name, const std::vec
     return IrType{};
 }
 
+/** The type of [value], put into a collection of [element]: one it cannot hold is refused. [verb] and [into] say how. */
+IrType TypeResolver::resolveElement(const Expr& value, const IrType& element, const char* verb, const char* into, int32_t line) {
+    seedExpectedValue(value, element);
+    IrType type = resolveExpr(value);
+    if (!type) return IrType{};
+    if (!isCompatible(element, adoptLiteralType(value, type, element))) {
+        errors.push_back("line " + str(line) + ": cannot " + verb + " " + toString(type) + " " + into + " of " + toString(element));
+    }
+    const IrTypeInteger* integer = irAs<IrTypeInteger>(element);
+    std::optional<int64_t> literal = untypedIntLiteral(value);
+    if (integer && literal && !integerLiteralFits(*literal, *integer)) {
+        errors.push_back("line " + str(line) + ": array element " + str(*literal) + " does not fit " + toString(element));
+    }
+    return type;
+}
+
 IrType TypeResolver::resolveArrayMethod(const std::string& name, const std::vector<Expr>& args, const IrTypeArray& arrType, int32_t line) {
     if (name == "fill") {
         // `arr().fill<T>(count)` - pre-allocates `count` slots; returns the array.
@@ -94,7 +110,7 @@ IrType TypeResolver::resolveArrayMethod(const std::string& name, const std::vect
             errors.push_back("line " + str(line) + ": 'add' expects 1 argument");
             return IrType{};
         }
-        IrType added = resolveExpr(args[0]);
+        IrType added = resolveElement(args[0], arrType.element, "add", "to array", line);
         if (!added) return IrType{};
         // The array owns what it holds: adding a value gives it away.
         checkByValueTransfer(args[0], added, line);
@@ -106,7 +122,7 @@ IrType TypeResolver::resolveArrayMethod(const std::string& name, const std::vect
             return IrType{};
         }
         if (!resolveExpr(args[0])) return IrType{};
-        IrType inserted = resolveExpr(args[1]);
+        IrType inserted = resolveElement(args[1], arrType.element, "insert", "into array", line);
         if (!inserted) return IrType{};
         checkByValueTransfer(args[1], inserted, line);
         return IrTypes::unit();
@@ -161,7 +177,7 @@ IrType TypeResolver::resolveArrayMethod(const std::string& name, const std::vect
 
 IrType TypeResolver::resolveBuiltinMethod(const IrType& receiverType, const std::string& name, const std::vector<Expr>& args, int32_t line) {
     if (const IrTypeArray* array = irAs<IrTypeArray>(receiverType)) return resolveArrayMethod(name, args, *array, line);
-    if (irIs<IrTypeSet>(receiverType)) return resolveSetMethod(name, args, line);
+    if (const IrTypeSet* set = irAs<IrTypeSet>(receiverType)) return resolveSetMethod(name, args, *set, line);
     if (const IrTypeMap* map = irAs<IrTypeMap>(receiverType)) return resolveMapMethod(name, args, *map, line);
     if (irIs<IrTypeString>(receiverType)) return resolveStringMethod(name, args, line);
     // `Channel` methods: `send`/`close` -> Unit, `receive` -> the element (typed as Any).
@@ -188,17 +204,19 @@ IrType TypeResolver::resolveBuiltinMethod(const IrType& receiverType, const std:
     const VariableSymbol* variable = table.lookupVariable(name);
     const IrTypeFunction* callable = variable ? irAs<IrTypeFunction>(variable->type) : nullptr;
     if (callable && callable->receivers.size() == 1) return resolveCallableArguments(name, *callable, args, line, {receiverType});
+    if (named && !requireTestCaller(named->name + "_" + name, line, named->name + "." + name)) return IrType{};
     errors.push_back("line " + str(line) + ": no method '" + name + "' on " + toString(receiverType));
     return IrType{};
 }
 
-IrType TypeResolver::resolveSetMethod(const std::string& name, const std::vector<Expr>& args, int32_t line) {
+IrType TypeResolver::resolveSetMethod(const std::string& name, const std::vector<Expr>& args, const IrTypeSet& set, int32_t line) {
     if (name == "add" || name == "remove" || name == "contains") {
         if (args.size() != 1) {
             errors.push_back("line " + str(line) + ": '" + name + "' expects 1 argument");
             return IrType{};
         }
-        IrType element = resolveExpr(args[0]);
+        const char* into = name == "remove" ? "from a set" : name == "add" ? "to a set" : "in a set";
+        IrType element = resolveElement(args[0], set.element, name == "contains" ? "look for" : name.c_str(), into, line);
         if (!element) return IrType{};
         if (name == "add") checkByValueTransfer(args[0], element, line);
         return IrTypes::boolean();

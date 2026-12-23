@@ -1,8 +1,0 @@
-Program
-    Impl(type=Counter, methods=[])
-    VarDecl(name=Counter__seen, type=Int)
-        init:
-            IntLiteral(0)
-    LetDecl(name=Counter__name, type=String)
-        init:
-            StringLiteral("c")

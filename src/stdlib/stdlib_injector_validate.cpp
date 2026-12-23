@@ -4,6 +4,7 @@
 
 #include "base/text.h"
 #include "frontend/ast_util.h"
+#include "frontend/test_scopes.h"
 #include "stdlib/declaration_renamer.h"
 
 #include <algorithm>
@@ -139,7 +140,8 @@ std::optional<std::string> StdlibInjector::missingImport(const std::string& path
         if (index().modules.contains(prefix)) modules.push_back(prefix);
     }
     for (const std::string& module : modules) {
-        if (moduleDeclares(module, replaceAll(removePrefix(path, module + "."), ".", "__"))) return std::nullopt;
+        std::string name = replaceAll(removePrefix(path, module + "."), ".", "__");
+        if (providerOf(module, name, [&](const std::string& candidate) { return moduleDeclares(candidate, name); })) return std::nullopt;
     }
     if (!modules.empty()) {
         const std::string& module = modules[0];
@@ -165,11 +167,8 @@ std::optional<std::string> StdlibInjector::missingImport(const std::string& path
     return "there is no module '" + missing + "' to import";
 }
 
-/** Whether [module] declares [name] - a declaration, type function or type macro, a scope member - or a scope called [name]. */
-bool StdlibInjector::moduleDeclares(const std::string& module, const std::string& name) {
-    const OrderedMap<std::string, TopLevel>* items = index().modules.get(module);
-    if (items == nullptr) return false;
-    if (items->contains(name)) return true;
+/** Whether [module] declares a type function or a type macro called [name]. */
+bool StdlibInjector::declaresTypeLevel(const std::string& module, const std::string& name) {
     auto named = [&](const std::optional<std::string>& declared) {
         return declared && (*declared == name || substringAfterLast(*declared, "__") == name);
     };
@@ -183,6 +182,14 @@ bool StdlibInjector::moduleDeclares(const std::string& module, const std::string
             if (named(arm.name)) return true;
         }
     }
+    return false;
+}
+
+/** Whether [module] declares [name] - a declaration, type function or type macro, a scope member - or a scope called [name]. */
+bool StdlibInjector::moduleDeclares(const std::string& module, const std::string& name) {
+    const OrderedMap<std::string, TopLevel>* items = index().modules.get(module);
+    if (items == nullptr) return false;
+    if (items->contains(name) || declaresTypeLevel(module, name)) return true;
     for (const auto& [key, item] : items->entries) {
         if (startsWith(key, name + "__")) return true;
     }
@@ -276,7 +283,29 @@ std::vector<std::string> StdlibInjector::validateModuleCycles(const Program& pro
 /** The unreadable library sources [program] actually depends on. */
 std::vector<std::string> StdlibInjector::unusableLibraries(const Program& program) {
     if (skipped.empty()) return {};
-    OrderedSet<std::string> reached = reachableImportPaths(program);
+    // What a library imports for itself it depends on no less than on what it hands on.
+    std::unordered_map<std::string, const Program*> declaring;
+    for (const Program& library : programs) {
+        if (library.moduleName) declaring.emplace(*library.moduleName, &library);
+    }
+    OrderedSet<std::string> reached;
+    std::deque<std::string> next;
+    for (const std::string& path : reachableImportPaths(program).items) next.push_back(path);
+    while (!next.empty()) {
+        std::string path = next.front();
+        next.pop_front();
+        if (!reached.add(path)) continue;
+        std::vector<std::string> modules = modulesForPath(path);
+        // `lib.probe::make` names something in a module, and depends on all of that module.
+        if (modules.empty()) modules.push_back(substringBeforeLast(path, "."));
+        for (const std::string& module : modules) {
+            auto found = declaring.find(module);
+            if (found == declaring.end()) continue;
+            for (TopLevelUseImport* item : writtenImportsOf(*found->second)) {
+                for (const ImportRequest& request : importRequests(*item)) next.push_back(request.path);
+            }
+        }
+    }
     std::vector<std::string> out;
     for (const SkippedSource& failure : skipped) {
         if (!failure.module) continue;
@@ -369,6 +398,7 @@ TypeAccessValidation StdlibInjector::validateTypeAccess(const Program& program) 
     }
     const OrderedSet<std::string> none;
     for (const TopLevel& item : program.items) {
+        check.forTests = is<TopLevelTest>(item) || isInTestScope(program, item);
         std::optional<std::string> currentScope = itemScope(item);
         if (!currentScope) {
             if (std::optional<std::string> typeName = typeDeclarationName(item)) {
@@ -556,6 +586,11 @@ const void* StdlibInjector::nodeIdentity(const TopLevel& item) {
         item.v);
 }
 
+void StdlibInjector::TypeAccessCheck::testType(const std::string& name, int32_t line) {
+    if (forTests || !program.testScopeTypes.contains(name)) return;
+    errors.add("line " + str(line) + ": " + onlyForTests(name, program.testScopeMembers.get(name)->reach));
+}
+
 void StdlibInjector::TypeAccessCheck::scopeSymbol(const std::string& name, const std::optional<std::string>& qualifier,
                                                   int32_t line, const std::optional<std::string>& currentScope,
                                                   const std::string& kind, const std::string& sigil) {
@@ -609,6 +644,7 @@ void StdlibInjector::TypeAccessCheck::type(const TypeRef& ref, int32_t line, con
     switch (ref.kind()) {
         case TypeRefKind::Named: {
             const TypeRefNamed& named = cast<TypeRefNamed>(ref);
+            if (!typeParams.contains(named.name)) testType(named.name, line);
             // A synthesized reference was produced by the compiler; source-level
             // rules do not apply. An array is the compiler's own type.
             if (!named.synthesized && !TypeFunctionCall::isCall(named) && !typeParams.contains(named.name) &&
@@ -713,8 +749,13 @@ void StdlibInjector::TypeAccessCheck::expression(const Expr& expr, const Ordered
     switch (expr.kind()) {
         case ExprKind::Binary: ex(cast<ExprBinary>(expr).left); ex(cast<ExprBinary>(expr).right); return;
         case ExprKind::Unary: ex(cast<ExprUnary>(expr).operand); return;
+        case ExprKind::Identifier:
+            testType(substringBefore(cast<ExprIdentifier>(expr).name, "__"), expr.line());
+            for (const TypeRef& t : cast<ExprIdentifier>(expr).ownerArgs) type(t, expr.line(), typeParams, currentScope);
+            return;
         case ExprKind::Call: {
             const ExprCall& call = cast<ExprCall>(expr);
+            testType(substringBefore(call.callee, "__"), call.line);
             for (const TypeRef& t : call.typeArgs) type(t, call.line, typeParams, currentScope);
             for (const Expr& a : call.args) ex(a);
             if (call.receiver) ex(call.receiver);
@@ -729,6 +770,7 @@ void StdlibInjector::TypeAccessCheck::expression(const Expr& expr, const Ordered
         case ExprKind::MethodCall:
             ex(cast<ExprMethodCall>(expr).target);
             for (const Expr& a : cast<ExprMethodCall>(expr).args) ex(a);
+            for (const TypeRef& t : cast<ExprMethodCall>(expr).typeArgs) type(t, expr.line(), typeParams, currentScope);
             return;
         case ExprKind::StringTemplate:
             for (const StringTemplatePart& p : cast<ExprStringTemplate>(expr).parts) {

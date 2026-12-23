@@ -28,9 +28,9 @@ dtor () { STATIC_SHUTDOWN_BODY }
 dtor .() { INSTANCE_DESTRUCTION_BODY }
 ```
 
-- `VISIBILITY` ::= `expose` | `confine` | `protect` (default `expose`).
-- `FIELD_VISIBILITY` per field ::= `expose` | `confine`.
-- `opaque pack` forces every field to `confine`.
+- `VISIBILITY` ::= `exposed` | `confined` | `protected` (default `exposed`).
+- `FIELD_VISIBILITY` per field ::= `exposed` | `confined`.
+- `opaque pack` forces every field to `confined`.
 - `SHARED_RECEIVER_HEAD` has the normal receiver-head shape, but every receiver
   type must end in `&`; mutable `!` and owned receiver slots are invalid.
 
@@ -47,7 +47,7 @@ pack Point {
 pack Config {
     fin name: String            // immutable field
     var retries: Int = 3        // defaulted field
-    confine var secret: Int     // private to declaring file
+    confined var secret: Int    // private to declaring file
 }
 ```
 
@@ -246,6 +246,28 @@ spec MutableMap<K, V> : Map<K, V> {     // spec inheritance
 }
 ```
 
+A member with a body is provided: an implementation that does not write it has
+it anyway. The body is a block or `= expr`, and `{}` is one that does nothing. A
+member without a receiver belongs to the type, and may be provided too:
+
+```azora
+spec Shape {
+    func name(): String
+    func title(): String = "a ${Self::name()}"
+    func !.reset() {}
+}
+
+pack Disc { var radius: Double = 1 }
+impl Shape for Disc {
+    func name(): String = "disc"
+}
+
+println(Disc::title())      // a disc
+```
+
+`Self::name` reaches what belongs to the type from any of its members, those
+given to a value of it included.
+
 Conformance:
 
 ```azora
@@ -268,18 +290,20 @@ pack Square { var s: Double }
 impl Shape for Circle { func &.area(): Double { return 3.14159 * self.r * self.r } }
 impl Shape for Square { func &.area(): Double { return self.s * self.s } }
 
-func totalArea(shapes: Array<Shape>): Double {
-    var t = 0.0
-    for s in shapes { t = t + s.area() }   // dynamic dispatch
-    return t
+func totalArea(shapes: Array<Shape>&): Double {
+    var total = 0.0
+    for shape in shapes then total += shape.area()   // dynamic dispatch
+    return total
 }
 
-fin shapes: Array<Shape> = @arr[Circle(1.0) as Shape, Square(2.0) as Shape]
+fin shapes: Array<Shape> = [Circle(1), Square(2)]
 ```
 
-- Store a concrete value as a spec via `value as Spec`.
+- A concrete value is seen as the spec wherever the spec is expected: an
+  argument, a binding, a field, a result, an element of `[…]`. `value as Spec`
+  says it where nothing expects it.
 - `Array<Spec>` holds heterogeneous implementers; method calls dispatch to each
-  concrete `impl`.
+  concrete `impl`. An element without the spec is refused where it is written.
 
 ## 5. Singletons & DI
 

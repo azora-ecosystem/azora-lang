@@ -1,4 +1,0 @@
-digest ast 0cbf13392416537b633727d8607f75f407186ed580634841de4682aab0c05049
-digest analyzed 0cbf13392416537b633727d8607f75f407186ed580634841de4682aab0c05049
-semantic:
-- line 2: cannot increment or decrement through 'n' - its value is immutable; declare it 'var' (or 'let' to fix only the name)

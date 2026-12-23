@@ -1,4 +1,0 @@
-digest ast ced3a1c93eb17e24716ef90f615500131c7ea9ff7d3ed1c02d48ad96ccce11b6
-digest analyzed ced3a1c93eb17e24716ef90f615500131c7ea9ff7d3ed1c02d48ad96ccce11b6
-semantic:
-- line 3: exchange locations must have the same type, got Int and Bool

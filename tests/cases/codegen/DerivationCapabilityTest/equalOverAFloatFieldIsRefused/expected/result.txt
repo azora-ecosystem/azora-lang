@@ -1,6 +1,0 @@
-failure
-errors:
-- line 6: cannot derive 'Equal' for 'Reading': field 'level: Float' is not Equal - Float is PartialEqual: NaN is not equal to itself; write 'impl Equal for Reading' to define it yourself
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:88-93
-  cannot derive 'Equal' for 'Reading': field 'level: Float' is not Equal - Float is PartialEqual: NaN is not equal to itself; write 'impl Equal for Reading' to define it yourself

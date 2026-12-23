@@ -1,6 +1,0 @@
-failure
-errors:
-- line 4: cannot derive 'Order' for 'P': field 't: (Int, Int)' is not Order; write 'impl Order for P' to define it yourself
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:73-78
-  cannot derive 'Order' for 'P': field 't: (Int, Int)' is not Order; write 'impl Order for P' to define it yourself

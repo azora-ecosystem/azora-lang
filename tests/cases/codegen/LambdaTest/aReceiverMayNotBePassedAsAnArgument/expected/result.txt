@@ -1,6 +1,0 @@
-failure
-errors:
-- line 3: 'scale' expects 1 argument(s), got 2 - its 1 contextual receiver(s) are supplied by 'with' or by a receiver call, not as arguments
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:108-113
-  'scale' expects 1 argument(s), got 2 - its 1 contextual receiver(s) are supplied by 'with' or by a receiver call, not as arguments

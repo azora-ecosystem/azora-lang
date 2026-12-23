@@ -1,4 +1,0 @@
-digest ast a4d862dc3c1c097162550409d9f7ab1308de0a20d3bc0e540d7ad4e2386610af
-digest analyzed a4d862dc3c1c097162550409d9f7ab1308de0a20d3bc0e540d7ad4e2386610af
-semantic:
-- line 3: 'annotMeta' is a compile-time-only property and must be used inside inline code

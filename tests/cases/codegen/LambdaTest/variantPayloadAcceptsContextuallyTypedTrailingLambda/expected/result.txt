@@ -1,4 +1,0 @@
-success
-wasm error:
-- no WebAssembly layout for pack 'Work'
-digest ast cd416540c156ce40c344dc2a6ce928376b3a0f92582f229f8f56bac4a7f57bdf

@@ -130,14 +130,31 @@ std::pair<std::vector<Expr>, bool> CtfeEvaluator::spliceInlineForArgs(const std:
             continue;
         }
         changed = true;
-        for (int64_t value : *values) {
+        for (size_t index = 0; index < values->size(); index++) {
             Env bound;
-            bound.set(loop->name, make(arena, ExprIntLiteral{value, loop->line, loop->column}));
-            result.push_back(substituteInExpr(loop->body, bound));
+            bound.set(loop->name, make(arena, ExprIntLiteral{(*values)[index], loop->line, loop->column}));
+            if (loop->indexName) bound.set(*loop->indexName, make(arena, ExprIntLiteral{(int64_t)index, loop->line, loop->column}));
+            // The body may be a loop itself, whose range may name this one's variable.
+            for (const Expr& each : spliceInlineForArgs({substituteInExpr(loop->body, bound)}, program).first) result.push_back(each);
         }
     }
     return {result, changed};
 }
+
+std::pair<std::vector<Expr>, bool> CtfeEvaluator::foldArguments(const std::vector<Expr>& args, const Program& program) {
+    auto [spliced, changed] = spliceInlineForArgs(args, program);
+    std::vector<Expr> folded;
+    folded.reserve(spliced.size());
+    for (const Expr& arg : spliced) {
+        Exprs result = foldExpr(arg, program);
+        changed = changed || result.second;
+        folded.push_back(result.first);
+    }
+    return {std::move(folded), changed};
+}
+
+/** What an integer type's name is here when the type is one no width is known of: a type parameter. */
+static const std::string kUnknownInteger = "?";
 
 std::optional<std::vector<int64_t>> CtfeEvaluator::constantRangeOf(const Expr& iterable, const Program& program) {
     const ExprRange* range = as<ExprRange>(iterable);
@@ -151,178 +168,220 @@ std::optional<std::vector<int64_t>> CtfeEvaluator::constantRangeOf(const Expr& i
     return constantProgression(*range, fromValue->value, toValue->value);
 }
 
+/**
+ * What [body] returns, where all it does is choose: `if a { return x } return y` is `if a then x else y`. None where it does
+ * anything else. An `inline if` chooses here and now: [decided] says how, or that it cannot yet.
+ */
+Expr CtfeEvaluator::returnedValue(const std::vector<Stmt>& body, const std::function<std::optional<bool>(const Expr&)>& decided,
+                                  size_t from) {
+    if (from >= body.size()) return Expr{};
+    bool last = from + 1 == body.size();
+    if (const StmtReturn* returned = as<StmtReturn>(body[from])) return last ? returned->value : Expr{};
+    if (const StmtInlineIf* constant = as<StmtInlineIf>(body[from])) {
+        std::optional<bool> holds = decided(constant->condition);
+        if (!holds) return Expr{};
+        const std::vector<Stmt>* taken = *holds ? &constant->thenBranch : constant->elseBranch ? &*constant->elseBranch : nullptr;
+        if (!taken || taken->empty()) return returnedValue(body, decided, from + 1);
+        return returnedValue(*taken, decided);
+    }
+    const StmtIf* choice = as<StmtIf>(body[from]);
+    if (!choice || (choice->elseBranch && !last)) return Expr{};
+    Expr chosen = returnedValue(choice->thenBranch, decided);
+    Expr other = !chosen ? Expr{} : choice->elseBranch ? returnedValue(*choice->elseBranch, decided) : returnedValue(body, decided, from + 1);
+    return other ? Expr(make(arena, ExprIfExpr{choice->condition, chosen, other, choice->line, choice->column, choice->length})) : Expr{};
+}
+
 Expr CtfeEvaluator::inlineCallAsExpression(const ExprCall& call, const std::vector<Expr>& args, const Program& program) {
     const FuncDecl* decl = functionNamed(program, call.callee, true);
     if (!decl) return Expr{};
     for (const Param& p : decl->params) {
         if (p.variadic) return Expr{};
     }
-    if (decl->body.size() != 1) return Expr{};
-    const StmtReturn* ret = as<StmtReturn>(decl->body[0]);
-    if (!ret || !ret->value) return Expr{};
-    Expr returned = foldTypeNames(ret->value, decl->typeParams, call.typeArgs, call);
-    Env bindings = constTypeArguments(*decl, call.typeArgs);
+    Env constants = constTypeArguments(*decl, call.typeArgs);
+    Expr value = returnedValue(decl->body, [&](const Expr& condition) -> std::optional<bool> {
+        Expr stated = substituteInExpr(foldTypeNames(condition, *decl, call, program), constants);
+        Exprs folded = foldCompileTimeExpr(stated, program);
+        const ExprBoolLiteral* holds = as<ExprBoolLiteral>(folded.first);
+        return holds ? std::optional<bool>(holds->value) : std::nullopt;
+    });
+    // One that returns nothing, and whose body is a call of another.
+    const StmtExprStmt* only = !value && decl->body.size() == 1 && !decl->returnType.isExplicit() ? as<StmtExprStmt>(decl->body[0]) : nullptr;
+    if (only) value = only->expr;
+    // What cannot stand in place of the call stays a function that is called.
+    if (!value || !fitsInPlace(*decl, {make(arena, StmtExprStmt{value, call.line, call.column})}, args, program)) {
+        return callOfCopy(*decl, call, args, program);
+    }
+    Expr returned = foldTypeNames(value, *decl, call, program);
+    Env bindings = constants;
     for (size_t index = 0; index < decl->params.size(); index++) {
         const Param& param = decl->params[index];
         Expr argument = index < args.size() ? args[index] : param.defaultValue;
         if (!argument) return Expr{};
-        bindings.set(param.name, asDeclaredLiteral(argument, param.type));
+        bindings.set(param.name, spelledOut(asDeclaredValue(argument, param.type), typeStatedBy(param.type, *decl, call.typeArgs), program));
     }
     return foldExpr(substituteInExpr(returned, bindings), program).first;
 }
 
-Expr CtfeEvaluator::foldTypeNames(const Expr& expr, const std::vector<std::string>& typeParams, const std::vector<TypeRef>& typeArgs,
-                                  const ExprCall& call) {
-    if (typeParams.empty() || typeArgs.empty()) return expr;
-    OrderedMap<std::string, TypeRef> bound;
-    for (size_t index = 0; index < typeParams.size(); index++) {
-        if (index < typeArgs.size()) bound.set(typeParams[index], typeArgs[index]);
+/** [declared] as a call with [typeArgs] states it: `T` is the type the call gives `T`. */
+TypeRef CtfeEvaluator::typeStatedBy(const TypeRef& declared, const FuncDecl& decl, const std::vector<TypeRef>& typeArgs) {
+    TypeRef type = declared;
+    while (const TypeRefReference* r = as<TypeRefReference>(type)) type = r->inner;
+    const TypeRefNamed* parameter = as<TypeRefNamed>(type);
+    for (size_t i = 0; parameter && parameter->args.empty() && i < decl.typeParams.size() && i < typeArgs.size(); i++) {
+        if (decl.typeParams[i] == parameter->name) return typeArgs[i];
     }
-    if (bound.empty()) return expr;
-    auto bareOf = [](TypeRef ref) {
+    return type;
+}
+
+/**
+ * [argument] with the type its place gave it written in, for the body it is put in may not say it:
+ * `.(1, 2)` given to a `T` that is a `Position` is `Position(1, 2)`.
+ */
+Expr CtfeEvaluator::spelledOut(const Expr& argument, const TypeRef& type, const Program& program) {
+    const ExprInferredMember* inferred = as<ExprInferredMember>(argument);
+    const TypeRefNamed* named = inferred ? as<TypeRefNamed>(type) : nullptr;
+    if (!named || inferred->scopeCall || inferred->scopeRead) return argument;
+    bool declared = std::any_of(program.items.begin(), program.items.end(), [&](const TopLevel& item) {
+        const TopLevelPack* pack = as<TopLevelPack>(item);
+        const TopLevelEnum* choice = as<TopLevelEnum>(item);
+        const TopLevelSlot* slot = as<TopLevelSlot>(item);
+        return (pack && pack->name == named->name) || (choice && choice->name == named->name) || (slot && slot->name == named->name);
+    });
+    if (!declared) return argument;
+    if (inferred->name.empty()) {
+        ExprCall built;
+        built.callee = named->name;
+        built.args = inferred->ctorArgs.value_or(std::vector<Expr>{});
+        built.typeArgs = named->args;
+        built.line = inferred->line;
+        built.column = inferred->column;
+        built.length = inferred->length;
+        return make(arena, std::move(built));
+    }
+    Expr owner = make(arena, ExprIdentifier{named->name, inferred->line, inferred->column, u16len(named->name)});
+    if (!inferred->ctorArgs) return make(arena, ExprMember{owner, inferred->name, inferred->line, inferred->column, inferred->length});
+    return make(arena, ExprMethodCall{owner, inferred->name, *inferred->ctorArgs, inferred->line, inferred->column, inferred->length, {}});
+}
+
+/** The body of an `inline func<T>`, written for one call: `T` is the type the call gives it, and what `T` is asked is answered. */
+struct BoundBody {
+    CtfeEvaluator& evaluator;
+    Arena& arena;
+    const Program& program;
+    const ExprCall& call;
+    OrderedMap<std::string, TypeRef> bound;
+    /** `T.typeName` names the *type*, not how it is borrowed. */
+    OrderedMap<std::string, std::string> names;
+    AstRewriter r;
+
+    BoundBody(CtfeEvaluator& evaluator, const FuncDecl& decl, const ExprCall& call, const Program& program)
+        : evaluator(evaluator), arena(evaluator.arena), program(program), call(call), r(evaluator.arena) {
+        for (size_t i = 0; i < decl.typeParams.size() && i < call.typeArgs.size(); i++) {
+            bound.set(decl.typeParams[i], call.typeArgs[i]);
+            names.set(decl.typeParams[i], displayName(bare(call.typeArgs[i])));
+        }
+        r.onTypeRef = [this](AstRewriter& self, const TypeRef& ref) -> TypeRef {
+            const TypeRefNamed* n = as<TypeRefNamed>(ref);
+            const TypeRef* given = n && n->args.empty() ? bound.get(n->name) : nullptr;
+            return given ? *given : self.baseTypeRef(ref);
+        };
+        r.onExpr = [this](AstRewriter& self, const Expr& e) { return expr(self, e); };
+    }
+
+    static TypeRef bare(TypeRef ref) {
         while (const TypeRefReference* r = as<TypeRefReference>(ref)) ref = r->inner;
         return ref;
-    };
-    // Bound to a parameter of the erased generic being folded, `T.typeName` has no name to fold to.
-    for (const auto& [param, ref] : bound) {
-        TypeRef bare = bareOf(ref);
-        const TypeRefNamed* erased = as<TypeRefNamed>(bare);
-        if (!erased || !erased->args.empty() || !erasedTypeParams.count(erased->name)) continue;
-        if (!readsTypeName(expr, param)) continue;
-        if (activeErrors) {
-            activeErrors->push_back("line " + str(call.line) + ": '" + call.callee + "<" + erased->name + ">' needs the name of '" +
-                                    erased->name + "', but generics are erased, so inside a generic function '" + erased->name +
-                                    "' has none at run time - take what is looked up by name (such as the Storage<" +
-                                    erased->name + ">) as a parameter from a caller that names the type");
-        }
     }
-    // `T.typeName` names the *type*, not how it is borrowed.
-    OrderedMap<std::string, std::string> names;
-    for (const auto& [param, ref] : bound) names.set(param, displayName(bareOf(ref)));
 
-    std::function<TypeRef(const TypeRef&)> substitute = [&](const TypeRef& ref) -> TypeRef {
-        switch (ref.kind()) {
-            case TypeRefKind::Named: {
-                const TypeRefNamed& n = cast<TypeRefNamed>(ref);
-                if (n.args.empty()) {
-                    const TypeRef* value = bound.get(n.name);
-                    return value ? *value : ref;
-                }
-                std::vector<TypeRef> args;
-                for (const TypeRef& a : n.args) args.push_back(substitute(a));
-                return edit<TypeRefNamed>(arena, ref, [&](TypeRefNamed& c) { c.args = std::move(args); });
-            }
-            case TypeRefKind::Array: return edit<TypeRefArray>(arena, ref, [&](TypeRefArray& c) { c.element = substitute(c.element); });
-            case TypeRefKind::Set: return edit<TypeRefSet>(arena, ref, [&](TypeRefSet& c) { c.element = substitute(c.element); });
-            case TypeRefKind::Map:
-                return edit<TypeRefMap>(arena, ref, [&](TypeRefMap& c) {
-                    c.key = substitute(c.key);
-                    c.value = substitute(c.value);
-                });
-            case TypeRefKind::Tuple:
-                return edit<TypeRefTuple>(arena, ref, [&](TypeRefTuple& c) {
-                    std::vector<TypeRef> elements;
-                    for (const TypeRef& e : c.elements) elements.push_back(substitute(e));
-                    c.elements = std::move(elements);
-                });
-            case TypeRefKind::Nullable: return edit<TypeRefNullable>(arena, ref, [&](TypeRefNullable& c) { c.inner = substitute(c.inner); });
-            case TypeRefKind::Reference: return edit<TypeRefReference>(arena, ref, [&](TypeRefReference& c) { c.inner = substitute(c.inner); });
-            default: return ref;
-        }
-    };
+    /** Whether what [aboutParameter] last found is asked of a parameter that [isOpen]. */
+    bool openQuery = false;
 
-    std::function<Expr(const Expr&)> fold = [&](const Expr& e) -> Expr {
-        auto all = [&](const std::vector<Expr>& values) {
-            std::vector<Expr> out;
-            for (const Expr& v : values) out.push_back(fold(v));
-            return out;
-        };
-        switch (e.kind()) {
-            case ExprKind::Member: {
-                const ExprMember& m = cast<ExprMember>(e);
-                if (m.name == "typeName") {
-                    if (const ExprIdentifier* id = as<ExprIdentifier>(m.target)) {
-                        if (const std::string* name = names.get(id->name)) return make(arena, ExprStringLiteral{*name, m.line, m.column});
-                    }
+    Expr renamed(const ExprIdentifier& id, const std::string& name) { return make(arena, ExprIdentifier{name, id.line, id.column, u16len(name)}); }
+
+    /** The type [e] names where it is a bound parameter, or null. */
+    const std::string* parameter(const Expr& e) const {
+        const ExprIdentifier* id = as<ExprIdentifier>(e);
+        return id ? names.get(id->name) : nullptr;
+    }
+
+    /** Whether [param] is bound to a parameter of the inline function this body is put in, which each call of it settles. */
+    bool isOpen(const std::string& param) const {
+        TypeRef type = bare(*bound.get(param));
+        const TypeRefNamed* n = as<TypeRefNamed>(type);
+        return n && n->args.empty() && evaluator.openTypeParams.count(n->name);
+    }
+
+    /** Bound to a parameter of the erased generic being folded, `T.typeName` has no name to fold to. */
+    void requireName(const std::string& param) {
+        TypeRef type = bare(*bound.get(param));
+        const TypeRefNamed* erased = as<TypeRefNamed>(type);
+        if (!erased || !erased->args.empty() || !evaluator.erasedTypeParams.count(erased->name) || !evaluator.activeErrors) return;
+        std::string refusal = "line " + str(call.line) + ": '" + call.callee + "<" + erased->name + ">' needs the name of '" + erased->name +
+                              "', but generics are erased, so inside a generic function '" + erased->name +
+                              "' has none at run time - take what is looked up by name (such as the Storage<" + erased->name +
+                              ">) as a parameter from a caller that names the type";
+        if (!contains(*evaluator.activeErrors, refusal)) evaluator.activeErrors->push_back(std::move(refusal));
+    }
+
+    /** The query [e] makes of a bound parameter's declaration, asked of the type it is bound to; null for anything else. */
+    ExprCall* aboutParameter(const Expr& e, const char* query) {
+        const ExprCall* asked = as<ExprCall>(e);
+        if (!asked || asked->callee != query || asked->args.size() != 1) return nullptr;
+        const std::string* name = parameter(asked->args[0]);
+        if (!name) return nullptr;
+        openQuery = isOpen(cast<ExprIdentifier>(asked->args[0]).name);
+        Expr type = renamed(cast<ExprIdentifier>(asked->args[0]), *name);
+        return edit<ExprCall>(arena, e, [&](ExprCall& c) { c.args = {type}; });
+    }
+
+    Expr expr(AstRewriter& self, const Expr& e) {
+        if (const ExprMember* m = as<ExprMember>(e)) {
+            if (m->name == "typeName") {
+                if (const std::string* name = parameter(m->target)) {
+                    const ExprIdentifier& asked = cast<ExprIdentifier>(m->target);
+                    if (isOpen(asked.name)) return edit<ExprMember>(arena, e, [&](ExprMember& c) { c.target = renamed(asked, *name); });
+                    requireName(asked.name);
+                    return make(arena, ExprStringLiteral{*name, m->line, m->column});
                 }
-                return edit<ExprMember>(arena, e, [&](auto& c) { c.target = fold(c.target); });
             }
-            case ExprKind::Call:
-                return edit<ExprCall>(arena, e, [&](auto& c) {
-                    c.args = all(c.args);
-                    c.receiver = c.receiver ? fold(c.receiver) : c.receiver;
-                    std::vector<TypeRef> typeArgsOut;
-                    for (const TypeRef& t : c.typeArgs) typeArgsOut.push_back(substitute(t));
-                    c.typeArgs = std::move(typeArgsOut);
-                });
-            case ExprKind::MethodCall:
-                return edit<ExprMethodCall>(arena, e, [&](auto& c) {
-                    c.target = fold(c.target);
-                    c.args = all(c.args);
-                });
-            case ExprKind::Binary:
-                return edit<ExprBinary>(arena, e, [&](auto& c) {
-                    c.left = fold(c.left);
-                    c.right = fold(c.right);
-                });
-            case ExprKind::Unary: return edit<ExprUnary>(arena, e, [&](auto& c) { c.operand = fold(c.operand); });
-            case ExprKind::IncDec: return edit<ExprIncDec>(arena, e, [&](auto& c) { c.target = fold(c.target); });
-            case ExprKind::Grouping: return edit<ExprGrouping>(arena, e, [&](auto& c) { c.expr = fold(c.expr); });
-            case ExprKind::IfExpr:
-                return edit<ExprIfExpr>(arena, e, [&](auto& c) {
-                    c.condition = fold(c.condition);
-                    c.thenExpr = fold(c.thenExpr);
-                    c.elseExpr = fold(c.elseExpr);
-                });
-            case ExprKind::Index:
-                return edit<ExprIndex>(arena, e, [&](auto& c) {
-                    c.target = fold(c.target);
-                    c.index = fold(c.index);
-                });
-            case ExprKind::Isolated: return edit<ExprIsolated>(arena, e, [&](auto& c) { c.value = fold(c.value); });
-            case ExprKind::Cast:
-                return edit<ExprCast>(arena, e, [&](auto& c) {
-                    c.expr = fold(c.expr);
-                    c.targetType = substitute(c.targetType);
-                });
-            case ExprKind::StringTemplate:
-                return edit<ExprStringTemplate>(arena, e, [&](auto& c) {
-                    for (StringTemplatePart& part : c.parts) {
-                        if (!part.isLiteral) part = exprPart(fold(part.expr));
-                    }
-                });
-            default: return e;
+            // `reflect<T>.annotMeta<D>.field` - what the type the parameter is bound to was decorated with.
+            if (ExprCall* query = aboutParameter(m->target, "__annotMeta")) {
+                if (openQuery) return edit<ExprMember>(arena, e, [&](ExprMember& c) { c.target = Expr(query); });
+                return evaluator.decoratorValue(*m, *query, program);
+            }
         }
-    };
-    return fold(expr);
+        if (ExprCall* query = aboutParameter(e, "__hasAnnot")) {
+            return openQuery ? Expr(query) : evaluator.decoratorAnswer(*query, program);
+        }
+        Expr rewritten = self.baseExpr(e);
+        // Each place the body is put in has blocks and `.(…)` of its own.
+        if (is<ExprLambda>(rewritten)) return edit<ExprLambda>(arena, rewritten, [](ExprLambda& c) { c.site = ExprLambda::nextSite(); });
+        return rewritten;
+    }
+};
+
+Expr CtfeEvaluator::foldTypeNames(const Expr& expr, const FuncDecl& decl, const ExprCall& call, const Program& program) {
+    if (decl.typeParams.empty() || call.typeArgs.empty()) return expr;
+    return BoundBody(*this, decl, call, program).r.expr(expr);
 }
 
-bool CtfeEvaluator::readsTypeName(const Expr& expr, const std::string& param) {
-    bool found = false;
-    AstRewriter finder(arena);
-    finder.onExpr = [&](AstRewriter& self, const Expr& e) -> Expr {
-        if (const ExprMember* m = as<ExprMember>(e); m && m->name == "typeName") {
-            const ExprIdentifier* id = as<ExprIdentifier>(m->target);
-            if (id && id->name == param) found = true;
-        }
-        return self.baseExpr(e);
-    };
-    finder.expr(expr);
-    return found;
+std::vector<Stmt> CtfeEvaluator::foldTypeNames(const std::vector<Stmt>& body, const FuncDecl& decl, const ExprCall& call, const Program& program) {
+    if (decl.typeParams.empty() || call.typeArgs.empty()) return body;
+    return BoundBody(*this, decl, call, program).r.stmts(body);
 }
 
-std::optional<std::string> CtfeEvaluator::spliceName(const std::string& name) {
+std::optional<std::string> CtfeEvaluator::spliceName(const std::string& name, const Env& values) {
     if (!contains(name, '$')) return std::nullopt;
     std::string result = name;
     bool replaced = false;
     // Longest name first, so `$row` is not read as `$r` followed by `ow`.
     std::vector<std::string> keys;
-    for (const auto& [key, _] : inlineEnv) keys.push_back(key);
+    for (const auto& [key, _] : values) keys.push_back(key);
     std::stable_sort(keys.begin(), keys.end(), [](const std::string& a, const std::string& b) { return u16len(a) > u16len(b); });
     for (const std::string& binding : keys) {
         std::string marker = "$" + binding;
         if (!contains(result, marker)) continue;
-        std::optional<std::string> text = constantText(*inlineEnv.get(binding));
+        std::optional<std::string> text = constantText(*values.get(binding));
         if (!text) continue;
         result = replaceAll(result, marker, *text);
         replaced = true;
@@ -352,15 +411,9 @@ CtfeEvaluator::Exprs CtfeEvaluator::foldExprInner(const Expr& expr, const Progra
         case ExprKind::InferredMember: {
             const ExprInferredMember& m = cast<ExprInferredMember>(expr);
             if (!m.ctorArgs) return unchanged;
-            bool changed = false;
-            std::vector<Expr> folded;
-            for (const Expr& argument : *m.ctorArgs) {
-                Exprs result = foldExpr(argument, program);
-                changed = changed || result.second;
-                folded.push_back(result.first);
-            }
+            auto [folded, changed] = foldArguments(*m.ctorArgs, program);
             if (!changed) return unchanged;
-            return {edit<ExprInferredMember>(arena, expr, [&](auto& c) { c.ctorArgs = std::move(folded); }), true};
+            return {edit<ExprInferredMember>(arena, expr, [&, args = std::move(folded)](auto& c) { c.ctorArgs = args; }), true};
         }
         case ExprKind::MapEntryArg:
         case ExprKind::InlineForArgs: return unchanged;
@@ -384,6 +437,13 @@ CtfeEvaluator::Exprs CtfeEvaluator::foldExprInner(const Expr& expr, const Progra
             bool untypedRuntimeArithmetic =
                 compileTimeDepth == 0 && is<ExprIntLiteral>(left.first) && is<ExprIntLiteral>(right.first) && arithmetic;
             Expr folded = untypedRuntimeArithmetic ? Expr{} : tryFoldBinary(left.first, b.op, right.first, b.line);
+            if (!folded && compileTimeDepth > 0) folded = tryFoldCases(left.first, b.op, right.first, b.line);
+            if (!folded && compileTimeDepth > 0) {
+                // Literals alone take the type the constant states.
+                TypeRef type = constantType(b.left, program);
+                if (!type && statedFor == nodeId(expr)) type = statedType;
+                folded = tryFoldBits(left.first, b.op, right.first, type ? integerNameOf(type) : std::string(), b.line);
+            }
             if (folded) return {folded, true};
             return {edit<ExprBinary>(arena, expr, [&](auto& n) {
                         n.left = left.first;
@@ -400,14 +460,8 @@ CtfeEvaluator::Exprs CtfeEvaluator::foldExprInner(const Expr& expr, const Progra
         }
         case ExprKind::IncDec: return unchanged;
         case ExprKind::SetLiteral: {
-            bool changed = false;
-            std::vector<Expr> elements;
-            for (const Expr& e : cast<ExprSetLiteral>(expr).elements) {
-                Exprs folded = foldExpr(e, program);
-                changed = changed || folded.second;
-                elements.push_back(folded.first);
-            }
-            return {edit<ExprSetLiteral>(arena, expr, [&](auto& n) { n.elements = std::move(elements); }), changed};
+            auto [elements, changed] = foldArguments(cast<ExprSetLiteral>(expr).elements, program);
+            return {edit<ExprSetLiteral>(arena, expr, [&, folded = std::move(elements)](auto& n) { n.elements = folded; }), changed};
         }
         case ExprKind::Call: return foldCall(cast<ExprCall>(expr), expr, program);
         case ExprKind::Grouping: {
@@ -420,6 +474,10 @@ CtfeEvaluator::Exprs CtfeEvaluator::foldExprInner(const Expr& expr, const Progra
             const ExprIdentifier& id = cast<ExprIdentifier>(expr);
             const Expr* inlineValue = inlineEnv.get(id.name);
             if (inlineValue) return {typedForRuntime(id.name, *inlineValue), true};
+            // `place$index` - the local this turn of the loop named so.
+            if (std::optional<std::string> spliced = spliceName(id.name, inlineEnv)) {
+                return {edit<ExprIdentifier>(arena, expr, [&](ExprIdentifier& c) { c.name = *spliced; }), true};
+            }
             return unchanged;
         }
         case ExprKind::UpperScopeAccess:
@@ -501,8 +559,14 @@ CtfeEvaluator::Exprs CtfeEvaluator::foldExprInner(const Expr& expr, const Progra
         }
         case ExprKind::NamedArg: {
             Exprs value = foldExpr(cast<ExprNamedArg>(expr).value, program);
-            if (!value.second) return unchanged;
-            return {edit<ExprNamedArg>(arena, expr, [&](auto& n) { n.value = value.first; }), true};
+            // `.(m$r$c: value)` - the field named may splice compile-time values.
+            std::optional<std::string> spliced = spliceName(cast<ExprNamedArg>(expr).name, inlineEnv);
+            if (!value.second && !spliced) return unchanged;
+            return {edit<ExprNamedArg>(arena, expr, [&](auto& n) {
+                        n.value = value.first;
+                        if (spliced) n.name = *spliced;
+                    }),
+                    true};
         }
         case ExprKind::MapLit: {
             bool changed = false;
@@ -560,15 +624,9 @@ CtfeEvaluator::Exprs CtfeEvaluator::foldExprInner(const Expr& expr, const Progra
                     true};
         }
         case ExprKind::ArrayLiteral: {
-            bool changed = false;
-            std::vector<Expr> elements;
-            for (const Expr& e : cast<ExprArrayLiteral>(expr).elements) {
-                Exprs folded = foldExpr(e, program);
-                changed = changed || folded.second;
-                elements.push_back(folded.first);
-            }
+            auto [elements, changed] = foldArguments(cast<ExprArrayLiteral>(expr).elements, program);
             if (!changed) return unchanged;
-            return {edit<ExprArrayLiteral>(arena, expr, [&](auto& n) { n.elements = std::move(elements); }), true};
+            return {edit<ExprArrayLiteral>(arena, expr, [&, folded = std::move(elements)](auto& n) { n.elements = folded; }), true};
         }
         case ExprKind::Index: {
             const ExprIndex& i = cast<ExprIndex>(expr);
@@ -585,17 +643,11 @@ CtfeEvaluator::Exprs CtfeEvaluator::foldExprInner(const Expr& expr, const Progra
         case ExprKind::MethodCall: {
             const ExprMethodCall& m = cast<ExprMethodCall>(expr);
             Exprs target = foldExpr(m.target, program);
-            bool changed = target.second;
-            std::vector<Expr> args;
-            for (const Expr& a : m.args) {
-                Exprs folded = foldExpr(a, program);
-                changed = changed || folded.second;
-                args.push_back(folded.first);
-            }
-            if (!changed) return unchanged;
-            return {edit<ExprMethodCall>(arena, expr, [&](auto& n) {
+            auto [args, changed] = foldArguments(m.args, program);
+            if (!target.second && !changed) return unchanged;
+            return {edit<ExprMethodCall>(arena, expr, [&, folded = std::move(args)](auto& n) {
                         n.target = target.first;
-                        n.args = std::move(args);
+                        n.args = folded;
                     }),
                     true};
         }
@@ -625,59 +677,86 @@ CtfeEvaluator::Exprs CtfeEvaluator::foldExprInner(const Expr& expr, const Progra
     }
 }
 
+/** `reflect<X>.hasAnnot<D>`: whether [query]'s declaration carries the decorator it names. */
+Expr CtfeEvaluator::decoratorAnswer(const ExprCall& call, const Program& program) {
+    std::optional<std::string> decoratorName;
+    if (call.typeArgs.size() == 1) decoratorName = displayName(call.typeArgs[0]);
+    if (!decoratorName || call.args.size() != 1) {
+        if (activeErrors) activeErrors->push_back("line " + str(call.line) + ": hasAnnot requires exactly one receiver and decorator type");
+        return make(arena, ExprBoolLiteral{false, call.line, call.column});
+    }
+    std::optional<DecoratorMetadata::Site> site = DecoratorMetadata::findSite(call.args[0], reflectionTypes, program);
+    if (!site) {
+        if (activeErrors) activeErrors->push_back("line " + str(call.line) + ": hasAnnot receiver is not compile-time declaration metadata");
+        return make(arena, ExprBoolLiteral{false, call.line, call.column});
+    }
+    bool knownDecorator = false;
+    for (const TopLevel& item : program.items) {
+        const TopLevelDeco* deco = as<TopLevelDeco>(item);
+        if (deco && deco->name == *decoratorName) {
+            knownDecorator = true;
+            break;
+        }
+    }
+    if (!knownDecorator) {
+        if (activeErrors) activeErrors->push_back("line " + str(call.line) + ": unknown decorator '" + *decoratorName + "' in hasAnnot");
+        return make(arena, ExprBoolLiteral{false, call.line, call.column});
+    }
+    bool applied = DecoratorMetadata::findApplied(*site, *decoratorName, program).has_value();
+    return make(arena, ExprBoolLiteral{applied, call.line, call.column});
+}
+
+/** `reflect<X>.annotMeta<D>.field`: what the declaration's decorator was given for the field [member] names. */
+Expr CtfeEvaluator::decoratorValue(const ExprMember& member, const ExprCall& query, const Program& program) {
+    std::optional<std::string> decoratorName;
+    if (query.typeArgs.size() == 1) decoratorName = displayName(query.typeArgs[0]);
+    std::optional<DecoratorMetadata::Site> site;
+    if (query.args.size() == 1) site = DecoratorMetadata::findSite(query.args[0], reflectionTypes, program);
+    std::optional<DecoratorMetadata::Applied> applied;
+    if (site && decoratorName) applied = DecoratorMetadata::findApplied(*site, *decoratorName, program);
+    std::string shownName = decoratorName ? *decoratorName : "null";
+    if (!applied) {
+        if (activeErrors) activeErrors->push_back("line " + str(member.line) + ": decorator '" + shownName + "' is not applied to this declaration");
+        return make(arena, ExprBoolLiteral{false, member.line, member.column});
+    }
+    Expr value = DecoratorMetadata::fieldValue(arena, *applied, member.name);
+    if (!value) {
+        if (activeErrors) {
+            activeErrors->push_back("line " + str(member.line) + ": decorator '" + shownName + "' has no field '" + member.name +
+                                    "' or the field has no value");
+        }
+        return make(arena, ExprBoolLiteral{false, member.line, member.column});
+    }
+    return foldCompileTimeExpr(value, program).first;
+}
+
 CtfeEvaluator::Exprs CtfeEvaluator::foldCall(const ExprCall& call, const Expr& expr, const Program& program) {
     if (compileTimeDepth > 0 && call.callee == "__hasAnnot") {
-        std::optional<std::string> decoratorName;
-        if (call.typeArgs.size() == 1) decoratorName = displayName(call.typeArgs[0]);
-        if (!decoratorName || call.args.size() != 1) {
-            if (activeErrors) activeErrors->push_back("line " + str(call.line) + ": hasAnnot requires exactly one receiver and decorator type");
-            return {make(arena, ExprBoolLiteral{false, call.line, call.column}), true};
-        }
-        std::optional<DecoratorMetadata::Site> site = DecoratorMetadata::findSite(call.args[0], reflectionTypes, program);
-        if (!site) {
-            if (activeErrors) activeErrors->push_back("line " + str(call.line) + ": hasAnnot receiver is not compile-time declaration metadata");
-            return {make(arena, ExprBoolLiteral{false, call.line, call.column}), true};
-        }
-        bool knownDecorator = false;
-        for (const TopLevel& item : program.items) {
-            const TopLevelDeco* deco = as<TopLevelDeco>(item);
-            if (deco && deco->name == *decoratorName) {
-                knownDecorator = true;
-                break;
-            }
-        }
-        if (!knownDecorator) {
-            if (activeErrors) activeErrors->push_back("line " + str(call.line) + ": unknown decorator '" + *decoratorName + "' in hasAnnot");
-            return {make(arena, ExprBoolLiteral{false, call.line, call.column}), true};
-        }
-        bool applied = DecoratorMetadata::findApplied(*site, *decoratorName, program).has_value();
-        return {make(arena, ExprBoolLiteral{applied, call.line, call.column}), true};
+        // Asked of a type parameter of the inline function being folded, it is answered in each place the function is put in.
+        const ExprIdentifier* asked = call.args.size() == 1 ? as<ExprIdentifier>(call.args[0]) : nullptr;
+        if (asked && openTypeParams.count(asked->name)) return {expr, false};
+        return {decoratorAnswer(call, program), true};
     }
     // `Vec(inline for i in 0..<N { … })` supplies one argument per iteration.
-    std::pair<std::vector<Expr>, bool> spliced = spliceInlineForArgs(call.args, program);
-    bool anyChanged = spliced.second;
-    std::vector<Expr> newArgs;
-    for (const Expr& arg : spliced.first) {
-        Exprs folded = foldExpr(arg, program);
-        anyChanged = anyChanged || folded.second;
-        newArgs.push_back(folded.first);
-    }
-    // An `inline func` used as a value is inlined here; this is what binds its const type parameters.
-    if (Expr inlined = inlineCallAsExpression(call, newArgs, program)) {
-        table.semanticFacts.folded(inlined, call);
-        return {inlined, true};
-    }
-    // Try to evaluate the call at compile time if all args are constants
+    auto [newArgs, anyChanged] = foldArguments(call.args, program);
+    // A call of constants is worked out here, at the types its parameters state.
     bool allConst = std::all_of(newArgs.begin(), newArgs.end(), [&](const Expr& a) { return isConstant(a); });
     if (allConst) {
         Expr value = tryEvalCall(call.callee, newArgs, program, call.line, call.typeArgs);
+        // `func limit(): Long? = 5`: `5` alone does not say it is a `Long`, so run-time code makes the call.
+        if (value && losesOptionalWidth(call.callee, value, program)) value = Expr{};
         if (value && answersForArguments(call, expr, newArgs, program)) {
             Expr result = typedCallResult(call.callee, value, program);
             table.semanticFacts.folded(result, call);
             return {result, true};
         }
     }
-    return {edit<ExprCall>(arena, expr, [&](auto& n) { n.args = std::move(newArgs); }), anyChanged};
+    // An `inline func` used as a value is inlined here; this is what binds its const type parameters.
+    if (Expr inlined = inlineCallAsExpression(call, newArgs, program)) {
+        table.semanticFacts.folded(inlined, call);
+        return {inlined, true};
+    }
+    return {edit<ExprCall>(arena, expr, [&, args = std::move(newArgs)](auto& n) { n.args = args; }), anyChanged};
 }
 
 /**
@@ -749,7 +828,7 @@ std::vector<std::string> CtfeEvaluator::refusalsOfEarlyFolds(const Program& prog
 
 CtfeEvaluator::Exprs CtfeEvaluator::foldMember(const ExprMember& member, const Expr& expr, const Program& program) {
     // `m.m$r$c` - a member name may splice compile-time values.
-    if (std::optional<std::string> spliced = spliceName(member.name)) {
+    if (std::optional<std::string> spliced = spliceName(member.name, inlineEnv)) {
         Exprs target = foldExpr(member.target, program);
         return {edit<ExprMember>(arena, expr, [&](auto& n) {
                     n.target = target.first;
@@ -760,26 +839,7 @@ CtfeEvaluator::Exprs CtfeEvaluator::foldMember(const ExprMember& member, const E
     if (Expr folded = foldScopeTerminal(member.target, member.name, program, member.line)) return {folded, true};
     const ExprCall* metadataQuery = as<ExprCall>(member.target);
     if (compileTimeDepth > 0 && metadataQuery && metadataQuery->callee == "__annotMeta") {
-        std::optional<std::string> decoratorName;
-        if (metadataQuery->typeArgs.size() == 1) decoratorName = displayName(metadataQuery->typeArgs[0]);
-        std::optional<DecoratorMetadata::Site> site;
-        if (metadataQuery->args.size() == 1) site = DecoratorMetadata::findSite(metadataQuery->args[0], reflectionTypes, program);
-        std::optional<DecoratorMetadata::Applied> applied;
-        if (site && decoratorName) applied = DecoratorMetadata::findApplied(*site, *decoratorName, program);
-        std::string shownName = decoratorName ? *decoratorName : "null";
-        if (!applied) {
-            if (activeErrors) activeErrors->push_back("line " + str(member.line) + ": decorator '" + shownName + "' is not applied to this declaration");
-            return {make(arena, ExprBoolLiteral{false, member.line, member.column}), true};
-        }
-        Expr value = DecoratorMetadata::fieldValue(arena, *applied, member.name);
-        if (!value) {
-            if (activeErrors) {
-                activeErrors->push_back("line " + str(member.line) + ": decorator '" + shownName + "' has no field '" + member.name +
-                                        "' or the field has no value");
-            }
-            return {make(arena, ExprBoolLiteral{false, member.line, member.column}), true};
-        }
-        return {foldCompileTimeExpr(value, program).first, true};
+        return {decoratorValue(member, *metadataQuery, program), true};
     }
     Exprs target = foldExpr(member.target, program);
     if (!target.second) return {expr, false};
@@ -789,16 +849,27 @@ CtfeEvaluator::Exprs CtfeEvaluator::foldMember(const ExprMember& member, const E
 // -- Constant folding helpers -----------------------------------------------------
 
 Expr CtfeEvaluator::typedForRuntime(const std::string& name, const Expr& value) {
-    if (compileTimeDepth > 0) return value;
     const TypeRef* written = inlineTypes.get(name);
-    const TypeRefNamed* declared = written ? as<TypeRefNamed>(*written) : nullptr;
+    return written ? asRuntimeLiteral(value, *written) : value;
+}
+
+/** An argument as the body it is put in reads it: a literal at the type its parameter states. */
+Expr CtfeEvaluator::asDeclaredValue(const Expr& argument, const TypeRef& declared) {
+    Expr value = asDeclaredLiteral(argument, declared);
+    return is<ExprIntLiteral>(value) && integerNameOf(declared) != kUnknownInteger ? asRuntimeLiteral(value, declared) : value;
+}
+
+/** [value], a literal that run-time code reads as a [written]: only an `Int` is what its digits alone say. */
+Expr CtfeEvaluator::asRuntimeLiteral(const Expr& value, const TypeRef& written) {
+    if (compileTimeDepth > 0) return value;
+    const TypeRefNamed* declared = as<TypeRefNamed>(written);
     if (!declared) return value;
     if (!declared->args.empty() || !numericTypes().count(declared->name)) return value;
     if (is<ExprIntLiteral>(value) && declared->name == "Int") return value;
     if (!is<ExprIntLiteral>(value) && !is<ExprDoubleLiteral>(value)) return value;
     ExprCast c;
     c.expr = value;
-    c.targetType = *written;
+    c.targetType = written;
     c.line = lineOf(value);
     return make(arena, std::move(c));
 }
@@ -817,6 +888,16 @@ Expr CtfeEvaluator::typedCallResult(const std::string& name, const Expr& value, 
     c.targetType = decl->returnType.ref;
     c.line = lineOf(value);
     return make(arena, std::move(c));
+}
+
+/** Whether [value], what the call of [name] comes to, is a number of an optional type that its digits do not say. */
+bool CtfeEvaluator::losesOptionalWidth(const std::string& name, const Expr& value, const Program& program) {
+    if (compileTimeDepth > 0 || (!is<ExprIntLiteral>(value) && !is<ExprDoubleLiteral>(value))) return false;
+    const FuncDecl* decl = functionNamed(program, name);
+    if (!decl || !decl->returnType.isExplicit()) return false;
+    const TypeRefNullable* optional = as<TypeRefNullable>(decl->returnType.ref);
+    const TypeRefNamed* held = optional ? as<TypeRefNamed>(optional->inner) : nullptr;
+    return held && held->name != (is<ExprIntLiteral>(value) ? "Int" : "Float");
 }
 
 bool CtfeEvaluator::isConstant(const Expr& expr) {
@@ -1075,6 +1156,7 @@ Expr CtfeEvaluator::tryFoldUnary(TokenType op, const Expr& operand, int32_t line
         }
         if (const ExprDoubleLiteral* d = as<ExprDoubleLiteral>(operand)) return doubleLiteral(arena, -d->value, line);
     }
+    if (op == TokenType::PLUS && (is<ExprIntLiteral>(operand) || is<ExprDoubleLiteral>(operand))) return operand;
     if (op == TokenType::BANG) {
         if (const ExprBoolLiteral* b = as<ExprBoolLiteral>(operand)) return boolLiteral(arena, !b->value, line);
     }
@@ -1091,6 +1173,148 @@ Expr CtfeEvaluator::asDeclaredLiteral(const Expr& arg, const TypeRef& declared) 
         if (u->op == TokenType::MINUS && i) return doubleLiteral(arena, -(double)i->value, u->line);
     }
     return arg;
+}
+
+/** Statements one call may run while it is worked out at compile time; a longer one is left to run time. */
+static constexpr int32_t kStepsPerCall = 100000;
+
+/**
+ * Whether [value] is one that [type] can hold. Literals alone (an empty name) take the width they
+ * land in, which is judged there; a type nothing is known of holds what an `Int` does.
+ */
+static bool holdsInteger(const std::string& type, int64_t value) {
+    if (type.empty() || type == "Long" || type == "Cent") return true;
+    if (type == "Int" || type == kUnknownInteger) return value >= INT32_MIN && value <= INT32_MAX;
+    if (type == "ULong" || type == "UCent") return value >= 0;
+    if (type == "UInt") return value >= 0 && value <= UINT32_MAX;
+    if (type == "Short") return value >= INT16_MIN && value <= INT16_MAX;
+    if (type == "UShort") return value >= 0 && value <= UINT16_MAX;
+    if (type == "Byte") return value >= INT8_MIN && value <= INT8_MAX;
+    if (type == "UByte") return value >= 0 && value <= UINT8_MAX;
+    return false;
+}
+
+/**
+ * [value], held in a [type], shifted by [count] as it would be when it runs, or none where that is not known here: a
+ * count outside the width stops the program, and literals alone (an empty name) take a width only where they land.
+ */
+static std::optional<int64_t> shiftedInteger(const std::string& type, int64_t value, TokenType op, int64_t count) {
+    static const std::unordered_map<std::string, int32_t> widths = {{"Byte", 8},  {"UByte", 8}, {"Short", 16}, {"UShort", 16},
+                                                                    {"Int", 32},  {"UInt", 32}, {"Long", 64},  {"ULong", 64}};
+    if (type.empty()) {
+        // The same at every width that holds both what is shifted and what comes of it.
+        if (value < 0 || count < 0 || count >= 31 || !holdsInteger("Int", value)) return std::nullopt;
+        int64_t shifted = op == TokenType::SHIFT_LEFT ? kshl(value, (int32_t)count) : kshr(value, (int32_t)count);
+        return holdsInteger("Int", shifted) ? std::optional<int64_t>(shifted) : std::nullopt;
+    }
+    auto found = widths.find(type);
+    if (found == widths.end() || count < 0 || count >= found->second) return std::nullopt;
+    int32_t above = 64 - found->second;
+    bool isSigned = type[0] != 'U';
+    // What the type's own bits say, with the bits above them its sign or zero.
+    auto held = [&](int64_t bits) { return isSigned ? kshr(kshl(bits, above), above) : kushr(kshl(bits, above), above); };
+    int32_t by = (int32_t)count;
+    int64_t shifted = op == TokenType::SHIFT_LEFT    ? held(kshl(value, by))
+                      : op == TokenType::SHIFT_RIGHT ? kshr(value, by)
+                                                     : held(kushr(kushr(kshl(value, above), above), by));
+    return holdsInteger(type, shifted) ? std::optional<int64_t>(shifted) : std::nullopt;
+}
+
+/** `&`, `|`, `^` or a shift of two integers, the left one held in a [type] (empty: literals alone say). */
+/** `Side.Left == Side.Right`, or `Side.Left == .Right`: whether two cases of an enum are the same one. */
+Expr CtfeEvaluator::tryFoldCases(const Expr& left, TokenType op, const Expr& right, int32_t line) {
+    if (op != TokenType::EQUAL_EQUAL && op != TokenType::BANG_EQUAL) return Expr{};
+    auto ownerOf = [&](const Expr& e) {
+        const ExprMember* member = as<ExprMember>(e);
+        return member && isConstant(e) ? cast<ExprIdentifier>(member->target).name : std::string();
+    };
+    std::string owner = ownerOf(left);
+    if (owner.empty()) owner = ownerOf(right);
+    if (owner.empty()) return Expr{};
+    // A case written with a dot is one of the enum the other side names.
+    auto caseOf = [&](const Expr& e) {
+        const ExprInferredMember* inferred = as<ExprInferredMember>(e);
+        if (inferred) return !inferred->ctorArgs && contains(*table.lookupEnum(owner), inferred->name) ? inferred->name : std::string();
+        return ownerOf(e) == owner ? cast<ExprMember>(e).name : std::string();
+    };
+    std::string first = caseOf(left);
+    std::string second = caseOf(right);
+    if (first.empty() || second.empty()) return Expr{};
+    return make(arena, ExprBoolLiteral{(first == second) == (op == TokenType::EQUAL_EQUAL), line, 0});
+}
+
+Expr CtfeEvaluator::tryFoldBits(const Expr& left, TokenType op, const Expr& right, const std::string& type, int32_t line) {
+    const ExprIntLiteral* l = as<ExprIntLiteral>(left);
+    const ExprIntLiteral* r = as<ExprIntLiteral>(right);
+    if (!l || !r || l->magnitude || l->text || r->magnitude || r->text) return Expr{};
+    switch (op) {
+        case TokenType::AMP: return intLiteral(arena, l->value & r->value, line);
+        case TokenType::PIPE: return intLiteral(arena, l->value | r->value, line);
+        case TokenType::CARET: return intLiteral(arena, l->value ^ r->value, line);
+        default: break;
+    }
+    if (!isShift(op)) return Expr{};
+    std::optional<int64_t> shifted = shiftedInteger(type, l->value, op, r->value);
+    return shifted ? Expr(intLiteral(arena, *shifted, line)) : Expr{};
+}
+
+/** The integer type [type] names, through its aliases, or [kUnknownInteger]. */
+std::string CtfeEvaluator::integerNameOf(const TypeRef& type) {
+    static const std::unordered_set<std::string> names = {"Byte", "Short", "Int", "Long", "Cent", "UByte", "UShort", "UInt", "ULong", "UCent"};
+    TypeRef current = type;
+    for (int32_t hops = 0; hops < 8; hops++) {
+        const TypeRefNamed* named = as<TypeRefNamed>(current);
+        if (!named) return kUnknownInteger;
+        if (named->args.empty() && names.count(named->name)) return named->name;
+        const TypeRef* target = named->args.empty() ? table.lookupAlias(named->name) : nullptr;
+        if (!target) return kUnknownInteger;
+        current = *target;
+    }
+    return kUnknownInteger;
+}
+
+/** Whether every character of [text] is one byte, so its size and its characters are what the bytes say. */
+static bool isAscii(const std::string& text) {
+    return std::all_of(text.begin(), text.end(), [](char c) { return (unsigned char)c < 0x80; });
+}
+
+/** [value] as a value of [declared]: a literal at the type stated, or none where that type cannot hold it. */
+Expr CtfeEvaluator::heldAs(const Expr& value, const TypeRef& declared) {
+    Expr held = asDeclaredLiteral(value, declared);
+    const ExprIntLiteral* i = as<ExprIntLiteral>(held);
+    return !i || holdsInteger(integerNameOf(declared), i->value) ? held : Expr{};
+}
+
+/** The integer type arithmetic in [expr] is done at: empty where only literals say, unknown where two types meet. */
+std::string CtfeEvaluator::integerTypeOf(const Expr& expr, const Program& program) {
+    auto joined = [](const std::string& a, const std::string& b) {
+        if (a.empty() || a == b) return b;
+        if (b.empty()) return a;
+        auto rank = [](const std::string& type) { return type == "Byte" ? 1 : type == "Short" ? 2 : type == "Int" ? 3 : type == "Long" ? 4 : 0; };
+        return rank(a) && rank(b) ? (rank(a) > rank(b) ? a : b) : kUnknownInteger;
+    };
+    switch (expr.kind()) {
+        case ExprKind::Identifier: {
+            auto found = integerTypes.find(cast<ExprIdentifier>(expr).name);
+            return found == integerTypes.end() ? std::string() : found->second;
+        }
+        case ExprKind::Grouping: return integerTypeOf(cast<ExprGrouping>(expr).expr, program);
+        case ExprKind::Unary: return integerTypeOf(cast<ExprUnary>(expr).operand, program);
+        case ExprKind::Binary: {
+            const ExprBinary& b = cast<ExprBinary>(expr);
+            std::string left = integerTypeOf(b.left, program);
+            // A shift is done at what it shifts, whatever the count is.
+            return isShift(b.op) ? left : joined(left, integerTypeOf(b.right, program));
+        }
+        case ExprKind::IfExpr:
+            return joined(integerTypeOf(cast<ExprIfExpr>(expr).thenExpr, program), integerTypeOf(cast<ExprIfExpr>(expr).elseExpr, program));
+        case ExprKind::Cast: return integerNameOf(cast<ExprCast>(expr).targetType);
+        case ExprKind::Call: {
+            const FuncDecl* callee = functionNamed(program, cast<ExprCall>(expr).callee);
+            return callee && callee->returnType.isExplicit() ? integerNameOf(callee->returnType.ref) : kUnknownInteger;
+        }
+        default: return std::string();
+    }
 }
 
 Expr CtfeEvaluator::tryEvalCall(const std::string& name, const std::vector<Expr>& args, const Program& program, int32_t line,
@@ -1120,16 +1344,67 @@ Expr CtfeEvaluator::tryEvalCall(const std::string& name, const std::vector<Expr>
     for (size_t i = 0; i < funcDecl->params.size(); i++) {
         env.set(funcDecl->params[i].name, asDeclaredLiteral(args[i], funcDecl->params[i].type));
     }
+    std::unordered_map<std::string, std::string> callerTypes;
+    std::swap(callerTypes, integerTypes);
+    int32_t callerSteps = stepsLeft;
+    if (interpreting == 0) {
+        stepsLeft = kStepsPerCall;
+        // A loop is run here only where compile time is asked for; elsewhere it is the program's to run.
+        loopsAsked = funcDecl->isInline || (compileTimeDepth > 0 && !foldingCode);
+    }
+    interpreting++;
+    Finally restore{[&] {
+        std::swap(callerTypes, integerTypes);
+        if (--interpreting == 0) stepsLeft = callerSteps;
+    }};
+    // An argument its parameter cannot hold is the resolver's to refuse, in the call written with it:
+    // the value is only what stands here until then, so nothing is asked of its width.
+    bool refused = false;
+    for (const Param& p : funcDecl->params) {
+        const ExprIntLiteral* value = as<ExprIntLiteral>(*env.get(p.name));
+        if (!value) continue;
+        std::string type = integerNameOf(p.type);
+        bool held = holdsInteger(type, value->value);
+        refused = refused || (!held && type != kUnknownInteger);
+        integerTypes[p.name] = held ? type : std::string("Long");
+    }
     BodyOutcome outcome = interpretBody(funcDecl->body, env, program, line);
-    return outcome.kind == BodyOutcome::Kind::Returned ? outcome.value : Expr{};
+    if (outcome.kind != BodyOutcome::Kind::Returned) return Expr{};
+    if (refused || !funcDecl->returnType.isExplicit() || integerNameOf(funcDecl->returnType.ref) == kUnknownInteger) return outcome.value;
+    return heldAs(outcome.value, funcDecl->returnType.ref);
 }
 
 CtfeEvaluator::BodyOutcome CtfeEvaluator::interpretBody(const std::vector<Stmt>& body, Env& env, const Program& program, int32_t line) {
-    auto bind = [&](const std::string& name, const Expr& initializer) -> bool {
+    // A new local, at the type it states or its value's own.
+    auto bind = [&](const std::string& name, const Expr& initializer, const TypeRef& stated = {}) -> bool {
         Expr value = evalExpr(initializer, env, program);
+        if (value && stated) value = heldAs(value, stated);
         if (!value) return false;
+        std::string type = stated ? integerNameOf(stated) : integerTypeOf(initializer, program);
+        if (const ExprIntLiteral* i = as<ExprIntLiteral>(value)) {
+            // Literals alone make an `Int`, or a `Long` where they need one.
+            if (type.empty()) type = holdsInteger("Int", i->value) ? "Int" : "Long";
+            if (!holdsInteger(type, i->value)) return false;
+        }
+        integerTypes[name] = type;
         env.set(name, value);
         return true;
+    };
+    // A value for a local there is, at the type it was declared with.
+    auto assign = [&](const std::string& name, const Expr& written) -> bool {
+        Expr value = evalExpr(written, env, program);
+        const Expr* before = env.get(name);
+        if (!value || !before || value.kind() != before->kind()) return false;
+        if (const ExprIntLiteral* i = as<ExprIntLiteral>(value); i && !holdsInteger(integerTypes[name], i->value)) return false;
+        env.set(name, value);
+        return true;
+    };
+    // One turn of a loop: true to go on, false with [out] set where the loop, or the whole body, ends.
+    auto turn = [&](const std::vector<Stmt>& loop, std::optional<BodyOutcome>& out) -> bool {
+        BodyOutcome result = interpretBody(loop, env, program, line);
+        if (result.kind == BodyOutcome::Kind::FellThrough || result.kind == BodyOutcome::Kind::Continued) return true;
+        if (result.kind != BodyOutcome::Kind::Broke) out = result;
+        return false;
     };
     auto branchOf = [&](const Expr& condition, const std::vector<Stmt>& thenBranch, const std::optional<std::vector<Stmt>>& elseBranch,
                         std::optional<BodyOutcome>& out) -> bool {
@@ -1151,16 +1426,56 @@ CtfeEvaluator::BodyOutcome CtfeEvaluator::interpretBody(const std::vector<Stmt>&
     };
     for (const Stmt& stmt : body) {
         std::optional<BodyOutcome> out;
+        if (--stepsLeft < 0) return BodyOutcome::unknown();
         switch (stmt.kind()) {
             case StmtKind::Import: break;
+            case StmtKind::For: {
+                const StmtFor& s = cast<StmtFor>(stmt);
+                const ExprRange* range = as<ExprRange>(s.iterable);
+                if (!loopsAsked || !range || s.step || s.indexName || s.label) return BodyOutcome::unknown();
+                const ExprIntLiteral* from = as<ExprIntLiteral>(evalExpr(range->from, env, program));
+                const ExprIntLiteral* to = as<ExprIntLiteral>(evalExpr(range->to, env, program));
+                if (!from || !to) return BodyOutcome::unknown();
+                std::string type = s.declaredType ? integerNameOf(s.declaredType) : integerTypeOf(range->to, program);
+                if (type.empty()) type = "Int";
+                if (!holdsInteger(type, from->value) || !holdsInteger(type, to->value)) return BodyOutcome::unknown();
+                // More turns than statements left would only be given up later.
+                int64_t turns = to->value > from->value ? to->value - from->value : from->value - to->value;
+                if (turns > stepsLeft) return BodyOutcome::unknown();
+                for (int64_t i : constantProgression(*range, from->value, to->value)) {
+                    env.set(s.name, intLiteral(arena, i, s.line));
+                    integerTypes[s.name] = type;
+                    if (--stepsLeft < 0) return BodyOutcome::unknown();
+                    if (!turn(s.body, out)) break;
+                }
+                if (out) return *out;
+                break;
+            }
+            case StmtKind::While: {
+                const StmtWhile& s = cast<StmtWhile>(stmt);
+                if (!loopsAsked || s.label) return BodyOutcome::unknown();
+                while (true) {
+                    const ExprBoolLiteral* again = as<ExprBoolLiteral>(evalExpr(s.condition, env, program));
+                    if (!again || --stepsLeft < 0) return BodyOutcome::unknown();
+                    if (!again->value || !turn(s.body, out)) break;
+                }
+                if (out) return *out;
+                break;
+            }
+            case StmtKind::Break:
+                if (cast<StmtBreak>(stmt).label || cast<StmtBreak>(stmt).value) return BodyOutcome::unknown();
+                return BodyOutcome::broke();
+            case StmtKind::Continue:
+                if (cast<StmtContinue>(stmt).label) return BodyOutcome::unknown();
+                return BodyOutcome::continued();
             case StmtKind::VarDecl:
-                if (!bind(cast<StmtVarDecl>(stmt).name, cast<StmtVarDecl>(stmt).initializer)) return BodyOutcome::unknown();
+                if (!bind(cast<StmtVarDecl>(stmt).name, cast<StmtVarDecl>(stmt).initializer, cast<StmtVarDecl>(stmt).type.ref)) return BodyOutcome::unknown();
                 break;
             case StmtKind::FinDecl:
-                if (!bind(cast<StmtFinDecl>(stmt).name, cast<StmtFinDecl>(stmt).initializer)) return BodyOutcome::unknown();
+                if (!bind(cast<StmtFinDecl>(stmt).name, cast<StmtFinDecl>(stmt).initializer, cast<StmtFinDecl>(stmt).type.ref)) return BodyOutcome::unknown();
                 break;
             case StmtKind::LetDecl:
-                if (!bind(cast<StmtLetDecl>(stmt).name, cast<StmtLetDecl>(stmt).initializer)) return BodyOutcome::unknown();
+                if (!bind(cast<StmtLetDecl>(stmt).name, cast<StmtLetDecl>(stmt).initializer, cast<StmtLetDecl>(stmt).type.ref)) return BodyOutcome::unknown();
                 break;
             case StmtKind::InlineFin:
                 if (!bind(cast<StmtInlineFin>(stmt).name, cast<StmtInlineFin>(stmt).initializer)) return BodyOutcome::unknown();
@@ -1172,7 +1487,7 @@ CtfeEvaluator::BodyOutcome CtfeEvaluator::interpretBody(const std::vector<Stmt>&
                 if (!bind(cast<StmtInlineVar>(stmt).name, cast<StmtInlineVar>(stmt).initializer)) return BodyOutcome::unknown();
                 break;
             case StmtKind::Assignment:
-                if (!bind(cast<StmtAssignment>(stmt).name, cast<StmtAssignment>(stmt).value)) return BodyOutcome::unknown();
+                if (!assign(cast<StmtAssignment>(stmt).name, cast<StmtAssignment>(stmt).value)) return BodyOutcome::unknown();
                 break;
             case StmtKind::InlineAssignment:
                 if (!bind(cast<StmtInlineAssignment>(stmt).name, cast<StmtInlineAssignment>(stmt).value)) return BodyOutcome::unknown();
@@ -1250,6 +1565,11 @@ Expr CtfeEvaluator::evalExpr(const Expr& expr, const Env& env, const Program& pr
         const Expr* value = env.get(name);
         return value ? *value : Expr{};
     };
+    // Arithmetic that leaves its type's range wraps when it runs, so it is left to.
+    auto inRange = [&](const Expr& value) -> Expr {
+        const ExprIntLiteral* i = as<ExprIntLiteral>(value);
+        return !i || holdsInteger(integerTypeOf(expr, program), i->value) ? value : Expr{};
+    };
     switch (expr.kind()) {
         case ExprKind::InferredMember: {
             const ExprInferredMember& m = cast<ExprInferredMember>(expr);
@@ -1277,15 +1597,56 @@ Expr CtfeEvaluator::evalExpr(const Expr& expr, const Env& env, const Program& pr
             const ExprUnary& u = cast<ExprUnary>(expr);
             Expr operand = evalExpr(u.operand, env, program);
             if (!operand) return Expr{};
-            return tryFoldUnary(u.op, operand, u.line);
+            return inRange(tryFoldUnary(u.op, operand, u.line));
+        }
+        // A string's size and characters, where a character is a byte.
+        case ExprKind::Member: {
+            const ExprMember& m = cast<ExprMember>(expr);
+            const ExprStringLiteral* text = m.name == "size" ? as<ExprStringLiteral>(evalExpr(m.target, env, program)) : nullptr;
+            return text && isAscii(text->value) ? Expr(intLiteral(arena, (int64_t)text->value.size(), m.line)) : Expr{};
+        }
+        case ExprKind::Index: {
+            const ExprIndex& i = cast<ExprIndex>(expr);
+            const ExprStringLiteral* text = as<ExprStringLiteral>(evalExpr(i.target, env, program));
+            const ExprIntLiteral* at = as<ExprIntLiteral>(evalExpr(i.index, env, program));
+            if (!text || !at || !isAscii(text->value) || at->value < 0 || at->value >= (int64_t)text->value.size()) return Expr{};
+            return make(arena, ExprCharLiteral{(int32_t)text->value[(size_t)at->value], i.line});
+        }
+        case ExprKind::Cast: {
+            const ExprCast& c = cast<ExprCast>(expr);
+            Expr value = evalExpr(c.expr, env, program);
+            if (const ExprCharLiteral* character = as<ExprCharLiteral>(value)) value = intLiteral(arena, character->value, c.line);
+            else if (!is<ExprIntLiteral>(value)) return Expr{};
+            std::string target = integerNameOf(c.targetType);
+            return target != kUnknownInteger && holdsInteger(target, cast<ExprIntLiteral>(value).value) ? value : Expr{};
         }
         case ExprKind::Binary: {
             const ExprBinary& b = cast<ExprBinary>(expr);
             Expr left = evalExpr(b.left, env, program);
             if (!left) return Expr{};
-            Expr right = evalExpr(b.right, env, program);
+            // `.Case` is known by the side that names its enum.
+            Expr right = is<ExprInferredMember>(b.right) ? b.right : evalExpr(b.right, env, program);
             if (!right) return Expr{};
-            return tryFoldBinary(left, b.op, right, b.line);
+            if (Expr compared = tryFoldCases(left, b.op, right, b.line)) return compared;
+            if (const ExprCharLiteral* l = as<ExprCharLiteral>(left)) {
+                const ExprCharLiteral* r = as<ExprCharLiteral>(right);
+                if (!r) return Expr{};
+                return tryFoldBinary(intLiteral(arena, l->value, b.line), b.op, intLiteral(arena, r->value, b.line), b.line);
+            }
+            const ExprIntLiteral* l = as<ExprIntLiteral>(left);
+            const ExprIntLiteral* r = as<ExprIntLiteral>(right);
+            if (l && r && !l->magnitude && !l->text && !r->magnitude && !r->text) {
+                if (isShift(b.op) || b.op == TokenType::AMP || b.op == TokenType::PIPE || b.op == TokenType::CARET) {
+                    return tryFoldBits(left, b.op, right, integerTypeOf(b.left, program), b.line);
+                }
+                // A `Long` wraps at the width the literals are kept in, as it does when it runs.
+                if (integerTypeOf(expr, program) == "Long") {
+                    if (b.op == TokenType::PLUS) return intLiteral(arena, kadd(l->value, r->value), b.line);
+                    if (b.op == TokenType::MINUS) return intLiteral(arena, ksub(l->value, r->value), b.line);
+                    if (b.op == TokenType::STAR) return intLiteral(arena, kmul(l->value, r->value), b.line);
+                }
+            }
+            return inRange(tryFoldBinary(left, b.op, right, b.line));
         }
         case ExprKind::Call: {
             const ExprCall& c = cast<ExprCall>(expr);

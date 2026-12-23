@@ -1,1 +1,0 @@
-(Failure IllegalStateException "case 'NotFound' of error set 'IoError' carries a payload; write 'variant error IoError { … }' for a tagged union, at line 2")

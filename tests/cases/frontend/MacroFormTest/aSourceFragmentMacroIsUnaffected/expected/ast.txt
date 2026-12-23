@@ -1,2 +1,0 @@
-Program
-    Meta(name=__fragment__react, arms=0)

@@ -100,6 +100,8 @@ struct LlvmCodegen {
     std::unordered_map<std::string, IrType> funcReturnTypes;
     std::unordered_map<std::string, std::vector<IrType>> funcParamTypes;
 
+    /** Function -> indices of the parameters it only looks at (`x: T&`). */
+    std::unordered_map<std::string, OrderedSet<int32_t>> sharedParams;
     /** Function -> indices of `x!` parameters passed as the address of the caller's storage. */
     std::unordered_map<std::string, OrderedSet<int32_t>> slotParams;
     std::unordered_map<std::string, const IrTopLevelExtern*> nativeExterns;
@@ -202,6 +204,7 @@ struct LlvmCodegen {
     bool usesStdio = false;
     bool usesSystem = false;
     bool usesGetpid = false;
+    bool usesClock = false;
     /** Bare intrinsic name -> the mangled symbol the program called it by. */
     OrderedMap<std::string, std::string> neededIntrinsics;
     bool usesSnprintf = false;
@@ -260,7 +263,11 @@ struct LlvmCodegen {
 
     bool usesMemset = false;
     OrderedMap<std::string, std::string> ownershipDrops;
+    /** The bits, as LLVM types, of the optionals whose cell functions (optionalCell) were written. */
+    OrderedSet<std::string> optionalCells;
     OrderedSet<std::string> ownedSlots;
+    /** Whether a tuple's block has an owner, which frees it (IrProgram::ownsTuples). */
+    bool ownsTuples = false;
 
     std::unordered_map<std::string, const IrFunction*> dispatchedSignatures;
     std::vector<std::pair<std::string, IrType>> pendingTemporaries;
@@ -418,6 +425,8 @@ struct LlvmCodegen {
     std::string fromErasedBits(const std::string& bits, const IrType& type);
     std::string emitTupleLit(const IrExprTupleLit& expr);
     std::string emitTupleAccess(const IrExprTupleAccess& expr);
+    void registerTupleDrop(const std::string& raw, const IrExprTupleLit& expr, const std::vector<IrType>& types);
+    std::optional<std::string> tupleSlot(const IrExprTupleAccess& expr);
     std::string emitPointerAlloc(const IrExpr& valueExpr, const IrType& pointerType);
     std::string emitPointerBufferAlloc(const IrExprCall& expr);
     std::string emitPointerDeref(const IrExpr& ptrExpr, const IrType& resultType);
@@ -455,9 +464,12 @@ struct LlvmCodegen {
     std::string emitIsolatedCopy(const IrExpr& arg);
     std::string isolatedCopy(const std::string& value, const IrType& type);
     bool copiesOnIsolation(const IrType& type);
-    std::string isolatedArrayCopy(const std::string& raw, const IrType& element);
+    std::string isolatedArrayCopy(const std::string& raw, const IrType& element, bool elements = true);
     std::string emitOwnershipTake(const IrExpr& place);
     void registerSpecDrop(const std::string& raw);
+    std::vector<size_t> ownedFields(const IrTopLevelStruct& def, const IrTypeNamed& type, bool hasDtor);
+    bool isOwnedBlock(const IrType& type);
+    bool ownsNothing(const IrType& type);
     void registerNamedDrop(const std::string& raw, const IrTypeNamed& type);
     std::string erasedSlotsDrop();
     void registerPointerDrop(const std::string& raw, const IrType& element, const std::string& count, bool cells = false);
@@ -477,6 +489,8 @@ struct LlvmCodegen {
     void collectReferencedVars(const IrExpr& expr, OrderedMap<std::string, IrType>& refs);
     // collections.cc
     std::string emitMemberRead(const IrExprMember& expr);
+    std::string emitMemberValue(const IrExprMember& expr);
+    void releaseTemporaries(size_t mark);
     void emitMemberAssign(const IrStmtMemberAssign& stmt);
     std::string specDispatcherName(const std::string& spec, const std::string& method);
     std::string renderSpecDispatcher(const IrSpecTable& t, const IrSpecMethod& m);
@@ -506,6 +520,18 @@ struct LlvmCodegen {
     std::string emitArrayLengthI64(const std::string& raw);
     std::string emitArrayEmptyCheck(const IrExpr& target, bool notEmpty);
     std::optional<std::pair<std::string, std::string>> variableStorage(const IrExpr& target);
+    /** Where a collection about to grow is held: at an address, or as element [index] of the array [around] holds. */
+    struct GrowingPlace {
+        std::string address;
+        std::string type;
+        std::string index;
+        /** The array it is an element of, where that is held somewhere itself; else [array] is it. */
+        std::shared_ptr<GrowingPlace> around;
+        std::string array;
+    };
+    GrowingPlace growingPlace(const IrExpr& target, const std::string& what);
+    std::string heldAt(GrowingPlace& place);
+    void emitHold(const GrowingPlace& place, const std::string& grown);
     void emitArrayAdd(const IrExpr& target, const IrExpr& valueExpr, const IrType& elemType);
     void emitArrayInsert(const IrExpr& target, const IrExpr& indexExpr, const IrExpr& valueExpr, const IrType& elemType);
     std::string emitArrayContains(const IrExpr& target, const IrExpr& needleExpr, const IrType& elemType);
@@ -515,7 +541,8 @@ struct LlvmCodegen {
     void emitExchange(const IrStmtExchange& stmt);
     void emitIndexAssign(const IrStmtIndexAssign& stmt);
     // generate.cc
-    bool passesBySlot(const IrType& type);
+    OrderedSet<int32_t> slotsOf(const IrFunction& function);
+    std::string emitReplace(const IrExprCall& expr);
     bool isForeign(const std::string& symbol);
     bool callDenotesBuiltin(const std::string& name, const std::string& local);
     std::optional<std::string> stringIntrinsicOf(const std::string& symbol);
@@ -529,8 +556,11 @@ struct LlvmCodegen {
     void collectLocalSlots(const std::vector<IrStmt>& stmts, OrderedMap<std::string, std::pair<std::string, std::string>>& slots);
     void emitFunction(const IrFunction& func, const std::string* reactiveOwnerName = nullptr);
     void emitMainArguments(const IrFunction& func);
+    /** Where the function being emitted keeps the arguments the system gave it: only `main`, empty elsewhere. */
+    std::string mainArguments;
     std::string precompiledSignature(const IrFunction& func);
     void emitTaskFunction(const IrFunction& func);
+    void emitThreadEnd(const std::string& result);
     void emitTaskEntryWrapper(const IrFunction& func, const std::string& bodyName);
     void emitTaskPublicSpawner(const IrFunction& func);
     std::string taskBodyName(const std::string& name);
@@ -564,6 +594,7 @@ struct LlvmCodegen {
     TextPiece templateText(const IrExprStringTemplate& expr);
     // runtime.cc
     std::string buildRuntimeHelpers();
+    void buildSmallBlocks(std::string& sb);
     std::string runtimeDeclaration(const std::string& declaration);
     // statements.cc
     void emitStmts(const std::vector<IrStmt>& stmts);
@@ -620,6 +651,10 @@ struct LlvmCodegen {
     bool isNullableText(const IrType& type);
     void checkSharedElements(const IrType& from, const IrType& to);
     std::optional<std::string> coerceNullable(const std::string& value, const IrType& from, const IrType& to);
+    std::string optionalCell(const IrTypeNullable& type, bool make);
+    std::string readOptionalCell(const std::string& cell, const IrTypeNullable& type);
+    std::string makeOptionalCell(const std::string& value, const IrTypeNullable& type);
+    std::string coerceCellOptional(const std::string& value, const IrTypeNullable& from, const IrTypeNullable& to);
     std::string mapType(const IrType& type);
     bool isUnsigned(const IrType& type);
     std::string defaultValue(const IrType& type);

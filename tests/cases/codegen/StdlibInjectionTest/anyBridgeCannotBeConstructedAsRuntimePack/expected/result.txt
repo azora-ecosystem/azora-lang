@@ -1,6 +1,0 @@
-failure
-errors:
-- line 2: compiler bridge pack 'Any' cannot be constructed directly
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:30-33
-  compiler bridge pack 'Any' cannot be constructed directly

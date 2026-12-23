@@ -1,6 +1,0 @@
-failure
-errors:
-- bridge targets are listed in parentheses at line 1 - write 'bridge (.C, .WebAssembly) { … }', not 'bridge [.C, .WebAssembly]'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:0-27
-  bridge targets are listed in parentheses at line 1 - write 'bridge (.C, .WebAssembly) { … }', not 'bridge [.C, .WebAssembly]'

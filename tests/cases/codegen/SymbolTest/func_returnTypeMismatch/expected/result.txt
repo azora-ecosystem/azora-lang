@@ -1,6 +1,0 @@
-failure
-errors:
-- line 3: return type mismatch: expected Int but got String
-diagnostics:
-- AZ-TYP-0001 ERROR TYPES memory-main:32-50
-  expected Int, found String

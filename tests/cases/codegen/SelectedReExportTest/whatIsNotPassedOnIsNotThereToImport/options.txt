@@ -1,0 +1,6 @@
+kind	compile
+library	m/deep.az
+library	m/mid.az
+library	m/other.az
+library	m/top.az
+library	m/less.az

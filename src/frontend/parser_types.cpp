@@ -19,7 +19,7 @@ TypeRef Parser::parseTypeName(bool allowReceiverCallable /*= true*/) {
     TypeRef base = parseTypeInfixes(parseTypeSuffixes(parseTypeAtom()));
     // `T&.(A) -> R` / `T!.(A) -> R` / `T.(A) -> R`: a receiver type is complete
     // before the dot, and the parenthesized list after it holds the parameters.
-    if (!pendingGreater && allowReceiverCallable && check(TokenType::DOT) && peekNextIs(TokenType::L_PAREN)) {
+    if (pendingGreater == 0 && allowReceiverCallable && check(TokenType::DOT) && peekNextIs(TokenType::L_PAREN)) {
         advance();
         return parseCallableTail({base});
     }
@@ -50,7 +50,7 @@ std::vector<std::string> Parser::parseBorrowOrigins() {
 }
 
 TypeRef Parser::parseTypeSuffixes(const TypeRef& start) {
-    if (pendingGreater) return start;
+    if (pendingGreater > 0) return start;
     TypeRef base = start;
     // Suffix type modifiers: `T?`, `T ?! Error`, `T&|source|`, `T!|source|`, in any order.
     while (true) {
@@ -62,6 +62,11 @@ TypeRef Parser::parseTypeSuffixes(const TypeRef& start) {
         } else if (check(TokenType::CARET)) {
             advance();
             base = make(arena, TypeRefPointer{base, true});
+        } else if (check(TokenType::QMARK_BANG) && !typeIs(current + 1, TokenType::IDENTIFIER) && !typeIs(current + 1, TokenType::L_BRACKET)) {
+            // No error follows: `slot: Point?!` is an optional the callee writes through, `T?` with a `!`.
+            advance();
+            TypeRef optional = make(arena, TypeRefNullable{base});
+            base = make(arena, TypeRefReference{RefKind::MUTABLE, optional, parseBorrowOrigins()});
         } else if (match(TokenType::QMARK_BANG)) {
             // Failable (error) type: `T ?! E` or `T ?! [E1, E2]`.
             std::vector<std::string> errSets;
@@ -92,7 +97,7 @@ TypeRef Parser::parseTypeSuffixes(const TypeRef& start) {
 
 /** Type-filter composition used by ECS queries: `A with B`, `A without C`. */
 TypeRef Parser::parseTypeInfixes(const TypeRef& start) {
-    if (pendingGreater) return start;
+    if (pendingGreater > 0) return start;
     TypeRef base = start;
     while (true) {
         std::string op;
@@ -354,7 +359,7 @@ TypeRef Parser::parseTypeAtom() {
             // `Name<T>(flag, other)` - a compile-time type call; not when a `>>`
             // closed this application.
             std::vector<Expr> values;
-            if (check(TokenType::L_PAREN) && !pendingGreater) values = parseTypeCallValueArgs();
+            if (check(TokenType::L_PAREN) && pendingGreater == 0) values = parseTypeCallValueArgs();
             if (modulePath) return TypeFunctionCall::create(arena, ModuleQualifiedSymbol::create(*modulePath, qualifiedName), a);
             TypeRefNamed ref;
             ref.name = typeName;

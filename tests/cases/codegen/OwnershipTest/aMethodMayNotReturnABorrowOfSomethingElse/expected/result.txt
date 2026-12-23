@@ -1,6 +1,0 @@
-failure
-errors:
-- line 3: returns a borrow of 'other', but the signature says the result is borrowed from 'self'
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:52-57
-  returns a borrow of 'other', but the signature says the result is borrowed from 'self'

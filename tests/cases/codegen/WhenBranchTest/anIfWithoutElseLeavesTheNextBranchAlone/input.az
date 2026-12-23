@@ -1,0 +1,20 @@
+module sample
+
+import std.io
+
+enum Mood { Calm, Angry, Asleep }
+
+func shout(mood: Mood, loud: Bool) {
+    when mood {
+        .Calm -> if loud then println("hm")
+        .Angry -> if loud then println("HEY") else println("hey")
+        else -> println("zzz")
+    }
+}
+
+func main() {
+    shout(.Calm, true)
+    shout(.Calm, false)
+    shout(.Angry, false)
+    shout(.Asleep, true)
+}

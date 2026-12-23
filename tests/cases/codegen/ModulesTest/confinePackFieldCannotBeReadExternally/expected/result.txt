@@ -1,6 +1,0 @@
-failure
-errors:
-- line 7: cannot access confined field 'value' of Secret
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:108-113
-  cannot access confined field 'value' of Secret

@@ -1,0 +1,121 @@
+import std.io::println
+import std.container.array
+import std.container.list
+import std.container.map
+
+// When what a tuple holds is destroyed: with the tuple, from its last part to
+// its first, unless the part was taken out of it. WebAssembly destroys nothing
+// that is left in a list, so this runs the other ways (ways.txt).
+
+pack Box {
+    var n: Int = 0
+    var parts: Array<Int> = [1]
+}
+
+impl Box { dtor .() { println("gone ${self.n}") } }
+
+func boxes(n: Int): (Box, Box) = (Box(n), Box(n + 1))
+
+func local() {
+    fin pair = boxes(1)
+    println(pair.0.n)
+}
+
+func apart() {
+    fin pair = boxes(3)
+    fin first = take pair.0
+    println("have ${first.n}")
+}
+
+func listed() {
+    var rows: ArrayList<(Int, Box)> = .()
+    rows.add((5, Box(5)))
+    rows.add((6, Box(6)))
+    println("replace")
+    rows[0] = (7, Box(7))
+    println("remove")
+    rows.removeAt(1)
+    println("leave")
+}
+
+func assigned() {
+    var pair = boxes(10)
+    pair = boxes(20)
+    println("assigned")
+}
+
+func looped() {
+    for i: Int in 0..<2 {
+        fin row = (i, Box(30 + i))
+        println(row.0)
+    }
+}
+
+func captured() {
+    fin pair = (40, Box(40))
+    fin read = [take pair] { pair.1.n + pair.0 }
+    println(read())
+}
+
+variant enum Shape {
+    Pair((Int, Box))
+    None
+}
+
+func number(shape: Shape&): Int {
+    return when shape {
+        Shape.Pair(pair) -> pair.1.n
+        Shape.None -> 0
+    }
+}
+
+func paid() {
+    fin pair = (50, Box(50))
+    var shape = Shape.Pair(take pair)
+    println(number(shape&))
+    shape = Shape.None
+    println(number(shape&))
+}
+
+error Missing { None }
+
+func found(n: Int): (Int, Box) ?! Missing {
+    if n == 0 { return .None }
+    return (n, Box(n))
+}
+
+func stored() {
+    fin first = (60, Box(60))
+    fin second = (61, Box(61))
+    fin third = (62, Box(62))
+    fin absent: (Int, Box)? = null
+    fin fourth = (63, Box(63))
+    fin fifth = (64, Box(64))
+    var rows: ArrayList<(Int, Box)> = [take first]
+    rows[0] = take second
+    var keyed: HashMap<Int, (Int, Box)> = .()
+    keyed[1] = take third
+    fin chosen = take absent ?? take fourth
+    fin caught = found(0) catch take fifth
+    println(rows.size + keyed.size + chosen.0 + caught.0)
+}
+
+func main() {
+    println("local")
+    local()
+    println("taken apart")
+    apart()
+    println("list")
+    listed()
+    println("assign")
+    assigned()
+    println("loop")
+    looped()
+    println("captured")
+    captured()
+    println("payload")
+    paid()
+    println("stored")
+    stored()
+    println("done")
+}

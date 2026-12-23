@@ -1,6 +1,0 @@
-====== ir
-=== output
-
-=== failure Panic
-panic: a string repeated -2 times: a repeat count cannot be negative
-

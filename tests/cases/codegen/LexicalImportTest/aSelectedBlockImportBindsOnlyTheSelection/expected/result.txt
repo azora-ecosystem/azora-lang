@@ -1,9 +1,0 @@
-failure
-errors:
-- line 5: undefined function 'origin' - 'origin' is provided by 'lib.one': add 'import lib.one::origin'
-diagnostics:
-- AZ-SYM-0001 ERROR SYMBOLS memory-main:89-95 "not imported here"
-  undefined function 'origin' - 'origin' is provided by 'lib.one': add 'import lib.one::origin'
-  symbol origin FUNCTION provider lib.one
-  fix import-lib.one-origin QUICK_FIX MACHINE_APPLICABLE preferred - Import 'origin' from 'lib.one'
-  edit memory-main memory-main:28-54 "    import lib.one::{answer, origin}" expects "    import lib.one::answer" version -

@@ -1,0 +1,23 @@
+module sample
+
+import std.io
+import std.container.array
+variant enum Shape {
+    Dot
+    Named(name: String, corners: Array<Int>)
+}
+func size(shape: Shape&): Int {
+    when shape {
+        .Named(name, corners) -> return corners.size
+        else -> return 0
+    }
+}
+func main() {
+    var all: Array<Shape> = [Shape.Dot, Shape.Named("a", [1, 2])]
+    var copy = all.clone()
+    all[1] = Shape.Dot
+    println("${size(all[1])} ${size(copy[1])}")
+    var pair = (1, Shape.Named("c", [4]))
+    var twin = pair.clone()
+    println("${size(twin.1)} ${size(pair.1)}")
+}

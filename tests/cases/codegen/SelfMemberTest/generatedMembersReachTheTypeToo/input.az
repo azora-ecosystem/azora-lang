@@ -1,0 +1,32 @@
+module sample
+
+import std.io
+import std.traits::Copy
+pack Pool<T> { var items: Array<T> }
+impl Pool<T> {
+    func made(first: T): Pool<T> where T: Copy = .([first])
+    func name(): String = "pool"
+    func &.again(): Pool<T> where T: Copy = Self::made(self.items[0])
+    func &.named(): String = "${Self::name()} of ${self.items.size}"
+}
+inline for Ty in [Int, Double] {
+    spec To$Ty {
+        func kind(): String
+        func &.told(): String = "${Self::kind()} told"
+    }
+}
+pack Coin
+impl Coin { func root(): String = "root" }
+impl ToInt for Coin { func kind(): String = "coin" }
+inline for op in ["one", "two"] {
+    impl Coin {
+        func name$op(): String = "named"
+        func &.said$op(): String = "said ${Self::root()}"
+    }
+}
+func main() {
+    fin pool: Pool<Double> = .([7.5, 8])
+    println("${pool.named()} ${pool.again().items.size} ${pool.again().items[0]}")
+    fin coin: Coin = .()
+    println("${coin.told()} ${coin.saidone()} ${coin.saidtwo()}")
+}

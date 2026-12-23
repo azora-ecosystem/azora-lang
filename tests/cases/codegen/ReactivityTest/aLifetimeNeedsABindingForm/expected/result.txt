@@ -1,6 +1,0 @@
-failure
-errors:
-- 'remember' needs a binding form at line 2 - write 'remember var', 'remember val', 'remember let' or 'remember fin'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:52-60
-  'remember' needs a binding form at line 2 - write 'remember var', 'remember val', 'remember let' or 'remember fin'

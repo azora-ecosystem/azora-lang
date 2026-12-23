@@ -1,1 +1,0 @@
-(Failure IllegalStateException "main's arguments must be declared in the signature: write 'func main(...args: String)', not '{ ...args -> ... }', at line 1")

@@ -1,7 +1,0 @@
-====== ir
-=== output
-body
-alpha
-beta
-
-

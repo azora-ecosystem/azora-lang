@@ -1,1 +1,0 @@
-(Failure IllegalStateException "property 'isLess' must declare its type at line 2: write 'prop isLess[…]: T = …'")

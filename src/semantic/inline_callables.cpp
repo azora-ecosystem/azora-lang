@@ -1,351 +1,184 @@
-// Inlining of blocks passed to `inline` callables.
+// Inlining of blocks passed to `inline` parameters (see inline_callables.h).
 //
-// `rows.forEach { row -> … }` becomes the loop `forEach` is written as, with the
-// block's statements where its call to the block was. Done on the tree so every
-// backend gets it, and only where the result is a statement.
+// Runs on the checked tree, so every backend gets it and what is spliced has
+// already been resolved. This file finds the calls; inline_expansion.cpp says
+// what one of them stands for.
 #include "semantic/inline_callables.h"
 
+#include "base/text.h"
+#include "frontend/ast_rewriter.h"
+#include "ir/ir_type.h"
+#include "semantic/inline_expansion.h"
+
 #include <unordered_map>
-#include <unordered_set>
 
 namespace azora {
 namespace InlineCallables {
 
 namespace {
 
-bool inlineCallable(const Param& p) {
-    const TypeRefFunction* f = as<TypeRefFunction>(p.type);
-    return f && f->isInline;
-}
-
-/** Members that take an `inline` block, by name; a name of more than one is left out. */
-std::unordered_map<std::string, const FuncDecl*> collect(const Program& program) {
-    std::unordered_map<std::string, const FuncDecl*> found;
-    std::unordered_set<std::string> ambiguous;
-    auto consider = [&](const FuncDecl& decl) {
-        if (decl.body.empty()) return;
-        bool any = false;
-        for (const Param& p : decl.params) any = any || inlineCallable(p);
-        if (!any) return;
-        auto [it, inserted] = found.insert_or_assign(decl.name, &decl);
-        (void)it;
-        if (!inserted) ambiguous.insert(decl.name);
-    };
-    for (const TopLevel& item : program.items) {
-        if (const TopLevelFunc* f = as<TopLevelFunc>(item)) consider(f->decl);
-        else if (const TopLevelImpl* impl = as<TopLevelImpl>(item)) {
-            for (const FuncDecl& m : impl->methods) consider(m);
-        }
-    }
-    for (const std::string& name : ambiguous) found.erase(name);
-    return found;
-}
-
-/** One expansion: the callee's body with its bindings filled in and its call to the block replaced by the block. */
-struct Body {
-    Arena& arena;
-    OrderedMap<std::string, Expr> bindings;
-    std::string blockName;
-    const ExprLambda* block;
-
-    std::vector<Stmt> body(const std::vector<Stmt>& statements) {
-        std::vector<Stmt> out;
-        for (const Stmt& statement : statements) {
-            const StmtExprStmt* es = as<StmtExprStmt>(statement);
-            const ExprCall* called = es ? as<ExprCall>(es->expr) : nullptr;
-            if (called && called->callee == blockName) {
-                // `body(row)` - the block runs here, its arguments substituted into the caller's terms first.
-                OrderedMap<std::string, Expr> inner = bindings;
-                for (size_t i = 0; i < block->params.size(); i++) {
-                    if (i < called->args.size()) inner.set(block->params[i].name, expr(called->args[i]));
-                }
-                std::vector<Stmt> blockBody;
-                for (const Stmt& s : block->body) blockBody.push_back(asStatement(s));
-                Body nested{arena, inner, "", block};
-                std::vector<Stmt> expanded = nested.body(blockBody);
-                out.insert(out.end(), expanded.begin(), expanded.end());
-            } else {
-                out.push_back(stmt(statement));
-            }
-        }
-        return out;
-    }
-
-    /** A block written as a single expression carries it as a `return`; here it is a statement. */
-    Stmt asStatement(const Stmt& s) {
-        const StmtReturn* r = as<StmtReturn>(s);
-        if (r && r->value) return make(arena, StmtExprStmt{r->value, r->line, r->column});
-        return s;
-    }
-
-    std::optional<std::vector<Stmt>> optBody(const std::optional<std::vector<Stmt>>& b) {
-        if (!b) return std::nullopt;
-        return body(*b);
-    }
-
-    Stmt stmt(const Stmt& s) {
-        switch (s.kind()) {
-            case StmtKind::ExprStmt: {
-                StmtExprStmt c = cast<StmtExprStmt>(s);
-                c.expr = expr(c.expr);
-                return make(arena, std::move(c));
-            }
-            case StmtKind::Return: {
-                StmtReturn c = cast<StmtReturn>(s);
-                if (c.value) c.value = expr(c.value);
-                return make(arena, std::move(c));
-            }
-            case StmtKind::VarDecl: {
-                StmtVarDecl c = cast<StmtVarDecl>(s);
-                c.initializer = expr(c.initializer);
-                return make(arena, std::move(c));
-            }
-            case StmtKind::FinDecl: {
-                StmtFinDecl c = cast<StmtFinDecl>(s);
-                c.initializer = expr(c.initializer);
-                return make(arena, std::move(c));
-            }
-            case StmtKind::LetDecl: {
-                StmtLetDecl c = cast<StmtLetDecl>(s);
-                c.initializer = expr(c.initializer);
-                return make(arena, std::move(c));
-            }
-            case StmtKind::Assignment: {
-                StmtAssignment c = cast<StmtAssignment>(s);
-                c.value = expr(c.value);
-                return make(arena, std::move(c));
-            }
-            case StmtKind::MemberAssign: {
-                StmtMemberAssign c = cast<StmtMemberAssign>(s);
-                c.target = expr(c.target);
-                c.value = expr(c.value);
-                return make(arena, std::move(c));
-            }
-            case StmtKind::Exchange: {
-                StmtExchange c = cast<StmtExchange>(s);
-                c.left = expr(c.left);
-                c.right = expr(c.right);
-                return make(arena, std::move(c));
-            }
-            case StmtKind::IndexAssign: {
-                StmtIndexAssign c = cast<StmtIndexAssign>(s);
-                c.target = expr(c.target);
-                c.index = expr(c.index);
-                c.value = expr(c.value);
-                return make(arena, std::move(c));
-            }
-            case StmtKind::If: {
-                StmtIf c = cast<StmtIf>(s);
-                c.condition = expr(c.condition);
-                c.thenBranch = body(c.thenBranch);
-                c.elseBranch = optBody(c.elseBranch);
-                return make(arena, std::move(c));
-            }
-            case StmtKind::While: {
-                StmtWhile c = cast<StmtWhile>(s);
-                c.condition = expr(c.condition);
-                c.body = body(c.body);
-                return make(arena, std::move(c));
-            }
-            case StmtKind::For: {
-                StmtFor c = cast<StmtFor>(s);
-                c.iterable = expr(c.iterable);
-                if (c.step) c.step = expr(c.step);
-                c.body = body(c.body);
-                return make(arena, std::move(c));
-            }
-            case StmtKind::Loop: {
-                StmtLoop c = cast<StmtLoop>(s);
-                c.body = body(c.body);
-                return make(arena, std::move(c));
-            }
-            case StmtKind::Scope: {
-                StmtScope c = cast<StmtScope>(s);
-                c.body = body(c.body);
-                return make(arena, std::move(c));
-            }
-            case StmtKind::When: {
-                StmtWhen c = cast<StmtWhen>(s);
-                c.scrutinee = expr(c.scrutinee);
-                for (WhenBranch& b : c.branches) b.body = body(b.body);
-                c.elseBranch = optBody(c.elseBranch);
-                return make(arena, std::move(c));
-            }
-            default:
-                return s;
-        }
-    }
-
-    Expr expr(const Expr& e) {
-        switch (e.kind()) {
-            case ExprKind::Identifier: {
-                const Expr* bound = bindings.get(cast<ExprIdentifier>(e).name);
-                return bound ? *bound : e;
-            }
-            case ExprKind::Call: {
-                ExprCall c = cast<ExprCall>(e);
-                for (Expr& a : c.args) a = expr(a);
-                if (c.receiver) c.receiver = expr(c.receiver);
-                return make(arena, std::move(c));
-            }
-            case ExprKind::MethodCall: {
-                ExprMethodCall c = cast<ExprMethodCall>(e);
-                c.target = expr(c.target);
-                for (Expr& a : c.args) a = expr(a);
-                return make(arena, std::move(c));
-            }
-            case ExprKind::Member: {
-                ExprMember c = cast<ExprMember>(e);
-                c.target = expr(c.target);
-                return make(arena, std::move(c));
-            }
-            case ExprKind::Index: {
-                ExprIndex c = cast<ExprIndex>(e);
-                c.target = expr(c.target);
-                c.index = expr(c.index);
-                return make(arena, std::move(c));
-            }
-            case ExprKind::Binary: {
-                ExprBinary c = cast<ExprBinary>(e);
-                c.left = expr(c.left);
-                c.right = expr(c.right);
-                return make(arena, std::move(c));
-            }
-            case ExprKind::Unary: {
-                ExprUnary c = cast<ExprUnary>(e);
-                c.operand = expr(c.operand);
-                return make(arena, std::move(c));
-            }
-            case ExprKind::IncDec: {
-                ExprIncDec c = cast<ExprIncDec>(e);
-                c.target = expr(c.target);
-                return make(arena, std::move(c));
-            }
-            case ExprKind::Grouping: {
-                ExprGrouping c = cast<ExprGrouping>(e);
-                c.expr = expr(c.expr);
-                return make(arena, std::move(c));
-            }
-            case ExprKind::Cast: {
-                ExprCast c = cast<ExprCast>(e);
-                c.expr = expr(c.expr);
-                return make(arena, std::move(c));
-            }
-            case ExprKind::StringTemplate: {
-                ExprStringTemplate c = cast<ExprStringTemplate>(e);
-                for (StringTemplatePart& part : c.parts) {
-                    if (!part.isLiteral) part = exprPart(expr(part.expr));
-                }
-                return make(arena, std::move(c));
-            }
-            default:
-                return e;
-        }
-    }
+/** A member or function that takes an `inline` block, and its body with the calls inside it already expanded. */
+struct Callee {
+    const FuncDecl* decl = nullptr;
+    /** Whether the declaration has type parameters of its own, or its type has: its body is written in terms of them. */
+    bool generic = false;
+    bool ready = false;
+    bool expanding = false;
+    std::vector<Stmt> body;
+    BodyNames names;
 };
 
 struct Rewriter {
     Arena& arena;
-    const std::unordered_map<std::string, const FuncDecl*>& inlinable;
+    SymbolTable& table;
+    std::unordered_map<std::string, Callee> callees;
+    std::unordered_set<std::string> ambiguous;
+    std::unordered_set<std::string> properties;
 
-    std::vector<Stmt> body(const std::vector<Stmt>& statements) {
-        std::vector<Stmt> out;
-        for (const Stmt& statement : statements) {
-            if (std::optional<std::vector<Stmt>> spliced = splice(statement)) {
-                out.insert(out.end(), spliced->begin(), spliced->end());
-            } else {
-                out.push_back(recurse(statement));
+    static std::string key(const std::string& owner, const std::string& name) { return owner + "." + name; }
+
+    void collect(const Program& program) {
+        auto consider = [&](const std::string& owner, const FuncDecl& decl, bool generic) {
+            if (decl.memberCallStyle == MemberCallStyle::PROPERTY) properties.insert(decl.name);
+            if (decl.body.empty()) return;
+            bool any = false;
+            for (const Param& p : decl.params) any = any || isInlineParam(p);
+            if (!any) return;
+            std::string k = key(owner, decl.name);
+            Callee callee;
+            callee.decl = &decl;
+            callee.generic = generic || !decl.typeParams.empty() || decl.variadicParam.has_value();
+            if (!callees.emplace(k, std::move(callee)).second) ambiguous.insert(k);
+        };
+        for (const TopLevel& item : program.items) {
+            if (const TopLevelFunc* f = as<TopLevelFunc>(item)) {
+                consider("", f->decl, false);
+            } else if (const TopLevelImpl* impl = as<TopLevelImpl>(item)) {
+                const StructType* owner = table.lookupStruct(impl->typeName);
+                bool generic = !impl->typeParams.empty() || impl->variadicParam || (owner && !owner->typeParams.empty());
+                for (const FuncDecl& m : impl->methods) consider(impl->typeName, m, generic);
             }
         }
-        return out;
+        for (const std::string& k : ambiguous) callees.erase(k);
     }
 
-    /** The statements a call expands to, or none when it is not one that expands. */
-    std::optional<std::vector<Stmt>> splice(const Stmt& statement) {
-        const StmtExprStmt* es = as<StmtExprStmt>(statement);
-        const ExprMethodCall* callExpr = es ? as<ExprMethodCall>(es->expr) : nullptr;
-        if (!callExpr) return std::nullopt;
-        auto found = inlinable.find(callExpr->name);
-        if (found == inlinable.end()) return std::nullopt;
-        const FuncDecl& callee = *found->second;
-        int64_t blockIndex = -1;
-        for (size_t i = 0; i < callee.params.size(); i++) {
-            if (inlineCallable(callee.params[i])) {
-                blockIndex = (int64_t)i;
-                break;
-            }
+    /** The callee a call's block was checked against, when its body can stand for the call. */
+    Callee* calleeOf(const std::vector<Expr>& args) {
+        const ExprLambda* block = nullptr;
+        for (const Expr& arg : args) {
+            if ((block = as<ExprLambda>(arg))) break;
         }
-        const ExprLambda* block = blockIndex >= 0 && (size_t)blockIndex < callExpr->args.size() ? as<ExprLambda>(callExpr->args[(size_t)blockIndex]) : nullptr;
-        if (!block) return std::nullopt;
-        // The callee's own bindings: its receiver is what the call was made on, its parameters the arguments.
-        OrderedMap<std::string, Expr> bindings;
-        bindings.set(callee.receiverName, callExpr->target);
-        for (size_t index = 0; index < callee.params.size(); index++) {
-            if ((int64_t)index != blockIndex && index < callExpr->args.size()) bindings.set(callee.params[index].name, callExpr->args[index]);
+        const SymbolTable::InlineTarget* target = block ? table.lookupInlineTarget(*block) : nullptr;
+        if (!target || target->shared) return nullptr;
+        auto found = callees.find(key(target->owner, target->name));
+        if (found == callees.end()) return nullptr;
+        Callee& callee = found->second;
+        const FuncDecl& decl = *callee.decl;
+        if (callee.generic || callee.expanding || decl.isTask || decl.isReactive || decl.contextualParams > 0 || !returnsNothing(target->function)) {
+            return nullptr;
         }
-        Body expansion{arena, bindings, callee.params[(size_t)blockIndex].name, block};
-        return expansion.body(callee.body);
+        bool isMember = !target->owner.empty();
+        if (isMember && (!decl.declaresReceiver || decl.receiverModifier == ParamModifier::NONE)) return nullptr;
+        if (!callee.ready) {
+            callee.ready = true;
+            callee.expanding = true;
+            callee.body = function(decl);
+            callee.names = BodyNames::of(arena, callee.body);
+            callee.expanding = false;
+        }
+        return &callee;
     }
 
-    Stmt recurse(const Stmt& statement) {
-        switch (statement.kind()) {
-            case StmtKind::If: {
-                StmtIf c = cast<StmtIf>(statement);
-                c.thenBranch = body(c.thenBranch);
-                if (c.elseBranch) c.elseBranch = body(*c.elseBranch);
-                return make(arena, std::move(c));
+    bool returnsNothing(const std::string& function) {
+        const FunctionSymbol* symbol = table.lookupFunction(function);
+        return symbol && irEquals(symbol->returnType, IrTypes::unit());
+    }
+
+    /** A function's body with every expandable call in it expanded. */
+    std::vector<Stmt> function(const FuncDecl& decl) {
+        std::optional<EnclosingFunction> enclosing;
+        auto around = [&]() -> EnclosingFunction& {
+            if (!enclosing) {
+                enclosing.emplace();
+                enclosing->declared = BodyNames::of(arena, decl.body).declared;
+                for (const Param& p : decl.params) enclosing->declared.insert(p.name);
+                enclosing->declared.insert(decl.receiverName);
             }
-            case StmtKind::While: {
-                StmtWhile c = cast<StmtWhile>(statement);
-                c.body = body(c.body);
-                return make(arena, std::move(c));
+            return *enclosing;
+        };
+        AstRewriter rw(arena);
+        // Only statements are walked: a call in the middle of an expression has nowhere to put statements.
+        rw.onExpr = [](AstRewriter&, const Expr& e) { return e; };
+        rw.onExpandStmt = [&](AstRewriter& w, const Stmt& s) -> std::vector<Stmt> {
+            if (const StmtExprStmt* statement = as<StmtExprStmt>(s)) {
+                if (std::optional<std::vector<Stmt>> expanded = expandCall(w, statement->expr, around)) return *expanded;
+                return {s};
             }
-            case StmtKind::For: {
-                StmtFor c = cast<StmtFor>(statement);
-                c.body = body(c.body);
-                return make(arena, std::move(c));
-            }
-            case StmtKind::Loop: {
-                StmtLoop c = cast<StmtLoop>(statement);
-                c.body = body(c.body);
-                return make(arena, std::move(c));
-            }
-            case StmtKind::Scope: {
-                StmtScope c = cast<StmtScope>(statement);
-                c.body = body(c.body);
-                return make(arena, std::move(c));
-            }
-            case StmtKind::When: {
-                StmtWhen c = cast<StmtWhen>(statement);
-                for (WhenBranch& b : c.branches) b.body = body(b.body);
-                if (c.elseBranch) c.elseBranch = body(*c.elseBranch);
-                return make(arena, std::move(c));
-            }
-            default:
-                return statement;
+            return w.baseExpandStmt(s);
+        };
+        return rw.stmts(decl.body);
+    }
+
+    template <typename Around>
+    std::optional<std::vector<Stmt>> expandCall(AstRewriter& rw, const Expr& e, Around& around) {
+        const ExprMethodCall* method = as<ExprMethodCall>(e);
+        const ExprCall* called = as<ExprCall>(e);
+        if (called && called->receiver) return std::nullopt;
+        if (!method && !called) return std::nullopt;
+        const std::vector<Expr>& written = method ? method->args : called->args;
+        Callee* callee = calleeOf(written);
+        if (!callee) return std::nullopt;
+        // The calls inside the block first, so each is expanded in the terms it was written in.
+        std::vector<Expr> args = written;
+        for (Expr& arg : args) {
+            const ExprLambda* block = as<ExprLambda>(arg);
+            if (!block) continue;
+            ExprLambda c = *block;
+            c.body = rw.stmts(c.body);
+            arg = make(arena, std::move(c));
         }
+        InlineCall call{method ? method->target : Expr{}, args, method ? method->line : called->line, method ? method->column : called->column};
+        return expand(arena, table, *callee->decl, callee->body, callee->names, call, around(), properties);
+    }
+
+    /** Reports each block of [body] still a closure whose `break` or `continue` leaves it. */
+    void checkLeaves(const std::vector<Stmt>& body, std::vector<std::string>& errors) {
+        AstRewriter walk(arena);
+        walk.onExpr = [&](AstRewriter& w, const Expr& e) {
+            if (const ExprLambda* lambda = as<ExprLambda>(e)) {
+                if (const SymbolTable::BlockLeave* leave = table.lookupBlockLeave(*lambda)) {
+                    errors.push_back("line " + str(leave->line) + ": '" + leave->word +
+                                     "' leaves this block, but the call it is given to cannot run it in place, so the block is a closure; "
+                                     "write 'return' to leave the block, or walk with a loop");
+                }
+            }
+            return w.baseExpr(e);
+        };
+        walk.stmts(body);
     }
 };
 
 }  // namespace
 
-Program apply(Arena& arena, const Program& program) {
-    std::unordered_map<std::string, const FuncDecl*> inlinable = collect(program);
-    if (inlinable.empty()) return program;
-    Rewriter rewriter{arena, inlinable};
+Program apply(Arena& arena, const Program& program, SymbolTable& table, std::vector<std::string>& errors) {
+    if (!table.hasInlineTargets()) return program;
+    Rewriter rewriter{arena, table, {}, {}, {}};
+    rewriter.collect(program);
     Program out = program;
+    auto rewritten = [&](FuncDecl& decl) {
+        // A precompiled body is not lowered here, so nothing is spliced into it.
+        if (decl.precompiled || decl.body.empty()) return;
+        decl.body = rewriter.function(decl);
+        if (table.hasBlockLeaves()) rewriter.checkLeaves(decl.body, errors);
+    };
     for (TopLevel& item : out.items) {
         if (const TopLevelFunc* f = as<TopLevelFunc>(item)) {
-            // A precompiled body is not lowered here, so nothing is spliced into it.
-            if (f->decl.precompiled) continue;
             TopLevelFunc c = *f;
-            c.decl.body = rewriter.body(c.decl.body);
+            rewritten(c.decl);
             item = make(arena, std::move(c));
         } else if (const TopLevelImpl* impl = as<TopLevelImpl>(item)) {
             TopLevelImpl c = *impl;
-            for (FuncDecl& m : c.methods) {
-                if (!m.precompiled) m.body = rewriter.body(m.body);
-            }
+            for (FuncDecl& m : c.methods) rewritten(m);
             item = make(arena, std::move(c));
         }
     }

@@ -1,6 +1,0 @@
-failure
-errors:
-- A 'graph' entry starts with its lifetime at line 2 - 'solo' for one per graph, 'factory' for one per resolution, 'scoped' for one per active scope
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:38-43
-  A 'graph' entry starts with its lifetime at line 2 - 'solo' for one per graph, 'factory' for one per resolution, 'scoped' for one per active scope

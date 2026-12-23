@@ -1,6 +1,0 @@
-failure
-errors:
-- line 1: global initializer expects Array<Int, 2>, got Array<Int, 1>
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:0-31
-  global initializer expects Array<Int, 2>, got Array<Int, 1>

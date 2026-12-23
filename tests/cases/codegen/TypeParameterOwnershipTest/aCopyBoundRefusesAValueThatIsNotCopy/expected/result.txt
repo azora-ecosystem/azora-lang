@@ -1,6 +1,0 @@
-failure
-errors:
-- line 9: 'both' does not satisfy its 'where' clause here: 'T is Copy': Handle does not implement Copy
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:198-202
-  'both' does not satisfy its 'where' clause here: 'T is Copy': Handle does not implement Copy

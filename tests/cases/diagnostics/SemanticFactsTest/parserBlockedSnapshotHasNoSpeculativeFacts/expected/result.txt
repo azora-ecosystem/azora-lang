@@ -1,6 +1,0 @@
-diagnostics:
-- AZ-PAR-0004 ERROR PARSER blocked:31-31 "insert ')' here"
-  expected ')'
-  fix insert-- QUICK_FIX MACHINE_APPLICABLE preferred - Insert ')'
-  edit blocked blocked:31-31 ")" expects "" version 7
-program false

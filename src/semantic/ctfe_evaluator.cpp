@@ -72,6 +72,7 @@ CtfeEvaluator::Exprs CtfeEvaluator::foldStated(const Expr& value, const TypeRef&
 
 CtfeEvaluator::CtfeResult CtfeEvaluator::evaluateTopLevel(const Program& program) {
     inlineEnv.clear();
+    inlineTypes.clear();
     std::vector<std::string> errors;
     activeErrors = &errors;
     beforeCollection = true;
@@ -98,11 +99,20 @@ CtfeEvaluator::CtfeResult CtfeEvaluator::evaluate(const Program& program) {
 
     // Phase A: Resolve top-level inline items
     inlineEnv.clear();
-    putAll(inlineTypes, seedConstantTypes);
+    inlineTypes = seedConstantTypes;
     Items resolved = resolveTopLevelItems(program.items, program, errors);
     if (resolved.second) changed = true;
     // Phase A consumed the top-level `inline` items; carry their values into Phase B.
     Env topLevelEnv = inlineEnv;
+    OrderedMap<std::string, TypeRef> topLevelTypes = inlineTypes;
+    // Every body starts from the constants of the top level, whatever the last one bound.
+    auto startBody = [&] {
+        inlineEnv = seedConstants;
+        putAll(inlineEnv, topLevelEnv);
+        inlineTypes = topLevelTypes;
+        reflectionTypes.clear();
+        enclosingNames = {};
+    };
 
     auto foldParams = [&](const FuncDecl& decl) {
         std::vector<Param> params;
@@ -136,11 +146,7 @@ CtfeEvaluator::CtfeResult CtfeEvaluator::evaluate(const Program& program) {
     // A field's default is code the construction runs, folded as a parameter's is.
     // It sees the fields before it, and one of those hides a constant of its name.
     auto foldFields = [&](const std::vector<PackField>& fields, const std::vector<std::string>& typeParams) {
-        inlineEnv.clear();
-        putAll(inlineEnv, seedConstants);
-        putAll(inlineEnv, topLevelEnv);
-        putAll(inlineTypes, seedConstantTypes);
-        reflectionTypes.clear();
+        startBody();
         erasedTypeParams = std::unordered_set<std::string>(typeParams.begin(), typeParams.end());
         std::vector<PackField> folded;
         for (const PackField& field : fields) {
@@ -170,14 +176,9 @@ CtfeEvaluator::CtfeResult CtfeEvaluator::evaluate(const Program& program) {
     auto foldDecl = [&](const FuncDecl& decl) -> FuncDecl {
         // A precompiled member with no defaults has nothing left to fold here.
         if (decl.precompiled && !hasDefaults(decl)) return decl;
-        inlineEnv.clear();
-        putAll(inlineEnv, seedConstants);
-        putAll(inlineEnv, topLevelEnv);
-        putAll(inlineTypes, seedConstantTypes);
-        reflectionTypes.clear();
+        startBody();
         for (const Param& p : decl.params) reflectionTypes[p.name] = displayName(p.type);
-        erasedTypeParams = decl.isInline ? std::unordered_set<std::string>{}
-                                         : std::unordered_set<std::string>(decl.typeParams.begin(), decl.typeParams.end());
+        enterTypeParams(decl.typeParams, decl.isInline);
         std::vector<Param> newParams = foldParams(decl);
         FuncDecl copy = decl;
         copy.params = newParams;
@@ -218,14 +219,9 @@ CtfeEvaluator::CtfeResult CtfeEvaluator::evaluate(const Program& program) {
                 newItems.push_back(item);
                 continue;
             }
-            inlineEnv.clear();
-            // Seed top-level compile-time constants so they resolve inside function bodies too.
-            putAll(inlineEnv, seedConstants);
-            putAll(inlineEnv, topLevelEnv);
-            reflectionTypes.clear();
+            startBody();
             for (const Param& p : decl.params) reflectionTypes[p.name] = displayName(p.type);
-            erasedTypeParams = decl.isInline ? std::unordered_set<std::string>{}
-                                             : std::unordered_set<std::string>(decl.typeParams.begin(), decl.typeParams.end());
+            enterTypeParams(decl.typeParams, decl.isInline);
             // A parameter default is code the caller runs, so it is folded like a body.
             std::vector<Param> newParams = foldParams(decl);
             FuncDecl copy = decl;
@@ -239,11 +235,8 @@ CtfeEvaluator::CtfeResult CtfeEvaluator::evaluate(const Program& program) {
             newItems.push_back(make(arena, TopLevelFunc{copy}));
         } else if (const TopLevelTest* test = as<TopLevelTest>(item)) {
             // Test bodies may contain compile-time constructs; fold them too.
-            inlineEnv.clear();
-            putAll(inlineEnv, seedConstants);
-            putAll(inlineEnv, topLevelEnv);
-            reflectionTypes.clear();
-            erasedTypeParams.clear();
+            startBody();
+            enterTypeParams({}, false);
             shadowConstants({}, test->body);
             Stmts body = foldBody(test->body, program, errors);
             if (body.second) changed = true;
@@ -252,6 +245,10 @@ CtfeEvaluator::CtfeResult CtfeEvaluator::evaluate(const Program& program) {
             newItems.push_back(item);
         }
     }
+
+    if (!madeFunctions.empty()) changed = true;
+    newItems.insert(newItems.end(), madeFunctions.begin(), madeFunctions.end());
+    madeFunctions.clear();
 
     activeErrors = nullptr;
     CtfeResult result;
@@ -275,9 +272,8 @@ void CtfeEvaluator::foldRecordedDefaults(const Program& program) {
         bool any = false;
         for (const StructField& field : type->fields) any = any || field.default_;
         if (!any) continue;
-        inlineEnv.clear();
-        putAll(inlineEnv, seedConstants);
-        putAll(inlineTypes, seedConstantTypes);
+        inlineEnv = seedConstants;
+        inlineTypes = seedConstantTypes;
         reflectionTypes.clear();
         erasedTypeParams = std::unordered_set<std::string>(type->typeParams.begin(), type->typeParams.end());
         // A default sees the fields before it, which hide constants of their names.
@@ -292,16 +288,14 @@ void CtfeEvaluator::foldRecordedDefaults(const Program& program) {
     }
     for (const auto& [name, symbol] : table.functions) {
         if (symbol->defaults.empty()) continue;
-        inlineEnv.clear();
-        putAll(inlineEnv, seedConstants);
-        putAll(inlineTypes, seedConstantTypes);
+        inlineEnv = seedConstants;
+        inlineTypes = seedConstantTypes;
         reflectionTypes.clear();
         bool typed = symbol->paramTypeRefs.size() == symbol->params.size();
         for (size_t i = 0; typed && i < symbol->params.size(); i++) {
             reflectionTypes[symbol->params[i].first] = displayName(symbol->paramTypeRefs[i]);
         }
-        erasedTypeParams = symbol->isInline ? std::unordered_set<std::string>{}
-                                            : std::unordered_set<std::string>(symbol->typeParams.begin(), symbol->typeParams.end());
+        enterTypeParams(symbol->typeParams, symbol->isInline);
         OrderedMap<int32_t, Expr> folded;
         for (const auto& [parameter, value] : symbol->defaults) {
             TypeRef stated = typed && parameter >= 0 && (size_t)parameter < symbol->paramTypeRefs.size() ? symbol->paramTypeRefs[(size_t)parameter] : TypeRef{};
@@ -316,7 +310,9 @@ void CtfeEvaluator::foldRecordedDefaults(const Program& program) {
 
 void CtfeEvaluator::shadowConstants(const std::vector<std::string>& params, const std::vector<Stmt>& body) {
     for (const std::string& name : params) inlineEnv.remove(name);
-    for (const std::string& name : localNamesDeclaredIn(body)) inlineEnv.remove(name);
+    enclosingNames = localNamesDeclaredIn(body);
+    for (const std::string& name : enclosingNames) inlineEnv.remove(name);
+    for (const std::string& name : params) enclosingNames.add(name);
 }
 
 // -- Top-level inline resolution ----------------------------------------------
@@ -347,8 +343,7 @@ CtfeEvaluator::Items CtfeEvaluator::resolveTopLevelItem(const TopLevel& item, co
     auto binding = [&](const std::string& name, const Expr& initializer, const TypeRef* type) -> Items {
         Exprs folded = foldCompileTimeExpr(initializer, program, type ? *type : TypeRef{});
         if (!isConstant(folded.first)) return {{item}, false};
-        inlineEnv.set(name, folded.first);
-        if (type && *type) inlineTypes.set(name, *type);
+        bindInline(name, folded.first, type && *type ? *type : constantType(initializer, program));
         return {{}, true};
     };
     switch (item.kind()) {
@@ -486,9 +481,11 @@ CtfeEvaluator::Stmts CtfeEvaluator::foldBody(const std::vector<Stmt>& body, cons
 CtfeEvaluator::Stmts CtfeEvaluator::foldScopedBody(const std::vector<Stmt>& body, const Program& program,
                                                    std::vector<std::string>& errors) {
     Env savedInline = inlineEnv;
+    OrderedMap<std::string, TypeRef> savedTypes = inlineTypes;
     std::unordered_map<std::string, std::string> savedReflectionTypes = reflectionTypes;
     Finally restore{[&] {
         inlineEnv = savedInline;
+        inlineTypes = savedTypes;
         reflectionTypes = savedReflectionTypes;
     }};
     return foldBody(body, program, errors);
@@ -498,9 +495,16 @@ CtfeEvaluator::Stmts CtfeEvaluator::foldStmt(const Stmt& stmt, const Program& pr
     auto declaration = [&](auto kindTag) -> Stmts {
         using K = std::remove_pointer_t<decltype(kindTag)>;
         const K& s = cast<K>(stmt);
-        recordReflectionType(s.name, s.type, s.initializer);
+        // `let store$index = …` in a loop over types is a local for each of them.
+        std::optional<std::string> spliced = spliceName(s.name, inlineEnv);
+        recordReflectionType(spliced.value_or(s.name), s.type, s.initializer);
         Exprs init = foldStated(s.initializer, s.type.ref, program);
-        return {{edit<K>(arena, stmt, [&](K& c) { c.initializer = init.first; })}, init.second};
+        if (init.second && !s.type.isExplicit()) init.first = asLent(s.initializer, init.first, program);
+        return {{edit<K>(arena, stmt, [&](K& c) {
+                    c.initializer = init.first;
+                    c.name = spliced.value_or(c.name);
+                })},
+                init.second || spliced};
     };
     switch (stmt.kind()) {
         case StmtKind::Import: return {{stmt}, false};
@@ -544,7 +548,12 @@ CtfeEvaluator::Stmts CtfeEvaluator::foldStmt(const Stmt& stmt, const Program& pr
         case StmtKind::LetDecl: return declaration((StmtLetDecl*)nullptr);
         case StmtKind::Assignment: {
             Exprs value = foldExpr(cast<StmtAssignment>(stmt).value, program);
-            return {{edit<StmtAssignment>(arena, stmt, [&](StmtAssignment& c) { c.value = value.first; })}, value.second};
+            std::optional<std::string> spliced = spliceName(cast<StmtAssignment>(stmt).name, inlineEnv);
+            return {{edit<StmtAssignment>(arena, stmt, [&](StmtAssignment& c) {
+                        c.value = value.first;
+                        c.name = spliced.value_or(c.name);
+                    })},
+                    value.second || spliced};
         }
         case StmtKind::Return: {
             const StmtReturn& s = cast<StmtReturn>(stmt);
@@ -676,7 +685,7 @@ CtfeEvaluator::Stmts CtfeEvaluator::foldStmt(const Stmt& stmt, const Program& pr
             Exprs target = foldExpr(s.target, program);
             Exprs value = foldExpr(s.value, program);
             // `self.m$r$c = …` splices on the left as it does on the right.
-            std::optional<std::string> spliced = spliceName(s.name);
+            std::optional<std::string> spliced = spliceName(s.name, inlineEnv);
             bool changed = target.second || value.second || spliced;
             if (!changed) return {{stmt}, false};
             return {{edit<StmtMemberAssign>(arena, stmt, [&](StmtMemberAssign& c) {
@@ -921,11 +930,53 @@ CtfeEvaluator::Stmts CtfeEvaluator::foldInlineStmt(const Stmt& stmt, const Progr
 }
 
 CtfeEvaluator::Stmts CtfeEvaluator::foldInlineConst(const std::string& name, const Expr& initializer, const Program& program,
-                                                    std::vector<std::string>& /*errors*/, const TypeRef& stated /*= {}*/) {
+                                                    std::vector<std::string>& errors, const TypeRef& stated /*= {}*/) {
+    size_t reported = errors.size();
     Exprs folded = foldCompileTimeExpr(initializer, program, stated);
-    if (!isConstant(folded.first)) return {{}, false};
-    inlineEnv.set(name, folded.first);
+    if (!isConstant(folded.first)) {
+        // What the call in it is refused for says more.
+        if (errors.size() == reported) errors.push_back("line " + str(initializer.line()) + ": the value of the inline constant '" + name + "' is not known at compile time");
+        return {{}, false};
+    }
+    bindInline(name, folded.first, stated ? stated : constantType(initializer, program));
     return {{}, true};
+}
+
+/** Binds [name] to a compile-time [value], which run-time code reads at [type] (none: at the literal's own). */
+void CtfeEvaluator::bindInline(const std::string& name, const Expr& value, const TypeRef& type) {
+    inlineEnv.set(name, value);
+    if (type) inlineTypes.set(name, type);
+    else inlineTypes.remove(name);
+}
+
+/**
+ * The numeric type the value of [expr] has where nothing states one, or none where only its literals
+ * say: a constant keeps the type its function returns, which its digits alone no longer tell.
+ */
+TypeRef CtfeEvaluator::constantType(const Expr& expr, const Program& program) {
+    switch (expr.kind()) {
+        case ExprKind::Identifier: {
+            const TypeRef* bound = inlineTypes.get(cast<ExprIdentifier>(expr).name);
+            return bound ? *bound : TypeRef{};
+        }
+        case ExprKind::Grouping: return constantType(cast<ExprGrouping>(expr).expr, program);
+        case ExprKind::Unary: return constantType(cast<ExprUnary>(expr).operand, program);
+        case ExprKind::Cast: return cast<ExprCast>(expr).targetType;
+        case ExprKind::Call: {
+            const FuncDecl* callee = functionNamed(program, cast<ExprCall>(expr).callee);
+            const TypeRefNamed* returned = callee && callee->returnType.isExplicit() ? as<TypeRefNamed>(callee->returnType.ref) : nullptr;
+            return returned && !contains(callee->typeParams, returned->name) ? callee->returnType.ref : TypeRef{};
+        }
+        case ExprKind::Binary: {
+            const ExprBinary& b = cast<ExprBinary>(expr);
+            TypeRef left = constantType(b.left, program);
+            if (isShift(b.op)) return left;
+            TypeRef right = constantType(b.right, program);
+            if (!left || !right) return left ? left : right;
+            return displayName(left) == displayName(right) ? left : TypeRef{};
+        }
+        default: return TypeRef{};
+    }
 }
 
 CtfeEvaluator::Stmts CtfeEvaluator::foldInlineAssignment(const std::string& name, const Expr& value, int32_t line,
@@ -958,6 +1009,19 @@ CtfeEvaluator::Env CtfeEvaluator::constTypeArguments(const FuncDecl& decl, const
     return out;
 }
 
+/**
+ * [value], which the inline call [written] became, still lent where the function lends its result: the place a body
+ * names is a borrow to the caller, as it is from a function that is called.
+ */
+Expr CtfeEvaluator::asLent(const Expr& written, const Expr& value, const Program& program) {
+    const ExprCall* call = as<ExprCall>(written);
+    const FuncDecl* decl = call ? functionNamed(program, call->callee, true) : nullptr;
+    const TypeRefReference* lent = decl && decl->returnType.isExplicit() ? as<TypeRefReference>(decl->returnType.ref) : nullptr;
+    if (!lent || !(is<ExprMember>(value) || is<ExprIndex>(value) || is<ExprIdentifier>(value))) return value;
+    OwnershipOp op = lent->kind == RefKind::MUTABLE ? OwnershipOp::BORROW : OwnershipOp::SHARE;
+    return make(arena, ExprIsolated{value, call->line, call->column, call->length, op});
+}
+
 std::optional<std::vector<Stmt>> CtfeEvaluator::tryInlineFuncCall(const Expr& expr, const Program& program) {
     const ExprCall* call = as<ExprCall>(expr);
     if (!call) return std::nullopt;
@@ -969,15 +1033,17 @@ std::optional<std::vector<Stmt>> CtfeEvaluator::tryInlineFuncCall(const Expr& ex
         if (!expanded) return std::nullopt;
         return std::vector<Stmt>{make(arena, StmtExprStmt{expanded, call->line, call->column})};
     }
+    if (!fitsInPlace(*funcDecl, funcDecl->body, call->args, program)) return std::nullopt;
     // Substitute parameters with arguments in the function body
     Env paramMap = constTypeArguments(*funcDecl, call->typeArgs);
     for (size_t i = 0; i < funcDecl->params.size(); i++) {
         Expr arg = i < call->args.size() ? call->args[i] : funcDecl->params[i].defaultValue;
         if (!arg) return std::nullopt;
-        paramMap.set(funcDecl->params[i].name, asDeclaredLiteral(arg, funcDecl->params[i].type));
+        const TypeRef& declared = funcDecl->params[i].type;
+        paramMap.set(funcDecl->params[i].name, spelledOut(asDeclaredLiteral(arg, declared), typeStatedBy(declared, *funcDecl, call->typeArgs), program));
     }
     std::vector<Stmt> substituted;
-    for (const Stmt& s : funcDecl->body) substituted.push_back(substituteInStmt(s, paramMap));
+    for (const Stmt& s : foldTypeNames(funcDecl->body, *funcDecl, *call, program)) substituted.push_back(substituteInStmt(s, paramMap));
     // Wrap in a scope (scope block) to avoid variable name collisions
     StmtScope scope;
     scope.body = std::move(substituted);
@@ -1041,7 +1107,10 @@ Expr CtfeEvaluator::substituteInExpr(const Expr& expr, const Env& paramMap) {
     };
     switch (expr.kind()) {
         case ExprKind::Identifier: {
-            const Expr* value = paramMap.get(cast<ExprIdentifier>(expr).name);
+            const std::string& name = cast<ExprIdentifier>(expr).name;
+            const Expr* value = paramMap.get(name);
+            std::optional<std::string> spliced = value ? std::nullopt : spliceName(name, paramMap);
+            if (spliced) return edit<ExprIdentifier>(arena, expr, [&](auto& c) { c.name = *spliced; });
             return value ? *value : expr;
         }
         case ExprKind::Binary:
@@ -1052,6 +1121,16 @@ Expr CtfeEvaluator::substituteInExpr(const Expr& expr, const Env& paramMap) {
         case ExprKind::Unary: return edit<ExprUnary>(arena, expr, [&](auto& c) { c.operand = sub(c.operand); });
         case ExprKind::IncDec: return edit<ExprIncDec>(arena, expr, [&](auto& c) { c.target = sub(c.target); });
         case ExprKind::Call: return edit<ExprCall>(arena, expr, [&](auto& c) { c.args = subAll(c.args); });
+        // `.(…)` and `.Case(…)`: each copy means what the place it lands in expects.
+        case ExprKind::InferredMember:
+            return edit<ExprInferredMember>(arena, expr, [&](auto& c) {
+                c.site = InferredSites::next();
+                if (c.ctorArgs) c.ctorArgs = subAll(*c.ctorArgs);
+                if (c.scopeCall) {
+                    std::vector<Expr> args = subAll(c.scopeCall->args);
+                    c.scopeCall = edit<ExprCall>(arena, Expr(c.scopeCall), [&](ExprCall& call) { call.args = std::move(args); });
+                }
+            });
         case ExprKind::TryPropagate: return edit<ExprTryPropagate>(arena, expr, [&](auto& c) { c.expr = sub(c.expr); });
         case ExprKind::Grouping: return edit<ExprGrouping>(arena, expr, [&](auto& c) { c.expr = sub(c.expr); });
         case ExprKind::IfExpr:
@@ -1064,6 +1143,7 @@ Expr CtfeEvaluator::substituteInExpr(const Expr& expr, const Env& paramMap) {
             return edit<ExprMember>(arena, expr, [&](auto& c) {
                 c.target = sub(c.target);
                 c.nameExpr = c.nameExpr ? sub(c.nameExpr) : c.nameExpr;
+                c.name = spliceName(c.name, paramMap).value_or(c.name);
             });
         case ExprKind::SafeMember: return edit<ExprSafeMember>(arena, expr, [&](auto& c) { c.target = sub(c.target); });
         case ExprKind::MethodCall:
@@ -1101,7 +1181,11 @@ Expr CtfeEvaluator::substituteInExpr(const Expr& expr, const Env& paramMap) {
                     entry = {key, value};
                 }
             });
-        case ExprKind::NamedArg: return edit<ExprNamedArg>(arena, expr, [&](auto& c) { c.value = sub(c.value); });
+        case ExprKind::NamedArg:
+            return edit<ExprNamedArg>(arena, expr, [&](auto& c) {
+                c.value = sub(c.value);
+                c.name = spliceName(c.name, paramMap).value_or(c.name);
+            });
         case ExprKind::NullCoalesce:
             return edit<ExprNullCoalesce>(arena, expr, [&](auto& c) {
                 c.left = sub(c.left);
@@ -1148,13 +1232,25 @@ CtfeEvaluator::Stmts CtfeEvaluator::foldDeepInlineIf(const StmtDeepInlineIf& stm
 }
 
 CtfeEvaluator::Stmts CtfeEvaluator::foldInlineIf(const StmtInlineIf& stmt, const Stmt& node, const Program& program,
-                                                 std::vector<std::string>& /*errors*/) {
+                                                 std::vector<std::string>& errors) {
     Exprs cond = foldCompileTimeExpr(stmt.condition, program);
     const ExprBoolLiteral* b = as<ExprBoolLiteral>(cond.first);
     // Not (yet) a compile-time constant: the fixed-point loop may resolve it later.
     if (!b) return {{edit<StmtInlineIf>(arena, node, [&](StmtInlineIf& c) { c.condition = cond.first; })}, false};
-    if (b->value) return {stmt.thenBranch, true};
-    return {stmt.elseBranch.value_or(std::vector<Stmt>{}), true};
+    // Folded here, where the constants it was chosen by still have their values.
+    return {foldBody(b->value ? stmt.thenBranch : stmt.elseBranch.value_or(std::vector<Stmt>{}), program, errors).first, true};
+}
+
+/**
+ * Whether [stmt] declares a local that ends with its turn of a loop. One named by the turn, `let store$index = …`, does not:
+ * each turn makes another, for the code after the loop.
+ */
+static bool declaresLocal(const Stmt& stmt) {
+    const std::string* name = nullptr;
+    if (const StmtFinDecl* fin = as<StmtFinDecl>(stmt)) name = &fin->name;
+    if (const StmtVarDecl* var = as<StmtVarDecl>(stmt)) name = &var->name;
+    if (const StmtLetDecl* let = as<StmtLetDecl>(stmt)) name = &let->name;
+    return name && !contains(*name, '$');
 }
 
 CtfeEvaluator::Stmts CtfeEvaluator::foldInlineFor(const StmtInlineFor& stmt, const Stmt& node, const Program& program,
@@ -1171,14 +1267,28 @@ CtfeEvaluator::Stmts CtfeEvaluator::foldInlineFor(const StmtInlineFor& stmt, con
     // Bounds not yet constant - leave for the fixed-point loop / TypeResolver.
     if (!start || !end) return {{node}, false};
     Env savedEnv = inlineEnv;
+    OrderedMap<std::string, TypeRef> savedTypes = inlineTypes;
     std::unordered_map<std::string, std::string> savedReflectionTypes = reflectionTypes;
+    // Each iteration is its own scope, as a runtime loop body would be.
+    bool declares = std::any_of(stmt.body.begin(), stmt.body.end(), declaresLocal);
     std::vector<Stmt> result;
+    int64_t index = 0;
     for (int64_t i : constantProgression(*range, start->value, end->value)) {
-        inlineEnv.set(stmt.name, make(arena, ExprIntLiteral{i, stmt.line}));
-        append(result, foldBody(stmt.body, program, errors).first);
+        bindInline(stmt.name, make(arena, ExprIntLiteral{i, stmt.line}), TypeRef{});
+        if (stmt.indexName) bindInline(*stmt.indexName, make(arena, ExprIntLiteral{index++, stmt.line}), TypeRef{});
+        std::vector<Stmt> iteration = foldBody(stmt.body, program, errors).first;
+        if (declares) {
+            StmtScope scope;
+            scope.body = std::move(iteration);
+            scope.line = stmt.line;
+            scope.column = stmt.column;
+            iteration = {make(arena, std::move(scope))};
+        }
+        append(result, iteration);
     }
     // Restore the CTCE environment so the loop's bindings do not leak past it.
     inlineEnv = savedEnv;
+    inlineTypes = savedTypes;
     reflectionTypes = savedReflectionTypes;
     return {result, true};
 }

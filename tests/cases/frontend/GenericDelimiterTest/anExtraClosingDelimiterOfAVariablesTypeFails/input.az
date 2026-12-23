@@ -1,0 +1,7 @@
+module sample
+
+pack Box<T> { var value: T }
+
+func main() {
+    var x: Box<Box<Int>>> = Box(Box(1))
+}

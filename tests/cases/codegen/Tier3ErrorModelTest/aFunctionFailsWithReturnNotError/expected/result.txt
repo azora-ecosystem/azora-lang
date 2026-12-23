@@ -1,6 +1,0 @@
-failure
-errors:
-- a function fails with 'return', not 'error': write 'return Set.Variant' (or 'return .Variant') at line 6
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:42-48
-  a function fails with 'return', not 'error': write 'return Set.Variant' (or 'return .Variant') at line 6

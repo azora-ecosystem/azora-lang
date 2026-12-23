@@ -34,31 +34,31 @@ import std.container.array::*
  * The ratio of a circle's circumference to its diameter.
  */
 @Since("0.1")
-fin PI: Double = 3.14159265358979
+fin PI: Double = 3.141592653589793
 
 /**
  * Euler's number, the base of natural logarithms.
  */
 @Since("0.1")
-fin E: Double = 2.71828182845905
+fin E: Double = 2.718281828459045
 
 /**
  * The ratio of a circle's circumference to its radius (2 * PI).
  */
 @Since("0.1")
-fin TAU: Double = 6.28318530717959
+fin TAU: Double = 6.283185307179586
 
 /**
  * The square root of 2.
  */
 @Since("0.1")
-fin SQRT2: Double = 1.41421356237310
+fin SQRT2: Double = 1.4142135623730951
 
 /**
  * The golden ratio (phi).
  */
 @Since("0.1")
-fin PHI: Double = 1.61803398874989
+fin PHI: Double = 1.618033988749895
 
 /**
  * Positive infinity representation.
@@ -550,6 +550,16 @@ bridge func exp(x: Double): Double
 bridge func exp2(x: Double): Double
 /** sqrt(x*x + y*y), correctly rounded, without overflow or underflow on the way. */
 bridge func hypot(x: Double, y: Double): Double
+
+/** How many zeros end the binary digits of [x], which is the place of its lowest set bit; 64 for zero. */
+@Experimental(since: "0.1")
+bridge func trailingZeros(x: Long): Int
+/** How many zeros begin the 64 binary digits of [x]; 64 for zero, none for a negative [x]. */
+@Experimental(since: "0.1")
+bridge func leadingZeros(x: Long): Int
+/** How many of the 64 binary digits of [x] are ones. */
+@Experimental(since: "0.1")
+bridge func bitCount(x: Long): Int
 
 /**
  * [x] raised to the real power [y].

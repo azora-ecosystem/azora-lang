@@ -458,11 +458,13 @@ std.traits  (traits/traits.az)
     func &.oper^(rhs: Rhs&): Out
     func &.oper<<(rhs: Shift&): Out
     func &.oper>>(rhs: Shift&): Out
+    func &.oper>>>(rhs: Shift&): Out
     func !.oper&=(rhs: Rhs&)
     func !.oper|=(rhs: Rhs&)
     func !.oper^=(rhs: Rhs&)
     func !.oper<<=(rhs: Shift&)
     func !.oper>>=(rhs: Shift&)
+    func !.oper>>>=(rhs: Shift&)
     func &.oper~(): Out
   spec LogicNeg<Out>  @Since("0.1")
     func &.oper!(): Out

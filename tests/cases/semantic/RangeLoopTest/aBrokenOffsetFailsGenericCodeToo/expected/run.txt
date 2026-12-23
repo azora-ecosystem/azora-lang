@@ -1,6 +1,0 @@
-====== ir
-=== output
-
-=== failure IllegalState
-Assertion failed: 'offset' of 'Stuck' did not move past {__type=Stuck, n=3}
-

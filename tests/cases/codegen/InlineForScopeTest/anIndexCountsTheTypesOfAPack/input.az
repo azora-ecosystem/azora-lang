@@ -1,0 +1,27 @@
+module sample
+
+import std.io
+
+pack Kinds<...T> {
+    var values: Array<Int>
+}
+
+impl Kinds<...T> {
+    func &.sum(): Int {
+        var total = 0
+        inline for Ty in ...T with index {
+            total += self.values[index]
+            println("$index ${Ty.typeName}")
+        }
+        return total
+    }
+
+    func numbered(): Int = last(inline for Ty in ...T with index { index * 10 })
+}
+
+func last(first: Int, second: Int, third: Int): Int = first + second + third
+
+func main() {
+    println(Kinds<Int, String, Bool>([4, 5, 6]).sum())
+    println(Kinds<Int, String, Bool>::numbered())
+}

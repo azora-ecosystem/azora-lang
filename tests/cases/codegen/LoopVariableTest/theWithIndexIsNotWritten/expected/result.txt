@@ -1,6 +1,0 @@
-failure
-errors:
-- line 4: 'index' is the loop's variable, bound afresh on every iteration - writing it would not change what the loop visits; step a 'while' loop by hand, or copy it into a 'var'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:76-81
-  'index' is the loop's variable, bound afresh on every iteration - writing it would not change what the loop visits; step a 'while' loop by hand, or copy it into a 'var'

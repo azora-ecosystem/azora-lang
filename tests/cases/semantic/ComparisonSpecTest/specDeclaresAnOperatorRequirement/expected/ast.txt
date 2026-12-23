@@ -1,4 +1,0 @@
-Program
-    Spec(name=Order, methods=[oper<=>])
-    FuncDecl(name=main, returnType=inferred)
-        body:

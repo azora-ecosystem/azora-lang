@@ -1,9 +1,0 @@
-failure
-errors:
-- line 13: Function 'V_oper_plus_atV' already defined
-- line 12: two impls of 'Arithmetic' for 'V' differ only in Out - 'Arithmetic<V, V>' and 'Arithmetic<V, W>' both match the same operands; a family's result type is fixed per Rhs - merge them or change the Rhs
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:261-276
-  Function 'V_oper_plus_atV' already defined
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:236-246
-  two impls of 'Arithmetic' for 'V' differ only in Out - 'Arithmetic<V, V>' and 'Arithmetic<V, W>' both match the same operands; a family's result type is fixed per Rhs - merge them or change the Rhs

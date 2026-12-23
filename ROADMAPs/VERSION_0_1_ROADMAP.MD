@@ -274,6 +274,36 @@ Each lets a program be silently wrong. This list must be empty to ship.
   cell is freed after the call only when the result is 16 bytes wide, so it
   is never freed under a `Cent?` alias); giving `Cent?` its cell, or the
   16-byte value inline, is a representation change.
+- ✅ *(2026-12-23)* **An optional whose null is no address lost it in a `T`
+  slot, and nothing destroyed a tuple.** `ArrayList<Int?>` read `null` back as
+  a value natively and on WebAssembly: `Int?` is a value and a flag, and the
+  slot has eight bytes. Such an optional now crosses as null or the address of
+  a heap cell its keeper frees; a `T?` still holds the flag beside the slot. A
+  tuple has one owner where a part is not `Copy`, as an array has: `take`,
+  `.clone()` or `.&` gives it away, copies it or lends it, and its block and
+  its parts, last to first, are destroyed with it. Two tuple types of which
+  only one keeps a flag beside a part are refused by name where a tuple of the
+  one is read as the other. `tests/runs/{optional-cells,optional-cells-heap,
+  optional-half,tuple-owners,tuple-parts}`, `codegen/OptionalCellTest`,
+  `codegen/TupleOwnershipTest`.
+- ⬜ **A tuple generic code builds does not own its parts** (found 2026-12-23):
+  `(a, b)` of a `T` and a `U`, or `(p.1, p.0)`, leaks what they hold natively.
+  Its static type does not say what to destroy; the descriptors do.
+- ⬜ **A generic function's own `T` is never destroyed, nor copied** (found
+  2026-12-23): `HashMap.put` of a key already there leaks the new key, and
+  `xs.add(x)` twice for a `T: Copy` that holds memory shares it and crashes
+  natively.
+- ⬜ **A closure given to generic code with a real, narrow or optional
+  parameter is called wrongly** (found 2026-12-23): wrong values natively, a
+  trap on WebAssembly.
+- ⬜ **An untaken pack or array beside `??` or `catch` is freed twice natively**
+  (found 2026-12-23): `fin r = absent ?? box`, `return absent ?? box` and
+  `fin r = made() catch empty` leave the value with two owners when it is the
+  one chosen. The checker asks for `take` there for a tuple only; asking for
+  packs and arrays too refuses a program that is accepted today
+  (`directoryListingsAreFullPathsAndSorted`).
+- ⬜ **WebAssembly: `Cent? == Cent?`, `Cent? == null` and an `async func`
+  returning `Int?` do not assemble** (found 2026-12-23).
 - ✅ *(2026-12-07)* **A `T` generic code lets go of is never destroyed**, for
   any `T`, not just 16-byte ones. Now each pack that stores a type parameter
   itself (`T`, the slots of a `T^` or an `Array<T>`) carries a hidden `Int`

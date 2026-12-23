@@ -1,6 +1,0 @@
-failure
-errors:
-- line 5: decorator 'Serializable' is a marker contract; its implementation body must be empty
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:64-76
-  decorator 'Serializable' is a marker contract; its implementation body must be empty

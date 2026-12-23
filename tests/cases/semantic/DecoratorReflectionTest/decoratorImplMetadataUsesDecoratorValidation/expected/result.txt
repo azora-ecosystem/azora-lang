@@ -1,4 +1,0 @@
-digest ast 617a12c04c9212ee46daa1b36f15eaf25804d66f45ace8b4e1635b2ff299ebf8
-digest analyzed 617a12c04c9212ee46daa1b36f15eaf25804d66f45ace8b4e1635b2ff299ebf8
-semantic:
-- line 3: decorator '@Config' has no field 'missing'

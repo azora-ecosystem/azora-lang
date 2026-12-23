@@ -1,3 +1,0 @@
-Program
-    Pack(name=Point, fields=[])
-    Impl(type=Point for Equal, methods=[])

@@ -1,6 +1,0 @@
-failure
-errors:
-- line 9: 'return .Missing' is ambiguous - both 'Answer' and 'Problem' have 'Missing'; write 'Answer.Missing' to return it or 'Problem.Missing' to fail with it
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:101-107
-  'return .Missing' is ambiguous - both 'Answer' and 'Problem' have 'Missing'; write 'Answer.Missing' to return it or 'Problem.Missing' to fail with it

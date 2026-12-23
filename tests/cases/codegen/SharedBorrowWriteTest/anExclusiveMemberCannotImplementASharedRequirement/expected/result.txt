@@ -1,6 +1,0 @@
-failure
-errors:
-- line 18: 'Counter.value' changes its receiver ('!.'), but 'Reader.value' promises callers it only reads it ('&.'); a caller holding the value as 'Reader' through a shared borrow would see it change
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:252-258
-  'Counter.value' changes its receiver ('!.'), but 'Reader.value' promises callers it only reads it ('&.'); a caller holding the value as 'Reader' through a shared borrow would see it change

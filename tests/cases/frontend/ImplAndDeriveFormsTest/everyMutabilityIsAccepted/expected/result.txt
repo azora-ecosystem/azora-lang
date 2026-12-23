@@ -1,4 +1,0 @@
-digest ast df3330025eb0f47bbb7ce6df38811a96c97fd6f1b126764415f059ef39ec5ec0
-validator:
-- line 2: top-level 'var' is not allowed (not thread-safe). Use 'fin' for immutable globals or 'inline var' for compile-time variables
-- line 3: top-level 'let' is not allowed (not thread-safe). Use 'fin' for immutable globals or 'inline let' for compile-time variables

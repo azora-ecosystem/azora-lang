@@ -205,9 +205,13 @@ struct StdlibInjector {
         const Program& program;
         std::unordered_set<const void*> visible;
         OrderedSet<std::string> localGlobalTypes;
+        /** Whether the declaration being walked is a test, or is written in a `test scope`. */
+        bool forTests = false;
         OrderedSet<std::string> errors;
         std::vector<UnresolvedTypeAccess> unresolved;
 
+        /** Refuses [name], a type of a `test scope`, anywhere but in what is written for tests. */
+        void testType(const std::string& name, int32_t line);
         void scopeSymbol(const std::string& name, const std::optional<std::string>& qualifier, int32_t line,
                          const std::optional<std::string>& currentScope, const std::string& kind, const std::string& sigil);
         void appliedAnnotation(const Annotation& annotation, const std::optional<std::string>& currentScope);
@@ -263,7 +267,7 @@ struct StdlibInjector {
     // stdlib_injector.cpp
     void initialize(std::vector<Program> rawPrograms, OrderedMap<std::string, std::string> overrides, std::vector<SkippedSource> skippedSources);
     static std::shared_ptr<StdlibInjector> standard();
-    static std::shared_ptr<StdlibInjector> create(const std::vector<LibrarySource>& additionalSources = {}, const OrderedMap<std::string, std::string>& overrides = {});
+    static std::shared_ptr<StdlibInjector> create(const std::vector<LibrarySource>& additionalSources = {}, const OrderedMap<std::string, std::string>& overrides = {}, bool tests = true);
     static std::optional<std::string> declaredModuleIn(const std::string& source);
     static void checkFileMatchesModule(const std::string& path, const std::optional<std::string>& moduleName);
     bool evalExportIf(const Expr& cond, const OrderedMap<std::string, bool>& boolOverrides);
@@ -292,12 +296,15 @@ struct StdlibInjector {
     const OrderedMap<std::string, TopLevel>& libraryScope(const std::string& module);
     OrderedMap<std::string, TopLevel> libraryImportBindings(const std::vector<ImportRequest>& requests);
     std::optional<std::string> declaringModule(const TopLevel& item, const std::string& name);
+    std::optional<std::string> providerOf(const std::string& module, const std::string& name,
+                                          const std::function<bool(const std::string&)>& declares);
     std::optional<std::pair<std::string, std::string>> resolveSelectedLibraryPath(const std::string& path);
     OrderedSet<std::string> userDeclaredNames(const Program& program);
     std::vector<TopLevelUseImport*> writtenImportsOf(const Program& program);
     // stdlib_injector_validate.cpp
     std::vector<std::string> validateImports(const Program& program);
     std::optional<std::string> missingImport(const std::string& path);
+    bool declaresTypeLevel(const std::string& module, const std::string& name);
     bool moduleDeclares(const std::string& module, const std::string& name);
     OrderedSet<std::string> importedModulesOf(const Program& program, const OrderedSet<std::string>& known);
     std::vector<std::string> validateModuleCycles(const Program& program);

@@ -1,0 +1,37 @@
+module sample
+
+import std.io
+import std.container.array
+spec Named { func name(): String }
+pack Red
+pack Blue
+impl Named for Red { func name(): String = "red" }
+pack Bag {
+    var items: Array<String> = []
+    var total: Int = 0
+}
+impl Bag { func !.add(text: String) scope self.items.add(text) }
+pack All<...T>
+impl All<...T> {
+    func names(bag: Bag!) {
+        inline for Ty in ...T {
+            inline if Ty is Named then Ty::note(bag) else bag.add(Ty.typeName)
+        }
+        inline for Ty in ...T {
+            inline if Ty is Named then bag.add("named")
+        }
+        inline for Ty in ...T {
+            inline if Ty is Named then bag.add("yes")
+            else bag.add("no")
+        }
+        inline for Ty in ...T then bag.total++
+        inline for Ty in ...T with index then bag.total += index * 10
+        bag.add("not three")
+    }
+}
+impl Red { func note(bag: Bag!) scope bag.add(Red::name()) }
+func main() {
+    var bag: Bag = .()
+    All<Red, Blue>::names(bag)
+    println("${bag.items} ${bag.total}")
+}

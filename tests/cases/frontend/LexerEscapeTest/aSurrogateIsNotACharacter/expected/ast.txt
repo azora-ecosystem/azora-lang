@@ -1,1 +1,0 @@
-(Failure IllegalStateException "character literal U+D800 at line 1 is not a Unicode scalar value")

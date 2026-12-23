@@ -1,6 +1,0 @@
-failure
-errors:
-- a lambda cannot bound a type parameter: nothing checks a bound written there; remove the ': Spec' at line 9
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:236-271
-  a lambda cannot bound a type parameter: nothing checks a bound written there; remove the ': Spec' at line 9

@@ -1,6 +1,0 @@
-failure
-errors:
-- line 1: return type mismatch: expected Int*^ but got Int^^
-diagnostics:
-- AZ-TYP-0001 ERROR TYPES memory-main:0-38
-  expected Int*^, found Int^^

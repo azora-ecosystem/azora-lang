@@ -1,6 +1,0 @@
-failure
-errors:
-- line 3: the '[receivers; captures]' lambda form was removed; use one ownership header, for example '[&] receiver { … }' or '[value.&] { … }'
-diagnostics:
-- AZ-CMP-9000 ERROR OWNERSHIP memory-main:28-62
-  the '[receivers; captures]' lambda form was removed; use one ownership header, for example '[&] receiver { … }' or '[value.&] { … }'

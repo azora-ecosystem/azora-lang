@@ -1,0 +1,21 @@
+module sample
+import std.io
+spec Filter { func narrow(rows: Int): Int }
+pack Tall
+pack Added<T>
+pack With<...T>
+impl Filter for Added<T> { inline func narrow(rows: Int): Int = rows + T.typeName.size }
+impl Filter for With<...T> {
+    func narrow(rows: Int): Int {
+        var sum = rows
+        inline for Ty in ...T {
+            inline if Ty is Filter { sum += Ty::narrow(rows) } else { sum += 100 }
+        }
+        return sum
+    }
+}
+func main() {
+    println(With<Tall>::narrow(1))
+    println(With<Tall, With<Tall, Tall>>::narrow(1))
+    println(With<Tall, Added<Tall>>::narrow(1))
+}

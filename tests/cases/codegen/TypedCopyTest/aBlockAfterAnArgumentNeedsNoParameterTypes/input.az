@@ -1,0 +1,11 @@
+module sample
+
+import std.io
+
+func<T> twice(value: T, change: (T) -> T): T = change(change(value))
+
+func main() {
+    println(twice(1.5) { x -> x * 3.0 })
+    println(twice(4) { x -> x - 1 })
+    println(twice("a") { x -> x + "b" })
+}

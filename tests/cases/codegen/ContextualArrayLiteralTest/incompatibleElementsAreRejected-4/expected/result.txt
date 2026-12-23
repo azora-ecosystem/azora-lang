@@ -1,6 +1,0 @@
-failure
-errors:
-- line 1: cannot infer element type of empty sequence literal; provide Array<T> or another collection context
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:0-26
-  cannot infer element type of empty sequence literal; provide Array<T> or another collection context

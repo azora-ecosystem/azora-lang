@@ -1,0 +1,15 @@
+module sample
+
+import std.io
+import std.container.array
+import std.container.list
+func main() {
+    var a: ArrayList<Int> = .()
+    println("${a.size}")
+    var b: ArrayList<Int> = .()
+    b.add(1)
+    println("${b.size}")
+    var c: ArrayList<Int> = .(1, 2, 3)
+    c.add(4)
+    println("${c.size}")
+}

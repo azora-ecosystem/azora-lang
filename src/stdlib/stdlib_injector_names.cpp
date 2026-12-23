@@ -22,9 +22,11 @@ const char* builtinTypeDependency(const std::string& callee) {
     return nullptr;
 }
 
-/** Declarations a member access needs, keyed by the member's name (a variadic parameter is an `Array`). */
+/** Declarations a member access needs, keyed by the member's name (a variadic parameter is an `Array`,
+ * and a reflected type or parameter says how it is taken with an enum). */
 const char* builtinMemberDependency(const std::string& member) {
     if (member == "size" || member == "length" || member == "isEmpty" || member == "isNotEmpty") return "Array";
+    if (member == "mutability") return "ParamMutability";
     return nullptr;
 }
 
@@ -97,6 +99,10 @@ void StdlibInjector::collectNamesFromItem(const TopLevel& item, OrderedSet<std::
             std::vector<Annotation> all = f.annotations;
             for (const std::vector<Annotation>& a : f.variantAnnotations) all.insert(all.end(), a.begin(), a.end());
             collectNamesFromAnnotations(all, names);
+            for (const std::vector<TypeRef>& payload : f.variantPayloads) {
+                for (const TypeRef& type : payload) collectNamesFromTypeRef(type, names);
+            }
+            if (f.whereClause) collectNamesFromExpr(f.whereClause, names);
             return;
         }
         case TopLevelKind::Solo: {
@@ -167,7 +173,15 @@ void StdlibInjector::collectNamesFromItem(const TopLevel& item, OrderedSet<std::
         case TopLevelKind::DeepInlineBlock:
             for (const TopLevel& t : cast<TopLevelDeepInlineBlock>(item).body) collectNamesFromItem(t, names);
             return;
-        case TopLevelKind::Slot: collectNamesFromAnnotations(cast<TopLevelSlot>(item).annotations, names); return;
+        case TopLevelKind::Slot: {
+            const TopLevelSlot& slot = cast<TopLevelSlot>(item);
+            collectNamesFromAnnotations(slot.annotations, names);
+            for (const SlotVariant& variant : slot.variants) {
+                for (const TypeRef& payload : variant.payloadTypes) collectNamesFromTypeRef(payload, names);
+            }
+            if (slot.whereClause) collectNamesFromExpr(slot.whereClause, names);
+            return;
+        }
         case TopLevelKind::TypeAlias:
             collectNamesFromAnnotations(cast<TopLevelTypeAlias>(item).annotations, names);
             collectNamesFromTypeRef(cast<TopLevelTypeAlias>(item).type, names);
@@ -383,6 +397,7 @@ void StdlibInjector::collectNamesFromExpr(const Expr& expr, OrderedSet<std::stri
         case ExprKind::BoolLiteral: names.add("Bool"); return;
         case ExprKind::Identifier: {
             const std::string& name = cast<ExprIdentifier>(expr).name;
+            for (const TypeRef& t : cast<ExprIdentifier>(expr).ownerArgs) collectNamesFromType(t, names);
             const TopLevel* item = index().items.get(name);
             if (item && !is<TopLevelFunc>(*item)) names.add(name);
             // `Vec3f::zero` arrives as `Vec3f__zero`: the base is pulled in too,
@@ -423,10 +438,25 @@ void StdlibInjector::collectNamesFromExpr(const Expr& expr, OrderedSet<std::stri
             // The method may be a universal infix (`a to b`), a top-level function.
             names.add(call.name);
             for (const Expr& a : call.args) ex(a);
+            for (const TypeRef& t : call.typeArgs) collectNamesFromType(t, names);
             return;
         }
         case ExprKind::Binary: ex(cast<ExprBinary>(expr).left); ex(cast<ExprBinary>(expr).right); return;
         case ExprKind::Unary: ex(cast<ExprUnary>(expr).operand); return;
+        case ExprKind::IncDec: ex(cast<ExprIncDec>(expr).target); return;
+        case ExprKind::InCheck: ex(cast<ExprInCheck>(expr).value); ex(cast<ExprInCheck>(expr).collection); return;
+        case ExprKind::Slice: {
+            const ExprSlice& slice = cast<ExprSlice>(expr);
+            ex(slice.target);
+            for (const Expr& bound : {slice.start, slice.stop, slice.step}) {
+                if (bound) ex(bound);
+            }
+            return;
+        }
+        case ExprKind::SetLiteral: for (const Expr& e : cast<ExprSetLiteral>(expr).elements) ex(e); return;
+        case ExprKind::MapEntryArg: ex(cast<ExprMapEntryArg>(expr).key); ex(cast<ExprMapEntryArg>(expr).value); return;
+        case ExprKind::Seal: ex(cast<ExprSeal>(expr).value); return;
+        case ExprKind::InlineForArgs: ex(cast<ExprInlineForArgs>(expr).iterable); ex(cast<ExprInlineForArgs>(expr).body); return;
         case ExprKind::Grouping: ex(cast<ExprGrouping>(expr).expr); return;
         case ExprKind::SafeMember: {
             const ExprSafeMember& m = cast<ExprSafeMember>(expr);
@@ -550,6 +580,7 @@ void StdlibInjector::collectNamesFromTypeRef(const TypeRef& ref, OrderedSet<std:
         case TypeRefKind::Nullable: collectNamesFromTypeRef(cast<TypeRefNullable>(ref).inner, names); return;
         case TypeRefKind::Failable:
             collectNamesFromTypeRef(cast<TypeRefFailable>(ref).ok, names);
+            if (cast<TypeRefFailable>(ref).condition) collectNamesFromExpr(cast<TypeRefFailable>(ref).condition, names);
             for (const std::string& e : cast<TypeRefFailable>(ref).errSets) names.add(e);
             return;
         case TypeRefKind::Pointer: collectNamesFromTypeRef(cast<TypeRefPointer>(ref).inner, names); return;

@@ -1,4 +1,0 @@
-digest ast a83e6b7fc002e3d177ae3f591bcd4fb94aca43535af4e76801f3cd39c1e9cdd5
-digest analyzed a83e6b7fc002e3d177ae3f591bcd4fb94aca43535af4e76801f3cd39c1e9cdd5
-semantic:
-- warning: line 2: variable 'unread' in function 'main' is never used

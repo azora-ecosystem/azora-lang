@@ -1,9 +1,0 @@
-failure
-errors:
-- line 15: cannot pass 'box' as the receiver of 'grow' - the receiver borrows 'box' mutably, but the shared borrow 'r' of 'box' is still active from line 14; a mutable borrow must be exclusive for its lifetime
-- line 16: cannot pass 'box' as the receiver of 'oper+=' - the receiver borrows 'box' mutably, but the shared borrow 'r' of 'box' is still active from line 14; a mutable borrow must be exclusive for its lifetime
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:282-285
-  cannot pass 'box' as the receiver of 'grow' - the receiver borrows 'box' mutably, but the shared borrow 'r' of 'box' is still active from line 14; a mutable borrow must be exclusive for its lifetime
-- AZ-CMP-9000 ERROR BORROWING memory-main:297-300
-  cannot pass 'box' as the receiver of 'oper+=' - the receiver borrows 'box' mutably, but the shared borrow 'r' of 'box' is still active from line 14; a mutable borrow must be exclusive for its lifetime

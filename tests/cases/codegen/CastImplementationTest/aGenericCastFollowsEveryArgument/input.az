@@ -1,0 +1,39 @@
+module sample
+import std.io
+import std.reflection
+pack V<T, N: Int> where T is Number && N in 2..3 {
+    var x: T = 0
+    var y: T = 0
+    var z: T = 0 where N >= 3
+}
+impl V<T, N> {
+    func &.count(): Int {
+        var n = 0
+        inline for f in reflect<Self>.fields {
+            n += 1
+        }
+        return n
+    }
+}
+inline for Ty in [Int, Float] {
+    inline for N in 2..3 {
+        impl Cast<V<Ty, N>> for Ty {
+            prop &.castValue: V<Ty, N> = V<Ty, N>(self, self)
+        }
+    }
+}
+impl Cast<V<T, N>> for V<U, N> {
+    prop &.castValue: V<T, N> = .(
+        inline for f in reflect<V<U, N>>.fields {
+            self.${f.name} as T
+        }
+    )
+}
+func main() {
+    fin a = 3 as V<Int, 2>
+    println("${a.x} ${a.y} ${a.count()}")
+    fin b = V<Float, 3>(1.5, 2.5, 3.5) as V<Int, 3>
+    println("${b.x} ${b.y} ${b.z}")
+    fin c = b as V<Float, 3>
+    println("${c.x} ${c.y} ${c.z}")
+}

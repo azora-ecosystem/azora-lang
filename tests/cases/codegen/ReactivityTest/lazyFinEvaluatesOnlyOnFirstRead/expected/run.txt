@@ -1,8 +1,0 @@
-====== ir
-=== output
-before
-init
-42
-42
-
-

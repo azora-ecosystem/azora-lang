@@ -1,6 +1,0 @@
-failure
-errors:
-- manual implementation 'impl Serializable for UserId' requires a body; add '{ ... }' or request compiler generation with 'derive Serializable for UserId' at line 3
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:55-83
-  manual implementation 'impl Serializable for UserId' requires a body; add '{ ... }' or request compiler generation with 'derive Serializable for UserId' at line 3

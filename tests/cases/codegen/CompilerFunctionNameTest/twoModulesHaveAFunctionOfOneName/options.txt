@@ -1,0 +1,6 @@
+kind	compile
+library	app/web.az
+library	app/bits.az
+library	app/near.az
+run	ir
+run	optimized

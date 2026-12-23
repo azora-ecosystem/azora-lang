@@ -1,6 +1,0 @@
-failure
-errors:
-- line 11: 'nameOf<T>' needs the name of 'T', but generics are erased, so inside a generic function 'T' has none at run time - take what is looked up by name (such as the Storage<T>) as a parameter from a caller that names the type
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:191-192
-  'nameOf<T>' needs the name of 'T', but generics are erased, so inside a generic function 'T' has none at run time - take what is looked up by name (such as the Storage<T>) as a parameter from a caller that names the type

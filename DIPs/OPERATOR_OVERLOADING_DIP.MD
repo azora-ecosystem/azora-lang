@@ -402,7 +402,7 @@ parseComparison    <  <=  >  >=
 parseMembership    x in c         (2026-11-18: was at the `as`/`is` level)
 parseSpaceship     <=>            ← new
 parseInfix         a plus b
-parseShift         <<  >>
+parseShift         <<  >>  >>>    (`>>>` since 2026-12-22)
 parseRange         ..  ..<  >..
 parseAddition      +  -
 ```
@@ -1289,7 +1289,7 @@ would open ten `impl` blocks to say it. The families are:
 | spec                                            | operators                                                      | §    |
 |-------------------------------------------------|----------------------------------------------------------------|------|
 | `Arithmetic<Rhs = Self, Out = Self>`            | `+` `-` `*` `/` `%`, `+=` `-=` `*=` `/=` `%=`, unary `-`       | 12.4 |
-| `Bitwise<Rhs = Self, Shift = UInt, Out = Self>` | `&` `\|` `^` `<<` `>>`, `&=` `\|=` `^=` `<<=` `>>=`, unary `~` | 12.4 |
+| `Bitwise<Rhs = Self, Shift = UInt, Out = Self>` | `&` `\|` `^` `<<` `>>` `>>>`, `&=` `\|=` `^=` `<<=` `>>=` `>>>=`, unary `~` | 12.4 |
 | `Logical`                                       | unary `!`                                                      | 12.5 |
 | `PartialEqual<Rhs = Self>`                      | `==`                                                           | 6.1  |
 | `Equal`                                         | - marker, `requires PartialEqual<Self>`                        | 6.2  |
@@ -1419,22 +1419,20 @@ Unary `-` is **not** derived from binary `-`, and neither is derived from the
 other. `0 - x` is not negation for every type, and a type may negate without
 subtracting.
 
-### 12.5 Unary operators do not dispatch at all today
+### 12.5 Unary operators
 
-The §2.6 defect, and `Arithmetic`/`Bitwise`/`Logical` are what fix it.
+A type declares `-`, `+`, `!` and `~` as it declares any operator, without an
+operand:
 
-Three things do not exist:
+```azora
+impl Meters {
+    oper+ &.(): Meters = self
+    oper- &.(): Meters = .(-self.value)
+}
+```
 
-- **`oper!` is unwritable.** `parseOperatorName` has no `BANG` case, so logical negation cannot be overloaded even in
-  principle. One line adds it, and `Logical` is its home.
-- **Unary dispatch is missing.** `Expr.Unary` lowering maps the token straight
-  to an `IrUnaryOp` with no `lookupOperator` call, and
-  the resolver rejects any non-numeric `-` before that.
-  Both need the lookup the binary path has.
-- **`oper~` is listed but unreachable.** `operOverloadName` maps
-  `TILDE -> "oper~"`, but that
-  table is consulted only from `resolveBinaryType`. A declared `oper~` is dead
-  code today.
+`+x` of a number is the number; of a pack it is the pack's own `oper+`, and an
+error without one.
 
 Unary and binary declarations of the same symbol are told apart by operand
 count, which the existing overload suffix already handles

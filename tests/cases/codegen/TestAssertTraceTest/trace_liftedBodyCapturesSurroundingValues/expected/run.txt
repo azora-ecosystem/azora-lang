@@ -1,5 +1,0 @@
-====== ir
-=== output
-[INFO] compiler ready
-
-

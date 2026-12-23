@@ -1,6 +1,0 @@
-failure
-errors:
-- Expected variable name, got the keyword 'scope', which cannot be used as a name at line 2
-diagnostics:
-- AZ-CMP-9000 ERROR PARSER memory-main:22-27
-  Expected variable name, got the keyword 'scope', which cannot be used as a name at line 2

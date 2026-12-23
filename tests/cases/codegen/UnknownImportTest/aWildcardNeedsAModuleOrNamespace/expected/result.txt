@@ -1,9 +1,0 @@
-failure
-errors:
-- line 2: there is no module or namespace 'std.nothere' to import from
-- line 3: there is no module or namespace 'nowhere' to import from
-diagnostics:
-- AZ-CMP-9000 ERROR MODULE_LOADING memory-main:14-35
-  there is no module or namespace 'std.nothere' to import from
-- AZ-CMP-9000 ERROR MODULE_LOADING memory-main:43-50
-  there is no module or namespace 'nowhere' to import from

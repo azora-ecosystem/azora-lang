@@ -635,6 +635,35 @@ std::optional<std::string> IrGenerator::witnessParamOf(const Expr& expr) {
     return std::nullopt;
 }
 
+/** The type parameter whose values the array [expr] holds, when code here has a descriptor for it. */
+std::optional<std::string> IrGenerator::elementParamOf(const Expr& expr) {
+    TypeRef element = elementRefOf(declaredRefOf(expr));
+    const TypeRefNamed* ref = element ? as<TypeRefNamed>(element) : nullptr;
+    if (!ref || !ref->args.empty() || !witnessSources.contains(ref->name)) return std::nullopt;
+    return ref->name;
+}
+
+/** `__witness_clone_all(d, items)`: another array, of a clone of each value of [items] as the type descriptor [d] describes. */
+IrTopLevel IrGenerator::cloneAllDispatch() {
+    IrType number = IrTypes::intType();
+    IrType array = make(arena, IrTypeArray{IrTypes::any(), std::nullopt});
+    IrExpr copied = var("copied", array);
+    IrExpr at = var("at", number);
+    IrExpr slot = make(arena, IrExprIndex{copied, at, IrTypes::any()});
+    // Taken out first: what a slot held before belongs to [items].
+    IrExpr clone = call("__witness_clone", {var("__descriptor", number), call("__take", {slot}, IrTypes::any())}, IrTypes::any());
+    std::vector<IrStmt> each{
+        make(arena, IrStmtIndexAssign{copied, at, clone}),
+        make(arena, IrStmtAssignment{"at", make(arena, IrExprBinary{at, IrBinaryOp::ADD, make(arena, IrExprIntLiteral{1}), number})})};
+    IrExpr more = make(arena, IrExprBinary{at, IrBinaryOp::LT, make(arena, IrExprMember{copied, "size", number}), IrTypes::boolean()});
+    std::vector<IrStmt> body{make(arena, IrStmtVarDecl{"copied", array, call("__blockCopy", {var("__slot0", array)}, array)}),
+                             make(arena, IrStmtVarDecl{"at", number, make(arena, IrExprIntLiteral{0})}),
+                             make(arena, IrStmtWhile{more, std::move(each)}), make(arena, IrStmtReturn{copied})};
+    IrFunction function{"__witness_clone_all", {{"__descriptor", number}, {"__slot0", array}}, array, std::move(body)};
+    function.refParams.add(1);
+    return make(arena, IrTopLevelFunc{std::move(function)});
+}
+
 /**
  * Integer literal [expr] read as a value of the type parameter [ref] names, when
  * that parameter is bounded by `Number`: `return 1` gives a `Double` caller 1.0.
@@ -1035,6 +1064,7 @@ std::vector<IrTopLevel> IrGenerator::witnessDispatchPass() {
         m.name = "clone";
         return returning(make(arena, std::move(m)));
     }));
+    if (witnessDispatchers.contains("__witness_clone_all")) all.push_back(cloneAllDispatch());
     // -1, 0 or 1 from the type's own `<`, asked both ways.
     all.push_back(dispatch("__witness_compare", Witnesses::ORDER, 2, IrTypes::intType(), [&](const std::vector<Expr>& v) {
         std::vector<IrStmt> out;
@@ -1193,8 +1223,8 @@ IrType IrGenerator::strideOf(const IrType& type) {
 }
 
 /**
- * `==` and `hash` for each tuple and array type a program compares or hashes,
- * and `==` for each variant enum and optional type, that is not built yet. A
+ * `==` and `hash` for each tuple, array and optional type a program compares or
+ * hashes, and `==` for each variant enum, that is not built yet. A
  * helper's body may ask for another (a tuple of tuples), so this runs until
  * none is new.
  */
@@ -1292,6 +1322,16 @@ IrTopLevel IrGenerator::structuralFunction(const StructuralHelper& helper) {
         IrExpr acc = seed;
         for (size_t i = 0; i < t->elements.size(); i++) acc = mixed(acc, intAst((int64_t)i));
         body.push_back(make(arena, IrStmtReturn{acc}));
+    } else if (const IrTypeNullable* optional = irAs<IrTypeNullable>(type)) {
+        // An absent value hashes to 0.
+        IrExpr absent = make(arena, IrExprBinary{var(value, type), IrBinaryOp::EQ, var("__null", IrTypes::any()), IrTypes::boolean()});
+        body.push_back(make(arena, IrStmtIf{absent, {make(arena, IrStmtReturn{intLit(0, IrTypes::ulongType())})}, std::nullopt}));
+        std::string held = local("__held", optional->inner);
+        body.push_back(make(arena, IrStmtFinDecl{held, optional->inner, make(arena, IrExprNumCast{var(value, type), optional->inner})}));
+        ExprMember hash;
+        hash.target = ref("__held");
+        hash.name = "hash";
+        body.push_back(make(arena, IrStmtReturn{lowerExpr(make(arena, std::move(hash)))}));
     } else {
         std::string hash = local("__hash", IrTypes::ulongType(), true);
         std::string index = local("__index", IrTypes::intType(), true);

@@ -1,9 +1,0 @@
-enum Level {
-    Error
-    Info
-}
-
-pack Loud {}
-
-func main(): Unit {
-}

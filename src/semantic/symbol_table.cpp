@@ -63,6 +63,21 @@ void SymbolTable::defineFunctionAlias(const std::string& alias, FunctionSymbol s
     indexTails(alias);
 }
 
+void SymbolTable::nameStaticsOfAliases() {
+    std::vector<std::pair<std::string, FunctionSymbol>> named;
+    for (const auto& [alias, target] : aliases) {
+        const TypeRefNamed* type = as<TypeRefNamed>(target);
+        if (!type || !type->args.empty() || type->name == alias) continue;
+        std::string prefix = type->name + "__";
+        for (const auto& [name, function] : functions) {
+            if (startsWith(name, prefix) && !functions.contains(alias + name.substr(type->name.size()))) {
+                named.emplace_back(alias + name.substr(type->name.size()), *function);
+            }
+        }
+    }
+    for (auto& [name, function] : named) defineFunctionAlias(name, std::move(function));
+}
+
 const FunctionSymbol* SymbolTable::lookupTypeStatic(const std::string& owner, const std::string& name) const {
     std::string local = owner + "__" + name;
     if (const FunctionSymbol* direct = lookupFunction(local)) return direct;
@@ -75,6 +90,11 @@ const FunctionSymbol* SymbolTable::lookupFunction(const std::string& name) const
     return found ? found->get() : nullptr;
 }
 
+const FunctionSymbol* SymbolTable::staticProperty(const std::string& name) const {
+    const FunctionSymbol* found = lookupFunction(name);
+    return found && found->memberCallStyle == MemberCallStyle::PROPERTY && found->params.empty() ? found : nullptr;
+}
+
 std::optional<std::string> SymbolTable::inferredStaticValue(const std::string& owner, const std::string& name) const {
     if (scopes.empty()) return std::nullopt;
     const VariableScope& globals = scopes.front();
@@ -84,7 +104,8 @@ std::optional<std::string> SymbolTable::inferredStaticValue(const std::string& o
     for (const auto& [key, _] : globals) {
         if (endsWith(key, suffix)) return key;
     }
-    return std::nullopt;
+    std::optional<std::string> function = inferredStatic(owner, name);
+    return function && staticProperty(*function) ? function : std::nullopt;
 }
 
 std::optional<std::string> SymbolTable::inferredStatic(const std::string& owner, const std::string& name) const {
@@ -168,6 +189,11 @@ std::optional<std::string> SymbolTable::lookupMethod(const std::string& typeName
     const std::string* found = table->get(methodName);
     if (!found) return std::nullopt;
     return *found;
+}
+
+std::optional<std::string> SymbolTable::castMethod(const std::string& owner, const std::string& member, const std::string& target) const {
+    std::optional<std::string> found = lookupMethod(owner, member + "@" + target);
+    return found ? found : lookupMethod(owner, member);
 }
 
 std::vector<std::string> SymbolTable::methodOwners() const { return keysOf(methods); }
@@ -380,6 +406,12 @@ bool SymbolTable::conformsTo(const std::string& typeName, const std::string& con
     return false;
 }
 
+bool SymbolTable::extendsClone(const std::string& spec) const {
+    if (!lookupSpec(spec)) return false;
+    std::vector<std::string> all = specAndAncestors(spec);
+    return std::find(all.begin(), all.end(), "Clone") != all.end();
+}
+
 bool SymbolTable::isClonable(const IrType& type) const {
     switch (type.kind()) {
         case IrTypeKind::Array: return isClonable(irCast<IrTypeArray>(type).element);
@@ -449,6 +481,32 @@ ExprCall* SymbolTable::inferredConstructionCall(Arena& arena, const ExprInferred
 IrType SymbolTable::lookupLambdaType(const ExprLambda& lambda) const {
     auto found = lambdaTypes.find(lambda.site);
     return found == lambdaTypes.end() ? IrType{} : found->second;
+}
+
+void SymbolTable::defineInlineTarget(const ExprLambda& block, const std::string& owner, const std::string& name, const std::string& function) {
+    auto [known, added] = inlineTargets.emplace(block.site, InlineTarget{owner, name, function});
+    if (!added && known->second.function != function) known->second.shared = true;
+}
+
+const SymbolTable::InlineTarget* SymbolTable::lookupInlineTarget(const ExprLambda& block) const {
+    auto found = inlineTargets.find(block.site);
+    return found == inlineTargets.end() ? nullptr : &found->second;
+}
+
+const SymbolTable::BlockLeave* SymbolTable::lookupBlockLeave(const ExprLambda& block) const {
+    auto found = blockLeaves.find(block.site);
+    return found == blockLeaves.end() ? nullptr : &found->second;
+}
+
+std::optional<std::string> SymbolTable::throughTypeAlias(const std::string& name) const {
+    // From the end: a library type's name has separators of its own, its module's.
+    for (size_t at = name.rfind("__"); at != std::string::npos && at > 0; at = name.rfind("__", at - 1)) {
+        std::string owner = name.substr(0, at);
+        const TypeRef* alias = lookupAlias(owner);
+        const TypeRefNamed* target = alias ? as<TypeRefNamed>(*alias) : nullptr;
+        if (target && target->name != owner) return target->name + name.substr(at);
+    }
+    return std::nullopt;
 }
 
 IrType SymbolTable::lookupBranchSpec(const ExprIfExpr& choice) const {

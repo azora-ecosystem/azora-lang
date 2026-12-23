@@ -1,0 +1,15 @@
+import std.io::println
+import std.container.array
+
+pack Kit { var parts: Array<Int> = [1, 2] }
+
+func total(parts: Array<Int>&): Int {
+    var sum = 0
+    for i: Int in 0..<parts.size { sum += parts[i] }
+    return sum
+}
+
+func main() {
+    println(total(Kit().parts))
+    println(total(Kit([3, 4]).parts))
+}

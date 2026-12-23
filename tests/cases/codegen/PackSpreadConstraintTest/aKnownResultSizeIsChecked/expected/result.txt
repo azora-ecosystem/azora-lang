@@ -1,6 +1,0 @@
-failure
-errors:
-- line 3: 'count' does not satisfy its 'where' clause here: 'Types.size == 2': 3 vs 2
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:151-156
-  'count' does not satisfy its 'where' clause here: 'Types.size == 2': 3 vs 2

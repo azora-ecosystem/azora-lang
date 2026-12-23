@@ -1,6 +1,0 @@
-failure
-errors:
-- a spread in a collection literal at line 5 needs a builder, which collection literals do not have yet; build the collection explicitly
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:138-173
-  a spread in a collection literal at line 5 needs a builder, which collection literals do not have yet; build the collection explicitly

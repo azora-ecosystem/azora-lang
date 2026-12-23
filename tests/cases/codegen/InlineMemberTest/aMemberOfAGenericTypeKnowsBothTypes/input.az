@@ -1,0 +1,17 @@
+module sample
+
+import std.io
+
+pack Shelf<K> { var keys: Array<K> = [] }
+
+inline func<T> nameOf(): String = T.typeName
+
+impl Shelf<K> {
+    inline func<V> &.describe(value: V): String = "${nameOf<K>()} to ${nameOf<V>()}, ${self.keys.size}"
+}
+
+func main() {
+    var shelf = Shelf<Int>([4, 5])
+    println(shelf.describe("five"))
+    println(shelf.describe<Bool>(true))
+}

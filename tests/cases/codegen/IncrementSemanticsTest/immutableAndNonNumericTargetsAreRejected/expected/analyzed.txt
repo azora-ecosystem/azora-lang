@@ -1,9 +1,0 @@
-Program
-    FuncDecl(name=main, returnType=inferred)
-        body:
-            FinDecl(name=n, type=inferred)
-                init:
-                    IntLiteral(1)
-            ExprStmt
-                PostfixIncDec(op=PLUS_PLUS)
-                    Identifier(n)

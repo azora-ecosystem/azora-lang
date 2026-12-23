@@ -1,7 +1,0 @@
-failure
-errors:
-- line 3: undefined value 'std'
-diagnostics:
-- AZ-SYM-0001 ERROR SYMBOLS memory-main:40-43 "not found here"
-  undefined value 'std'
-  symbol std VALUE provider -

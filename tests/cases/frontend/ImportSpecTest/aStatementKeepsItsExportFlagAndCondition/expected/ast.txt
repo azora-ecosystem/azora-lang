@@ -1,2 +1,0 @@
-Program
-    UseImport(std.io::*)

@@ -1,0 +1,26 @@
+import std.io::println
+import std.container.array
+import std.container.list
+
+pack Box {
+    var n: Int = 0
+    var parts: Array<Int> = []
+}
+
+func numbered(n: Int): (Int, Box) = (n, Box(n))
+
+func read(pair: (Int, Box)): Int = pair.0
+
+func main() {
+    fin pair = numbered(1)
+    println(read(pair))
+    fin same = pair
+    let (n, box) = pair
+    println(n + box.n)
+    var rows: ArrayList<(Int, Box)> = .()
+    rows.add(pair)
+    fin many: Array<(Int, Box)> = [pair]
+    fin copied = (1, 2)
+    fin other = copied
+    println(other.0 + many.size)
+}

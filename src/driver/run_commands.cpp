@@ -369,6 +369,7 @@ int runFile(const std::vector<std::string>& args) {
     Arena arena;
     Compiler compiler(unit.libraries);
     compiler.targets = {false, false};  // interpreted
+    compiler.tests = false;
     CompileResult result = compiler.compile(arena, unit.source, true, false, parseDefines(args));
     if (!result.success) {
         for (const std::string& error : result.errors) printError(error);
@@ -449,7 +450,8 @@ int runTests(const std::vector<std::string>& args) {
             std::optional<std::vector<TestOutcome>> ran = runTestsViaLlvm(result.llvm, names, linkArgs);
             if (!ran) {
                 filesFailed++;
-                printOut("✗ " + file + " - cannot run natively (no clang, or the IR has no test symbols)");
+                const std::string* reason = result.backendErrors.get("llvm");
+                printOut("✗ " + file + " - cannot run natively: " + (reason ? *reason : "there is no clang, or the IR has no test symbols"));
                 continue;
             }
             results = std::move(*ran);

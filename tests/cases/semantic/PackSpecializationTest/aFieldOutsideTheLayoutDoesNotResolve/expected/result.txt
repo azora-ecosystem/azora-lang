@@ -1,6 +1,0 @@
-failure
-errors:
-- line 9: no member 'z' on pack __Vec_Int_2
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:233-234
-  no member 'z' on pack __Vec_Int_2

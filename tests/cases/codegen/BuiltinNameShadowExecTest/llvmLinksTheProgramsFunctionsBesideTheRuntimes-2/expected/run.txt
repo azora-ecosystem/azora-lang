@@ -1,8 +1,0 @@
-====== optimized
-=== output
-true
-false
-true
-163
-
-

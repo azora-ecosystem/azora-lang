@@ -1,8 +1,0 @@
-====== ir
-=== output
-z
-Color.Red
-Color.Green
-y
-
-

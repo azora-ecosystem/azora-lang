@@ -1,6 +1,0 @@
-failure
-errors:
-- line 3: 'count' does not satisfy its 'where' clause here: 'Head is Hash': Double does not implement Hash
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:138-143
-  'count' does not satisfy its 'where' clause here: 'Head is Hash': Double does not implement Hash

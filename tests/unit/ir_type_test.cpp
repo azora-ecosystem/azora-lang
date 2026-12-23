@@ -30,6 +30,10 @@ IrType resolved(const TypeRef& ref) { return IrTypes::resolve(arena, ref); }
 /** `Vec<Int, size>`, or `Vec<Int, N>` without one. */
 IrType vec(std::optional<int64_t> size) { return resolved(named("Vec", {named("Int"), size ? constant(*size) : named("N")})); }
 
+IrType optional(const IrType& inner) { return IrType(make(arena, IrTypeNullable{inner})); }
+
+IrType pair(const IrType& first, const IrType& second) { return IrType(make(arena, IrTypeTuple{{first, second}})); }
+
 }  // namespace
 
 TEST(constArgumentsTellTypesApart) {
@@ -60,4 +64,28 @@ TEST(nestedConstGenericsKeepTheirOwnIdentity) {
     const IrType inner3 = irCast<IrTypeNamed>(holder(3)).args.at(0);
     EXPECT(!irEquals(inner2, inner3));
     EXPECT_EQ("Vec<_, 2>", toString(inner2));
+}
+
+// What crosses an erased slot of eight bytes in a heap cell: an optional whose
+// null is no address, and a value wider than the slot.
+TEST(anOptionalWithoutANullAddressCrossesInACell) {
+    IrType flagged = optional(IrTypes::intType());
+    IrType address = optional(IrTypes::string());
+    EXPECT(IrTypes::optionalInCell(flagged));
+    EXPECT(!IrTypes::optionalInCell(address));
+    EXPECT(!IrTypes::optionalInCell(IrTypes::intType()));
+}
+
+// Two tuples share a layout where each part keeps a flag beside its slot in
+// both or in neither.
+TEST(tuplesShareALayoutPartByPart) {
+    IrType number = IrTypes::intType();
+    IrType flagged = optional(number);
+    IrType address = optional(IrTypes::string());
+    IrType erased = IrTypes::any();
+    EXPECT(IrTypes::sameTupleSlots(pair(number, number), pair(erased, erased)));
+    EXPECT(IrTypes::sameTupleSlots(pair(flagged, number), pair(optional(erased), erased)));
+    EXPECT(IrTypes::sameTupleSlots(pair(address, number), pair(erased, erased)));
+    EXPECT(!IrTypes::sameTupleSlots(pair(flagged, number), pair(erased, erased)));
+    EXPECT(!IrTypes::sameTupleSlots(pair(address, number), pair(optional(erased), erased)));
 }

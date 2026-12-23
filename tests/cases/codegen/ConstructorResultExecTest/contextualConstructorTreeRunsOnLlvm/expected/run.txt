@@ -1,8 +1,0 @@
-====== ir
-=== output
-1
-3
-plain value
-42
-
-

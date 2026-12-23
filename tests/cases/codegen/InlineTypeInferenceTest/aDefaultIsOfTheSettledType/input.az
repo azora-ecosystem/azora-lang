@@ -1,0 +1,13 @@
+module sample
+
+import std.io
+pack Rate { var perSecond: Int = 7 }
+pack Kept { var rates: Array<Int> = [] }
+func keep(kept: Kept!, rate: Rate&) scope kept.rates.add(rate.perSecond)
+impl Kept { inline func<R> !.start(value: R = .()) { keep(self, value) } }
+func main() {
+    var kept: Kept = .()
+    kept.start<Rate>()
+    kept.start(Rate(9))
+    println("${kept.rates[0]} ${kept.rates[1]}")
+}

@@ -183,6 +183,63 @@ bool isFloat(const IrType& type) {
 }
 bool isNumeric(const IrType& type) { return isInteger(type) || isFloat(type); }
 
+IrType optionalInner(const IrTypeNullable& type) {
+    IrType inner = type.inner;
+    while (const IrTypeNullable* nested = irAs<IrTypeNullable>(inner)) inner = nested->inner;
+    return inner;
+}
+
+bool hasNullNiche(const IrType& type) {
+    switch (type.kind()) {
+        case IrTypeKind::String:
+        case IrTypeKind::Array:
+        case IrTypeKind::Map:
+        case IrTypeKind::Set:
+        case IrTypeKind::Tuple:
+        case IrTypeKind::Function:
+        case IrTypeKind::Task:
+        case IrTypeKind::Variant:
+        case IrTypeKind::Pointer:
+        case IrTypeKind::Named:
+            return true;
+        default:
+            return false;
+    }
+}
+
+bool optionalInCell(const IrType& type) {
+    const IrTypeNullable* optional = irAs<IrTypeNullable>(type);
+    if (!optional) return false;
+    IrType inner = optionalInner(*optional);
+    return !hasNullNiche(inner) && !irIs<IrTypeAny>(inner);
+}
+
+bool crossesInCell(const IrType& type) {
+    const IrTypeInteger* integer = irAs<IrTypeInteger>(type);
+    return (integer && integer->bits > 64) || irIs<IrTypeQuad>(type) || irIs<IrTypeVector>(type) || optionalInCell(type);
+}
+
+bool sameTupleSlots(const IrType& held, const IrType& read) {
+    if (const IrTypeNullable* optional = irAs<IrTypeNullable>(held)) return sameTupleSlots(optional->inner, read);
+    if (const IrTypeNullable* optional = irAs<IrTypeNullable>(read)) return sameTupleSlots(held, optional->inner);
+    const IrTypeArray* heldArray = irAs<IrTypeArray>(held);
+    const IrTypeArray* readArray = irAs<IrTypeArray>(read);
+    if (heldArray && readArray) return sameTupleSlots(heldArray->element, readArray->element);
+    const IrTypeTuple* heldTuple = irAs<IrTypeTuple>(held);
+    const IrTypeTuple* readTuple = irAs<IrTypeTuple>(read);
+    if (!heldTuple || !readTuple || heldTuple->elements.size() != readTuple->elements.size()) return true;
+    auto flagged = [](const IrType& part) {
+        const IrTypeNullable* optional = irAs<IrTypeNullable>(part);
+        return optional && (irIs<IrTypeAny>(optionalInner(*optional)) || optionalInCell(part));
+    };
+    for (size_t i = 0; i < heldTuple->elements.size(); i++) {
+        const IrType& a = heldTuple->elements[i];
+        const IrType& b = readTuple->elements[i];
+        if (flagged(a) != flagged(b) || !sameTupleSlots(a, b)) return false;
+    }
+    return true;
+}
+
 IrType defaultInt() { return fromName(Literals::DEFAULT_INT); }
 IrType defaultFloat() { return fromName(Literals::DEFAULT_FLOAT); }
 

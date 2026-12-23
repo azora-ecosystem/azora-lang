@@ -1,6 +1,0 @@
-failure
-errors:
-- line 5: 'as? Key' finds a case by its 'Int' value, got 'String'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:42-45
-  'as? Key' finds a case by its 'Int' value, got 'String'

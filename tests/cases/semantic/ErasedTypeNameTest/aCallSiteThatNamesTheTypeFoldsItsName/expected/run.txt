@@ -1,5 +1,0 @@
-====== ir
-=== output
-Alpha Beta
-
-

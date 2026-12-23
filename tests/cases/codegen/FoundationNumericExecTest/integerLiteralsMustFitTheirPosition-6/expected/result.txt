@@ -1,6 +1,0 @@
-failure
-errors:
-- line 1: integer literal 9223372036854775808 does not fit Long
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:0-49
-  integer literal 9223372036854775808 does not fit Long

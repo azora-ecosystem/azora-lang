@@ -1,6 +1,0 @@
-failure
-errors:
-- line 2: unknown decorator '@Experiemntal' - did you mean '@Experimental'?
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:14-41
-  unknown decorator '@Experiemntal' - did you mean '@Experimental'?

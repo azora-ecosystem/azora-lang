@@ -1,9 +1,0 @@
-failure
-errors:
-- line 11: 'HashSet<(P, Int)>' does not satisfy its 'where' clause: 'T is Hash': (P, Int) does not implement Hash: P does not implement Hash
-- line 12: 'TreeSet<(Int, Int)>' does not satisfy its 'where' clause: 'T is Order': (Int, Int) does not implement Order
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:283-288
-  'HashSet<(P, Int)>' does not satisfy its 'where' clause: 'T is Hash': (P, Int) does not implement Hash: P does not implement Hash
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:315-320
-  'TreeSet<(Int, Int)>' does not satisfy its 'where' clause: 'T is Order': (Int, Int) does not implement Order

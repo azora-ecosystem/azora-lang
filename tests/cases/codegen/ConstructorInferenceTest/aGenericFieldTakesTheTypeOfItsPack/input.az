@@ -1,0 +1,46 @@
+module sample
+
+import std.io
+import std.container.array
+import std.container.list
+import std.container.map
+pack Box { var name: Array<Int> = [] }
+pack Bag<T> {
+    var all: ArrayList<T> = .()
+    var tag: Int = 0
+}
+impl Bag<U> {
+    ctor .(start: ArrayList<U>, tag: Int) {
+        self.all = take start
+        self.tag = tag
+    }
+    func !.fill(more: ArrayList<U>) { self.all = take more }
+}
+pack Pair<A, B> {
+    var first: ArrayList<A>
+    var second: ArrayList<B>
+}
+func<T> wrapped(x: T): Pair<T, Box> = .(.(take x), .(Box([1])))
+func<T> held(all: ArrayList<T>): Int = all.size
+func main() {
+    var a = Bag<Box>(.(Box([1]), Box([2])), 3)
+    println("${a.all.size}")
+    a.fill(.(Box([3])))
+    println("${a.all.size}")
+    var b: Bag<Box> = .(.(Box([1])), 4)
+    println("${b.all.size}")
+    var c: Pair<Box, Int> = .(.(Box([1])), .(1, 2))
+    println("${c.first.size + c.second.size}")
+    var d: Pair<Int, Box> = .(.(1), .(Box([1]), Box([2])))
+    println("${d.first.size + d.second.size}")
+    println("${held<Box>(.(Box([1])))} ${held<Int>(.(4, 5))}")
+    var e = wrapped<Box>(Box([7]))
+    println("${e.first.size} ${e.second.size}")
+    var f = wrapped<Int>(7)
+    println("${f.first.size} ${f.second.size}")
+    var g: HashMap<String, Pair<Box, Box>> = .()
+    g.put("x", .(.(Box([1])), .(Box([2]))))
+    println("${g.size}")
+    var h: Pair<Bag<Box>, Box> = .(.(.(.(Box([5])), 1)), .())
+    println("${h.first[0].all.size}")
+}

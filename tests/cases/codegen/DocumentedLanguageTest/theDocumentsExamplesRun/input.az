@@ -1,0 +1,71 @@
+module sample
+
+import std.io
+import std.container.array
+import std.reflection
+import std.traits::{Copy, Clone}
+
+// FUNCTIONS: static props, a loop among the arguments
+pack Vec3 derives (Copy, Clone) {
+    var x: Double = 0
+    var y: Double = 0
+    var z: Double = 0
+}
+impl Vec3 {
+    prop zero: Vec3 = .()
+    func from(values: Array<Double>&): Vec3 = .(inline for i in 0..<3 then values[i])
+}
+
+// GENERICS: a body that depends on the parameters, and code that computes with T
+pack Row<...T> {
+    inline for Ty in ...T with index {
+        inline "value$index: $Ty"
+    }
+}
+func<T> total(values: Array<T>&): T where T: Copy, T: Number {
+    var sum = values[0]
+    for i: Int in 1..<values.size then sum += values[i]
+    return sum
+}
+
+// CTCE
+inline func bits(count: Int): Int {
+    var all = 0
+    for i: Int in 0..<count then all |= 1 << i
+    return all
+}
+inline fin mask: Int = bits(5)
+
+// REFLECTION
+annot @Kept for (.Pack) {
+    fin folder: String = "plain"
+}
+@Kept(folder: "saves")
+pack Save { var at: Int = 0 }
+inline func<T> folderOf(): String = reflect<T>.annotMeta<Kept>.folder
+
+// CONTROL_FLOW
+func firstBig(xs: Array<Int>&, limit: Int): Int = for x in xs { if x > limit then break x } else -1
+func sizeOf(n: Int): String = when n {
+    0 -> "none"
+    1, 2 -> "few"
+    3 -> "three"
+    else -> "many"
+}
+
+// OWNERSHIP
+pack Crate { var label: String }
+func keep(all: Array<Crate>!, crate: Crate) { all.add(take crate) }
+
+func main() {
+    println("${Vec3::zero.x} ${Vec3::from([1.5, 2, 3]).z}")
+    fin row = Row<Int, String>(4, "four")
+    println("${row.value0} ${row.value1} ${total([1.5, 2.5])} ${total([2, 3, 4])}")
+    println("${mask} ${folderOf<Save>()}")
+    fin found = if mask > 3 then firstBig([1, 5, 9], 4) else 0
+    println("${found} ${firstBig([1], 4)} ${sizeOf(2)} ${sizeOf(3)} ${sizeOf(12)}")
+    var crates: Array<Crate> = [.("a"), .("b")]
+    var kept: Array<Crate> = []
+    for crate in crates then keep(kept, take crate)
+    println("${kept.size} ${kept[1].label}")
+}

@@ -90,12 +90,64 @@ implements `Step`; `by s` steps by `s`, which has the type the range steps by
 was. The step rules, the rows and the messages are RANGE_DIP §6's; ranges in a
 `where` clause and an `inline for` are still compile-time integer ranges.
 
+### An array is walked as it was when the loop began
+
+`for x in xs` goes over the elements `xs` has when the loop starts. The body may
+change an element (`xs[0] += x`), and any other array; a change of how many there
+are, or of which array it is, is refused where it is written - `add`, `insert`,
+`remove…`, `pop`, `clear`, `xs = …`, and an assignment to what holds the array:
+
+```azora
+for x in xs then xs.add(x)
+// cannot add to 'xs' inside the 'for' that walks it (line 1): the loop goes over
+// the elements it began with; walk it by position, or make the change after the loop
+```
+
+The last change before leaving the loop is fine, since nothing is walked after it:
+
+```azora
+for x in xs with i {
+    if x != wanted then continue
+    xs.removeAt(i)
+    break
+}
+```
+
+`for x in xs.clone()` walks a copy, and `for i: Int in 0..<xs.size` counts
+positions; both may change `xs` freely. What a called function changes is not
+seen here: the interpreter stops such a walk with an error of its own.
+
+### A loop used as a value
+
+A `for` with an `else` is a value: what the turn that finds it ends in, or the
+`else` when none does.
+
+```azora
+func firstOver(xs: Array<Int>&, limit: Int): Int = for x in xs { if x > limit then break x } else -1
+
+fin row = for i: Int in 0..<names.size { if names[i] == wanted then break i } else names.size
+```
+
+It runs where it is reached and only there: in a branch of an `if`, or after
+`&&` and `||`, it runs when that branch is taken.
+
+```azora
+fin at = if few then 0 else for i: Int in 0..<rows.size { if rows[i].free then break i } else rows.size
+```
+
+Where a value may be passed over in a way a loop cannot follow - the condition of
+a `while`, what follows `??`, `?=` or `catch` - the loop is refused, and the
+message says what to do: name what it finds first, or `return` it from a function.
+
+The `else` value is worked out before the loop begins, also when the loop goes
+on to find something: keep it cheap, and free of effects.
+
 ### 2.1 break / continue
 
 ```azora
 for n in 0..<10 {
-    if n % 2 != 0 { continue }
-    if n == 8 { break }
+    if n % 2 != 0 then continue
+    if n == 8 then break
 }
 ```
 
@@ -104,7 +156,7 @@ for n in 0..<10 {
 ```azora
 outer: for i in 0..<3 {
     for j in 0..<3 {
-        if i + j == 2 { break:outer }
+        if i + j == 2 then break:outer
     }
 }
 ```
@@ -121,6 +173,8 @@ when value {
 ```
 
 - Matches enum variants, variant cases (with destructuring), and value patterns.
+- A whole number written as a pattern takes the type of what is matched: `0 ->`
+  stands for a `Long`, a `UByte` or a `Double` as it does for an `Int`.
 - Multiple patterns per arm are comma-separated.
 - Exhaustive over a slot/enum, or ends with `else`.
 

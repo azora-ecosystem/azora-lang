@@ -1,4 +1,0 @@
-Program
-    Deco(name=A, fields=[], bindings=[X for [Pack]])
-    FuncDecl(name=main, returnType=inferred)
-        body:

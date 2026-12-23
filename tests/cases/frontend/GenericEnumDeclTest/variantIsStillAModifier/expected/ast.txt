@@ -1,1 +1,0 @@
-(Failure IllegalStateException "'variant' is a modifier: write 'variant enum Option' for a tagged union, or 'variant error Option' for one that can be thrown, at line 1")

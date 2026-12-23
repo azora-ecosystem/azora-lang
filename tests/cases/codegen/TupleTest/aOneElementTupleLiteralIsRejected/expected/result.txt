@@ -1,6 +1,0 @@
-failure
-errors:
-- a tuple has at least two elements, so '(x,)' is not a tuple value; write '(x)' or just 'x' at line 2
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:14-15
-  a tuple has at least two elements, so '(x,)' is not a tuple value; write '(x)' or just 'x' at line 2

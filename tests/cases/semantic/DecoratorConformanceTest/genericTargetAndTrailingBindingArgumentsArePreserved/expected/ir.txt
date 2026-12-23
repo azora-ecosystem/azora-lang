@@ -1,7 +1,0 @@
-pack Box {
-    value: Any
-    __drop_T: Int
-}
-
-func main(): Unit {
-}

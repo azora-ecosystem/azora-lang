@@ -1,9 +1,0 @@
-failure
-errors:
-- line 12: cannot pass 'a' to 'box' of 'change' - 'box' borrows 'a' mutably, but the shared borrow 'x' of 'a' is still active from line 9; a mutable borrow must be exclusive for its lifetime
-- line 13: cannot take 'a' while it is borrowed from line 9; the borrow would outlive the value
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:258-259
-  cannot pass 'a' to 'box' of 'change' - 'box' borrows 'a' mutably, but the shared borrow 'x' of 'a' is still active from line 9; a mutable borrow must be exclusive for its lifetime
-- AZ-CMP-9000 ERROR BORROWING memory-main:289-290
-  cannot take 'a' while it is borrowed from line 9; the borrow would outlive the value

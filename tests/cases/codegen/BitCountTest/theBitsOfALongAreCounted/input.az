@@ -1,0 +1,14 @@
+module sample
+
+import std.io
+import std.math
+
+func main() {
+    var word: Long = 1 << 40 | 4096 | 3
+    println("${trailingZeros(word)} ${leadingZeros(word)} ${bitCount(word)}")
+    println("${trailingZeros(0)} ${leadingZeros(0)} ${bitCount(0)} ${bitCount(-1)} ${leadingZeros(-1)}")
+    while word != 0 {
+        println(trailingZeros(word))
+        word &= word - 1
+    }
+}

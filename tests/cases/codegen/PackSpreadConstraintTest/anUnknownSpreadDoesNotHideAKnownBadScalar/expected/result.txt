@@ -1,6 +1,0 @@
-failure
-errors:
-- line 2: 'count' does not satisfy its 'where' clause here: 'Types is Hash': Double does not implement Hash
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:134-139
-  'count' does not satisfy its 'where' clause here: 'Types is Hash': Double does not implement Hash

@@ -1,6 +1,0 @@
-failure
-errors:
-- line 2: type mismatch in 'x': declared Double but initializer is Float
-diagnostics:
-- AZ-TYP-0001 ERROR TYPES memory-main:32-33
-  expected Double, found Float

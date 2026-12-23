@@ -1,0 +1,3 @@
+module m.other
+func only(): Int = 5
+func hidden(): Int = 6

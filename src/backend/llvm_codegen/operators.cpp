@@ -136,8 +136,20 @@ std::string LlvmCodegen::emitBinary(const IrExprBinary& expr) {
         std::string value = emitBinary(*narrowed);
         return coerceNumeric(value, computed, resultType);
     }
-    // Text that may be null compares by content when both sides hold some.
     bool equality = expr.op == IrBinaryOp::EQ || expr.op == IrBinaryOp::NEQ;
+    if (equality && isNullLiteral(expr.left) != isNullLiteral(expr.right)) {
+        const IrExpr& side = isNullLiteral(expr.right) ? expr.left : expr.right;
+        IrType sideType = typeOf(side);
+        // A constant an optional was given is read at its own type, which has no null; only an address can be one.
+        if (!mayBeNull(sideType) || irIs<IrTypeString>(sideType)) {
+            std::string value = emitExpr(side);
+            if (!mayBeNull(sideType)) return expr.op == IrBinaryOp::EQ ? "false" : "true";
+            std::string answer = nextTmp();
+            emit("  " + answer + " = icmp " + (expr.op == IrBinaryOp::EQ ? "eq" : "ne") + " i8* " + value + ", null");
+            return answer;
+        }
+    }
+    // Text that may be null compares by content when both sides hold some.
     if (equality && (isNullableText(leftType) || isNullableText(rightType)) && !isNullLiteral(expr.left) && !isNullLiteral(expr.right)) {
         std::string left = emitExpr(expr.left);
         std::string right = emitExpr(expr.right);
@@ -153,17 +165,20 @@ std::string LlvmCodegen::emitBinary(const IrExprBinary& expr) {
     // Short-circuit boolean && / || via control flow.
     if (irIs<IrTypeBool>(leftType) && (expr.op == IrBinaryOp::AND || expr.op == IrBinaryOp::OR)) return emitShortCircuit(expr);
 
-    // Mixed numeric operands are widened to a common type first.
+    // Mixed numeric operands are widened to a common type first; a shift is done at the left one's.
     bool bothNumeric = isNumericLike(leftType) && isNumericLike(rightType);
-    IrType opType = bothNumeric ? commonNumeric(leftType, rightType) : leftType;
+    bool shift = isShift(expr.op);
+    IrType opType = bothNumeric && !shift ? commonNumeric(leftType, rightType) : leftType;
     std::string llvmType = mapType(opType);
 
     std::string left = emitExpr(expr.left);
     if (bothNumeric) left = coerceNumeric(left, leftType, opType);
     std::string right = emitExpr(expr.right);
-    if (bothNumeric) right = coerceNumeric(right, rightType, opType);
+    // A count wider than what it shifts is checked before it is narrowed: 256 is no `Byte`'s 0.
+    IrType countType = shift && bothNumeric && integerBitWidth(rightType) > integerBitWidth(opType) ? rightType : opType;
+    if (bothNumeric) right = coerceNumeric(right, rightType, countType);
     bool guardedInteger = (IrTypes::isInteger(opType) || irIs<IrTypeChar>(opType)) &&
-                          (expr.op == IrBinaryOp::DIV || expr.op == IrBinaryOp::MOD || expr.op == IrBinaryOp::SHL || expr.op == IrBinaryOp::SHR);
+                          (expr.op == IrBinaryOp::DIV || expr.op == IrBinaryOp::MOD || shift);
     // A named result can be reserved before the guard's temporaries.
     std::string tmp = guardedInteger ? "%arithmetic." + str(labelCounter++) : nextTmp();
 
@@ -178,6 +193,7 @@ std::string LlvmCodegen::emitBinary(const IrExprBinary& expr) {
         bool u = isUnsigned(opType);
         const IrTypeInteger* integer = irAs<IrTypeInteger>(opType);
         int32_t width = integer ? integer->bits : irIs<IrTypeChar>(opType) ? 32 : 64;
+        // The right operand as the instruction takes it: a divisor made safe, a count narrowed.
         std::string divisor = right;
         std::optional<std::string> overflow;
         if (expr.op == IrBinaryOp::DIV || expr.op == IrBinaryOp::MOD) {
@@ -199,11 +215,12 @@ std::string LlvmCodegen::emitBinary(const IrExprBinary& expr) {
                 overflow = overflowing;
             }
         }
-        if (expr.op == IrBinaryOp::SHL || expr.op == IrBinaryOp::SHR) {
+        if (shift) {
             std::string invalid = nextTmp();
             // Unsigned comparison also rejects negative shift counts.
-            emit("  " + invalid + " = icmp uge " + llvmType + " " + right + ", " + str(width));
+            emit("  " + invalid + " = icmp uge " + mapType(countType) + " " + right + ", " + str(width));
             emitArithmeticFailure(invalid, "panic: integer shift count is outside the operand width");
+            if (!irEquals(countType, opType)) divisor = coerceNumeric(right, countType, opType);
         }
         std::string inst;
         switch (expr.op) {
@@ -223,6 +240,7 @@ std::string LlvmCodegen::emitBinary(const IrExprBinary& expr) {
         case IrBinaryOp::BIT_XOR: inst = "xor " + llvmType; break;
         case IrBinaryOp::SHL: inst = "shl " + llvmType; break;
         case IrBinaryOp::SHR: inst = (u ? "lshr " : "ashr ") + llvmType; break;
+        case IrBinaryOp::USHR: inst = "lshr " + llvmType; break;
         default: fail(std::string("Unsupported int op: ") + name(expr.op));
         }
         if (overflow) {
@@ -230,7 +248,7 @@ std::string LlvmCodegen::emitBinary(const IrExprBinary& expr) {
             emit("  " + raw + " = " + inst + " " + left + ", " + divisor);
             emit("  " + tmp + " = select i1 " + *overflow + ", " + llvmType + " " + (expr.op == IrBinaryOp::MOD ? "0" : left) + ", " + llvmType + " " + raw);
         } else {
-            emit("  " + tmp + " = " + inst + " " + left + ", " + right);
+            emit("  " + tmp + " = " + inst + " " + left + ", " + divisor);
         }
     } else if (IrTypes::isFloat(opType)) {
         std::string inst;

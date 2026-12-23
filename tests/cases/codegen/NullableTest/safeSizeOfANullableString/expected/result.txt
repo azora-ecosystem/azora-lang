@@ -1,6 +1,0 @@
-success
-wasm error:
-- WebAssembly cannot lower '?.' (safe member access) yet
-llvm error:
-- LLVM cannot lower '?.' (safe member access) yet
-digest ast 4d792675ee9312f698714a8755a8142d885bcef016bbc13642a2823d1d04e57e

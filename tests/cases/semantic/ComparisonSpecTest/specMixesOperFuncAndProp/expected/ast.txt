@@ -1,4 +1,0 @@
-Program
-    Spec(name=Container, methods=[index, size, empty])
-    FuncDecl(name=main, returnType=inferred)
-        body:

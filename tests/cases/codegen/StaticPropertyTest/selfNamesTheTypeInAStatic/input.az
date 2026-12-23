@@ -1,0 +1,18 @@
+module sample
+import std.io
+pack P {
+    var x: Int = 0
+    var y: Int = 0
+}
+impl P {
+    func make(a: Int): Self {
+        fin first: Self = .(a, a)
+        return Self(first.x, 1)
+    }
+    func twice(): Self {
+        return Self::make(8)
+    }
+}
+func main() {
+    println("${P::make(3).x} ${P::twice().x}")
+}

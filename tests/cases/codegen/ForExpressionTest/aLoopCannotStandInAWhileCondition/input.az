@@ -1,0 +1,8 @@
+module sample
+
+import std.io
+func main() {
+    var n = 0
+    while for i: Int in 0..<3 { if i + n == 3 then break false } else true { n++ }
+    println("${n}")
+}

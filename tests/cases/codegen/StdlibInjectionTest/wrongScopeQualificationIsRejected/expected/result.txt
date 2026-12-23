@@ -1,7 +1,0 @@
-failure
-errors:
-- line 4: undefined function 'math::abs'
-diagnostics:
-- AZ-SYM-0001 ERROR SYMBOLS memory-main:56-65 "not found here"
-  undefined function 'math::abs'
-  symbol math::abs FUNCTION provider -

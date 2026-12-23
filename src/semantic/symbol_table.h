@@ -117,6 +117,8 @@ struct SpecMethodSig {
     std::optional<ParamModifier> receiver;
     std::vector<std::string> typeParams;
     Expr whereClause;
+    /** The parameters written `x: T!`, counted without the receiver. */
+    OrderedSet<int32_t> exclusiveParams;
 };
 
 struct SpecSymbol {
@@ -168,13 +170,19 @@ struct SymbolTable {
     void defineFunction(FunctionSymbol symbol);
     /** An additional lookup name for [symbol], keeping its emitted name. */
     void defineFunctionAlias(const std::string& alias, FunctionSymbol symbol);
+    /** Lets the static functions of what a type alias names be called through the alias: `Place::at(3)`. */
+    void nameStaticsOfAliases();
     /** A member declared on [owner] as a type-scoped constant or function, whatever scope declares the type. */
     const FunctionSymbol* lookupTypeStatic(const std::string& owner, const std::string& name) const;
     const FunctionSymbol* lookupFunction(const std::string& name) const;
     /** The global a static value `Owner::name` is stored as, or none. */
+    /** The receiver-free property [name] denotes (`Vec3f::zero`), which is read without parentheses; null when it is none. */
+    const FunctionSymbol* staticProperty(const std::string& name) const;
     std::optional<std::string> inferredStaticValue(const std::string& owner, const std::string& name) const;
     std::optional<std::string> inferredStatic(const std::string& owner, const std::string& name) const;
     void markFunctionReactive(const std::string& name);
+    /** The generic functions called through copies made for the types of the calls (see TypeResolver::makeTypedCopies). */
+    OrderedSet<std::string> copiedFunctions;
     std::vector<std::string> allFunctionNames() const;
 
     // -- Structs, enums, error sets, slots ------------------------------------
@@ -196,6 +204,8 @@ struct SymbolTable {
     // -- Impl methods ------------------------------------------------------------
     void defineMethod(const std::string& typeName, const std::string& methodName, const std::string& funcName);
     std::optional<std::string> lookupMethod(const std::string& typeName, const std::string& methodName) const;
+    /** The conversion [owner] declares to [target] (`impl Cast<Fahrenheit> for Celsius`); [member] is `operas`, `operas?` or `operas*`. */
+    std::optional<std::string> castMethod(const std::string& owner, const std::string& member, const std::string& target) const;
     std::vector<std::string> methodOwners() const;
     /** A unary operator's member - the bare name only. */
     std::optional<std::string> lookupUnaryOperator(const std::string& typeName, const std::string& operName) const;
@@ -230,6 +240,8 @@ struct SymbolTable {
     bool conformsTo(const std::string& typeName, const std::string& contractName) const;
     /** Whether a value of [type] may be duplicated with the compiler-supplied `clone`. */
     bool isClonable(const IrType& type) const;
+    /** Whether [spec] is a spec that extends `Clone`. */
+    bool extendsClone(const std::string& spec) const;
     const std::vector<TraitConformance>& allConformances() const { return conformances; }
     std::vector<std::string> specNames() const;
     const SpecSymbol* lookupSpec(const std::string& name) const;
@@ -251,6 +263,26 @@ struct SymbolTable {
         lambdaCaptures[lambda.site] = captures;
     }
     OrderedMap<std::string, CaptureMode> lookupLambdaCaptures(const ExprLambda& lambda) const;
+    /** The member or function an `inline` block is given to: its type (empty for a free function), its name, and its symbol. */
+    struct InlineTarget {
+        std::string owner;
+        std::string name;
+        std::string function;
+        /** Whether copies of the block, one per instantiation, are given to different callees. */
+        bool shared = false;
+    };
+    /** Records the callee of the `inline` parameter [block] is given to. */
+    void defineInlineTarget(const ExprLambda& block, const std::string& owner, const std::string& name, const std::string& function);
+    const InlineTarget* lookupInlineTarget(const ExprLambda& block) const;
+    bool hasInlineTargets() const { return !inlineTargets.empty(); }
+    /** A `break` or `continue` ([word]) that leaves an `inline` block, and the line it is on. */
+    struct BlockLeave {
+        std::string word;
+        int32_t line = 0;
+    };
+    void defineBlockLeave(uint64_t block, const std::string& word, int32_t line) { blockLeaves.emplace(block, BlockLeave{word, line}); }
+    const BlockLeave* lookupBlockLeave(const ExprLambda& block) const;
+    bool hasBlockLeaves() const { return !blockLeaves.empty(); }
     /** The spec an `if` whose branches are different packs is, each branch seen as it. */
     void defineBranchSpec(const ExprIfExpr& choice, const IrType& spec) { branchSpecs[&choice] = spec; }
     IrType lookupBranchSpec(const ExprIfExpr& choice) const;
@@ -258,6 +290,8 @@ struct SymbolTable {
     // -- Type aliases ------------------------------------------------------------------
     void defineAlias(const std::string& name, const TypeRef& type) { aliases.set(name, type); }
     const TypeRef* lookupAlias(const std::string& name) const { return aliases.get(name); }
+    /** `Alias__member` under the type the alias names, or none. */
+    std::optional<std::string> throughTypeAlias(const std::string& name) const;
 
     // -- Local variable scopes -------------------------------------------------------
     void pushScope() { scopes.emplace_back(); }
@@ -297,6 +331,8 @@ struct SymbolTable {
     std::vector<TraitConformance> conformances;
     std::unordered_map<uint64_t, IrType> lambdaTypes;
     std::unordered_map<uint64_t, OrderedMap<std::string, CaptureMode>> lambdaCaptures;
+    std::unordered_map<uint64_t, InlineTarget> inlineTargets;
+    std::unordered_map<uint64_t, BlockLeave> blockLeaves;
     std::unordered_map<const ExprIfExpr*, IrType> branchSpecs;
     OrderedMap<std::string, std::shared_ptr<SlotVariants>> slots;
     /** Import aliases: alias name -> real (mangled) name. */

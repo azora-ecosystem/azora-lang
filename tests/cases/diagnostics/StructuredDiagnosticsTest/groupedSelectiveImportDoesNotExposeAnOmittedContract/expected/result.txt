@@ -1,7 +1,0 @@
-diagnostics:
-- AZ-SYM-0001 ERROR SYMBOLS char:90-102 "not imported here"
-  undefined spec or decorator 'PartialEqual' - 'PartialEqual' is provided by 'std.traits': add 'import std.traits::PartialEqual'
-  symbol PartialEqual SPEC_OR_DECORATOR provider std.traits
-  fix import-std.traits-PartialEqual QUICK_FIX MACHINE_APPLICABLE preferred - Import 'PartialEqual' from 'std.traits'
-  edit char char:24-63 "import std.traits::{Order, Hash, Equal, PartialEqual}" expects "import std.traits::{Order, Hash, Equal}" version 4
-program false

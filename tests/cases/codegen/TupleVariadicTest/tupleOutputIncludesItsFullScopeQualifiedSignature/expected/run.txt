@@ -1,5 +1,0 @@
-====== ir
-=== output
-Tuple<Int, Int>(3, 2)
-
-

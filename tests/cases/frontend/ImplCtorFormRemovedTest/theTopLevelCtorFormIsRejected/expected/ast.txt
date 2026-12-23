@@ -1,1 +1,0 @@
-(Failure IllegalStateException "'impl ctor(…) for T' was removed at line 1: write 'ctor .(…)' inside 'impl T { … }'")

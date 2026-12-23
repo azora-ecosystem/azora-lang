@@ -459,6 +459,7 @@ struct Collector {
                 symbol.isTask = func.isTask;
                 symbol.isUnsafe = func.isUnsafe;
                 symbol.visibility = func.visibility;
+                symbol.memberCallStyle = func.memberCallStyle;
                 symbol.exclusiveParams = indicesWith(func.params, ParamModifier::EXCLUSIVE);
                 symbol.sharedParams = indicesWith(func.params, ParamModifier::SHARED);
                 symbol.returnedParams = returned(func.params, 0);
@@ -679,6 +680,7 @@ struct Collector {
         }
 
         validateImplContracts(errors, secondSteps);
+        table.nameStaticsOfAliases();
 
         deriveOwnershipCapabilities();
         for (const std::string& e : checkSpecRequirements()) errors.push_back(e);
@@ -716,9 +718,7 @@ struct Collector {
                 // A method may introduce type parameters of its own.
                 TypeParams tpSet = implTypeParams;
                 for (const std::string& p : method.typeParams) tpSet.add(p);
-                std::string mangled = method.name == "ctor"
-                                          ? ctorSymbol(item.typeName, (int)method.params.size() - method.contextualParams, method.isRepeated, overloadedCtors)
-                                          : mangleMethodSymbol(item.typeName + "_" + method.name);
+                std::string mangled = memberSymbol(item.typeName, method, overloadedCtors);
                 guarded(method.line, errors, [&] { registerMember(item, method, mangled, tpSet, structType, errors); });
             }
         }
@@ -890,6 +890,8 @@ struct Collector {
                 if (m.declaresReceiver) sig.receiver = m.receiverModifier;
                 sig.typeParams = m.typeParams;
                 sig.whereClause = m.whereClause;
+                sig.exclusiveParams = indicesWith(m.params, ParamModifier::EXCLUSIVE);
+                for (int32_t i : returned(m.params, 0)) sig.exclusiveParams.add(i);
                 ownMethodSigs.set(m.name, std::move(sig));
             }
             // Spec inheritance: only own members plus the parent names.

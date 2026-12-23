@@ -1,8 +1,0 @@
-====== ir
-=== output
-hi
-bye
-2.5
-indexed
-
-

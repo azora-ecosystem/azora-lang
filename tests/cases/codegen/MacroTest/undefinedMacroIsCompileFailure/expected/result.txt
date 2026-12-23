@@ -1,6 +1,0 @@
-failure
-errors:
-- macro 'nope' is not defined at line 2
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:27-31
-  macro 'nope' is not defined at line 2

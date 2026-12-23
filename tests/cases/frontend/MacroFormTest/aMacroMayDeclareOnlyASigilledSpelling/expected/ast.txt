@@ -1,2 +1,0 @@
-Program
-    Meta(name=vec!, arms=1)

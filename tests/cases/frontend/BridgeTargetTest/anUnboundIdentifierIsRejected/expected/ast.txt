@@ -1,1 +1,0 @@
-(Failure IllegalStateException "'Whatever' is not a bridge target at line 1 - write '.Whatever' for the Target member, 'Target.Whatever' in full, or bind it first with 'inline fin Whatever = Target.<Variant>'")

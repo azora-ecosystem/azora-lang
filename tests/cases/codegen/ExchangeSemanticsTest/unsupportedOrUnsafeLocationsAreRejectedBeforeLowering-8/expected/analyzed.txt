@@ -1,8 +1,0 @@
-Program
-    FuncDecl(name=exchange, returnType=inferred)
-        Param(name=a, type=Int)
-        Param(name=b, type=Int)
-        body:
-            Exchange
-                Identifier(a)
-                Identifier(b)

@@ -1,9 +1,0 @@
-failure
-errors:
-- line 3: undefined function 'abs' - 'abs' is provided by 'std.math': add 'import std.math::abs'
-diagnostics:
-- AZ-SYM-0001 ERROR SYMBOLS memory-main:40-43 "not imported here"
-  undefined function 'abs' - 'abs' is provided by 'std.math': add 'import std.math::abs'
-  symbol abs FUNCTION provider std.math
-  fix import-std.math-abs QUICK_FIX MACHINE_APPLICABLE preferred - Import 'abs' from 'std.math'
-  edit memory-main memory-main:14-14 "import std.math::abs\n" expects "" version -

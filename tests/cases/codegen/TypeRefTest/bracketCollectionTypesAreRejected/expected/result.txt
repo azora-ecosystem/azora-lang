@@ -1,6 +1,0 @@
-failure
-errors:
-- Array type syntax '[Int]' is not valid; use 'Array<Int>' at line 1
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:0-39
-  Array type syntax '[Int]' is not valid; use 'Array<Int>' at line 1

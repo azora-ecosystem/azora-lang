@@ -1,6 +1,0 @@
-failure
-errors:
-- manual implementation 'impl Marker for P' requires a body; add '{ ... }' or request compiler generation with 'derive Marker for P' at line 3
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:19-36
-  manual implementation 'impl Marker for P' requires a body; add '{ ... }' or request compiler generation with 'derive Marker for P' at line 3

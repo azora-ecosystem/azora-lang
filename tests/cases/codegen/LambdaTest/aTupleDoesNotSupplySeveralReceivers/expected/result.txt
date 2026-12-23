@@ -1,6 +1,0 @@
-failure
-errors:
-- line 4: no method 'add' on (Left, Right)
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:163-166
-  no method 'add' on (Left, Right)

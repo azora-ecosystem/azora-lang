@@ -1,0 +1,54 @@
+module sample
+
+import std.io
+import std.container.array
+import std.traits::{Copy, Clone}
+
+// OPERATORS, CASTS
+pack Meters derives (Copy, Clone) { var value: Double = 0 }
+pack Feet derives (Copy, Clone) { var value: Double = 0 }
+impl Meters {
+    oper +&.(): Meters = self
+    oper -&.(): Meters = .(-self.value)
+}
+impl Cast<Feet> for Meters { func&.cast(): Feet = .(self.value * 3.28084) }
+
+// SPECS: a default that belongs to the type, and one that does nothing
+spec Shape {
+    func name(): String
+    func title(): String = "a ${Self::name()}"
+    func !.reset() {}
+}
+pack Disc { var radius: Double = 1 }
+impl Shape for Disc { func name(): String = "disc" }
+
+// INLINE: a member of a generic pack, and a function that lends
+pack Pool<T> { var items: Array<T> }
+impl Pool<T> {
+    inline func !.at(index: Int): T! = self.items[index]
+}
+
+// REAL ARITHMETIC OVER WHOLE NUMBERS, OPTIONALS IN A LITERAL
+func half(count: Int): Double = count * 0.5
+
+// TUPLES TAKEN APART, WRITING THROUGH A BORROW
+pack Name { var text: String }
+func both(): (Name, Name) = (.("left"), .("right"))
+func rename(name: Name!) { name = .("renamed") }
+
+func main() {
+    fin height: Meters = .(2)
+    println("${(+height).value} ${(-height).value} ${(height as Feet).value}")
+    println(Disc::title())
+    var pool: Pool<Name> = .([.("a"), .("b")])
+    pool.at(1).text = "changed"
+    println("${pool.items[1].text} ${half(3)}")
+    fin maybe: Array<Int?> = [1, null, 3]
+    println("${maybe.size} ${maybe[1] == null}")
+    fin (left, right) = both()
+    var kept = take left
+    rename(kept!)
+    println("${kept.text} ${right.text}")
+    fin flags = -1 >>> 28
+    println("${flags} ${-1 >> 28}")
+}

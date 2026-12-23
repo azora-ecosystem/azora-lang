@@ -1,4 +1,0 @@
-Program
-    Pack(name=Pair, fields=[first: Int])
-    FuncDecl(name=main, returnType=inferred)
-        body:

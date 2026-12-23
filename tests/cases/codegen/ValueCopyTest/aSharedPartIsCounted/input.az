@@ -1,0 +1,14 @@
+module sample
+
+import std.io
+import std.memory.shared
+import std.container.array
+pack Node {
+    var name: String = ""
+    var data: Shared<Int>
+}
+func main() {
+    var a: Node = .("a", sharedOf(5))
+    var b = a.clone()
+    println("${a.data.refCount} ${b.data.refCount}")
+}

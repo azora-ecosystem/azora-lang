@@ -13,8 +13,9 @@
 #
 # Two more ways are named only in a ways.txt: `leaks` links the program natively
 # and runs it under macOS's leak checker, which must find every allocation freed
-# at exit; and under `wasm` a program may import `heapPages(): Int`, its
-# memory's size in 64 KiB pages, to show the heap stays put.
+# at exit - each of them the C library's own, so that the checker sees it; and
+# under `wasm` a program may import `heapPages(): Int`, its memory's size in
+# 64 KiB pages, to show the heap stays put.
 #
 # A program's own foreign functions are in its foreign.c, linked natively, and
 # its foreign.js, `(memory) => ({ name: function, … })` with memory() the
@@ -91,7 +92,7 @@ for program in "$@"; do
                 : > "$work/report"
                 "$azora" compile llvm "$source" -o "$work/program.ll" 2> "$work/stderr" \
                     && clang -w -O1 "$work/program.ll" ${c:+"$c"} -o "$work/program" 2>> "$work/stderr" \
-                    && (exec leaks --atExit -- "$work/program" "$@") > "$work/report" 2> "$work/stderr"
+                    && (AZORA_ALLOCATOR=system exec leaks --atExit -- "$work/program" "$@") > "$work/report" 2> "$work/stderr"
                 status=$?
                 awk '/^Process: /{exit} {print}' "$work/report" > "$work/stdout"
                 { grep -E '^Process [0-9]+: [0-9]+ leaks? for' "$work/report"; cat "$work/stderr"; } > "$work/why"

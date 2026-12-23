@@ -1,1 +1,0 @@
-(Failure IllegalStateException "'impl dtor(…) for T' was removed at line 1: write 'dtor .()' inside 'impl T { … }'")

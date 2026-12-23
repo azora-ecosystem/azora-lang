@@ -1,6 +1,0 @@
-failure
-errors:
-- union 'Nothing' must declare at least one member at line 1
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:13-20
-  union 'Nothing' must declare at least one member at line 1

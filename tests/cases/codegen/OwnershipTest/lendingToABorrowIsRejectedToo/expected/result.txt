@@ -1,6 +1,0 @@
-failure
-errors:
-- line 7: cannot lend 'h' to parameter 'v' of 'look' - the parameter borrows, so it never takes ownership and the value would be given away for nothing; write 'h.&' to borrow it for the call
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:236-237
-  cannot lend 'h' to parameter 'v' of 'look' - the parameter borrows, so it never takes ownership and the value would be given away for nothing; write 'h.&' to borrow it for the call

@@ -1,9 +1,0 @@
-Program
-    FuncDecl(name=main, returnType=inferred)
-        body:
-            For(var=i)
-                iterable:
-                    Range(>..)
-                        IntLiteral(0)
-                        IntLiteral(0)
-                body:

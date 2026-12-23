@@ -1,6 +1,0 @@
-failure
-errors:
-- line 8: 'h' is moved inside a loop, so the next iteration would use a value that is gone; move it after the loop, or create an independent value with 'h.clone()'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:273-274
-  'h' is moved inside a loop, so the next iteration would use a value that is gone; move it after the loop, or create an independent value with 'h.clone()'

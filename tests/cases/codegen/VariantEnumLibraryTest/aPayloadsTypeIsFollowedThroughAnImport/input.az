@@ -1,0 +1,12 @@
+module sample
+
+import std.io
+import pkg.base
+import pkg.use
+
+func main() {
+    var plan: Plan = .()
+    println(plan.wait())
+    plan.pace = .Every(seconds(2))
+    println(plan.wait())
+}

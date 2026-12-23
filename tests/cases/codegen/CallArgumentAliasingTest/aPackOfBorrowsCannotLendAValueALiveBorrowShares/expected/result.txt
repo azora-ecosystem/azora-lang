@@ -1,6 +1,0 @@
-failure
-errors:
-- line 11: cannot pass 'box' to 'target' of 'Stage' - 'target' borrows 'box' mutably, but the shared borrow 'r' of 'box' is still active from line 10; a mutable borrow must be exclusive for its lifetime
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:203-206
-  cannot pass 'box' to 'target' of 'Stage' - 'target' borrows 'box' mutably, but the shared borrow 'r' of 'box' is still active from line 10; a mutable borrow must be exclusive for its lifetime

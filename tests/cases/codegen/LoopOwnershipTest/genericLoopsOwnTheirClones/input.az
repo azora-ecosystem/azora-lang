@@ -1,0 +1,46 @@
+module sample
+
+import std.io
+import std.container.array
+import std.container.list
+import std.traits::Clone
+pack Box derives Clone { var parts: Array<Int> = [] }
+pack Bag<T> { var items: Array<T> = [] }
+impl Bag<T> {
+    func !.put(item: T) { self.items.add(take item) }
+    func &.all(): Array<T> where T: Clone = self.items.clone()
+    func &.count(): Int where T: Clone {
+        var n = 0
+        for each in self.items.clone() then n++
+        for each in self.all() then n++
+        return n
+    }
+    func &.listed(): ArrayList<T> where T: Clone {
+        var list: ArrayList<T> = .()
+        for each in self.all() then list.add(each.clone())
+        for each in self.items then list.add(each.clone())
+        return list
+    }
+}
+func<T> howMany(items: Array<T>&): Int where T: Clone {
+    var n = 0
+    for each in items.clone() with i then n += i
+    return n
+}
+func texts(): Array<String> = ["ab" + "c", "d"]
+func main() {
+    var bag: Bag<Box> = .()
+    bag.put(Box([1, 2]))
+    bag.put(Box([3]))
+    var sum = bag.count() + howMany(bag.items)
+    for each in bag.all() then sum += each.parts.size
+    for each in bag.listed() then sum += each.parts.size
+    for each in toChars("abc") then if each == 'b' then sum++
+    for each in texts() then print(each)
+    for each in [Box([1]), Box([2])] then sum += each.parts[0]
+    println(" ${sum} ${bag.items.size} ${bag.items[0].parts[1]}")
+    var words: Bag<String> = .()
+    words.put("a")
+    for each in words.all() then print(each)
+    println(" ${words.count()} ${howMany(words.items)}")
+}

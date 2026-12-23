@@ -1,0 +1,18 @@
+module sample
+
+import std.io
+
+pack Point {
+    var x: Int
+    var y: Int
+}
+
+pack Store<T> { var values: Array<T> }
+
+func<T> put(store: Store<T>!, value: T) scope store.values.add(take value)
+
+func main() {
+    var store = Store<Point>([])
+    put(store, .(1, 2))
+    println(store.values[0].y)
+}

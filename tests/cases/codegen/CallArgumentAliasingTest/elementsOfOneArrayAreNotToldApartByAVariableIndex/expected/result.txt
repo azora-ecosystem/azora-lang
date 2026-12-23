@@ -1,6 +1,0 @@
-failure
-errors:
-- line 8: cannot pass 'values[i]' to 'target' and 'values[j]' to 'amount' of 'addTo' in one call - 'target' borrows 'values[i]' mutably, and a mutable borrow must be exclusive for its lifetime; pass one of them a value of its own
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:141-147
-  cannot pass 'values[i]' to 'target' and 'values[j]' to 'amount' of 'addTo' in one call - 'target' borrows 'values[i]' mutably, and a mutable borrow must be exclusive for its lifetime; pass one of them a value of its own

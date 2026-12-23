@@ -1,0 +1,18 @@
+module sample
+
+import std.io
+
+pack Loud { var id: Int = 0 }
+impl Loud { dtor .() { println("gone ${self.id}") } }
+func loud(n: Int): Loud = .(n)
+func look(l: Loud&): Int = l.id
+func keep(l: Loud): Int = l.id
+
+func main() {
+    println("look ${look(loud(1))}")
+    println("keep ${keep(loud(2))}")
+    println("read ${loud(3).id}")
+    loud(4)
+    fin l = loud(5)
+    println("bound ${l.id}")
+}

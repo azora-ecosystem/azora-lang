@@ -1,6 +1,0 @@
-failure
-errors:
-- line 2: 'count' does not satisfy its 'where' clause here: 'Tail.size == 2': 1 vs 2
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:114-119
-  'count' does not satisfy its 'where' clause here: 'Tail.size == 2': 1 vs 2

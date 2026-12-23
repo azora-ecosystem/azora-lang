@@ -1,6 +1,0 @@
-failure
-errors:
-- line 5: unknown spec or decorator 'NonExistent'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:45-56
-  unknown spec or decorator 'NonExistent'

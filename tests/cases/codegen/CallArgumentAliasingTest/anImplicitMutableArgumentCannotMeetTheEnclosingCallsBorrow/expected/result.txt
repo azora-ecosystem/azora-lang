@@ -1,6 +1,0 @@
-failure
-errors:
-- line 10: cannot pass 'box' to 'target' of 'bumped' - 'target' borrows 'box' mutably, but a shared borrow of 'box' is still active from line 10; a mutable borrow must be exclusive for its lifetime
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:242-245
-  cannot pass 'box' to 'target' of 'bumped' - 'target' borrows 'box' mutably, but a shared borrow of 'box' is still active from line 10; a mutable borrow must be exclusive for its lifetime

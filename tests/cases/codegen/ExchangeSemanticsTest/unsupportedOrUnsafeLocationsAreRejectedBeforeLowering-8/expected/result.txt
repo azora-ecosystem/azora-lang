@@ -1,5 +1,0 @@
-digest ast c5371e5def184538c16810dbbac85361b1feff5614f3594dd96b8176166b02c2
-digest analyzed c5371e5def184538c16810dbbac85361b1feff5614f3594dd96b8176166b02c2
-semantic:
-- line 1: exchanging a borrowed binding requires address-preserving borrow lowering
-- line 1: exchanging a borrowed binding requires address-preserving borrow lowering

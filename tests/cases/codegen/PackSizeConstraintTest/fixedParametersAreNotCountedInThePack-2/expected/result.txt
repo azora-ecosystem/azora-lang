@@ -1,6 +1,0 @@
-failure
-errors:
-- variadic pack 'Bundle' does not satisfy its 'where' clause: 'Tail.size == 2': 1 vs 2
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:5-11
-  variadic pack 'Bundle' does not satisfy its 'where' clause: 'Tail.size == 2': 1 vs 2

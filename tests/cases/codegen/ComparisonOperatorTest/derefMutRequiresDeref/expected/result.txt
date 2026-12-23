@@ -1,6 +1,0 @@
-failure
-errors:
-- line 3: 'Box' cannot implement 'DerefMut' until it also implements 'Deref'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:69-72
-  'Box' cannot implement 'DerefMut' until it also implements 'Deref'

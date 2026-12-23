@@ -1,0 +1,20 @@
+module sample
+
+import std.io
+import std.container.array
+func said(what: String, answer: Bool): Bool {
+    println(what)
+    return answer
+}
+func choose(few: Bool): Int {
+    fin first = if few then 7
+    else for i: Int in 0..<3 { if said("look ${i}", i == 1) then break i } else 9
+    return first
+}
+func either(few: Bool): Bool = few || for i: Int in 0..<2 { if said("or ${i}", i == 1) then break true } else false
+func main() {
+    println("${choose(true)}")
+    println("${choose(false)}")
+    println("${either(true)}")
+    println("${either(false)}")
+}

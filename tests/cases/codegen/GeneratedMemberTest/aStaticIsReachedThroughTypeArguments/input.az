@@ -1,0 +1,28 @@
+module sample
+import std.io
+import std.reflection
+pack P<T, N: Int> where T is Number && N in 2..3 {
+    var x: T = 0
+    var y: T = 0
+    var z: T = 0 where N >= 3
+}
+impl P<T, N> {
+    ctor .(all: T)
+    scope inline for f in reflect<Self>.fields then self.${f.name} = all
+    prop one: P<T, N> = .(1 as T)
+    fin two = P<T, N>(2 as T)
+    func three(): P<T, N> = .(3 as T)
+}
+typealias P3 = P<Float, 3>
+func main() {
+    fin a = P3::one
+    println("${a.x}")
+    fin b = P<Float, 3>::one
+    println("${b.x}")
+    fin c = P<Float, 3>::three()
+    println("${c.x}")
+    fin d = P3::two
+    println("${d.x}")
+    fin e = P<Float, 3>::two
+    println("${e.x}")
+}

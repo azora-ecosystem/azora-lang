@@ -1,6 +1,0 @@
-failure
-errors:
-- line 3: return type mismatch: expected Shape but got Plain
-diagnostics:
-- AZ-TYP-0001 ERROR TYPES memory-main:39-93
-  expected Shape, found Plain

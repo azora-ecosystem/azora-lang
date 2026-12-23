@@ -29,6 +29,8 @@ const OrderedMap<std::string, TokenType>& reservedKeywords();
  */
 struct Lexer {
     explicit Lexer(std::string_view sourceUtf8);
+    /** A lexer of [sourceUtf8], which starts at [firstLine] and [firstColumn] of its file. */
+    Lexer(std::string_view sourceUtf8, int32_t firstLine, int32_t firstColumn);
 
     std::vector<Token> tokenize();
 

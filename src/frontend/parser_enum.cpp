@@ -226,16 +226,15 @@ std::vector<TypeRef> Parser::parseGenericTypeArgsIfPresent(bool declaresParams /
     return args;
 }
 
-// A split `>>` still has a delimiter before the next physical token. Until its
+// A split `>>` or `>>>` still has a delimiter before the next physical token. Until its
 // enclosing list consumes that delimiter, a comma belongs outside it.
-bool Parser::matchTypeArgumentComma() { return !pendingGreater && match(TokenType::COMMA); }
+bool Parser::matchTypeArgumentComma() { return pendingGreater == 0 && match(TokenType::COMMA); }
 
 void Parser::consumeTypeArgumentClose(const std::string& message) {
-    if (pendingGreater) {
-        pendingGreater = false;
-    } else if (check(TokenType::SHIFT_RIGHT)) {
-        advance();
-        pendingGreater = true;
+    if (pendingGreater > 0) {
+        pendingGreater--;
+    } else if (check(TokenType::SHIFT_RIGHT) || check(TokenType::SHIFT_RIGHT_UNSIGNED)) {
+        pendingGreater = closingLevels(advance().type) - 1;
     } else {
         consume(TokenType::GREATER, message);
     }

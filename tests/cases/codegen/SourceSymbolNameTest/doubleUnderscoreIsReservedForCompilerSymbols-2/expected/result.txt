@@ -1,6 +1,0 @@
-failure
-errors:
-- line 1: symbol '__value' is reserved for compiler-generated declarations; user symbols cannot start with '__'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:4-11
-  symbol '__value' is reserved for compiler-generated declarations; user symbols cannot start with '__'

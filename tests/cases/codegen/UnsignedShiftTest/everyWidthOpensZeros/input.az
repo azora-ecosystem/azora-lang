@@ -1,0 +1,18 @@
+module sample
+
+import std.io
+
+func main() {
+    var b: Byte = -7
+    var s: Short = -7
+    var i: Int = -7
+    var l: Long = -7
+    var c: Cent = -7
+    var u: UInt = 4294967289
+    var n: Int = 2
+    println("${b >> n} ${b >>> n} ${b >>> 0} ${s >>> n} ${i >>> n} ${i >>> 31}")
+    println("${l >>> n} ${l >>> 63} ${c >>> 100} ${u >> n} ${u >>> n}")
+    println(-1 >>> 28 + 1)
+    i >>>= 28
+    println(i)
+}

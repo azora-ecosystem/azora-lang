@@ -1,5 +1,0 @@
-digest ast 84c7dceb4be4971d9cff6fd9e112d93ad46c724d0f613410af76b25b411fe615
-digest analyzed b92a39c6897de4fff696317e6b2e9f338ba6d644c1bbaa4d23adbdf59ef7f39e
-semantic:
-- warning: line 4: variable 'smallest' in function 'main' is never used
-- warning: line 5: variable 'largest' in function 'main' is never used

@@ -1,6 +1,0 @@
-failure
-errors:
-- line 8: 'return .Gone' names no variant of 'Problem' or 'Answer'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:89-96
-  'return .Gone' names no variant of 'Problem' or 'Answer'

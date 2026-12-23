@@ -1,4 +1,0 @@
-digest ast 378ca47b984fddf65ef6e786990c30e4b25723a5c96a06c6952f315731a1a114
-digest analyzed 378ca47b984fddf65ef6e786990c30e4b25723a5c96a06c6952f315731a1a114
-semantic:
-- line 4: decorator 'Config' has no field 'missing' or the field has no value

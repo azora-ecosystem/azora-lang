@@ -1,6 +1,0 @@
-failure
-errors:
-- line 8: cannot derive 'Order' for 'Outer': field 'inner: Inner' is not Order; write 'impl Order for Outer' to define it yourself
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:107-112
-  cannot derive 'Order' for 'Outer': field 'inner: Inner' is not Order; write 'impl Order for Outer' to define it yourself

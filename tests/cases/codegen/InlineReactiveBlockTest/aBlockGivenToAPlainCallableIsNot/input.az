@@ -1,0 +1,38 @@
+module sample
+import std.io
+
+pack Plan {
+    var slots: Array<Int>
+}
+impl Plan {
+    func !.run(times: Int, call: inline (Int) -> Unit) {
+        for i: Int in 0..<self.slots.size {
+            if self.slots[i] < 0 then continue
+            for turn: Int in 0..<times then self.one(self.slots[i], call)
+        }
+    }
+    func !.one(slot: Int, call: inline (Int) -> Unit) {
+        print("[")
+        call(slot)
+        println("]")
+    }
+}
+react func counted(name: String): Int {
+    remember var count = 0
+    count += 1
+    print("${name}${count}")
+    return count
+}
+func frame(plan: Plan!) {
+    var sum = 0
+    plan.run(2) { slot ->
+        if slot == 1 then sum += counted("a")
+        if slot == 2 then sum += counted("b")
+    }
+    println(sum)
+}
+
+func main() {
+    var plan: Plan = .([2, -1, 1])
+    for i: Int in 0..<3 then frame(plan)
+}

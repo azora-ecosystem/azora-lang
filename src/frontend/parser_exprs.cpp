@@ -45,12 +45,16 @@ Expr Parser::parseExpr() {
     // `??` - null-coalesce
     while (check(TokenType::QMARK_QMARK)) {
         advance();
+        size_t mark = pendingPrelude.size();
         Expr right = parseOr();
+        refuseLoopsSince(mark, "what follows a '?" "?', which may not be reached,");
         e = make(arena, ExprNullCoalesce{e, right, e.line()});
     }
     while (isPostfixCatch()) {
         advance();  // 'catch'
+        size_t mark = pendingPrelude.size();
         Expr fallback = parseOr();
+        refuseLoopsSince(mark, "what follows 'catch', which may not be reached,");
         e = make(arena, ExprCatchExpr{e, fallback, e.line(), e.column(), e.length()});
     }
     return e;
@@ -98,8 +102,9 @@ Expr Parser::parseAsIs() {
 Expr Parser::parseOr() {
     Expr left = parseAnd();
     while (match(TokenType::OR_OR)) {
+        size_t mark = pendingPrelude.size();
         Expr right = parseAnd();
-        left = make(arena, ExprBinary{left, TokenType::OR_OR, right, left.line()});
+        left = reachedWithLoops(left, TokenType::OR_OR, right, mark);
     }
     return left;
 }
@@ -107,8 +112,9 @@ Expr Parser::parseOr() {
 Expr Parser::parseAnd() {
     Expr left = parseBitwiseOr();
     while (match(TokenType::AND_AND)) {
+        size_t mark = pendingPrelude.size();
         Expr right = parseBitwiseOr();
-        left = make(arena, ExprBinary{left, TokenType::AND_AND, right, left.line()});
+        left = reachedWithLoops(left, TokenType::AND_AND, right, mark);
     }
     return left;
 }
@@ -257,7 +263,7 @@ bool Parser::isInfixCandidate() {
 
 Expr Parser::parseShift() {
     Expr left = parseRange();
-    while (check(TokenType::SHIFT_LEFT) || check(TokenType::SHIFT_RIGHT)) {
+    while (isShift(peek().type)) {
         TokenType op = advance().type;
         Expr right = parseRange();
         left = make(arena, ExprBinary{left, op, right, left.line()});
@@ -280,7 +286,7 @@ Expr Parser::parseRange() {
 
 Expr Parser::parseAddition() {
     Expr left = parseMultiplication();
-    while (check(TokenType::PLUS) || check(TokenType::MINUS)) {
+    while ((check(TokenType::PLUS) || check(TokenType::MINUS)) && !signOpensElement()) {
         TokenType op = advance().type;
         Expr right = parseMultiplication();
         left = make(arena, ExprBinary{left, op, right, left.line()});
@@ -320,11 +326,10 @@ bool Parser::isReflectTargetAhead() {
             const Token* t = tokenOrNull(i);
             if (t == nullptr || t->type == TokenType::EOF_) return false;
             if (t->type == TokenType::LESS) depth++;
-            else if (t->type == TokenType::GREATER) depth--;
-            else if (t->type == TokenType::SHIFT_RIGHT) depth -= 2;
+            else depth -= closingLevels(t->type);
             i++;
         }
-        // Depth below zero means the `>>` already closed `reflect<…>` too.
+        // Depth below zero means the `>>` or `>>>` already closed `reflect<…>` too.
         if (depth < 0) return true;
     }
     return typeIs(i, TokenType::GREATER);
@@ -452,7 +457,7 @@ Expr Parser::parseUnary() {
         Expr target = parseUnary();
         return make(arena, ExprIncDec{target, op.type, true, op.line, op.column, u16len(op.lexeme)});
     }
-    if (check(TokenType::BANG) || check(TokenType::MINUS) || check(TokenType::TILDE)) {
+    if (check(TokenType::BANG) || check(TokenType::MINUS) || check(TokenType::PLUS) || check(TokenType::TILDE)) {
         Token op = advance();
         Expr operand = parseUnary();
         return make(arena, ExprUnary{op.type, operand, op.line, op.column, u16len(op.lexeme)});
@@ -462,7 +467,8 @@ Expr Parser::parseUnary() {
 
 /**
  * True when the tokens at [index] open a `when` arm of leading-dot patterns:
- * `.Startup ->`, `.Rect(w, h) ->`, or several, `.North, .South ->`.
+ * `.Startup ->`, `.Rect(w, h) ->`, or several, `.North, .South ->`; an
+ * `inline when` over fields writes `.RowMajor =>`.
  */
 bool Parser::opensWhenArmAt(int32_t index) {
     int32_t at = index;
@@ -485,7 +491,7 @@ bool Parser::opensWhenArmAt(int32_t index) {
             }
             at++;
         }
-        if (typeIs(at, TokenType::ARROW)) return true;
+        if (typeIs(at, TokenType::ARROW) || typeIs(at, TokenType::FAT_ARROW)) return true;
         if (typeIs(at, TokenType::COMMA)) {
             at++;
             // `.Start, else ->` - the group joins the fallback.

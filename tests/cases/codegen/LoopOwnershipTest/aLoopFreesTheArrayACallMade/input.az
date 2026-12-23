@@ -1,0 +1,24 @@
+module sample
+
+import std.io
+import std.container.array
+pack World { var all: Array<Int> = [] }
+impl World {
+    func &.even(): Array<Int> {
+        var found: Array<Int> = []
+        for each in self.all then if each % 2 == 0 then found.add(each)
+        return found
+    }
+}
+func main() {
+    var world: World = .([1, 2, 3, 4])
+    var sum = 0
+    for i: Int in 0..<10 {
+        for each in world.even() then sum += each
+    }
+    for each in world.even() with i {
+        if i == 1 then break
+        sum += each
+    }
+    println("${sum}")
+}

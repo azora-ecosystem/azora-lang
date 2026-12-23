@@ -1,9 +1,0 @@
-failure
-errors:
-- line 3: cannot return 'values[…]' by ownership - 'T' is not Copy; return a borrow by declaring the result 'T&|values|', or require 'where T: Copy' to copy it
-- line 4: cannot return 'values.get(…)' by ownership - 'T' is not Copy; return the borrow by declaring the result 'T&', or require 'where T: Copy' to copy it
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:45-46
-  cannot return 'values[…]' by ownership - 'T' is not Copy; return a borrow by declaring the result 'T&|values|', or require 'where T: Copy' to copy it
-- AZ-CMP-9000 ERROR BORROWING memory-main:94-95
-  cannot return 'values.get(…)' by ownership - 'T' is not Copy; return the borrow by declaring the result 'T&', or require 'where T: Copy' to copy it

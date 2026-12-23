@@ -1,6 +1,0 @@
-Program
-    Spec(name=Codec<T, Format>, methods=[])
-    Deco(name=Json, fields=[], bindings=[Codec<String>])
-    Pack(name=Box, fields=[value: T])
-    FuncDecl(name=main, returnType=inferred)
-        body:

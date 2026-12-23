@@ -1,4 +1,0 @@
-digest ast 34ad60018a694449f2845668374d836c8e6d25ecdba9bc83956470b0b38ecb59
-digest analyzed 34ad60018a694449f2845668374d836c8e6d25ecdba9bc83956470b0b38ecb59
-semantic:
-- line 3: 'hasAnnot' is a compile-time-only property and must be used inside inline code

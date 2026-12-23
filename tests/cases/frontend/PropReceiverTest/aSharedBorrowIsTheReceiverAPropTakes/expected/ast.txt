@@ -1,2 +1,0 @@
-Program
-    Impl(type=Point, methods=[magnitude, scaled])

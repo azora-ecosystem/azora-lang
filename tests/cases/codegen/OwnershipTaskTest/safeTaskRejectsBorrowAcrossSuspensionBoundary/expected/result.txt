@@ -1,6 +1,0 @@
-failure
-errors:
-- line 5: 'input' is borrowed across a suspension point - the caller's value may not outlive it; transfer ownership with 'take input', create an independent value with 'input.clone()', or end the borrow before the suspension
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:108-113
-  'input' is borrowed across a suspension point - the caller's value may not outlive it; transfer ownership with 'take input', create an independent value with 'input.clone()', or end the borrow before the suspension

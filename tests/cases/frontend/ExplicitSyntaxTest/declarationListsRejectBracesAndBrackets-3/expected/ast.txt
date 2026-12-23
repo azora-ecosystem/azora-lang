@@ -1,1 +1,0 @@
-(Failure IllegalStateException "Expected type or trait name after 'impl', got '[' (L_BRACKET) at line 1")

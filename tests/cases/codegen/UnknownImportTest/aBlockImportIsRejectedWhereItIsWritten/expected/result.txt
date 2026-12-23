@@ -1,6 +1,0 @@
-failure
-errors:
-- line 4: there is no module 'lib.missing' to import
-diagnostics:
-- AZ-CMP-9000 ERROR MODULE_LOADING memory-main:43-65
-  there is no module 'lib.missing' to import

@@ -1,0 +1,10 @@
+module pkg.base
+
+import std.time
+
+exposed import std.time
+
+variant enum Pace {
+    Always
+    Every(Duration)
+}

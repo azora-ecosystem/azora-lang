@@ -1,0 +1,16 @@
+module sample
+
+import std.io
+
+inline func measured(name: String): Long {
+    println("in")
+    return name.size as Long
+}
+
+inline func twice(name: String): Long = measured(name) * 2
+
+func main() {
+    var name = "Apple"
+    println(measured(name))
+    println(twice(name))
+}

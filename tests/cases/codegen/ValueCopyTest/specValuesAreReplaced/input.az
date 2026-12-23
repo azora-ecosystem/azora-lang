@@ -1,0 +1,25 @@
+module sample
+
+import std.io
+import std.container.array
+import std.container.list
+spec Shape {
+    func &.area(): Int
+}
+pack Square { var parts: Array<Int> = [] }
+impl Shape for Square { func &.area(): Int = self.parts.size }
+pack Held { var shape: Shape }
+func main() {
+    var all: ArrayList<Shape> = .()
+    all.add(Square([1, 2]))
+    all.add(Square([1, 2, 3]))
+    var sum = 0
+    for i: Int in 0..<all.size then sum += all[i].area()
+    println("${sum}")
+    var held: Held = .(Square([4]))
+    held.shape = Square([4, 5])
+    println("${held.shape.area()}")
+    var one: Shape = Square([1])
+    one = Square([1, 2, 3, 4])
+    println("${one.area()}")
+}

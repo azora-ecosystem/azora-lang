@@ -1,6 +1,0 @@
-failure
-errors:
-- line 5: return type mismatch: expected List<Int> but got Array<Int, 2>
-diagnostics:
-- AZ-TYP-0001 ERROR TYPES memory-main:172-183
-  expected List<Int>, found Array<Int, 2>

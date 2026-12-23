@@ -1,0 +1,13 @@
+module sample
+
+import std.io
+
+func one(value: Long): Long = value
+
+func main() {
+    var x: Long = 5
+    fin y: Int = 2
+    fin sum = x + y
+    fin real = 1.5 * y
+    println("${sum} ${y * x} ${one(x - y)} ${real}")
+}

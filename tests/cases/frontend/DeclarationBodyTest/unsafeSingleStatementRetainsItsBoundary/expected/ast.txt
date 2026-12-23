@@ -1,9 +1,0 @@
-Program
-    FuncDecl(name=main, returnType=inferred)
-        body:
-            Scope
-                Assert
-                    condition:
-                        BoolLiteral(true)
-                    message:
-                        StringLiteral("checked")

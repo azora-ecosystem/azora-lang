@@ -1,6 +1,0 @@
-success
-wasm error:
-- WebAssembly delay requires a host clock, which this target does not support yet
-llvm error:
-- LLVM task cancellation is not supported until cancellation-safe ownership cleanup is implemented
-digest ast 6ad4079af5f34ec38a1bed42b6bd966feae0dc5481ffc90d522a80be9cfa4414

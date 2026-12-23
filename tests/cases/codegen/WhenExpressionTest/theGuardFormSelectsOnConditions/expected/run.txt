@@ -1,7 +1,0 @@
-====== ir
-=== output
-negative
-zero
-positive
-
-

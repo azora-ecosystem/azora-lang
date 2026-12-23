@@ -1,4 +1,0 @@
-success
-digest ast 39bed5d000f82012e7f4a25be4022f11513a562e69d179cad72e846c7711894a
-digest wasm-host 5ba5c0cea6fdf7faf74fe39d014141d8b304cde2ddbf25e24529569ef0e6a37a
-digest wasm-binary the WebAssembly text did not assemble: line 23: unknown function '$__dbg'

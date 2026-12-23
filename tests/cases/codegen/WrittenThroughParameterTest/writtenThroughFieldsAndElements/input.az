@@ -1,0 +1,79 @@
+module sample
+
+import std.io
+import std.container.array
+import std.traits::Copy
+enum Mode: Int { Off(0) On(1) }
+impl Mode { func !.turnOn() { self = .On } }
+pack Bag {
+    var names: Array<Int> = []
+}
+impl Bag { func !.reset() { self = .([7]) } }
+error Bad { Always }
+spec Filler { func &.fill(n: Int!, into: Array<Int>!, bag: Bag!, at: Mode!, maybe: Int?!) }
+pack Tens
+impl Filler for Tens {
+    func &.fill(n: Int!, into: Array<Int>!, bag: Bag!, at: Mode!, maybe: Int?!) {
+        n = 10
+        for i: Int in 0..<30 then into.add(i)
+        bag = .([1, 2, 3])
+        at = .On
+        maybe = 5
+    }
+}
+func swapped(a: Bag!, b: Bag) { a = take b }
+func<T> put(slot: T!, value: T) { slot = take value }
+func fails(n: Int!) ?! Bad {
+    n = 9
+    return .Always
+}
+pack Loud {
+    var n: Int = 0
+    var held: Array<Int> = [1, 2, 3]
+}
+impl Loud { dtor .() { println("gone ${self.n}") } }
+func quiet(l: Loud!, n: Int) { l = .(n) }
+func emptied(l: Loud?!) { l = null }
+func deep(bag: Bag!) { shallow(bag) }
+func shallow(bag: Bag!) { bag = .([4, 4]) }
+func through(f: Filler&, n: Int!, into: Array<Int>!, bag: Bag!, at: Mode!, maybe: Int?!) { f.fill(n, into, bag, at, maybe) }
+func main() {
+    var m: Mode = .Off
+    m.turnOn()
+    println(m)
+    var bag: Bag = .([1])
+    bag.reset()
+    println("${bag.names.size} ${bag.names[0]}")
+    swapped(bag, .([5, 6]))
+    println("${bag.names.size} ${bag.names[0]}")
+    deep(bag)
+    println("${bag.names.size} ${bag.names[0]}")
+    var x = 1
+    put(x, 6)
+    var long: Long = 1
+    put<Long>(long, 6_000_000_000)
+    println("${x} ${long}")
+    var into: Array<Int> = [1]
+    var mode: Mode = .Off
+    var maybe: Int? = null
+    var n = 0
+    through(Tens(), n, into, bag, mode, maybe)
+    println("${n} ${into.size} ${into[30]} ${bag.names.size} ${mode} ${maybe ?? -1}")
+    var loud: Loud = .(1)
+    quiet(loud, 2)
+    println("now ${loud.n} ${loud.held.size}")
+    var some: Loud? = .(3)
+    emptied(some)
+    println(some == null)
+    var bags: Array<Bag> = [.([1]), .([2])]
+    shallow(bags[1])
+    put(bags[0], .([9, 9, 9]))
+    println("${bags[0].names.size} ${bags[1].names.size}")
+    fin tens: Tens = .()
+    var given = 3
+    tens.fill(given, bags[0].names, bags[1], mode, maybe)
+    println("${given} ${bags[0].names.size} ${bags[1].names.size}")
+    var k = 1
+    fails(k) catch println("failed")
+    println(k)
+}

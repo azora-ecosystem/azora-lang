@@ -1,6 +1,0 @@
-failure
-errors:
-- Loop labels use 'label: loop' syntax; replace '@label loop' with 'label: loop' at line 2
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:14-31
-  Loop labels use 'label: loop' syntax; replace '@label loop' with 'label: loop' at line 2

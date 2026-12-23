@@ -1,8 +1,0 @@
-====== ir
-=== output
-Hello, Azora!
-3 x 3 = 9
-ababab
-length is 5
-
-

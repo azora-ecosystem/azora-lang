@@ -1,2 +1,0 @@
-Program
-    Impl(type=A, methods=[isEmpty])

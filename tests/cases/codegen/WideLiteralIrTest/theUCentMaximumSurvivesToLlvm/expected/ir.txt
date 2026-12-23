@@ -1,3 +1,0 @@
-func main(): Unit {
-    var largest: UCent = -1
-}

@@ -1,0 +1,10 @@
+module sample
+
+import std.io
+import m.b::Two
+import m.b::Pair
+func main() {
+    fin a: Two<Int, String> = .()
+    fin b: Pair = .()
+    println(a.n + b.n)
+}

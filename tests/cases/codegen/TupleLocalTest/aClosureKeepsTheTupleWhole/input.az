@@ -1,0 +1,15 @@
+module sample
+
+import std.io
+
+func pair(n: Int): Tuple<Int, Int> = (n, n * 2)
+
+func main() {
+    fin p = pair(3)
+    fin sum = [p] { p.0 + p.1 }
+    println(sum())
+    for i: Int in 0..<2 {
+        let (a, b) = pair(i)
+        println("${a} ${b}")
+    }
+}

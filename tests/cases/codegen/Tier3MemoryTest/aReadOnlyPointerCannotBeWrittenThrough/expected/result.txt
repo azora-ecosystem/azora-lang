@@ -1,6 +1,0 @@
-failure
-errors:
-- line 4: cannot write through 'Int*' - a read-only pointer. Allocate it with 'alloc^' to get a 'Int^'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:62-74
-  cannot write through 'Int*' - a read-only pointer. Allocate it with 'alloc^' to get a 'Int^'

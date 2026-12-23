@@ -1,2 +1,0 @@
-Program
-    TypeFunction(name=Pick, params=[T: Type])

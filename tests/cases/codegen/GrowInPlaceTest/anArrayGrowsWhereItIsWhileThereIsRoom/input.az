@@ -1,0 +1,28 @@
+module sample
+
+import std.io
+pack Held { var values: Array<Int> = [] }
+pack Named { var text: String }
+func total(values: Array<Int>&): Int {
+    var sum = 0
+    for value in values then sum += value
+    return sum
+}
+func main() {
+    var held: Held = .()
+    var copies: Array<Held> = []
+    for i: Int in 0..<100 {
+        held.values.add(i)
+        if i % 30 == 0 then copies.add(.(held.values.clone()))
+    }
+    // A copy is as big as what it copies: it grows on its own.
+    for i: Int in 0..<copies.size then for j: Int in 0..<9 then copies[i].values.add(1000)
+    for copy in copies then println("${copy.values.size} ${total(copy.values)}")
+    println("${held.values.size} ${total(held.values)}")
+    while held.values.size > 3 then held.values.removeAt(0)
+    for i: Int in 0..<40 then held.values.insert(1, i)
+    println("${held.values.size} ${held.values[0]} ${held.values[1]} ${held.values[42]}")
+    var names: Array<Named> = []
+    for i: Int in 0..<20 then names.add(.("n$i"))
+    println("${names[0].text} ${names[19].text}")
+}

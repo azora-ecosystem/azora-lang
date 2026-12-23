@@ -1,9 +1,0 @@
-Program
-    Impl(type=Byte, methods=[])
-    InlineFin(name=Byte__sizeBytes)
-        init:
-            IntLiteral(1)
-    Impl(type=UByte, methods=[])
-    InlineFin(name=UByte__sizeBytes)
-        init:
-            IntLiteral(1)

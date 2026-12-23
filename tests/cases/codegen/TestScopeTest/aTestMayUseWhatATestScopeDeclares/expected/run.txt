@@ -1,6 +1,0 @@
-====== ir
-=== output
-
-=== tests
-pass the fixture is reachable from a test
-

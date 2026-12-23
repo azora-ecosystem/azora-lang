@@ -1,6 +1,0 @@
-failure
-errors:
-- line 2: cannot capture 'nope' - no such binding in the scope around this lambda
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:28-32
-  cannot capture 'nope' - no such binding in the scope around this lambda

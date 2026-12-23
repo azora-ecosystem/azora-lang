@@ -1,6 +1,0 @@
-pack UserId {
-    value: Long
-}
-
-func main(): Unit {
-}

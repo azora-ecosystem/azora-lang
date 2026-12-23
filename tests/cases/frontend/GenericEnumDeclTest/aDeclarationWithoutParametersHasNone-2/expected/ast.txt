@@ -1,2 +1,0 @@
-Program
-    Slot(name=Shape, variants=[Dot()])

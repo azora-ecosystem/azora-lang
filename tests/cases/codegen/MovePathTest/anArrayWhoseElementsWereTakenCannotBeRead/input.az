@@ -1,0 +1,15 @@
+module sample
+
+import std.io
+import std.container.array
+pack Crate { var label: String }
+func main() {
+    var crates: Array<Crate> = [.("a"), .("b"), .("c")]
+    var kept: Array<Crate> = []
+    for crate in crates {
+        if crate.label != "b" then kept.add(take crate)
+    }
+    kept[0].label = "changed"
+    println("${crates.size} ${crates[1].label} ${kept.size}")
+    for crate in crates then println(crate.label)
+}

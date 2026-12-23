@@ -1,0 +1,27 @@
+module sample
+
+import std.io
+import std.container.array
+import std.container.map
+pack World { var links: HashMap<Int, Array<Int>> = .() }
+impl World {
+    func &.targets(of: Int): Array<Int> {
+        if !self.links.containsKey(of) then return []
+        return self.links[of].clone()
+    }
+}
+func first(all: Array<Int>): Int = if all.size == 0 then 0 else all[0]
+func main() {
+    var world: World = .()
+    world.links.put(1, [4, 5])
+    var sum = 0
+    for i: Int in 0..<10 {
+        for each in world.targets(1) then sum += each
+        for each in world.targets(2) then sum += each
+        sum += first(world.targets(1)) + world.targets(1).size
+        fin kept = world.targets(1)
+        sum += kept[1]
+        if world.targets(1).size > 1 then sum++
+    }
+    println("${sum}")
+}

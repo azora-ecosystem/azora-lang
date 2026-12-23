@@ -1,0 +1,51 @@
+module sample
+
+import std.io
+import std.container.array
+import std.container.list
+pack Box { var items: Array<Int> = [] }
+variant enum Kind {
+    Plain
+    Deep(items: Array<Int>)
+}
+spec Shape { func &.area(): Int }
+impl Shape for Box { func &.area(): Int = self.items.size }
+pack Holder {
+    var maybe: Box? = null
+    var kind: Kind? = null
+    var many: Array<Box>? = null
+    var shape: Shape
+}
+func make(n: Int): Box? {
+    if n == 0 then return null
+    return Box([n, n])
+}
+func made(n: Int): Shape = Box([n, n, n])
+func main() {
+    var h: Holder = .(null, null, null, Box([1]))
+    h.maybe = Box([1, 2])
+    println("${h.maybe != null}")
+    h.maybe = Box([1, 2, 3])
+    h.maybe = make(3)
+    h.maybe = make(0)
+    println("${h.maybe != null}")
+    h.kind = Kind.Deep([4])
+    h.kind = Kind.Deep([5])
+    h.kind = Kind.Plain
+    var boxes: Array<Box> = [.([1]), .([2])]
+    h.many = take boxes
+    h.many = null
+    h.shape = made(1)
+    h.shape = made(2)
+    println("${h.shape.area()}")
+    var shapes: MutableList<Shape> = ArrayList<Shape>()
+    shapes.add(Box([1]))
+    shapes.add(made(3))
+    shapes[0] = Box([1, 2, 3, 4])
+    println("${shapes[0].area()} ${shapes[1].area()}")
+    var taken: Box = .([7, 7])
+    h.maybe = take taken
+    if h.maybe != null {
+        println("there")
+    }
+}

@@ -1,4 +1,0 @@
-digest ast 62de42c324345f7825195976b5a543806ff7ffea7f201f4f203586748e4a206d
-digest analyzed 62de42c324345f7825195976b5a543806ff7ffea7f201f4f203586748e4a206d
-semantic:
-- line 4: cannot borrow 'a' mutably - a shared borrow of it is still active from line 3; a mutable borrow must be exclusive for its lifetime

@@ -1,6 +1,0 @@
-failure
-errors:
-- line 5: an enum case is not a number - 'Key' cannot be cast to 'Int'; read its value with '.value'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:54-57
-  an enum case is not a number - 'Key' cannot be cast to 'Int'; read its value with '.value'

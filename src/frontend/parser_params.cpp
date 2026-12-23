@@ -95,8 +95,9 @@ TypeRef Parser::parseConstArgument(const std::optional<std::string>& enumName, c
     if (check(TokenType::IDENTIFIER) && peekNextIs(TokenType::DOT)) qualifier = advance().lexeme;
     if (!match(TokenType::DOT)) fail("Expected a value for const parameter '" + parameter + "' at line " + str(peek().line));
     std::string variant = consume(TokenType::IDENTIFIER, "Expected enum variant after '.'").lexeme;
-    // A library's enum may not have been parsed yet, so an unknown variant stays
-    // symbolic and is resolved once the whole program is in view.
+    // A library's enum may not have been parsed yet, and several enums may have
+    // the variant, so without the parameter's enum it stays symbolic and is
+    // resolved once the whole program is in view.
     std::string owner;
     if (qualifier) {
         owner = *qualifier;
@@ -109,14 +110,8 @@ TypeRef Parser::parseConstArgument(const std::optional<std::string>& enumName, c
         }
         if (owners.size() == 1) {
             owner = owners[0];
-        } else if (owners.empty()) {
-            return make(arena, TypeRefConst{std::numeric_limits<int64_t>::min(), variant});
         } else {
-            std::vector<std::string> sorted = owners;
-            std::stable_sort(sorted.begin(), sorted.end(),
-                             [](const std::string& a, const std::string& b) { return compareUtf16(a, b) < 0; });
-            fail("'." + variant + "' is ambiguous between " + join(sorted, ", ") + "; qualify it, as in '" + sorted[0] +
-                 "." + variant + "', at line " + str(peek().line));
+            return make(arena, TypeRefConst{std::numeric_limits<int64_t>::min(), variant});
         }
     }
     const std::vector<std::string>* variants = declaredEnums->get(owner);
@@ -236,8 +231,9 @@ Parser::TypeParams Parser::parseTypeParams() {
     } while (matchTypeArgumentComma());
     // A declaration's parameter list has no enclosing generic application:
     // consume a close left by its bound/default, but reject a fresh `>>`.
-    if (pendingGreater) pendingGreater = false;
+    if (pendingGreater > 0) pendingGreater--;
     else consume(TokenType::GREATER, "Expected '>' after type parameters");
+    refuseExtraClosers();
     return out;
 }
 

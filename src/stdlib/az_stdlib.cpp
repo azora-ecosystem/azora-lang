@@ -4,6 +4,7 @@
 #include "base/failure.h"
 #include "base/text.h"
 #include "frontend/lexer.h"
+#include "frontend/test_scopes.h"
 
 #include <memory>
 
@@ -155,7 +156,7 @@ std::vector<Program> parse(const StdlibTree& tree, bool strict) {
         try {
             Parser parser(s.arena, Lexer(file.source).tokenize(), &s.comptimeLists, &s.declaredEnums, false,
                           &s.comptimeListScopes);
-            programs.push_back(parser.parse());
+            programs.push_back(withoutTests(parser.parse()));
         } catch (const CompileFailure& e) {
             // Lenient mode keeps one placeholder per source, so file associations stay parallel.
             if (!strict) {

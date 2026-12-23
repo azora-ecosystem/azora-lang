@@ -49,13 +49,13 @@ int libmArityOf(const std::string& name) {
 /** The byte size of a scalar/pointer LLVM value of IR type [type]. */
 int32_t LlvmCodegen::sizeOfScalar(const IrType& type) {
     if (irIs<IrTypeNullable>(type) && isFlagged(type)) {
-        // `{ bits, i1 }`: the flag pads out to the bits' own alignment.
-        return 2 * sizeOfScalar(nullableInner(irCast<IrTypeNullable>(type)));
+        // `{ bits, i1 }`: the flag pads out to the bits' own alignment. Anything narrower than a pointer is held as one's bits.
+        return 2 * std::max(8, sizeOfScalar(nullableInner(irCast<IrTypeNullable>(type))));
     }
     if (const IrTypeVector* vector = irAs<IrTypeVector>(type)) return vector->lanes * IrTypes::laneBytes(type);
     std::string mapped = mapType(type);
     if (mapped == "i1" || mapped == "i8") return 1;
-    if (mapped == "i16") return 2;
+    if (mapped == "i16" || mapped == "half") return 2;
     if (mapped == "i32" || mapped == "float") return 4;
     if (mapped == "i128" || mapped == "fp128") return 16;
     return 8;  // i64, double, and all pointers
@@ -526,7 +526,7 @@ void LlvmCodegen::registerSlotDrop(const std::string& raw, const std::vector<IrT
         IrType type = nullable ? nullable->inner : payloads[index];
         const IrTypeNamed* named = irAs<IrTypeNamed>(type);
         // A payload's own cell is freed as an allocation the payload owns is.
-        if (irIs<IrTypeArray>(type) || payloadInCell(payloads[index]) ||
+        if (irIs<IrTypeArray>(type) || (irIs<IrTypeTuple>(type) && ownsTuples) || payloadInCell(payloads[index]) ||
             (named && (structDefs.contains(named->name) || specDispatch.contains(named->name) || ownedSlots.contains(named->name)))) {
             owned.push_back(index);
         }
@@ -724,8 +724,28 @@ std::string LlvmCodegen::coerceToField(const std::string& raw, const IrType& fro
     return coerceNumeric(typed, fieldType, IrTypes::any());
 }
 
-/** A native definition for one of `std.os` / `std.filesystem`'s bridges, or none. */
+/** A native definition for one of `std.os` / `std.filesystem` / `std.time`'s bridges, or none. */
 std::optional<std::string> LlvmCodegen::osIntrinsicBody(const IrTopLevelExtern& item) {
+    // `std.time`'s host hooks read the system's clocks; a host that has its own takes their place.
+    bool monotonic = item.name == "azoraTimeMonotonicNanoseconds";
+    if (item.params.empty() && (monotonic || item.name == "azoraTimeUnixNanoseconds")) {
+#ifdef __APPLE__
+        const char* steady = "6";
+#else
+        const char* steady = "1";
+#endif
+        usesClock = true;
+        return "define weak i64 @" + item.name + "() {\nentry:\n  %t = alloca { i64, i64 }\n  %r = call i32 @clock_gettime(i32 " +
+               (monotonic ? steady : "0") +
+               ", { i64, i64 }* %t)\n"
+               "  %sp = getelementptr { i64, i64 }, { i64, i64 }* %t, i32 0, i32 0\n"
+               "  %np = getelementptr { i64, i64 }, { i64, i64 }* %t, i32 0, i32 1\n"
+               "  %s = load i64, i64* %sp\n"
+               "  %n = load i64, i64* %np\n"
+               "  %w = mul i64 %s, 1000000000\n"
+               "  %v = add i64 %w, %n\n"
+               "  ret i64 %v\n}\n\n";
+    }
     if (item.foreign) return std::nullopt;
     std::string local = substringAfterLast(item.name, "_");
     const std::string& symbol = item.name;

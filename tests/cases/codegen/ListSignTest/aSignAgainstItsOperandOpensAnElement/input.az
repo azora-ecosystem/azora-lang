@@ -1,0 +1,33 @@
+module sample
+import std.io
+func three(a: Int, b: Int, c: Int = 100): String = "${a} ${b} ${c}"
+func main() {
+    fin x = 5
+    println(three(
+        x
+        -x
+        +2
+    ))
+    println(three(
+        x
+        - x
+        -(x + 1)
+    ))
+    println(three(
+        x,
+        -x
+        - 1
+        (x
+            -x)
+    ))
+    fin xs = [
+        x
+        -x
+        - 1
+        +4
+    ]
+    println("${xs.length} ${xs[1]} ${xs[x
+        -x]}")
+    println(three(1
+        -1 + x, x -x))
+}

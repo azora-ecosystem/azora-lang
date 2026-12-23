@@ -1,6 +1,0 @@
-failure
-errors:
-- Type spread '...T' requires a matching variadic generic declaration '<...T>' at line 1; for homogeneous varargs use '...elements: T'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:0-43
-  Type spread '...T' requires a matching variadic generic declaration '<...T>' at line 1; for homogeneous varargs use '...elements: T'

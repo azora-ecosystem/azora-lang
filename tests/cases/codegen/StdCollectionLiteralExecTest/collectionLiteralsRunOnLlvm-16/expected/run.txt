@@ -1,9 +1,0 @@
-====== optimized
-=== output
-2
-5
-2
-one
-5.0
-
-

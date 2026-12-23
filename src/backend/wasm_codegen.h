@@ -172,6 +172,8 @@ struct WasmCodegen {
     std::unordered_map<std::string, const std::vector<IrField>*> structs;
     /** Generated drops, by the shown type: function name and the type it drops. */
     OrderedMap<std::string, std::pair<std::string, IrType>> ownershipDrops;
+    /** Marks, before the shown type, the copy of an array's block alone. */
+    static constexpr const char* BLOCK_ONLY = "block of ";
     /** Generated deep copies (`clone`), by the shown type: function name and the type it copies. */
     OrderedMap<std::string, std::pair<std::string, IrType>> isolatedCopies;
     std::unordered_map<std::string, const IrTopLevelStruct*> structDefinitions;
@@ -192,6 +194,8 @@ struct WasmCodegen {
     bool usesStrEq = false;
     /** `__nullable_str_eq`, text equality where a side may be null, is referenced. */
     bool usesNullableStrEq = false;
+    bool usesOptionalCell = false;
+    bool usesWideOptionalCell = false;
     /** `__str_cmp`, the code-point order of two strings, is referenced. */
     bool usesStrCmp = false;
     bool usesStrHash = false;
@@ -215,8 +219,24 @@ struct WasmCodegen {
     OrderedMap<std::string, OrderedSet<std::string>> neededIntrinsics;
     OrderedMap<std::string, const IrTopLevelExtern*> externs;
     std::unordered_map<std::string, std::vector<IrType>> functionParams;
+    /** Each function's `x: T!` parameters whose value goes back to the caller's place. */
+    std::unordered_map<std::string, OrderedSet<int32_t>> placeParams;
+    /** The function being written's own, by position, where they arrive as copies: name and type. */
+    std::vector<std::pair<size_t, IrParam>> lentParameters;
+    /** The globals such parameters are handed back in (lending.cpp). */
+    OrderedMap<std::string, IrType> lentGlobals;
+    /** Where what a call leaves in [global] goes: a variable, or the field or element at a local holding its [address]. */
+    struct LentPlace {
+        std::string global;
+        IrType param;
+        IrType stored;
+        std::string variable;
+        std::string address;
+    };
     std::unordered_map<std::string, IrType> functionResults;
     std::unordered_map<std::string, const IrSpecTable*> specTables;
+    /** Whether a tuple's block has an owner, which frees it (IrProgram::ownsTuples). */
+    bool ownsTuples = false;
     /** Runtime type id of each spec implementer; 0 is never assigned. */
     std::unordered_map<std::string, int32_t> specTypeIds;
     OrderedMap<std::string, std::pair<const IrSpecTable*, const IrSpecMethod*>> neededDispatchers;
@@ -264,6 +284,9 @@ struct WasmCodegen {
     std::string emitStructCtor(const IrExprStructCtor& expr);
     std::pair<std::vector<int32_t>, int32_t> tupleOffsets(const std::vector<IrType>& types);
     int32_t tupleSlotWidth(const IrType& type);
+    static bool heldInCell(const IrType& type);
+    bool tupleMayOwn(const std::vector<IrType>& types);
+    bool isOwnedBlock(const IrType& type) const;
     bool fitsErasedSlot(const IrType& type);
     std::string emitTupleComponent(const std::string& tuple, const std::vector<IrType>& types, int32_t index, const IrType& result);
     std::string emitTupleLit(const IrExprTupleLit& expr);
@@ -289,7 +312,8 @@ struct WasmCodegen {
     bool callDenotesBuiltin(const std::string& name, const std::string& local);
     std::string emitCall(const IrExprCall& expr);
     std::string emitCall(const IrExprCall& expr, bool cellResult);
-    bool isLentCell(const IrExpr& arg, const IrType& result);
+    bool isLentCell(const IrExpr& arg, bool readOut);
+    bool isLentTuple(const IrExpr& arg) const;
     std::string freeLent(const std::string& value, const IrType& type, const std::vector<std::string>& lent);
     std::string emitInject(const IrExprCall& expr);
     std::string emitNullCoalesce(const IrExprCall& expr);
@@ -305,7 +329,7 @@ struct WasmCodegen {
     std::string emitPurge(const IrExpr& value);
     bool copiesInIsolation(const IrType& type);
     std::string isolatedCopyName(const IrType& type);
-    std::string renderIsolatedCopy(const std::string& name, const IrType& type);
+    std::string renderIsolatedCopy(const std::string& name, const IrType& type, bool blockOnly = false);
     std::string ownershipDropName(const IrType& type);
     std::string renderOwnershipDrop(const std::string& name, const IrType& rawType);
     IrType heldFieldType(const IrTopLevelStruct& definition, size_t index, const IrTypeNamed& type);
@@ -318,6 +342,7 @@ struct WasmCodegen {
     std::string emitFlaggedEquality(const IrExprBinary& expr);
     std::string emitBinary(const IrExprBinary& expr);
     static bool isWide(const IrType& type);
+    std::string emitShiftCount(const IrExpr& count, const IrType& countType, const IrType& opType, int32_t width);
     std::string emitWideBinary(IrBinaryOp op, const IrExpr& l, const IrExpr& r, const IrType& resultType);
     std::string wideConversion(const std::string& value, const IrType& from, const IrType& to);
     static bool isNumericWasm(const IrType& t);
@@ -355,6 +380,8 @@ struct WasmCodegen {
     static const std::string& rtStrCmp();
     static const std::string& rtStrEq();
     static const std::string& rtNullableStrEq();
+    static const std::string& rtOptionalCell();
+    static const std::string& rtWideOptionalCell();
     static const std::string& rtIsCheck();
     static const std::string& rtRepeat();
     static const std::string& rtFmod();
@@ -365,6 +392,12 @@ struct WasmCodegen {
     void emitStmt(const IrStmt& stmt);
     void emitThrow(const IrStmtThrow& stmt);
     std::string failureExit();
+    std::string lentGlobal(size_t index, const IrType& type);
+    std::string exitCode(bool failing);
+    std::string emitLent(const IrExpr& arg, size_t index, const IrType& param, std::vector<LentPlace>& places);
+    std::string takeBack(const std::string& call, const IrType& physical, const std::vector<LentPlace>& places);
+    std::string passOnLent(const IrSpecMethod& method, const std::string& function, const std::vector<IrType>& own);
+    std::string emitReplace(const IrExprCall& expr);
     void prepareDefers(const std::vector<IrStmt>& body);
     static void collectDefers(const std::vector<IrStmt>& stmts, std::vector<const IrStmtDefer*>& into);
     std::string deferredCode(bool failing);
@@ -434,6 +467,9 @@ struct WasmCodegen {
     int32_t sharedWidth(const IrType& type);
     std::string asArgument(const std::string& callee, int32_t index, const std::function<std::string()>& convert);
     void checkSharedElements(const IrType& from, const IrType& to);
+    std::string readOptionalCell(const std::string& slot, const IrType& type);
+    std::string makeOptionalCell(const std::string& value, const IrType& type);
+    std::string optionalCell(const IrType& type);
     std::optional<std::string> coerceNullable(const std::string& value, const IrType& from, const IrType& to);
     static std::string wasmType(const IrType& type);
     static std::string numPrefix(const IrType& type);
@@ -444,6 +480,7 @@ struct WasmCodegen {
     int32_t specTypeId(const std::string& typeName);
     // vectors.cpp
     static bool crossesInCell(const IrType& type);
+    static bool wideOptional(const IrType& type);
     std::string vectorLaneAt(const IrType& type, const std::string& vector, const std::string& index);
     std::string vectorLaneWise(const IrType& type, const std::vector<std::string>& operands,
                                const std::function<std::string(const std::vector<std::string>&, int32_t)>& laneValue, const IrType& result);

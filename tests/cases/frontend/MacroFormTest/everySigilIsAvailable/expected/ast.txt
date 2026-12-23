@@ -1,6 +1,0 @@
-Program
-    Meta(name=m, arms=1)
-    Meta(name=m?, arms=1)
-    Meta(name=m&, arms=1)
-    Meta(name=m*, arms=1)
-    Meta(name=m^, arms=1)

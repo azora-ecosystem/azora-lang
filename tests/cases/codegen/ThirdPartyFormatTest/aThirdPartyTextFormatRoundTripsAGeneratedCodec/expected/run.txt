@@ -1,8 +1,0 @@
-====== ir
-=== output
-user=ada
-attempts=3
-ada
-3
-
-

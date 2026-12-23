@@ -135,15 +135,16 @@ true / false   // Bool
 null           // null literal (for nullable types)
 ```
 
-Collection literals use macros (see the Meta DIP):
+A collection is written in brackets, and is the kind of collection its place
+asks for; an array where nothing says otherwise:
 
 ```azora
-@arr[1, 2, 3]              // Array
-@vec[1, 2, 3]              // immutable List
-@vec![1, 2, 3]             // mutable List
-@set[1, 2, 3]              // Set
-@map["a": 1, "b": 2]       // Map
-["a": 1]                   // map literal (bracket sugar)
+fin row = [1, 2, 3]                          // Array<Int>
+fin names: List<String> = ["a", "b"]
+var seen: MutableSet<Int> = [1, 2, 2]        // two elements
+fin ages: Map<String, Int> = ["ann": 31, "bo": 28]
+fin gaps: Array<Int?> = [1, null, 3]
+fin shapes: Array<Shape> = [Disc(2), Box(3)] // packs of several types behind one spec
 ```
 
 ## 4. Operators
@@ -153,12 +154,27 @@ a + b   a - b   a * b   a / b   a % b        // arithmetic
 -a                                            // negation
 a == b  a != b  a < b  a <= b  a > b  a >= b  // comparison
 a && b  a || b  !a                            // logical
-a & b   a | b   a ^ b   ~a   a << b   a >> b  // bitwise
+a & b   a | b   a ^ b   ~a                    // bitwise
+a << b  a >> b  a >>> b                       // shifts
 a ?? b                                        // null-coalescing (a if non-null else b)
 a?.field                                      // safe member access
 a @to b                                       // universal infix pair
 "ab" * 3                                      // string repetition
 ```
+
+### 4.1 Shifts
+
+`a >> b` divides by a power of two and keeps the sign: the bits that open at the
+top are copies of it. `a >>> b` opens zeros instead, so it reads `a` as nothing
+but bits: `-1 >> 28` is `-1`, `-1 >>> 28` is `15`. On an unsigned type the two
+are the same. `a >>>= b` stores the result, as `<<=` and `>>=` do.
+
+- A shift is done at the width of what it shifts, whatever the count's type is:
+  `b >>> 1` of the `Byte` `-2` is `127`, and `int << long` is an `Int`.
+- A count below zero, or not below that width, stops the program. It is judged
+  before it is narrowed: a `Byte` shifted by `256` stops too.
+- `>>>` binds as `<<` and `>>` do. Where a type argument list ends, it closes
+  three of them: `Box<Box<Box<Int>>>`.
 
 ## 5. String interpolation
 

@@ -1,6 +1,0 @@
-failure
-errors:
-- line 11: cannot tell which type 'T' of 'twice' is here, so its bound 'T: Shape' cannot be checked; write it, as in 'twice<…>(…)'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:333-334
-  cannot tell which type 'T' of 'twice' is here, so its bound 'T: Shape' cannot be checked; write it, as in 'twice<…>(…)'

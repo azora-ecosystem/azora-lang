@@ -1,6 +1,0 @@
-failure
-errors:
-- line 1: invalid scope '_private': this declaration cannot be private with a leading '_'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:6-14
-  invalid scope '_private': this declaration cannot be private with a leading '_'

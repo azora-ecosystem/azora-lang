@@ -1,0 +1,33 @@
+module sample
+
+import std.io
+
+pack Box {
+    var items: Array<Int> = []
+    var other: Array<Int> = []
+}
+
+impl Box {
+    func !.grow() {
+        for x in self.items then self.items.add(x)
+    }
+    func !.reset() {
+        for x in self.items {
+            self.items = []
+        }
+    }
+}
+
+func main() {
+    var xs: Array<Int> = [1, 2, 3]
+    for x in xs then xs.add(x)
+    for x in xs with i {
+        if x == 2 then xs.removeAt(i)
+    }
+    for x in xs {
+        for y in [1, 2] then xs.clear()
+    }
+    var box: Box = .()
+    for x in box.items then box = .()
+    for x in xs then xs = [x]
+}

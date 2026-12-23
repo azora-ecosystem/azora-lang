@@ -1,0 +1,46 @@
+module sample
+
+import std.io
+
+spec Rule { func admits(word: Int): Int }
+
+pack Every
+pack Holds<...T> { var none: Int }
+pack Both<...R> { var none: Int }
+pack Rows<R, ...T> { var kept: Int }
+
+impl Rule for Every { func admits(word: Int): Int = word }
+
+impl Rule for Holds<...T> {
+    func admits(word: Int): Int {
+        var bits = word
+        inline for Ty in ...T { bits &= Ty.typeName.size }
+        return bits
+    }
+}
+
+impl Rule for Both<...R> {
+    func admits(word: Int): Int {
+        var bits = word
+        inline for Each in ...R { bits &= Each::admits(word) }
+        return bits
+    }
+}
+
+impl Rows<R, ...T> {
+    func provide(word: Int): Rows<R, ...T> {
+        inline for Ty in ...T { println(Ty.typeName) }
+        return Rows(R::admits(word))
+    }
+}
+
+typealias Query<...T> = Rows<Every, ...T>
+typealias Holding<F, ...T> = Rows<Holds<F>, ...T>
+
+func keptBy(rows: Query<Int, String>&): Int = rows.kept
+
+func main() {
+    println(keptBy(Query<Int, String>::provide(15)))
+    println(Holding<Int, String>::provide(15).kept)
+    println(Rows<Both<Holds<Bool>, Every>, Int>::provide(13).kept)
+}

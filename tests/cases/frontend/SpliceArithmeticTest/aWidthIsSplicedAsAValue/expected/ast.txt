@@ -1,8 +1,0 @@
-Program
-    Pack(name=Int, fields=[])
-    InlineBlock
-    TypeAlias(Byte = Int<8>)
-    TypeAlias(Short = Int<16>)
-    TypeAlias(Wide = Int<32>)
-    FuncDecl(name=main, returnType=inferred)
-        body:

@@ -1,6 +1,0 @@
-failure
-errors:
-- line 5: 'size' does not satisfy its 'where' clause here: 'T is Step': Quad does not implement Step
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:102-106
-  'size' does not satisfy its 'where' clause here: 'T is Step': Quad does not implement Step

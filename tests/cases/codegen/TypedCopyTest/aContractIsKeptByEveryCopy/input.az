@@ -1,0 +1,9 @@
+module sample
+import std.io
+func<T> within(x: T, lo: T, hi: T): T
+in {
+    assert lo <= hi panic "bad"
+} scope {
+    return if x < lo then lo else x
+}
+func main() { println(within(3.0, 0.0, 1.0)) }

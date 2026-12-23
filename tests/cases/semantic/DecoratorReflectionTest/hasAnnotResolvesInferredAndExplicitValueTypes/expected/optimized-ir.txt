@@ -1,4 +1,0 @@
-pack Marked {}
-
-func main(): Unit {
-}

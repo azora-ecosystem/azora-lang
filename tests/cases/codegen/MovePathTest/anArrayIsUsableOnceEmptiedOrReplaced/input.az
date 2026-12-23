@@ -1,0 +1,51 @@
+module sample
+
+import std.io
+import std.container.array
+pack Crate { var label: String }
+pack Store {
+    var items: Array<Crate>
+}
+impl Store {
+    func !.empty(into: Array<Crate>!) {
+        for item in self.items then into.add(take item)
+        self.items.clear()
+    }
+    func !.swap(into: Array<Crate>!) {
+        for item in self.items then into.add(take item)
+        self.items = [.("fresh")]
+    }
+    func !.find(label: String): Crate? {
+        for item in self.items with i {
+            if item.label != label then continue
+            fin found = take item
+            self.items.removeAt(i)
+            return take found
+        }
+        return null
+    }
+}
+func sum(xs: Array<Int>&): Int {
+    var total = 0
+    for x in xs then total += take x
+    return total
+}
+func main() {
+    var crates: Array<Crate> = [.("a"), .("b"), .("c")]
+    var kept: Array<Crate> = []
+    for crate in crates then kept.add(take crate)
+    crates = [.("d")]
+    println("${kept.size} ${crates[0].label}")
+    for crate in crates then kept.add(take crate)
+    crates.clear()
+    crates.add(.("e"))
+    println("${kept.size} ${crates[0].label}")
+    var store: Store = .([.("f"), .("g")])
+    fin found = store.find("f")
+    if found != null then println(found.label)
+    store.empty(kept!)
+    println("${store.items.size} ${kept.size} ${kept[4].label}")
+    store.swap(kept!)
+    println(store.items[0].label)
+    println(sum([1, 2]))
+}

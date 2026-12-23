@@ -1,4 +1,0 @@
-digest ast fe351b6722c8fad5e6fb900475f79633f52a40700d702729a31e75721b1a878a
-digest analyzed fe351b6722c8fad5e6fb900475f79633f52a40700d702729a31e75721b1a878a
-semantic:
-- line 2: decorator wildcard 'Missing::*' requires a declared pack

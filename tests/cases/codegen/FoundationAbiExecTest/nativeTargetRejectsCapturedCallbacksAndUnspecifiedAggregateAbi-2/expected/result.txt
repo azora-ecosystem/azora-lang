@@ -1,6 +1,0 @@
-success
-llvm error:
-- LLVM C callbacks cannot capture values; use an explicit context pointer and a lifetime-managed adapter
-digest ast 236a6bf9c9bd317847fffa9e835fdb7d29921f0f99a753c81d0af9deb9492bad
-digest wasm-host 6c6a6dd8ab1a3e6bc96d3843df41c1a0b48bb74514f99facd1bfbcf2dac1c267
-digest wasm-binary 58b799bf5526cf6ced57af6a27767f9582f85bc91156a73d06181c1e6ee886b6

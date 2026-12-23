@@ -1,5 +1,0 @@
-Program
-    FuncDecl(name=main, returnType=inferred)
-        body:
-            ExprStmt
-                Call(name=)

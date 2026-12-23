@@ -1,6 +1,13 @@
 import std.io
 
+func count(texts: Array<String>): Int = texts.size
+
 func main(...args: String) {
     for arg in args then println(arg)
+    // A closure's own end is not the program's.
+    fin twice = { n: Int -> n * 2 }
+    println(twice(args.size))
     println("done")
+    if args.size > 1 then return
+    println(count(take args))
 }

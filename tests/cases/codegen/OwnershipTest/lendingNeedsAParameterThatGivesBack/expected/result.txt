@@ -1,6 +1,0 @@
-failure
-errors:
-- line 4: cannot lend to parameter 'a' of 'f' - it does not give ownership back; declare it 'a: lend …' to lend to it, or write 'take' to give the value away
-diagnostics:
-- AZ-CMP-9000 ERROR OWNERSHIP memory-main:61-62
-  cannot lend to parameter 'a' of 'f' - it does not give ownership back; declare it 'a: lend …' to lend to it, or write 'take' to give the value away

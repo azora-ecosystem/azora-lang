@@ -385,6 +385,7 @@ void expression(const Expr& e) {
         case ExprKind::InlineForArgs: {
             const ExprInlineForArgs& f = cast<ExprInlineForArgs>(e);
             declaration(f.name, "inline loop variable", f.line);
+            if (f.indexName) declaration(*f.indexName, "inline loop index", f.line);
             expression(f.iterable);
             expression(f.body);
             return;
@@ -485,8 +486,7 @@ void topLevel(const TopLevel& item) {
             for (const std::string& t : p.typeParams) declaration(t, "type parameter", p.line);
             if (p.variadicParam) declaration(*p.variadicParam, "variadic type parameter", p.line);
             for (const PackField& f : p.fields) field(f, p.line, true);
-            if (p.fieldTemplate) {
-                const VariadicFieldTemplate& t = *p.fieldTemplate;
+            for (const VariadicFieldTemplate& t : p.fieldTemplates) {
                 declaration(t.loopVar, "inline loop variable", p.line);
                 declaration(t.packVar, "variadic type parameter", p.line);
                 for (const TplField& f : t.fields) declaration(f.name, "generated field", p.line, true);

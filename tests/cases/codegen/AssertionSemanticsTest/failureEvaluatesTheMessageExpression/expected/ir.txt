@@ -1,7 +1,0 @@
-func message(): String {
-    return "computed assertion message"
-}
-
-func main(): Unit {
-    assert false { "computed assertion message" }
-}

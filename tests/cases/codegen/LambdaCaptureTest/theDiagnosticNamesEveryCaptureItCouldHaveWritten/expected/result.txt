@@ -1,9 +1,0 @@
-failure
-errors:
-- line 3: 'n' is not in scope - a lambda with no capture list cannot reach the scope around it; write '[n.&]' to reference it, '[n.!]' to write it, '[n]' to copy it, or '[&]' to capture what the body reads
-- line 3: 'n' is not in scope - a lambda with no capture list cannot reach the scope around it; write '[n.&]' to reference it, '[n.!]' to write it, '[n]' to copy it, or '[&]' to capture what the body reads
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:34-35
-  'n' is not in scope - a lambda with no capture list cannot reach the scope around it; write '[n.&]' to reference it, '[n.!]' to write it, '[n]' to copy it, or '[&]' to capture what the body reads
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:34-35
-  'n' is not in scope - a lambda with no capture list cannot reach the scope around it; write '[n.&]' to reference it, '[n.!]' to write it, '[n]' to copy it, or '[&]' to capture what the body reads

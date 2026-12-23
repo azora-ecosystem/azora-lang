@@ -1,8 +1,0 @@
-Program
-    FuncDecl(name=f, returnType=inferred)
-        body:
-            VarDecl(name=x, type=Explicit(ref=Int))
-                init:
-                    Call(name=build)
-                        NamedArg(width)
-                            IntLiteral(3)

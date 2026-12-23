@@ -1,6 +1,0 @@
-failure
-errors:
-- line 9: union 'Value' can only be used inside an 'unsafe { … }' block - reading a member the program did not last write reinterprets its bytes
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:176-181
-  union 'Value' can only be used inside an 'unsafe { … }' block - reading a member the program did not last write reinterprets its bytes

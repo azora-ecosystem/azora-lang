@@ -1,6 +1,0 @@
-success
-wasm error:
-- purge of Int is not supported by the WebAssembly target
-llvm error:
-- purge of Int is not supported by the LLVM target
-digest ast 6b001d90205227ec049c38792f4641bc341d76a4329130fb496204f505df5ff3

@@ -1,0 +1,19 @@
+module sample
+
+import std.io
+
+inline func keyOf(name: String): Long {
+    var hash: Long = 1469598103
+    for i: Int in 0..<name.size then hash = (hash ^ (name[i] as Int as Long)) * 16777619
+    return hash
+}
+
+pack Apple { var a: Int = 0 }
+
+inline func<T> componentKey(): Long = keyOf(T.typeName)
+
+func main() {
+    inline fin made = keyOf("Apple")
+    println(made)
+    println(componentKey<Apple>() == made)
+}

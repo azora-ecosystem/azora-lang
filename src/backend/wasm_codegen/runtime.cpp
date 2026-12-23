@@ -505,6 +505,38 @@ const std::string& WasmCodegen::rtWide() {
 }
 
 // static
+const std::string& WasmCodegen::rtOptionalCell() {
+    static const std::string text = R"WAT(
+  ;; An optional that carries a flag, as an erased slot holds it: 0, or a cell of the value's bits.
+  (func $__optional_cell (param $value v128) (result i64)
+    (local $cell i32)
+    (if (i64.eqz (i64x2.extract_lane 1 (local.get $value))) (then (return (i64.const 0))))
+    (local.set $cell (call $__alloc (i32.const 8)))
+    (i64.store (local.get $cell) (i64x2.extract_lane 0 (local.get $value)))
+    (i64.extend_i32_u (local.get $cell)))
+  (func $__optional_read (param $slot i64) (result v128)
+    (if (i64.eqz (local.get $slot)) (then (return (v128.const i64x2 0 0))))
+    (i64x2.replace_lane 1 (i64x2.splat (i64.load (i32.wrap_i64 (local.get $slot)))) (i64.const 1)))
+)WAT";
+    return text;
+}
+
+// static
+const std::string& WasmCodegen::rtWideOptionalCell() {
+    static const std::string text = R"WAT(
+  ;; The same for an optional of a sixteen-byte value, whose bits are already the address of a cell:
+  ;; the slot and the optional each have one of their own.
+  (func $__wide_optional_cell (param $value v128) (result i64)
+    (if (i64.eqz (i64x2.extract_lane 1 (local.get $value))) (then (return (i64.const 0))))
+    (i64.extend_i32_u (call $__w_box (v128.load (i32.wrap_i64 (i64x2.extract_lane 0 (local.get $value)))))))
+  (func $__wide_optional_read (param $slot i64) (result v128)
+    (if (i64.eqz (local.get $slot)) (then (return (v128.const i64x2 0 0))))
+    (i64x2.replace_lane 1 (i64x2.splat (call $__wide_optional_cell (i64x2.replace_lane 1 (i64x2.splat (local.get $slot)) (i64.const 1)))) (i64.const 1)))
+)WAT";
+    return text;
+}
+
+// static
 const std::string& WasmCodegen::rtIntToStr() {
     static const std::string text = R"WAT(
   (func $__int_to_str (param $n i32) (result i32)

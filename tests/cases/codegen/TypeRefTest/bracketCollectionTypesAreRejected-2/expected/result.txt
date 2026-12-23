@@ -1,6 +1,0 @@
-failure
-errors:
-- Map type syntax '[K: V]' is not valid; use 'Map<K, V>' at line 1
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:0-47
-  Map type syntax '[K: V]' is not valid; use 'Map<K, V>' at line 1

@@ -1,6 +1,0 @@
-failure
-errors:
-- line 3: 'T' of 'HashSet' must be Hash, and 'T' is not declared to be; add 'where T: Hash'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:71-72
-  'T' of 'HashSet' must be Hash, and 'T' is not declared to be; add 'where T: Hash'

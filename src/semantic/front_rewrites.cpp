@@ -3,6 +3,7 @@
 
 #include "base/ordered.h"
 #include "base/text.h"
+#include "frontend/ast_rewriter.h"
 
 #include <unordered_map>
 
@@ -160,6 +161,7 @@ struct Binder {
                 ExprMethodCall c = cast<ExprMethodCall>(expr);
                 c.target = bindExpr(c.target);
                 for (Expr& a : c.args) a = bindExpr(a);
+                for (TypeRef& t : c.typeArgs) t = bind(t);
                 return make(arena, std::move(c));
             }
             case ExprKind::Member: {
@@ -372,7 +374,9 @@ Program provideMembers(Arena& arena, const Program& program) {
         Bindings bindings = bindingsFor(arena, *spec, *impl);
         std::vector<FuncDecl> inherited;
         for (const FuncDecl& m : spec->methods) {
-            if (!m.body.empty() && !own.contains(m.name)) inherited.push_back(bindAssoc(arena, m, bindings));
+            if (!m.body.empty() && !own.contains(m.name)) {
+                inherited.push_back(bindStaticNames(arena, bindAssoc(arena, m, bindings), impl->typeName));
+            }
         }
         if (inherited.empty()) {
             out.items.push_back(item);
@@ -381,6 +385,15 @@ Program provideMembers(Arena& arena, const Program& program) {
         TopLevelImpl c = *impl;
         c.methods.insert(c.methods.end(), inherited.begin(), inherited.end());
         out.items.push_back(make(arena, std::move(c)));
+        // A member without a receiver belongs to the type: it is a function of its own, as a written one is.
+        for (const FuncDecl& m : inherited) {
+            if (m.memberCallStyle != MemberCallStyle::STATIC_METHOD) continue;
+            FuncDecl lifted = bindStaticSelf(arena, m, impl->typeName, impl->typeParams);
+            lifted.name = impl->typeName + "__" + m.name;
+            lifted.memberCallStyle = MemberCallStyle::NORMAL;
+            lifted.typeParams.insert(lifted.typeParams.begin(), impl->typeParams.begin(), impl->typeParams.end());
+            out.items.push_back(make(arena, TopLevelFunc{lifted}));
+        }
     }
     return out;
 }

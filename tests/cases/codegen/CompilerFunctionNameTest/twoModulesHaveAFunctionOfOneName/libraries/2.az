@@ -1,0 +1,5 @@
+module app.bits
+
+import std.math::trailingZeros
+
+func lowest(mask: Long): Int = trailingZeros(mask)

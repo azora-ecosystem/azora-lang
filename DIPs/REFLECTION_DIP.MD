@@ -75,6 +75,17 @@ where it passed none. This is what keeps a decorator the **single place** the
 information is written: the library reads it back rather than asking the author
 to repeat it in a registration call.
 
+Both are asked of a type parameter too, where the type is known: in an `inline
+func`, and in an `inline for` over types.
+
+```azora
+inline func<R> folderOf(): String = reflect<R>.annotMeta<Kept>.folder
+
+folderOf<Save>()        // what `@Kept(folder: …)` on `Save` says
+```
+
+A type that does not carry the decorator is an error at the call that names it.
+
 ### 2.3 `enclosingScope`
 
 ```azora
@@ -104,7 +115,9 @@ inline for S in reflect<*>.withAnnot<System> {
 ```
 
 `.declName`, `.hasAnnot<D>` and `.annotMeta<D>` are what a bound declaration
-answers. Two separate loops enumerate in the same order, so an index chosen in
+answers, and a function also `.params`: `inline for P in reflect<S>.params` goes
+over its parameters, with `P.typeName` for the type as written, `P.mutability`
+for how it is taken, and `inline if P is SomeSpec` to tell them apart. Two separate loops enumerate in the same order, so an index chosen in
 one identifies the same declaration in the other - a property the whole scheme
 rests on, and one the tests pin.
 

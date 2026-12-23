@@ -1,8 +1,0 @@
-failure
-errors:
-- line 6: undefined function 'area'; 'area' is part of scope 'shapes', use 'shapes::area' instead
-diagnostics:
-- AZ-SYM-0001 ERROR SYMBOLS memory-main:61-65 "not found here"
-  undefined function 'area'; 'area' is part of scope 'shapes', use 'shapes::area' instead
-  symbol area FUNCTION provider -
-  candidate shapes::area -

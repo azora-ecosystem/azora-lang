@@ -1,4 +1,0 @@
-digest ast b00de44b6c3dee7ff96abc00c24848fbeae9f267aa0f5366c3afe263c7ac0712
-digest analyzed b00de44b6c3dee7ff96abc00c24848fbeae9f267aa0f5366c3afe263c7ac0712
-semantic:
-- line 3: decorator field 'enabled' expects Bool

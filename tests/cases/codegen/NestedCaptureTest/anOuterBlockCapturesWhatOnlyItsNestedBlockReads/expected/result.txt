@@ -1,4 +1,0 @@
-success
-digest ast 0b8d354d5370c4d8f6650a00fa0c479b29d06fdc16a2bcf593e5b3fefc45f590
-digest wasm-host 5ba5c0cea6fdf7faf74fe39d014141d8b304cde2ddbf25e24529569ef0e6a37a
-digest wasm-binary the WebAssembly text did not assemble: line 121: unknown local '$n'

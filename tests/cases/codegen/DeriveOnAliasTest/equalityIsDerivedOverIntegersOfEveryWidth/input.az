@@ -1,0 +1,19 @@
+module sample
+
+import std.io
+import std.traits::{Clone, Copy, Equal, Hash}
+
+pack Id derives (Clone, Equal) {
+    var value: Long
+}
+pack Small derives (Clone, Equal) {
+    var low: Byte
+    var high: Short
+}
+
+func main() {
+    println(Id(3) == Id(3))
+    println(Id(3) == Id(4))
+    println(Small(1, 2) == Small(1, 2))
+    println(Small(1, 2) == Small(1, 3))
+}

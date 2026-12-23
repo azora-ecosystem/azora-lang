@@ -1,0 +1,9 @@
+module sample
+
+import std.io
+import std.simd
+
+func main() {
+    var v = Int4(-1, -16, 16, 7)
+    println("${v >> 28} ${v >>> 28}")
+}

@@ -1,7 +1,0 @@
-failure
-errors:
-- line 3: undefined function 'Digits::literal'
-diagnostics:
-- AZ-SYM-0001 ERROR SYMBOLS memory-main:128-143 "not found here"
-  undefined function 'Digits::literal'
-  symbol Digits::literal FUNCTION provider -

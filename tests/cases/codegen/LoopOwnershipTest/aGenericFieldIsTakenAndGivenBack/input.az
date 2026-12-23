@@ -1,0 +1,40 @@
+module sample
+
+import std.io
+import std.container.array
+import std.traits::Clone
+pack Box derives Clone { var parts: Array<Int> = [] }
+pack Bag<T> { var items: Array<T> = [], var spare: Array<T> = [] }
+impl Bag<T> {
+    func !.put(item: T) { self.items.add(take item) }
+    func !.swap() {
+        fin old = take self.items
+        self.items = take self.spare
+        self.spare = take old
+    }
+    func !.clear() {
+        self.items = []
+    }
+    func !.drain(): Int {
+        fin all = take self.items
+        self.items = []
+        return all.size
+    }
+    func !.shift() {
+        var kept: Array<T> = []
+        for i: Int in 1..<self.items.size then kept.add(take self.items[i])
+        self.items = take kept
+    }
+}
+func main() {
+    var bag: Bag<Box> = .()
+    for i: Int in 0..<3 then bag.put(Box([i, 2]))
+    bag.shift()
+    println("${bag.items.size} ${bag.items[0].parts[0]}")
+    bag.swap()
+    for i: Int in 0..<2 then bag.put(Box([i, 7]))
+    println("${bag.items.size} ${bag.spare.size} ${bag.drain()} ${bag.items.size}")
+    for i: Int in 0..<2 then bag.put(Box([i, 9]))
+    bag.clear()
+    println("${bag.items.size} ${bag.spare[1].parts[1]}")
+}

@@ -1,9 +1,0 @@
-diagnostics:
-- AZ-SEM-0002 HINT SEMANTIC variant-anchor:89-98 "the surrounding context already supplies this type"
-  the expected type is already known; write '.Directory' instead of 'FileKind.Directory'
-  qualifier FileKind variant Directory
-  fix use-inferred-variant-6-29 QUICK_FIX MACHINE_APPLICABLE preferred - Use inferred variant '.Directory'
-  edit variant-anchor variant-anchor:89-98 "." expects "FileKind." version 12
-  tags UNNECESSARY
-  suppression RedundantQualifier
-program true

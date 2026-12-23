@@ -1,6 +1,0 @@
-failure
-errors:
-- line 3: cannot assign String through pointer to Int
-diagnostics:
-- AZ-CMP-9000 ERROR TYPES memory-main:41-57
-  cannot assign String through pointer to Int

@@ -1,6 +1,0 @@
-failure
-errors:
-- line 6: cannot take 'self' - 'self' is borrowed, so this function does not own it; take the owner instead, or declare 'self' by ownership so there is something to give away
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:210-214
-  cannot take 'self' - 'self' is borrowed, so this function does not own it; take the owner instead, or declare 'self' by ownership so there is something to give away

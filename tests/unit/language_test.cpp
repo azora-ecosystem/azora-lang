@@ -92,3 +92,71 @@ TEST(anInlinePanicStopsTheCompilation) {
     EXPECT_IN("inline panic", message.value_or(""));
     EXPECT_IN("compile-time boom", message.value_or(""));
 }
+
+namespace {
+
+/** What compiling [body] as `main` over an array `xs` and a pack that holds one refuses, or nothing. */
+std::string refusalOf(const std::string& body) {
+    Arena own;
+    std::string source = "pack Box {\n    var items: Array<Int> = []\n}\nfunc main() {\n    var xs: Array<Int> = [1, 2]\n    var box: Box = .()\n" + body + "\n}\n";
+    CompileResult result = Compiler().compile(own, source, false);
+    std::string out;
+    for (const std::string& error : result.errors) out += error + "\n";
+    return out;
+}
+
+}  // namespace
+
+TEST(anArrayKeepsItsSizeWhileALoopWalksIt) {
+    EXPECT_IN("line 7: cannot add to 'xs' inside the 'for' that walks it", refusalOf("for x in xs then xs.add(x)"));
+    EXPECT_IN("cannot remove from 'xs'", refusalOf("for x in xs with i { if x == 1 then xs.removeAt(i) }"));
+    EXPECT_IN("cannot clear 'box.items'", refusalOf("for x in box.items { for y in xs then box.items.clear() }"));
+    EXPECT_IN("cannot replace 'box'", refusalOf("for x in box.items then box = .()"));
+    EXPECT_IN("cannot replace 'xs'", refusalOf("for x in xs then xs = [x]"));
+}
+
+TEST(aLoopMayChangeWhatItDoesNotWalkAgain) {
+    EXPECT_EQ("", refusalOf("for x in xs with i { if x == 1 { xs.removeAt(i)\nbreak } }"));
+    EXPECT_EQ("", refusalOf("for x in xs then box.items.add(x)"));
+    EXPECT_EQ("", refusalOf("for x in xs.clone() then xs.add(x)"));
+    EXPECT_EQ("", refusalOf("for x in xs then xs[0] += x"));
+    EXPECT_EQ("", refusalOf("for i: Int in 0..<xs.size then xs.add(i)"));
+}
+
+namespace {
+
+/** What compiling [body] as a function over `one: Crate`, `more: Array<Crate>`, `rack: Rack!` and `now: Bool` refuses, or nothing. */
+std::string moveRefusalOf(const std::string& body) {
+    Arena own;
+    std::string source = "pack Crate {\n    var label: String\n}\npack Rack {\n    var crates: Array<Crate> = []\n}\n"
+                         "func keep(crate: Crate) {}\nfunc work(one: Crate, more: Array<Crate>, rack: Rack!, now: Bool) {\n" + body + "\n}\nfunc main() {}\n";
+    CompileResult result = Compiler().compile(own, source, false);
+    std::string out;
+    for (const std::string& error : result.errors) out += error + "\n";
+    return out;
+}
+
+}  // namespace
+
+TEST(whatAnyWayTookIsGone) {
+    EXPECT_IN("use of taken value 'one'", moveRefusalOf("if now then keep(take one)\nkeep(one)"));
+    EXPECT_IN("use of taken value 'one'", moveRefusalOf("when now {\n    true -> keep(take one)\n    else -> {}\n}\nkeep(one)"));
+    EXPECT_IN("use of taken value 'one'", moveRefusalOf("for i in 0..<2 {\n    keep(take one)\n    break\n}\nkeep(one)"));
+    EXPECT_IN("'one' is moved inside a loop", moveRefusalOf("for i in 0..<2 {\n    if now {\n        keep(take one)\n        continue\n    }\n}"));
+}
+
+TEST(aWayThatEndsTakesNothingFromWhatFollows) {
+    EXPECT_EQ("", moveRefusalOf("if now {\n    keep(take one)\n    return\n}\nkeep(one)"));
+    EXPECT_EQ("", moveRefusalOf("if now then keep(take one) else keep(one)"));
+    EXPECT_EQ("", moveRefusalOf("fin kept = if now then take one else one.clone()\nkeep(kept)"));
+    EXPECT_EQ("", moveRefusalOf("for i in 0..<2 {\n    if now {\n        keep(take one)\n        break\n    }\n    keep(one)\n}"));
+}
+
+TEST(anArrayWhoseElementsALoopTookIsNotRead) {
+    EXPECT_IN("took the elements of 'more'", moveRefusalOf("for each in more then keep(take each)\nkeep(more[0])"));
+    EXPECT_IN("'rack.crates', which this function only borrows", moveRefusalOf("for each in rack.crates then keep(take each)"));
+    EXPECT_IN("may return before it is whole again", moveRefusalOf("for each in rack.crates {\n    keep(take each)\n    if now then return\n}"));
+    EXPECT_EQ("", moveRefusalOf("for each in rack.crates then keep(take each)\nrack.crates.clear()"));
+    EXPECT_EQ("", moveRefusalOf("for each in rack.crates then keep(take each)\nrack.crates = []\nkeep(one)"));
+    EXPECT_EQ("", moveRefusalOf("for each in rack.crates with i {\n    if now then continue\n    keep(take each)\n    rack.crates.removeAt(i)\n    break\n}"));
+}

@@ -1,6 +1,0 @@
-failure
-errors:
-- line 2: cannot initialise 'chosen' from 'b' - 'T' is not Copy; transfer ownership with 'take b', or borrow it with 'b.&', or require 'where T: Copy' to copy it
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:49-55
-  cannot initialise 'chosen' from 'b' - 'T' is not Copy; transfer ownership with 'take b', or borrow it with 'b.&', or require 'where T: Copy' to copy it

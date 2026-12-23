@@ -1,9 +1,0 @@
-failure
-errors:
-- line 4: cannot reassign immutable binding 'fixed'
-- line 5: cannot reassign immutable binding 'stable'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:77-82
-  cannot reassign immutable binding 'fixed'
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:91-97
-  cannot reassign immutable binding 'stable'

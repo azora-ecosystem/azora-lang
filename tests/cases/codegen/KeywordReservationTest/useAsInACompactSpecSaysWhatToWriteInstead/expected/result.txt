@@ -1,6 +1,0 @@
-failure
-errors:
-- 'use' is not a keyword at line 1; a spec's call-site name is declared inside the spec: 'spec Into<T> { prop<T> into[self: Self&]: T; inline prop to${T.typeName}: T = into<T> }'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:29-32
-  'use' is not a keyword at line 1; a spec's call-site name is declared inside the spec: 'spec Into<T> { prop<T> into[self: Self&]: T; inline prop to${T.typeName}: T = into<T> }'

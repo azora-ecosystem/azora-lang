@@ -1,6 +1,0 @@
-failure
-errors:
-- line 3: X must be positive
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:32-78
-  X must be positive

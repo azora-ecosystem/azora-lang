@@ -1,9 +1,0 @@
-failure
-errors:
-- line 1: exchanging a borrowed binding requires address-preserving borrow lowering
-- line 1: exchanging a borrowed binding requires address-preserving borrow lowering
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:0-42
-  exchanging a borrowed binding requires address-preserving borrow lowering
-- AZ-CMP-9000 ERROR BORROWING memory-main:0-42
-  exchanging a borrowed binding requires address-preserving borrow lowering

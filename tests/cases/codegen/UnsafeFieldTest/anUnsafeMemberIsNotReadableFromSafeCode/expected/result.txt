@@ -1,6 +1,0 @@
-failure
-errors:
-- line 4: 'data' is an unsafe member of 'Array<Int, 2>' and is only readable inside an 'unsafe' block or an 'unsafe func'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:63-67
-  'data' is an unsafe member of 'Array<Int, 2>' and is only readable inside an 'unsafe' block or an 'unsafe func'

@@ -1,0 +1,18 @@
+module sample
+import std.io
+pack Rows { var top: Int = 3 }
+pack Cols { var top: Int = 2 }
+impl Rows { func !.each(body: inline (Int) -> Unit) { for i: Int in 0..<self.top then body(i) } }
+impl Cols { func !.each(body: inline (Int) -> Unit) { for i: Int in 0..<self.top then body(i + 100) } }
+func next(n: Int!): Int {
+    n += 1
+    return n
+}
+func main() {
+    var rows = Rows()
+    var cols = Cols()
+    var n = 0
+    rows.each { r -> println("r ${r}") }
+    cols.each { r -> n += r + r }
+    println("${n}")
+}

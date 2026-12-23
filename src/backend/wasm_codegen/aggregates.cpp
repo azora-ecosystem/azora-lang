@@ -23,12 +23,6 @@ const T& at(const std::vector<T>& values, size_t index) {
     return values[index];
 }
 
-/** True for a value an erased slot holds in a cell of its own: a 16-byte integer or a vector. */
-bool heldInCell(const IrType& type) {
-    const IrTypeInteger* integer = irAs<IrTypeInteger>(type);
-    return (integer && integer->bits > 64) || irIs<IrTypeVector>(type);
-}
-
 /** The address [width]-byte element [index] of the array in local [base] sits at. */
 std::string elementAddress(const std::string& base, const std::string& index, int32_t width) {
     return "(i32.add (local.get " + base + ") (i32.add (i32.const 4) (i32.mul " + index + " (i32.const " + str(width) + "))))";
@@ -78,8 +72,35 @@ std::pair<std::vector<int32_t>, int32_t> WasmCodegen::tupleOffsets(const std::ve
     return {offsets, end};
 }
 
+/** True for a value an erased slot holds in a cell of its own: a 16-byte integer or a vector. */
+bool WasmCodegen::heldInCell(const IrType& type) {
+    const IrTypeInteger* integer = irAs<IrTypeInteger>(type);
+    return (integer && integer->bits > 64) || irIs<IrTypeVector>(type);
+}
+
 int32_t WasmCodegen::tupleSlotWidth(const IrType& type) {
     return heldInCell(type) ? WASM_ERASED_SLOT_BYTES : std::max(WASM_ERASED_SLOT_BYTES, wasmSize(type));
+}
+
+/**
+ * Whether a tuple of [types] can own a part, whoever built it. Such a tuple
+ * says which it does in a word after its last slot: a bit for each.
+ */
+bool WasmCodegen::tupleMayOwn(const std::vector<IrType>& types) {
+    if (!ownsTuples) return false;
+    return std::any_of(types.begin(), types.end(), [this](const IrType& type) {
+        const IrTypeNullable* optional = irAs<IrTypeNullable>(type);
+        const IrType& held = optional ? optional->inner : type;
+        return irIs<IrTypeAny>(held) || irIs<IrTypePointer>(held) || isOwnedBlock(held) || heldInCell(type);
+    });
+}
+
+/** Whether a value of [type], not an optional, is a block of its own, which its owner frees. */
+bool WasmCodegen::isOwnedBlock(const IrType& type) const {
+    if (irIs<IrTypeArray>(type) || irIs<IrTypeFunction>(type)) return true;
+    if (irIs<IrTypeTuple>(type)) return ownsTuples;
+    const IrTypeNamed* named = irAs<IrTypeNamed>(type);
+    return named && (structs.count(named->name) || specTables.count(named->name));
 }
 
 /** True when a value of [type] travels through an erased `Any` slot as its bits. */
@@ -106,7 +127,17 @@ std::string WasmCodegen::emitTupleLit(const IrExprTupleLit& expr) {
     }
     auto [offsets, size] = tupleOffsets(types);
     std::string t = newTemp("i32");
-    std::string sb = "(block (result i32) (local.set " + t + " (call $__alloc (i32.const " + str(std::max(size, 1)) + ")))";
+    bool owner = tupleMayOwn(types);
+    int32_t block = owner ? size + WASM_ERASED_SLOT_BYTES : std::max(size, 1);
+    std::string sb = "(block (result i32) (local.set " + t + " (call $__alloc (i32.const " + str(block) + ")))";
+    if (owner) {
+        uint64_t owned = expr.owned;
+        for (size_t i = 0; i < types.size() && i < IrExprTupleLit::MOST_OWNED; i++) {
+            bool cell = heldInCell(types[i]) || (irIs<IrTypeAny>(types[i]) && crossesInCell(typeOf(expr.elements[i])));
+            if (cell) owned |= (uint64_t)1 << i;
+        }
+        sb += " (i64.store (i32.add (local.get " + t + ") (i32.const " + str(size) + ")) (i64.const " + std::to_string((int64_t)owned) + "))";
+    }
     for (size_t i = 0; i < expr.elements.size(); i++) {
         std::string address = "(i32.add (local.get " + t + ") (i32.const " + str(at(offsets, i)) + "))";
         std::string value = emitAs(expr.elements[i], types[i]);

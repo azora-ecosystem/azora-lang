@@ -1,6 +1,0 @@
-failure
-errors:
-- line 4: 'require()' needs an optional, but file is File
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:77-107
-  'require()' needs an optional, but file is File

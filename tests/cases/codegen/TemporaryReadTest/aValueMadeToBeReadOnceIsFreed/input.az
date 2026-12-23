@@ -1,0 +1,29 @@
+module sample
+
+import std.io
+import std.traits::{Copy, Clone}
+
+pack Id derives (Copy, Clone) {
+    var id: Int
+    var gen: Int
+}
+pack Ids {
+    var ids: Array<Int>
+}
+impl Ids {
+    oper[] &.(index: Int): Id = Id(self.ids[index], 0)
+}
+func made(i: Int): Id = Id(i, 1)
+
+func main() {
+    println(made(3).id)
+    var sum = 0
+    for i: Int in 0..<4 then sum += made(i).gen
+    fin ids: Ids = .([4, 5, 6])
+    for i: Int in 0..<3 {
+        fin id = ids[i]
+        if i == 1 then continue
+        sum += id.id
+    }
+    println(sum)
+}

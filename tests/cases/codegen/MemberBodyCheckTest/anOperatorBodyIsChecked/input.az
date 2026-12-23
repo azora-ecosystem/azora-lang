@@ -1,0 +1,10 @@
+module sample
+import std.io
+pack P { var x: Int = 0 }
+impl P {
+    oper+ &.(rhs: Self&): Self { return P(undefinedThing()) }
+}
+func main() {
+    fin a = P(1) + P(2)
+    println(a.x)
+}

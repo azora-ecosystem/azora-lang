@@ -1,0 +1,18 @@
+module m.plat
+
+import m.math
+
+pack App {
+    var n: Double = 0
+}
+impl App {
+    func !.start() {
+        fin m = mat4Identity()
+        self.n = m.m00 + m.m01
+    }
+}
+func appInit(): App {
+    var app: App = .()
+    app.start()
+    return take app
+}

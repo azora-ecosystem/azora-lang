@@ -1,6 +1,0 @@
-failure
-errors:
-- line 1: top-level 'val' is not allowed (not thread-safe). Use 'fin' for immutable globals or 'inline val' for compile-time variables
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:0-3
-  top-level 'val' is not allowed (not thread-safe). Use 'fin' for immutable globals or 'inline val' for compile-time variables

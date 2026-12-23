@@ -1,6 +1,0 @@
-failure
-errors:
-- line 8: 'Q' cannot implement 'Third' until it also implements 'Derived'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:165-166
-  'Q' cannot implement 'Third' until it also implements 'Derived'

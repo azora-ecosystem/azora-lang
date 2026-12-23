@@ -1,6 +1,0 @@
-failure
-errors:
-- cannot 'import std': 'std' is a namespace, not a module - import a specific module such as 'import std.<name>', or 'import std.*' to pull in every module below it (line 3)
-diagnostics:
-- AZ-CMP-9000 ERROR MODULE_LOADING memory-main:39-42
-  cannot 'import std': 'std' is a namespace, not a module - import a specific module such as 'import std.<name>', or 'import std.*' to pull in every module below it (line 3)

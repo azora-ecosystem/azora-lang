@@ -1,1 +1,0 @@
-(Failure IllegalStateException "a '.' walks down the module path and '::' reaches inside a module, so write 'import std.container::*' at line 1")

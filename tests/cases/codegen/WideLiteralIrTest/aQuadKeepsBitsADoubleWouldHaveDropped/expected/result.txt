@@ -1,4 +1,0 @@
-digest ast 15dc7e20751447d29b70bf835d2f451e87d68e09b60170acb50232f886e395e3
-digest analyzed 15dc7e20751447d29b70bf835d2f451e87d68e09b60170acb50232f886e395e3
-semantic:
-- warning: line 4: variable 'tenth' in function 'main' is never used

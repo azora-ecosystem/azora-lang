@@ -1,6 +1,0 @@
-failure
-errors:
-- line 4: type 'List' has no variadic constructor for a '[…]' literal; declare 'ctor .(...elements: T)' in its impl (a spec: 'ctor .(...elements: T): Self { … }') or construct it explicitly
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:67-71
-  type 'List' has no variadic constructor for a '[…]' literal; declare 'ctor .(...elements: T)' in its impl (a spec: 'ctor .(...elements: T): Self { … }') or construct it explicitly

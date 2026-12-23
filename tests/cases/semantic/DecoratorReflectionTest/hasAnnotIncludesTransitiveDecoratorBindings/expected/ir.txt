@@ -1,8 +1,0 @@
-pack Marked {}
-
-func transitive(): Int {
-    return 1
-}
-
-func main(): Unit {
-}

@@ -1,6 +1,0 @@
-failure
-errors:
-- line 18: cannot borrow mutably for parameter 'c' through 'c' - 'c' is a shared borrow, which may not be changed; borrow it exclusively ('!') to change it
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:259-260
-  cannot borrow mutably for parameter 'c' through 'c' - 'c' is a shared borrow, which may not be changed; borrow it exclusively ('!') to change it

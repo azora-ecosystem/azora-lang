@@ -1,0 +1,10 @@
+module m.deep
+pack Spot {
+    var x: Int = 4
+}
+impl Spot {
+    prop zero: Self = .(0)
+}
+func helper(): Int = 2
+fin limit: Int = 30
+typealias Place = Spot

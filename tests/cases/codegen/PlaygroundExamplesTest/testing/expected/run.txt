@@ -1,8 +1,0 @@
-====== ir
-=== output
-running tests...
-
-=== tests
-pass factorial of 5 is 120
-pass factorial of 0 is 1
-

@@ -6,6 +6,7 @@
 #include "base/collections.h"
 #include "base/failure.h"
 #include "base/text.h"
+#include "frontend/ast_util.h"
 #include "frontend/lexer.h"
 #include "frontend/parser.h"
 #include "semantic/constraints.h"
@@ -50,17 +51,6 @@ bool isUnresolved(const TypeRef& ref) {
     return c && c->value == INT64_MIN && c->label;
 }
 
-using Entries = std::vector<std::pair<std::string, std::vector<TypeRef>>>;
-
-/** The specializations of [owner] made so far. */
-Entries specializationsOf(const OrderedMap<std::string, std::vector<TypeRef>>& packArguments, const std::string& owner) {
-    Entries out;
-    std::string prefix = "__" + owner + "_";
-    for (const auto& [mangled, arguments] : packArguments) {
-        if (startsWith(mangled, prefix)) out.emplace_back(mangled, arguments);
-    }
-    return out;
-}
 
 /** [params] with each type mapped through [f]. */
 template <class F>
@@ -93,16 +83,25 @@ void append(std::vector<Stmt>& out, const std::vector<Stmt>& more) { out.insert(
 // Instantiation
 // ---------------------------------------------------------------------------
 
-std::vector<TypeRef> MonoContext::resolveVariantArguments(const std::vector<TypeRef>& arguments) {
+std::vector<TypeRef> MonoContext::resolveVariantArguments(const TopLevelPack& tpl, const std::vector<TypeRef>& arguments) {
     if (std::none_of(arguments.begin(), arguments.end(), isUnresolved)) return arguments;
     std::vector<TypeRef> out;
     out.reserve(arguments.size());
-    for (const TypeRef& argument : arguments) {
+    for (size_t index = 0; index < arguments.size(); index++) {
+        const TypeRef& argument = arguments[index];
         if (!isUnresolved(argument)) {
             out.push_back(argument);
             continue;
         }
         const std::string& variant = *cast<TypeRefConst>(argument).label;
+        // The parameter it is given to says which enum's variant it is.
+        const std::string* declared = index < tpl.typeParams.size() ? tpl.constEnums.get(tpl.typeParams[index]) : nullptr;
+        if (const std::vector<std::string>* variants = declared ? enumVariants.get(*declared) : nullptr) {
+            auto at = std::find(variants->begin(), variants->end(), variant);
+            if (at == variants->end()) fail("'" + *declared + "' has no variant '." + variant + "'");
+            out.push_back(make(arena, TypeRefConst{at - variants->begin(), variant}));
+            continue;
+        }
         std::vector<std::string> owners;
         const std::vector<std::string>* only = nullptr;
         for (const auto& [name, variants] : enumVariants) {
@@ -148,7 +147,7 @@ std::string MonoContext::instantiatePack(const std::string& templateName, const 
     if (!found) return templateName;
     const TopLevelPack& tpl = **found;
     // A const parameter the use site omitted takes its declared default.
-    std::vector<TypeRef> args = resolveVariantArguments(specializer.withDefaults(tpl, supplied));
+    std::vector<TypeRef> args = resolveVariantArguments(tpl, specializer.withDefaults(tpl, supplied));
     // `Vec<T, N>` inside another generic has chosen no layout, so it stays on the template.
     if (!tpl.variadicParam && !specializer.keyForRefs(tpl, args)) return templateName;
     std::string mangled = MonoNames::mangle(templateName, args);
@@ -163,6 +162,7 @@ std::string MonoContext::instantiatePack(const std::string& templateName, const 
         TopLevelPack* pack = expandPack(mangled, tpl, concreteArgs);
         packs.set(mangled, pack);
         if (const std::string* ns = typeNamespaces.get(templateName)) generatedPackNamespaces.set(mangled, *ns);
+        specializedFrom.set(mangled, templateName);
     }
     return mangled;
 }
@@ -191,7 +191,10 @@ std::optional<std::string> MonoContext::returnedVariadicPackName(const FuncDecl&
 TypeRef MonoContext::substituteParams(const TypeRef& ref, const TypeMap& bound) {
     // A variadic parameter is replaced by every argument it stands for.
     if (const TypeRefNamed* n = as<TypeRefNamed>(ref)) {
-        if (const TypeRef* value = bound.get(n->name)) return *value;
+        // Inside a member of `Vec<T, N>` a bare `Vec` is that specialization, and `Vec<Double, N>` another one.
+        bool application = !n->args.empty() && packTemplates.contains(n->name);
+        const TypeRef* value = application ? nullptr : bound.get(n->name);
+        if (value) return *value;
         std::vector<TypeRef> args;
         for (const TypeRef& arg : spreadPacks(n->args)) args.push_back(substituteParams(arg, bound));
         return edit<TypeRefNamed>(arena, ref, [&](TypeRefNamed& c) { c.args = std::move(args); });
@@ -255,20 +258,23 @@ std::vector<PackField> MonoContext::expandFields(const TopLevelPack& tpl, const 
         c.type = rewriteType(f.type);
         out.push_back(std::move(c));
     }
-    if (!tpl.fieldTemplate) return out;
-    const VariadicFieldTemplate& t = *tpl.fieldTemplate;
-    for (size_t i = 0; i < args.size(); i++) {
-        const TypeRef& argType = args[i];
-        for (const TplField& f : t.fields) {
-            std::string name = startsWith(f.name, "$index") ? str((int)i) : f.name;
-            TypeRef type = rewriteType(substituteLoopVar(f.type, t.loopVar, argType));
-            out.push_back(PackField{name, type, true, Expr{}});
-        }
-        // `mixin "$index: $Ty"` - interpolate the comptime bindings, parse as a field.
-        for (const ExprStringTemplate* mixin : t.mixins) {
-            PackField field = parseMixinField(renderMixin(*mixin, t, (int32_t)i, argType));
-            TypeRef type = rewriteType(field.type);
-            out.push_back(PackField{field.name, type, true, Expr{}});
+    // The parameters before the variadic one take an argument each, and have no field.
+    size_t fixed = tpl.typeParams.empty() ? 0 : tpl.typeParams.size() - 1;
+    for (const VariadicFieldTemplate& t : tpl.fieldTemplates) {
+        for (size_t at = fixed; at < args.size(); at++) {
+            const TypeRef& argType = args[at];
+            size_t i = at - fixed;
+            for (const TplField& f : t.fields) {
+                std::string name = startsWith(f.name, "$index") ? str((int)i) : f.name;
+                TypeRef type = rewriteType(substituteLoopVar(f.type, t.loopVar, argType));
+                out.push_back(PackField{name, type, true, Expr{}});
+            }
+            // `mixin "$index: $Ty"` - interpolate the comptime bindings, parse as a field.
+            for (const ExprStringTemplate* mixin : t.mixins) {
+                PackField field = parseMixinField(renderMixin(*mixin, t, (int32_t)i, argType));
+                TypeRef type = rewriteType(field.type);
+                out.push_back(PackField{field.name, type, true, Expr{}});
+            }
         }
     }
     return out;
@@ -432,46 +438,99 @@ TopLevel MonoContext::expandPlainImplReflection(const TopLevel& item,
     return edit<TopLevelImpl>(arena, item, [&](TopLevelImpl& c) { c.methods = std::move(methods); });
 }
 
-TopLevel MonoContext::expandConstGenericMembers(const TopLevel& item) {
+TopLevel MonoContext::takeConstGenericMembers(const TopLevel& item) {
     const TopLevelImpl* impl = as<TopLevelImpl>(item);
     if (!impl) return item;
     // A member of a monomorphised pack is expanded by expandImpls instead.
     if (packTemplates.contains(impl->typeName)) return item;
-    if (std::none_of(impl->methods.begin(), impl->methods.end(), [](const FuncDecl& m) { return !m.constParams.empty(); })) {
-        return item;
+    if (closedTraitApplication(*impl)) {
+        awaitingSpecialization.push_back(as<TopLevelImpl>(item));
+        return TopLevel{};
     }
-    std::vector<FuncDecl> methods;
-    for (const FuncDecl& method : impl->methods) {
-        if (method.constParams.empty()) {
-            methods.push_back(method);
-            continue;
+    std::vector<FuncDecl> kept;
+    std::vector<FuncDecl> taken;
+    for (const FuncDecl& method : impl->methods) (constGenericApplication(method) ? taken : kept).push_back(method);
+    if (taken.empty()) return item;
+    constGenericImpls.push_back(edit<TopLevelImpl>(arena, item, [&](TopLevelImpl& c) { c.methods = std::move(taken); }));
+    if (kept.empty() && !impl->traitName) return TopLevel{};
+    return edit<TopLevelImpl>(arena, item, [&](TopLevelImpl& c) { c.methods = std::move(kept); });
+}
+
+std::optional<std::string> MonoContext::closedTraitApplication(const TopLevelImpl& impl) {
+    for (const TypeRef& arg : impl.traitArgs) {
+        const TypeRefNamed* n = as<TypeRefNamed>(arg);
+        TopLevelPack* const* tpl = n && !n->args.empty() ? packTemplates.get(n->name) : nullptr;
+        if (!tpl) continue;
+        std::vector<TypeRef> args = resolveVariantArguments(**tpl, specializer.withDefaults(**tpl, n->args));
+        if (specializer.keyForRefs(**tpl, args)) return MonoNames::mangle(n->name, args);
+    }
+    return std::nullopt;
+}
+
+std::string MonoContext::conformanceKey(const TopLevelImpl& impl, const std::string& specialization) {
+    return impl.typeName + " " + impl.traitName.value_or("") + " " + specialization;
+}
+
+std::vector<TopLevelImpl*> MonoContext::expandAwaitingImpls() {
+    std::vector<TopLevelImpl*> ready;
+    std::vector<TopLevelImpl*> waiting;
+    for (TopLevelImpl* impl : awaitingSpecialization) {
+        std::string specialization = *closedTraitApplication(*impl);
+        // Written by an earlier run, for the specialization that run made.
+        if (writtenConformances.count(conformanceKey(*impl, specialization))) continue;
+        bool exists = packArguments.contains(specialization) || plainPackFields.contains(specialization);
+        (exists ? ready : waiting).push_back(impl);
+    }
+    awaitingSpecialization = std::move(waiting);
+    std::vector<TopLevelImpl*> out;
+    for (TopLevelImpl* impl : ready) out.push_back(as<TopLevelImpl>(rewriteTopLevel(TopLevel(impl))));
+    return out;
+}
+
+TypeRefNamed* MonoContext::constGenericApplication(const FuncDecl& method) {
+    if (method.constParams.empty()) return nullptr;
+    for (TypeRefNamed* candidate : signatureApplications(method)) {
+        if (!packTemplates.contains(candidate->name)) continue;
+        for (const TypeRef& arg : candidate->args) {
+            const TypeRefNamed* n = as<TypeRefNamed>(arg);
+            if (n && method.constParams.contains(n->name)) return candidate;
         }
-        TypeRefNamed* application = nullptr;
-        for (TypeRefNamed* candidate : signatureApplications(method)) {
-            if (!packTemplates.contains(candidate->name)) continue;
-            bool mentions = std::any_of(candidate->args.begin(), candidate->args.end(), [&](const TypeRef& arg) {
-                const TypeRefNamed* n = as<TypeRefNamed>(arg);
-                return n && method.constParams.contains(n->name);
-            });
-            if (mentions) {
-                application = candidate;
-                break;
+    }
+    return nullptr;
+}
+
+std::vector<TopLevelImpl*> MonoContext::expandConstGenericMembers() {
+    std::vector<TopLevelImpl*> out;
+    // With no specialization to bind it, a member is not emitted at all.
+    Specializations pending = unseenSpecializations(constGenericMembersOf);
+    if (pending.empty()) return out;
+    for (const TopLevelImpl* impl : constGenericImpls) {
+        std::vector<FuncDecl> methods;
+        for (const FuncDecl& method : impl->methods) {
+            const TypeRefNamed& application = *constGenericApplication(method);
+            const TopLevelPack& tpl = **packTemplates.get(application.name);
+            for (const auto& [mangled, concrete] : pending) {
+                if (!MonoNames::madeFrom(mangled, application.name)) continue;
+                std::optional<TypeMap> bound = matchApplication(method, application, tpl, concrete);
+                if (!bound) continue;
+                bound->set(application.name, named(arena, mangled));
+                methods.push_back(specializeConstGenericMember(method, *bound, mangled));
             }
         }
-        if (!application) {
-            methods.push_back(method);
-            continue;
-        }
-        const TopLevelPack& tpl = **packTemplates.get(application->name);
-        // With no specialization to bind it, the member cannot be emitted at all.
-        for (const auto& [mangled, concrete] : specializationsOf(packArguments, application->name)) {
-            std::optional<TypeMap> bound = matchApplication(*application, tpl, concrete);
-            if (!bound) continue;
-            bound->set(application->name, named(arena, mangled));
-            methods.push_back(specializeConstGenericMember(method, *bound, mangled));
-        }
+        if (methods.empty()) continue;
+        TopLevelImpl copy = *impl;
+        copy.methods = std::move(methods);
+        out.push_back(make(arena, std::move(copy)));
     }
-    return edit<TopLevelImpl>(arena, item, [&](TopLevelImpl& c) { c.methods = std::move(methods); });
+    return out;
+}
+
+Specializations MonoContext::unseenSpecializations(std::unordered_set<std::string>& seen) {
+    Specializations unseen;
+    for (const auto& [mangled, arguments] : packArguments) {
+        if (seen.insert(mangled).second) unseen.emplace_back(mangled, arguments);
+    }
+    return unseen;
 }
 
 std::vector<TypeRefNamed*> MonoContext::signatureApplications(const FuncDecl& method) {
@@ -497,7 +556,7 @@ std::vector<TypeRefNamed*> MonoContext::signatureApplications(const FuncDecl& me
     return found;
 }
 
-std::optional<TypeMap> MonoContext::matchApplication(const TypeRefNamed& application, const TopLevelPack& tpl,
+std::optional<TypeMap> MonoContext::matchApplication(const FuncDecl& method, const TypeRefNamed& application, const TopLevelPack& tpl,
                                                      const std::vector<TypeRef>& concrete) {
     if (application.args.size() != concrete.size()) return std::nullopt;
     TypeMap bound;
@@ -505,17 +564,19 @@ std::optional<TypeMap> MonoContext::matchApplication(const TypeRefNamed& applica
         const TypeRef& argument = application.args[index];
         const TypeRef& actual = concrete[index];
         const TypeRefNamed* n = as<TypeRefNamed>(argument);
-        std::optional<std::string> name;
-        if (n && n->args.empty()) name = n->name;
-        if (name && tpl.constParams.contains(*name)) continue;
-        if (name) {
-            const TypeRef* existing = bound.get(*name);
+        // Only a parameter the member declares stands for whatever is there; any other name is that type.
+        bool parameter = n && n->args.empty() && (contains(method.typeParams, n->name) || method.constParams.contains(n->name));
+        if (parameter && tpl.constParams.contains(n->name)) continue;
+        if (parameter) {
+            const TypeRef* existing = bound.get(n->name);
             if (!existing || sameTypeRef(*existing, actual)) {
-                bound.set(*name, actual);
+                bound.set(n->name, actual);
                 continue;
             }
         }
-        if (toString(argument) != toString(actual)) return std::nullopt;
+        const TypeRefConst* number = as<TypeRefConst>(argument);
+        const TypeRefConst* given = as<TypeRefConst>(actual);
+        if (number && given ? number->value != given->value : toString(rewriteType(argument)) != toString(actual)) return std::nullopt;
     }
     // A const parameter of the *member* takes its value from the same position.
     for (size_t index = 0; index < tpl.typeParams.size(); index++) {
@@ -563,6 +624,14 @@ FuncDecl MonoContext::rekeyOperator(const FuncDecl& method) {
     return copy;
 }
 
+void MonoContext::rekeyCast(TopLevelImpl& impl) {
+    std::optional<std::string> key = impl.traitArgs.empty() ? std::nullopt : operandKey(impl.traitArgs[0]);
+    if (!key) return;
+    for (FuncDecl& method : impl.methods) {
+        if (startsWith(method.name, "operas") && contains(method.name, '@')) method.name = substringBefore(method.name, "@") + "@" + *key;
+    }
+}
+
 std::optional<std::string> MonoContext::operandKey(const TypeRef& type) {
     switch (type.kind()) {
         case TypeRefKind::Named: return cast<TypeRefNamed>(type).name;
@@ -607,13 +676,15 @@ TopLevel MonoContext::renameStaticMember(const TopLevel& item, const std::string
 
 std::vector<TopLevel> MonoContext::expandStaticMembers(const std::vector<TopLevel>& templates) {
     std::vector<TopLevel> out;
+    Specializations pending = unseenSpecializations(staticMembersOf);
     for (const TopLevel& tpl : templates) {
         std::optional<std::string> owner = staticMemberOwner(tpl);
         if (!owner) continue;
         TopLevelPack* const* found = packTemplates.get(*owner);
         if (!found) continue;
         const TopLevelPack& declaration = **found;
-        for (const auto& [mangled, arguments] : specializationsOf(packArguments, *owner)) {
+        for (const auto& [mangled, arguments] : pending) {
+            if (!MonoNames::madeFrom(mangled, *owner)) continue;
             TypeMap bound = zipToMap(declaration.typeParams, arguments);
             // A variadic parameter stands for *all* the remaining arguments.
             typePackBindings = tailPack(declaration.typeParams, arguments);
@@ -671,34 +742,101 @@ TopLevel MonoContext::substituteStaticMember(const TopLevel& item, const TypeMap
 std::vector<TopLevelImpl*> MonoContext::expandImpls() {
     // A snapshot at a time: expanding a member can specialize something new.
     std::vector<TopLevelImpl*> expanded;
-    std::unordered_set<std::string> done;
     while (true) {
-        Entries pending;
-        for (const auto& [mangled, arguments] : packArguments) {
-            if (!done.count(mangled)) pending.emplace_back(mangled, arguments);
-        }
+        Specializations pending = unseenSpecializations(implsOf);
         if (pending.empty()) return expanded;
-        for (const auto& entry : pending) done.insert(entry.first);
         for (const auto& [mangled, arguments] : pending) {
             for (TopLevelImpl* impl : expandImplsOf(mangled, arguments)) expanded.push_back(impl);
         }
     }
 }
 
-std::vector<TopLevelImpl*> MonoContext::expandImplsOf(const std::string& mangled, const std::vector<TypeRef>& arguments) {
-    std::optional<std::string> templateName;
+std::optional<std::string> MonoContext::templateOf(const std::string& mangled) {
     for (const auto& [name, _] : packTemplates) {
-        if (startsWith(mangled, "__" + name + "_")) {
-            templateName = name;
-            break;
+        if (MonoNames::madeFrom(mangled, name)) return name;
+    }
+    return std::nullopt;
+}
+
+std::vector<std::string> MonoContext::targetParams(const TopLevelImpl& impl, const TopLevelPack* packTemplate) {
+    if (!packTemplate) return {};
+    const std::vector<std::string>& declared = packTemplate->typeParams;
+    return impl.typeParams.size() == declared.size() ? impl.typeParams : declared;
+}
+
+TypeRefNamed* MonoContext::openTraitApplication(const TopLevelImpl& impl) {
+    TopLevelPack* const* target = packTemplates.get(impl.typeName);
+    if (!target) return nullptr;
+    std::vector<std::string> bound = targetParams(impl, *target);
+    for (const TypeRef& arg : impl.traitArgs) {
+        TypeRefNamed* application = as<TypeRefNamed>(arg);
+        if (!application || !packTemplates.contains(application->name)) continue;
+        for (const TypeRef& written : application->args) {
+            const TypeRefNamed* n = as<TypeRefNamed>(written);
+            if (n && n->args.empty() && !contains(bound, n->name) && !declaredTypes.contains(n->name) && !IrTypes::isPrimitiveName(n->name)) {
+                return application;
+            }
         }
     }
+    return nullptr;
+}
+
+std::vector<TopLevelImpl*> MonoContext::expandOpenTraitImpls() {
+    std::vector<TopLevelImpl*> out;
+    // A snapshot: a member written for a pair may specialize something new, which the next round reaches.
+    Specializations known;
+    for (const auto& [mangled, arguments] : packArguments) known.emplace_back(mangled, arguments);
+    for (const auto& [templateName, impls] : implTemplates) {
+        const TopLevelPack& target = **packTemplates.get(templateName);
+        for (TopLevelImpl* impl : impls) {
+            const TypeRefNamed* application = openTraitApplication(*impl);
+            if (!application) continue;
+            for (const auto& [owner, arguments] : known) {
+                TopLevelPack* const* pack = packs.get(owner);
+                if (!pack || templateOf(owner) != templateName) continue;
+                TypeMap head = zipToMap(targetParams(*impl, &target), arguments);
+                for (const auto& [answer, answerArguments] : known) {
+                    if (templateOf(answer) != application->name) continue;
+                    if (application->args.size() != answerArguments.size()) continue;
+                    TypeMap open;
+                    bool matches = true;
+                    for (size_t i = 0; i < answerArguments.size() && matches; i++) {
+                        const TypeRefNamed* n = as<TypeRefNamed>(application->args[i]);
+                        const TypeRef* stated = n && n->args.empty() ? head.get(n->name) : nullptr;
+                        if (!stated && n && n->args.empty()) stated = open.get(n->name);
+                        if (stated) {
+                            matches = sameTypeRef(*stated, answerArguments[i]);
+                        } else if (n && n->args.empty() && !declaredTypes.contains(n->name) && !IrTypes::isPrimitiveName(n->name)) {
+                            open.set(n->name, answerArguments[i]);
+                        } else {
+                            matches = toString(rewriteType(application->args[i])) == toString(answerArguments[i]);
+                        }
+                    }
+                    if (!matches || !openTraitImplsOf.insert(str((long long)(intptr_t)impl) + " " + owner + " " + answer).second) continue;
+                    for (TopLevelImpl* made :
+                         specializeImpls(templateName, owner, named(arena, owner), (*pack)->fields, arguments, &target, {impl}, open)) {
+                        out.push_back(made);
+                    }
+                }
+            }
+        }
+    }
+    return out;
+}
+
+std::vector<TopLevelImpl*> MonoContext::expandImplsOf(const std::string& mangled, const std::vector<TypeRef>& arguments) {
+    std::optional<std::string> templateName = templateOf(mangled);
     if (!templateName) return {};
     TopLevelPack* const* found = packs.get(mangled);
     if (!found) return {};
     TopLevelPack* pack = *found;
     std::vector<TopLevelImpl*> templates;
-    if (const std::vector<TopLevelImpl*>* impls = implTemplates.get(*templateName)) templates = *impls;
+    if (const std::vector<TopLevelImpl*>* impls = implTemplates.get(*templateName)) {
+        // `impl Cast<Vec<T, N>> for Vec<U, N>` is written once per pair instead.
+        for (TopLevelImpl* impl : *impls) {
+            if (!openTraitApplication(*impl)) templates.push_back(impl);
+        }
+    }
     return specializeImpls(*templateName, mangled, named(arena, mangled), pack->fields, arguments, *packTemplates.get(*templateName),
                            templates);
 }
@@ -706,66 +844,126 @@ std::vector<TopLevelImpl*> MonoContext::expandImplsOf(const std::string& mangled
 std::vector<TopLevelImpl*> MonoContext::specializeImpls(const std::string& templateName, const std::string& owner,
                                                         const TypeRef& selfType, const std::vector<PackField>& fields,
                                                         const std::vector<TypeRef>& arguments, const TopLevelPack* packTemplate,
-                                                        const std::vector<TopLevelImpl*>& templates) {
+                                                        const std::vector<TopLevelImpl*>& templates, const TypeMap& open) {
     const std::string& mangled = owner;
-    std::vector<std::string> packParams = packTemplate ? packTemplate->typeParams : std::vector<std::string>{};
-    // The specialization binds the pack's parameters, its own name and `Self`.
-    TypeMap argumentBindings = zipToMap(packParams, arguments);
-    argumentBindings.set(templateName, selfType);
-    argumentBindings.set("Self", selfType);
-    // A member's own `where` narrows which specializations have it.
-    ConstraintEvaluator::Bindings constraintBindings = ConstraintEvaluator::bindingsFor(
-        arena, packParams, packTemplate ? packTemplate->variadicParam : std::nullopt, arguments);
     std::vector<TopLevelImpl*> out;
     for (TopLevelImpl* tpl : templates) {
+        // The target's parameters, as this implementation names them.
+        std::vector<std::string> packParams = targetParams(*tpl, packTemplate);
+        // The specialization binds the pack's parameters, its own name and `Self`; [open] binds
+        // the parameters only the spec's arguments name.
+        TypeMap argumentBindings = plus(zipToMap(packParams, arguments), open);
+        argumentBindings.set(templateName, selfType);
+        argumentBindings.set("Self", selfType);
+        // A member's own `where` narrows which specializations have it.
+        ConstraintEvaluator::Bindings constraintBindings = ConstraintEvaluator::bindingsFor(
+            arena, packParams, packTemplate ? packTemplate->variadicParam : std::nullopt, arguments);
+        for (const auto& [name, type] : open) {
+            for (const auto& [_, binding] : ConstraintEvaluator::bindingsFor(arena, {name}, std::nullopt, {type})) constraintBindings.set(name, binding);
+        }
         std::vector<const FuncDecl*> kept;
         for (const FuncDecl& method : tpl->methods) {
-            if (ConstraintEvaluator::evaluate(arena, method.whereClause, constraintBindings, nullptr).kind !=
+            if (ConstraintEvaluator::evaluate(arena, method.whereClause, constraintBindings, conformances).kind !=
                 ConstraintEvaluator::Outcome::Kind::Violated) {
                 kept.push_back(&method);
             }
         }
         std::vector<FuncDecl> methods;
-        for (const FuncDecl* m : kept) {
-            const FuncDecl& method = *m;
-            // A member's own type parameters shadow the pack's - only the ones it really declares.
-            std::unordered_set<std::string> ownTypeParams(method.typeParams.begin(), method.typeParams.end());
-            for (const std::string& p : tpl->typeParams) ownTypeParams.erase(p);
-            for (const std::string& p : packParams) ownTypeParams.erase(p);
-            TypeMap bound;
-            for (const auto& [name, ref] : argumentBindings) {
-                if (!ownTypeParams.count(name)) bound.set(name, ref);
+        for (const FuncDecl* method : kept) {
+            // `oper*<K: Int>` on the pack itself is written once per specialization that gives `K` a value.
+            if (packTemplate && constGenericApplication(*method)) {
+                openMembers.push_back({tpl, method, packTemplate, mangled, selfType, fields, arguments, argumentBindings, {}});
+                continue;
             }
-            for (const auto& [name, ref] : tpl->assocBindings) bound.set(name, ref);
-            constBindings = constsOf(argumentBindings);
-            typeBindings = bound;
-            typePackBindings = packTemplate ? tailPack(packParams, arguments) : OrderedMap<std::string, std::vector<TypeRef>>{};
-            FuncDecl specialized = method;
-            specialized.params = mapParamTypes(
-                method.params, [&](const TypeRef& t) { return substituteParams(substituteSelf(t, selfType), bound); });
-            specialized.returnType = substituteParams(substituteSelf(method.returnType, selfType), bound);
-            specialized.body = expandReflectedFields(method.body, fields);
-            specialized.typeParams.clear();
-            for (const std::string& p : method.typeParams) {
-                if ((tpl->variadicParam && p == *tpl->variadicParam) || argumentBindings.contains(p)) continue;
-                specialized.typeParams.push_back(p);
-            }
-            if (method.variadicParam && tpl->variadicParam && *method.variadicParam == *tpl->variadicParam) {
-                specialized.variadicParam = std::nullopt;
-            }
-            {
-                Finally reset{[&] {
-                    constBindings = {};
-                    typeBindings = {};
-                }};
-                methods.push_back(rekeyOperator(rewriteFuncDecl(specialized, mangled)));
-            }
+            methods.push_back(specializeMember(*tpl, *method, packTemplate, mangled, selfType, fields, arguments, argumentBindings));
         }
         TopLevelImpl copy = *tpl;
         copy.typeName = mangled;
         copy.methods = std::move(methods);
         copy.traitArgs.clear();
-        for (const TypeRef& arg : tpl->traitArgs) copy.traitArgs.push_back(substituteSelf(arg, selfType));
+        for (const TypeRef& arg : tpl->traitArgs) {
+            copy.traitArgs.push_back(rewriteType(substituteParams(substituteSelf(arg, selfType), argumentBindings)));
+        }
+        rekeyCast(copy);
+        copy.typeParams = {};
+        copy.variadicParam = std::nullopt;
+        out.push_back(make(arena, std::move(copy)));
+    }
+    return out;
+}
+
+FuncDecl MonoContext::specializeMember(const TopLevelImpl& tpl, const FuncDecl& method, const TopLevelPack* packTemplate,
+                                       const std::string& mangled, const TypeRef& selfType, const std::vector<PackField>& fields,
+                                       const std::vector<TypeRef>& arguments, const TypeMap& argumentBindings) {
+    std::vector<std::string> packParams = targetParams(tpl, packTemplate);
+    // A member's own type parameters shadow the pack's - only the ones it really declares and nothing gave a value to.
+    std::unordered_set<std::string> ownTypeParams(method.typeParams.begin(), method.typeParams.end());
+    for (const std::string& p : tpl.typeParams) ownTypeParams.erase(p);
+    for (const std::string& p : packParams) ownTypeParams.erase(p);
+    for (const std::string& p : method.constParams) ownTypeParams.erase(p);
+    TypeMap bound;
+    for (const auto& [name, ref] : argumentBindings) {
+        if (!ownTypeParams.count(name)) bound.set(name, ref);
+    }
+    for (const auto& [name, ref] : tpl.assocBindings) bound.set(name, ref);
+    constBindings = constsOf(argumentBindings);
+    typeBindings = bound;
+    typePackBindings = packTemplate ? tailPack(packParams, arguments) : OrderedMap<std::string, std::vector<TypeRef>>{};
+    FuncDecl specialized = method;
+    specialized.params =
+        mapParamTypes(method.params, [&](const TypeRef& t) { return substituteParams(substituteSelf(t, selfType), bound); });
+    specialized.returnType = substituteParams(substituteSelf(method.returnType, selfType), bound);
+    specialized.body = expandReflectedFields(method.body, fields);
+    specialized.typeParams.clear();
+    for (const std::string& p : method.typeParams) {
+        if ((tpl.variadicParam && p == *tpl.variadicParam) || argumentBindings.contains(p)) continue;
+        specialized.typeParams.push_back(p);
+    }
+    specialized.constParams = {};
+    for (const std::string& p : method.constParams) {
+        if (!argumentBindings.contains(p)) specialized.constParams.add(p);
+    }
+    if (method.variadicParam && tpl.variadicParam && *method.variadicParam == *tpl.variadicParam) {
+        specialized.variadicParam = std::nullopt;
+    }
+    Finally reset{[&] {
+        constBindings = {};
+        typeBindings = {};
+    }};
+    return rekeyOperator(rewriteFuncDecl(specialized, mangled));
+}
+
+std::vector<TopLevelImpl*> MonoContext::expandOpenMembers() {
+    std::vector<TopLevelImpl*> out;
+    // A snapshot: a member written for one specialization may make another, which the next round reaches.
+    Specializations known;
+    for (const auto& [mangled, arguments] : packArguments) known.emplace_back(mangled, arguments);
+    for (OpenMember& member : openMembers) {
+        // The application with everything the owner decides already in it: `Mat<T, C, K, O>` of a `Mat<Float, 2, 3>` is `Mat<Float, 3, K, …>`.
+        TypeRefNamed application = *constGenericApplication(*member.method);
+        for (TypeRef& arg : application.args) arg = substituteParams(arg, member.bindings);
+        const TopLevelPack& tpl = **packTemplates.get(application.name);
+        std::vector<FuncDecl> methods;
+        for (const auto& [mangled, concrete] : known) {
+            if (templateOf(mangled) != application.name || !member.seen.insert(mangled).second) continue;
+            std::optional<TypeMap> own = matchApplication(*member.method, application, tpl, concrete);
+            if (!own) continue;
+            TypeMap bindings = plus(member.bindings, *own);
+            ConstraintEvaluator::Bindings values;
+            for (const auto& [name, type] : bindings) {
+                if (std::optional<ConstraintEvaluator::Binding> value = ConstraintEvaluator::bindingOf(arena, type)) values.set(name, *value);
+            }
+            if (ConstraintEvaluator::evaluate(arena, member.method->whereClause, values, conformances).kind ==
+                ConstraintEvaluator::Outcome::Kind::Violated) {
+                continue;
+            }
+            methods.push_back(specializeMember(*member.impl, *member.method, member.packTemplate, member.owner, member.selfType,
+                                               member.fields, member.arguments, bindings));
+        }
+        if (methods.empty()) continue;
+        TopLevelImpl copy = *member.impl;
+        copy.typeName = member.owner;
+        copy.methods = std::move(methods);
         copy.typeParams = {};
         copy.variadicParam = std::nullopt;
         out.push_back(make(arena, std::move(copy)));
@@ -934,6 +1132,7 @@ std::vector<Stmt> MonoContext::expandReflectedStmt(const Stmt& stmt, const std::
             rewritten = edit<StmtMemberAssign>(arena, stmt, [&](auto& c) {
                 c.target = expr(c.target);
                 c.value = expr(c.value);
+                c.name = withIndex(c.name, binding);
                 if (folded) {
                     c.name = *folded;
                     c.nameExpr = Expr{};
@@ -993,7 +1192,11 @@ std::vector<Stmt> MonoContext::expandReflectedStmt(const Stmt& stmt, const std::
             });
             break;
         case StmtKind::InlineFor: {
-            if (reflectedSelfFields(cast<StmtInlineFor>(stmt).iterable)) return expandReflectedFields({stmt}, fields);
+            if (reflectedSelfFields(cast<StmtInlineFor>(stmt).iterable)) {
+                std::vector<Stmt> written = expandReflectedFields({stmt}, fields);
+                // What the loop inside wrote may still name this loop's field.
+                return binding ? nested(written) : written;
+            }
             rewritten = edit<StmtInlineFor>(arena, stmt, [&](auto& c) {
                 c.iterable = expr(c.iterable);
                 c.body = nested(c.body);
@@ -1064,6 +1267,10 @@ std::optional<std::string> MonoContext::foldFieldNameExpr(const Expr& nameExpr, 
     return binding.field.name;
 }
 
+std::string MonoContext::withIndex(const std::string& name, const FieldBinding* binding) {
+    return binding && binding->indexName ? replaceAll(name, "$" + *binding->indexName, str(binding->index)) : name;
+}
+
 std::vector<Expr> MonoContext::expandArgument(const Expr& arg, const FieldBinding* binding) {
     const ExprInlineForArgs* loop = as<ExprInlineForArgs>(arg);
     if (!loop || !reflectedSelfFields(loop->iterable)) return {substituteReflectedExpr(arg, binding)};
@@ -1071,7 +1278,10 @@ std::vector<Expr> MonoContext::expandArgument(const Expr& arg, const FieldBindin
     std::vector<PackField> reflected = reflectedFields(loop->iterable, currentFields);
     for (size_t index = 0; index < reflected.size(); index++) {
         FieldBinding each{loop->name, std::nullopt, (int32_t)index, reflected[index]};
-        out.push_back(substituteReflectedExpr(loop->body, &each));
+        // The body may be such a loop itself.
+        for (const Expr& argument : expandArgument(substituteReflectedExpr(loop->body, &each), binding)) {
+            out.push_back(withArgumentIndex(arena, *loop, index, argument));
+        }
     }
     return out;
 }
@@ -1143,20 +1353,35 @@ Expr MonoContext::substituteReflectedExpr(const Expr& expr, const FieldBinding* 
         for (const Expr& v : values) out.push_back(sub(v));
         return out;
     };
+    // `Self(inline for f in reflect<Self>.fields { … })` - one argument per field, wherever arguments are written.
+    auto arguments = [&](const std::vector<Expr>& written) {
+        std::vector<Expr> args;
+        for (const Expr& arg : written) {
+            for (const Expr& each : expandArgument(arg, binding)) args.push_back(each);
+        }
+        return args;
+    };
     switch (expr.kind()) {
         case ExprKind::Binary:
             return edit<ExprBinary>(arena, expr, [&](auto& c) {
                 c.left = sub(c.left);
                 c.right = sub(c.right);
             });
-        // `Self(inline for f in reflect<Self>.fields { … })` - one argument per field.
-        case ExprKind::Call:
-            return edit<ExprCall>(arena, expr, [&](auto& c) {
-                std::vector<Expr> args;
-                for (const Expr& arg : c.args) {
-                    for (const Expr& each : expandArgument(arg, binding)) args.push_back(each);
+        case ExprKind::InCheck:
+            return edit<ExprInCheck>(arena, expr, [&](auto& c) {
+                c.value = sub(c.value);
+                c.collection = sub(c.collection);
+            });
+        case ExprKind::IncDec: return edit<ExprIncDec>(arena, expr, [&](auto& c) { c.target = sub(c.target); });
+        case ExprKind::Call: return edit<ExprCall>(arena, expr, [&](auto& c) { c.args = arguments(c.args); });
+        // `.(…)` and `.Case(…)`, whose type the place they are written in names.
+        case ExprKind::InferredMember:
+            return edit<ExprInferredMember>(arena, expr, [&](auto& c) {
+                if (c.ctorArgs) c.ctorArgs = arguments(*c.ctorArgs);
+                if (c.scopeCall) {
+                    std::vector<Expr> args = arguments(c.scopeCall->args);
+                    c.scopeCall = edit<ExprCall>(arena, Expr(c.scopeCall), [&](ExprCall& call) { call.args = std::move(args); });
                 }
-                c.args = std::move(args);
             });
         case ExprKind::Unary: return edit<ExprUnary>(arena, expr, [&](auto& c) { c.operand = sub(c.operand); });
         case ExprKind::Grouping: return edit<ExprGrouping>(arena, expr, [&](auto& c) { c.expr = sub(c.expr); });
@@ -1165,18 +1390,22 @@ Expr MonoContext::substituteReflectedExpr(const Expr& expr, const FieldBinding* 
                 c.from = sub(c.from);
                 c.to = sub(c.to);
             });
-        case ExprKind::ArrayLiteral: return edit<ExprArrayLiteral>(arena, expr, [&](auto& c) { c.elements = subAll(c.elements); });
-        case ExprKind::SetLiteral: return edit<ExprSetLiteral>(arena, expr, [&](auto& c) { c.elements = subAll(c.elements); });
+        case ExprKind::ArrayLiteral: return edit<ExprArrayLiteral>(arena, expr, [&](auto& c) { c.elements = arguments(c.elements); });
+        case ExprKind::SetLiteral: return edit<ExprSetLiteral>(arena, expr, [&](auto& c) { c.elements = arguments(c.elements); });
         case ExprKind::Index:
             return edit<ExprIndex>(arena, expr, [&](auto& c) {
                 c.target = sub(c.target);
                 c.index = sub(c.index);
             });
-        case ExprKind::Member: return edit<ExprMember>(arena, expr, [&](auto& c) { c.target = sub(c.target); });
+        case ExprKind::Member:
+            return edit<ExprMember>(arena, expr, [&](auto& c) {
+                c.target = sub(c.target);
+                c.name = withIndex(c.name, binding);
+            });
         case ExprKind::MethodCall:
             return edit<ExprMethodCall>(arena, expr, [&](auto& c) {
                 c.target = sub(c.target);
-                c.args = subAll(c.args);
+                c.args = arguments(c.args);
             });
         case ExprKind::StringTemplate:
             return edit<ExprStringTemplate>(arena, expr, [&](auto& c) {
@@ -1205,7 +1434,16 @@ Expr MonoContext::substituteReflectedExpr(const Expr& expr, const FieldBinding* 
                 for (const Stmt& s : c.body) append(body, expandReflectedStmt(s, {}, binding));
                 c.body = std::move(body);
             });
-        case ExprKind::NamedArg: return edit<ExprNamedArg>(arena, expr, [&](auto& c) { c.value = sub(c.value); });
+        case ExprKind::NamedArg:
+            return edit<ExprNamedArg>(arena, expr, [&](auto& c) {
+                c.value = sub(c.value);
+                c.name = withIndex(c.name, binding);
+            });
+        case ExprKind::InlineForArgs:
+            return edit<ExprInlineForArgs>(arena, expr, [&](auto& c) {
+                c.iterable = sub(c.iterable);
+                c.body = sub(c.body);
+            });
         case ExprKind::NullCoalesce:
             return edit<ExprNullCoalesce>(arena, expr, [&](auto& c) {
                 c.left = sub(c.left);

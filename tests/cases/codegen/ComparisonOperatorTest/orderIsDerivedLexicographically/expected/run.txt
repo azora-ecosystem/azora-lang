@@ -1,8 +1,0 @@
-====== ir
-=== output
-Compare.Less
-true
-false
-true
-
-

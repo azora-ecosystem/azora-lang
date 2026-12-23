@@ -1,8 +1,0 @@
-Program
-    module: lib.probe
-    FuncDecl(name=helper, returnType=inferred)
-        body:
-            Import(std.io)
-            ExprStmt
-                Call(name=println)
-                    StringLiteral("hi")

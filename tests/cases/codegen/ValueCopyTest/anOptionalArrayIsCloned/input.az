@@ -1,0 +1,13 @@
+module sample
+
+import std.io
+import std.container.array
+pack Bag { var items: Array<Int>? = null }
+func main() {
+    var a: Bag = .()
+    var some: Array<Int> = [1, 2]
+    a.items = take some
+    var b = a.clone()
+    a.items = null
+    println("${a.items != null} ${b.items != null}")
+}

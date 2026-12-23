@@ -30,7 +30,8 @@ std::optional<std::string> withAnnotName(const Stmt& stmt) {
 }
 
 /** One unrolled iteration, in a scope of its own when it declares anything. */
-std::vector<Stmt> ownScope(Arena& arena, std::vector<Stmt> iteration, const StmtInlineFor& loop) {
+std::vector<Stmt> ownScope(Arena& arena, std::vector<Stmt> iteration, const StmtInlineFor& loop, size_t index) {
+    if (loop.indexName) return withTurnIndex(arena, loop, index, std::move(iteration));
     for (const Stmt& s : iteration) {
         if (is<StmtFinDecl>(s) || is<StmtVarDecl>(s) || is<StmtLetDecl>(s)) {
             return {make(arena, StmtScope{std::move(iteration), loop.line, loop.column})};
@@ -148,12 +149,21 @@ struct ParamSub {
             return make(arena, std::move(c));
         }
         if (is<ExprIdentifier>(e)) return e;
+        // `P is Spec` asks it of the parameter's type.
+        if (const ExprIsCheck* check = as<ExprIsCheck>(e); check && onParam(check->expr)) {
+            if (const TypeRefNamed* named = base(param.type)) {
+                ExprIsCheck c = *check;
+                c.expr = make(arena, ExprIdentifier{named->name, check->line, check->column, u16len(named->name)});
+                return make(arena, std::move(c));
+            }
+        }
         return self.baseExpr(e);
     }
 
     /** One member of the bound parameter, folded to what it stands for. */
     Expr memberOf(const ExprMember& m, const Expr& original) {
         if (m.name == "name") return make(arena, ExprStringLiteral{param.name, m.line, m.column});
+        if (m.name == "typeName") return make(arena, ExprStringLiteral{displayName(param.type), m.line, m.column});
         if (m.name == "hasDefault") return make(arena, ExprBoolLiteral{(bool)param.defaultValue, m.line, m.column});
         if (m.name == "isNullable") return make(arena, ExprBoolLiteral{is<TypeRefNullable>(param.type), m.line, m.column});
         if (m.name == "defaultValue") return param.defaultValue ? param.defaultValue : nullLiteral();
@@ -216,10 +226,11 @@ struct Substitution {
         StmtInlineFor* loop = as<StmtInlineFor>(s);
         if (loop && boundParams(loop->iterable)) {
             std::vector<Stmt> out;
+            size_t index = 0;
             for (const Param& param : params()) {
                 ParamSub sub(arena, loop->name, param, program);
                 std::vector<Stmt> iteration = self.stmts(sub.r.stmts(loop->body));
-                for (Stmt& st : ownScope(arena, std::move(iteration), *loop)) out.push_back(st);
+                for (Stmt& st : ownScope(arena, std::move(iteration), *loop, index++)) out.push_back(st);
             }
             return out;
         }
@@ -228,6 +239,11 @@ struct Substitution {
 
     Expr expr(AstRewriter& self, const Expr& e) {
         if (Expr folded = reflectQuery(e)) return folded;
+        // `C.typeName` of a declaration that is a type.
+        if (const ExprMember* member = as<ExprMember>(e); member && member->name == "typeName" && !declaration.function) {
+            const ExprIdentifier* asked = as<ExprIdentifier>(member->target);
+            if (asked && asked->name == from) return make(arena, ExprStringLiteral{to, member->line, member->column});
+        }
         if (ExprIdentifier* id = as<ExprIdentifier>(e)) {
             if (id->name != from) return e;
             ExprIdentifier c = *id;
@@ -258,9 +274,12 @@ struct Substitution {
         ExprInlineForArgs* loop = as<ExprInlineForArgs>(e);
         if (loop == nullptr || !boundParams(loop->iterable)) return {self.expr(e)};
         std::vector<Expr> out;
+        size_t index = 0;
         for (const Param& param : params()) {
             ParamSub sub(arena, loop->name, param, program);
-            out.push_back(self.expr(sub.r.expr(loop->body)));
+            // The body may be such a loop itself.
+            for (const Expr& argument : arg(self, sub.r.expr(loop->body))) out.push_back(withArgumentIndex(arena, *loop, index, argument));
+            index++;
         }
         return out;
     }
@@ -425,10 +444,11 @@ struct Expander {
             std::vector<Stmt> out;
             auto names = this->decorated.find(*deco);
             if (names == this->decorated.end()) return out;
+            size_t index = 0;
             for (const ReflectedDeclaration& declaration : names->second) {
                 Substitution sub(this->arena, loop.name, declaration, this->program);
                 std::vector<Stmt> iteration = sub.r.stmts(self.stmts(loop.body));
-                for (Stmt& st : ownScope(this->arena, std::move(iteration), loop)) out.push_back(st);
+                for (Stmt& st : ownScope(this->arena, std::move(iteration), loop, index++)) out.push_back(st);
             }
             return out;
         };

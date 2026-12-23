@@ -1,6 +1,0 @@
-Program
-    Impl(type=Byte, methods=[])
-    FuncDecl(name=Byte__widest, returnType=Explicit(ref=Int))
-        body:
-            Return
-                IntLiteral(8)

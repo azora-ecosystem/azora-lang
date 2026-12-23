@@ -1,6 +1,0 @@
-====== ir
-=== output
-
-=== failure IllegalState
-Undefined function: ord
-

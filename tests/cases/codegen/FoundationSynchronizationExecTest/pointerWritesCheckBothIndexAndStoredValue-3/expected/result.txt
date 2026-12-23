@@ -1,6 +1,0 @@
-failure
-errors:
-- line 3: pointer index must be an integer, got String
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:41-58
-  pointer index must be an integer, got String

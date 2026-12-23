@@ -1,3 +1,0 @@
-Program
-    Test(name="suite", method=All)
-        body:

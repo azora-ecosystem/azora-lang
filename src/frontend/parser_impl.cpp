@@ -4,6 +4,7 @@
 #include "base/collections.h"
 #include "base/failure.h"
 #include "base/text.h"
+#include "frontend/ast_rewriter.h"
 #include "frontend/ast_util.h"
 
 namespace azora {
@@ -27,6 +28,7 @@ TypeRef namedType(Arena& arena, const std::string& name, bool synthesized = fals
 
 /** `impl Type { methods }` or `impl Trait for Type { methods }`. */
 TopLevelImpl* Parser::parseImpl(bool isBridge /*= false*/, const std::vector<Annotation>& annotations /*= {}*/) {
+    int32_t startsAt = current;
     Token start = peek();
     consume(TokenType::IMPL, "Expected 'impl'");
     // Type parameters belong after the name they parametrize.
@@ -319,9 +321,7 @@ TopLevelImpl* Parser::parseImpl(bool isBridge /*= false*/, const std::vector<Ann
             decl.memberCallStyle = MemberCallStyle::PROPERTY;
             if (match(TokenType::EQUAL)) {
                 // `prop name: T = expr` - expression-body property (returns the expression).
-                Expr expr = parseExpr();
-                consumeNewline();
-                decl.body = {make(arena, StmtReturn{.value = expr, .line = expr.line(), .column = expr.column()})};
+                decl.body = parseExpressionBody();
                 methods.push_back(decl);
             } else {
                 ContractClauses contracts = parseContractClauses();
@@ -591,14 +591,14 @@ TopLevelImpl* Parser::parseImpl(bool isBridge /*= false*/, const std::vector<Ann
                 ret = explicitType(parseTypeName());
             }
             // `inline if <cond> { inline "?! MathError" }` - a fragment spliced into the signature.
-            if (std::optional<std::vector<Token>> fragment = parseSignatureFragment()) {
+            if (std::optional<SignatureFragment> fragment = parseSignatureFragment()) {
                 ret = applySignatureFragment(ret, *fragment, operStart);
             }
             // An operator may carry its own constraint, like any member.
             Expr operWhere = withInlineBounds(operTypeParams.boundClause, parseWhereClause(), operStart.line);
             // `return .Variant(payload)` in the body needs the error set.
             std::vector<std::string> savedOperFailSets = currentFailSets;
-            currentFailSets = {};
+            currentFailSets = fragmentFailSets;
             if (TypeRefFailable* failable = as<TypeRefFailable>(ret.ref)) currentFailSets = failable->errSets;
             skipNewlines();
             refuseOperatorStep();
@@ -617,7 +617,7 @@ TopLevelImpl* Parser::parseImpl(bool isBridge /*= false*/, const std::vector<Ann
             decl.receiverName = recv.name;
             decl.whereClause = operWhere;
             decl.constParams = operTypeParams.constParams;
-            if (!check(TokenType::L_BRACE) && !check(TokenType::EQUAL)) {
+            if (!isOperatorBodyAhead()) {
                 // Bodyless: the backend supplies it, like `bridge func`.
                 consumeNewline();
                 currentFailSets = savedOperFailSets;
@@ -625,22 +625,9 @@ TopLevelImpl* Parser::parseImpl(bool isBridge /*= false*/, const std::vector<Ann
                 methods.push_back(decl);
                 continue;
             }
-            std::vector<Stmt> operBody;
-            if (match(TokenType::EQUAL)) {
-                skipNewlines();
-                Expr value = parseExpr();
-                operBody = {make(arena, StmtReturn{.value = value, .line = value.line(), .column = value.column()})};
-                consumeNewline();
-            } else {
-                consume(TokenType::L_BRACE, "Expected '{' after operator declaration");
-                skipNewlines();
-                operBody = parseBlock();
-                consume(TokenType::R_BRACE, "Expected '}' after operator body");
-            }
+            decl.body = parseOperatorBody(opName);
             currentFailSets = savedOperFailSets;
             fragmentFailSets.clear();
-            consumeNewline();
-            decl.body = operBody;
             methods.push_back(decl);
         } else if (check(TokenType::FUNC)) {
             methods.push_back(parseFuncDecl({.isInline = isInline, .annotations = memberAnnotations, .isVirtual = isVirt,
@@ -677,18 +664,23 @@ TopLevelImpl* Parser::parseImpl(bool isBridge /*= false*/, const std::vector<Ann
     std::vector<FuncDecl> statics;
     std::vector<FuncDecl> instanceOnly;
     for (const FuncDecl& method : methods) {
-        if (!method.declaresReceiver) statics.push_back(method);
+        if (!method.declaresReceiver && !generatesMembers) statics.push_back(method);
         else instanceOnly.push_back(method);
     }
-    for (const FuncDecl& decl : bindSelf(statics, typeName)) {
+    for (const FuncDecl& decl : statics) {
+        FuncDecl bound = bindStaticSelf(arena, decl, typeName, implTypeParams.names);
         pendingTopLevels.push_back(
-            mangleTopLevel(withImplTypeParams(make(arena, TopLevelFunc{decl}), implTypeParams.names), typeName));
+            mangleTopLevel(withImplTypeParams(make(arena, TopLevelFunc{bound}), implTypeParams.names), typeName));
     }
     // A spec impl retains its declarations for conformance checking.
     std::vector<FuncDecl> instanceMethods = traitName ? methods : instanceOnly;
     TopLevelImpl impl;
     impl.typeName = typeName;
-    impl.methods = bindSelf(instanceMethods, typeName);
+    // Who takes a loop's members over says what `Self` is, with the type's arguments.
+    impl.methods = generatesMembers ? instanceMethods : bindSelf(instanceMethods, typeName);
+    if (!generatesMembers && saysMemberOfSelf(startsAt)) {
+        for (FuncDecl& member : impl.methods) member = bindStaticNames(arena, member, typeName);
+    }
     impl.traitName = traitName;
     impl.line = start.line;
     impl.column = start.column;

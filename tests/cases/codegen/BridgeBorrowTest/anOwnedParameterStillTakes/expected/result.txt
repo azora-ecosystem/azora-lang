@@ -1,6 +1,0 @@
-failure
-errors:
-- line 8: cannot pass 's' by ownership - 'Session' is not Copy; transfer ownership with 'take s', or create an independent value with 's.clone()', or declare the parameter 'Session&' to borrow it
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:265-266
-  cannot pass 's' by ownership - 'Session' is not Copy; transfer ownership with 'take s', or create an independent value with 's.clone()', or declare the parameter 'Session&' to borrow it

@@ -1,7 +1,0 @@
-====== ir
-=== output
-running
-
-=== tests
-pass addition works
-

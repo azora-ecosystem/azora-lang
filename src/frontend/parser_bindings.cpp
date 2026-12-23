@@ -353,7 +353,7 @@ Stmt Parser::parseReturnedValue(const Token& start) {
     return make(arena, StmtReturn{.value = value, .line = start.line, .column = start.column});
 }
 
-/** Whether [value] is `Set.Variant` or `Set.Variant(…)` for a set the function's `?!` (or its signature fragment) declares. */
+/** Whether [value] is `Set.Variant` or `Set.Variant(…)` for a set the function's `?!` declares. */
 bool Parser::namesFailSet(const Expr& value) const {
     const Expr* target = nullptr;
     if (ExprMember* member = as<ExprMember>(value)) target = &member->target;
@@ -362,9 +362,6 @@ bool Parser::namesFailSet(const Expr& value) const {
     ExprIdentifier* set = as<ExprIdentifier>(*target);
     if (set == nullptr) return false;
     for (const std::string& declared : currentFailSets) {
-        if (declared == set->name) return true;
-    }
-    for (const std::string& declared : fragmentFailSets) {
         if (declared == set->name) return true;
     }
     return false;
@@ -400,11 +397,14 @@ std::vector<Stmt> Parser::parseReturnBranchBody(const std::string& what) {
     skipNewlines();
     if (match(TokenType::THEN)) {
         skipNewlines();
+        if (check(TokenType::FOR)) return {parseReturnFor(Token(peek()))};
         Stmt value = parseReturnedValue(Token(peek()));
         consumeNewline();
         return {value};
     }
     if (what == "else" && !check(TokenType::L_BRACE)) {
+        // The loop belongs to this branch: it does not run where the other is taken.
+        if (check(TokenType::FOR)) return {parseReturnFor(Token(peek()))};
         Stmt value = parseReturnedValue(Token(peek()));
         consumeNewline();
         return {value};
@@ -446,7 +446,7 @@ std::vector<Stmt> Parser::parseReturnBranchBody(const std::string& what) {
  */
 std::optional<Stmt> Parser::parseBranchValueOrNull(const Token& at) {
     int32_t savedCurrent = current;
-    bool savedGreater = pendingGreater;
+    int32_t savedGreater = pendingGreater;
     bool savedTrailing = allowTrailingLambda;
     auto rewind = [&]() -> std::optional<Stmt> {
         current = savedCurrent;
@@ -645,7 +645,7 @@ Stmt Parser::parseExprStmt() {
         case TokenType::PLUS_EQUAL: case TokenType::MINUS_EQUAL: case TokenType::STAR_EQUAL:
         case TokenType::SLASH_EQUAL: case TokenType::PERCENT_EQUAL: case TokenType::AMP_EQUAL:
         case TokenType::PIPE_EQUAL: case TokenType::CARET_EQUAL: case TokenType::SHIFT_LEFT_EQUAL:
-        case TokenType::SHIFT_RIGHT_EQUAL: {
+        case TokenType::SHIFT_RIGHT_EQUAL: case TokenType::SHIFT_RIGHT_UNSIGNED_EQUAL: {
             advance();
             TokenType op;
             switch (opTok.type) {
@@ -659,6 +659,7 @@ Stmt Parser::parseExprStmt() {
                 case TokenType::CARET_EQUAL: op = TokenType::CARET; break;
                 case TokenType::SHIFT_LEFT_EQUAL: op = TokenType::SHIFT_LEFT; break;
                 case TokenType::SHIFT_RIGHT_EQUAL: op = TokenType::SHIFT_RIGHT; break;
+                case TokenType::SHIFT_RIGHT_UNSIGNED_EQUAL: op = TokenType::SHIFT_RIGHT_UNSIGNED; break;
                 default: fail("unreachable compound assignment");
             }
             Expr value = parseExpr();
@@ -670,7 +671,9 @@ Stmt Parser::parseExprStmt() {
         // Null-conditional coalescing assignment: `target ?= value` → `target = target ?? value`.
         case TokenType::QMARK_EQUAL: {
             advance();
+            size_t mark = pendingPrelude.size();
             Expr value = parseExpr();
+            refuseLoopsSince(mark, "what follows a '?=', which may not be reached,");
             consumeNewline();
             Expr rhs = make(arena, ExprNullCoalesce{expr, value, start.line, start.column, u16len(start.lexeme)});
             return buildAssignment(expr, rhs, start.line, start.column);
@@ -735,47 +738,43 @@ Stmt Parser::nullConditionalIncDec(const Expr& target, TokenType op, const Token
     return nullConditionalCompound(target, op, one, start);
 }
 
-/**
- * The arguments of a call, up to but not including the closing `)`: `inline
- * for` arguments, spreads, `name: value` and `:name`, separated by a comma or
- * a line break.
- */
+/** The arguments of a call, up to but not including the closing `)`, separated by a comma or a line break. */
 std::vector<Expr> Parser::parseCallArgumentList() {
     std::vector<Expr> args;
+    bool saved = lineBreaksSeparate;
+    lineBreaksSeparate = true;
+    Finally restore{[&] { lineBreaksSeparate = saved; }};
     skipNewlines();
     while (!check(TokenType::R_PAREN) && !isAtEnd()) {
-        if (check(TokenType::INLINE) && peekNextIs(TokenType::FOR)) {
-            args.push_back(parseInlineForArgument());
-            match(TokenType::COMMA);
-            skipNewlines();
-            continue;
-        }
-        if (match(TokenType::ELLIPSIS)) {
-            Expr spread = parseExpr();
-            args.push_back(make(arena, ExprSpread{spread, spread.line(), spread.column(), spread.length()}));
-        } else if (check(TokenType::COLON)) {
-            Token colon = advance();
-            Token name = consume(TokenType::IDENTIFIER, "Expected a binding name after ':' in an argument list");
-            if (name.line != colon.line || name.column != colon.column + 1) {
-                fail("Write a shorthand named argument as ':" + name.lexeme + "' at line " + str(colon.line));
-            }
-            ExprIdentifier* value = make(arena, ExprIdentifier{name.lexeme, name.line, name.column, u16len(name.lexeme)});
-            args.push_back(make(arena, ExprNamedArg{value->name, value, value->line, value->column, value->length}));
-        } else {
-            Expr firstArg = parseExpr();
-            ExprIdentifier* id = as<ExprIdentifier>(firstArg);
-            if (id && check(TokenType::COLON) && !isNextLineNamedArgument(*id)) {
-                advance();
-                Expr value = parseExpr();
-                args.push_back(make(arena, ExprNamedArg{id->name, value, id->line, id->column, id->length}));
-            } else {
-                args.push_back(firstArg);
-            }
-        }
+        args.push_back(parseCallArgument());
         match(TokenType::COMMA);
         skipNewlines();
     }
     return args;
+}
+
+/** One argument as written: an `inline for` that stands for several, a spread, `name: value`, `:name` or a value. */
+Expr Parser::parseCallArgument() {
+    if (check(TokenType::INLINE) && peekNextIs(TokenType::FOR)) return parseInlineForArgument();
+    if (match(TokenType::ELLIPSIS)) {
+        Expr spread = parseExpr();
+        return make(arena, ExprSpread{spread, spread.line(), spread.column(), spread.length()});
+    }
+    if (check(TokenType::COLON)) {
+        Token colon = advance();
+        Token name = consume(TokenType::IDENTIFIER, "Expected a binding name after ':' in an argument list");
+        if (name.line != colon.line || name.column != colon.column + 1) {
+            fail("Write a shorthand named argument as ':" + name.lexeme + "' at line " + str(colon.line));
+        }
+        ExprIdentifier* value = make(arena, ExprIdentifier{name.lexeme, name.line, name.column, u16len(name.lexeme)});
+        return make(arena, ExprNamedArg{value->name, value, value->line, value->column, value->length});
+    }
+    Expr first = parseExpr();
+    ExprIdentifier* id = as<ExprIdentifier>(first);
+    if (!id || !check(TokenType::COLON) || isNextLineNamedArgument(*id)) return first;
+    advance();
+    Expr value = parseExpr();
+    return make(arena, ExprNamedArg{id->name, value, id->line, id->column, id->length});
 }
 
 /** With comma-free arguments, a new line starting with `:name` starts a new argument. */
@@ -787,7 +786,11 @@ bool Parser::isNextLineNamedArgument(const ExprIdentifier& previous) {
            name->column == colon.column + 1;
 }
 
-/** `inline for x in xs { expr }` in argument position - one argument per iteration. */
+/**
+ * `inline for x in xs { expr }`, or `inline for x in xs with index { expr }`, in argument
+ * position - one argument per iteration, named (`m$r$c: value`) or not. The body may be such a loop itself: `inline for r in 0..<R then
+ * inline for c in 0..<C then …` stands for one argument per pair.
+ */
 Expr Parser::parseInlineForArgument() {
     Token forStart = advance();  // 'inline'
     advance();                   // 'for'
@@ -795,18 +798,27 @@ Expr Parser::parseInlineForArgument() {
     consume(TokenType::IN, "Expected 'in' after argument 'inline for' variable");
     // The `{` opens the loop body, not a trailing lambda on the iterable.
     Expr iterable = withoutTrailingLambda([&] { return parseExpr(); });
-    // One expression per iteration needs no braces, as `if c then x` needs none.
+    // `items with index` first reads as `items.with(index)`.
+    std::optional<std::string> indexName;
+    ExprMethodCall* infixWith = as<ExprMethodCall>(iterable);
+    if (infixWith && infixWith->name == "with" && infixWith->args.size() == 1 && is<ExprIdentifier>(infixWith->args[0])) {
+        indexName = cast<ExprIdentifier>(infixWith->args[0]).name;
+        iterable = infixWith->target;
+    } else if (matchWithKeyword()) {
+        indexName = consumeIdentifierLike("Expected index binding after 'with'");
+    }
+    // One argument per iteration needs no braces, as `if c then x` needs none.
     if (match(TokenType::THEN)) {
         skipNewlines();
-        Expr bodyExpr = parseExpr();
-        return make(arena, ExprInlineForArgs{loopName, iterable, bodyExpr, forStart.line, forStart.column});
+        Expr bodyExpr = parseCallArgument();
+        return make(arena, ExprInlineForArgs{loopName, iterable, bodyExpr, forStart.line, forStart.column, 0, indexName});
     }
     consume(TokenType::L_BRACE, "Expected '{' or 'then' to open argument 'inline for' body");
     skipNewlines();
-    Expr bodyExpr = parseExpr();
+    Expr bodyExpr = parseCallArgument();
     skipNewlines();
     consume(TokenType::R_BRACE, "Expected '}' after argument 'inline for' body");
-    return make(arena, ExprInlineForArgs{loopName, iterable, bodyExpr, forStart.line, forStart.column});
+    return make(arena, ExprInlineForArgs{loopName, iterable, bodyExpr, forStart.line, forStart.column, 0, indexName});
 }
 
 /** True when [expr] is a plain dotted name (`std.container.array`). */

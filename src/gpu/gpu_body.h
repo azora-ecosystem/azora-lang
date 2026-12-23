@@ -67,6 +67,7 @@ private:
     std::string render(TokenType op, const GpuValue& left, const GpuValue& right, const GpuType& result) const;
     std::string multiply(const GpuValue& left, const GpuValue& right) const;
     std::string spread(const GpuValue& value, int32_t width) const;
+    std::string converted(const GpuType& type, const std::string& code) const;
     GpuType checkBinary(TokenType op, const GpuType& left, const GpuType& right, const GpuSite& site) const;
     GpuValue increment(const ExprIncDec& expr, const GpuSite& site);
     GpuValue member(const ExprMember& expr, const GpuSite& site);

@@ -1,6 +1,0 @@
-failure
-errors:
-- line 2: cannot assign Any? to 'y' of type Any
-diagnostics:
-- AZ-CMP-9000 ERROR TYPES memory-main:48-49
-  cannot assign Any? to 'y' of type Any

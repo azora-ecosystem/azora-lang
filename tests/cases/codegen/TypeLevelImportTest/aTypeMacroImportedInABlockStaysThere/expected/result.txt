@@ -1,6 +1,0 @@
-failure
-errors:
-- undefined type macro 'rows'; import the module that declares it
-diagnostics:
-- AZ-CMP-9000 ERROR MODULE_LOADING memory-main:0-4
-  undefined type macro 'rows'; import the module that declares it

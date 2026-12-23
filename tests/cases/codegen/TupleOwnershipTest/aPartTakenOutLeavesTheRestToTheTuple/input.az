@@ -1,0 +1,38 @@
+import std.io::println
+import std.container.array
+import std.container.list
+
+pack Box {
+    var n: Int = 0
+    var parts: Array<Int> = [1]
+}
+
+impl Box { dtor .() { println("gone ${self.n}") } }
+
+func boxes(n: Int): (Box, Box) = (Box(n), Box(n + 1))
+
+func apart() {
+    fin pair = boxes(1)
+    fin first = take pair.0
+    println("have ${first.n}")
+}
+
+func swapped() {
+    var a = Box(3)
+    var b = Box(4)
+    (a, b) = (take b, take a)
+    println("${a.n} ${b.n}")
+}
+
+func listed() {
+    var rows: ArrayList<(Int, Box)> = .()
+    rows.add((5, Box(5)))
+    rows[0] = (6, Box(6))
+    println(rows.size)
+}
+
+func main() {
+    apart()
+    swapped()
+    listed()
+}

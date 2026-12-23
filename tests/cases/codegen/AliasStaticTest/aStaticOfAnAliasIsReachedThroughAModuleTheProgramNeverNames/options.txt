@@ -1,0 +1,6 @@
+kind	compile
+library	m/mat.az
+library	m/math.az
+library	m/plat.az
+run	ir
+run	optimized

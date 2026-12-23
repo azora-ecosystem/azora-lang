@@ -1,7 +1,0 @@
-====== ir
-=== output
-circle 5.0
-rect 3.0x4.0
-point
-
-

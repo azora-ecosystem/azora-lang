@@ -1,6 +1,0 @@
-failure
-errors:
-- line 7: cannot pass 'holder' as the receiver and 'holder.boxOf()' to 'source' of 'readWith' in one call - 'source' borrows 'holder.boxOf()' mutably, and a mutable borrow must be exclusive for its lifetime; pass one of them a value of its own
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:226-232
-  cannot pass 'holder' as the receiver and 'holder.boxOf()' to 'source' of 'readWith' in one call - 'source' borrows 'holder.boxOf()' mutably, and a mutable borrow must be exclusive for its lifetime; pass one of them a value of its own

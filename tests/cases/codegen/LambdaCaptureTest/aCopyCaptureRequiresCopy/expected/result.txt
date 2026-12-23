@@ -1,6 +1,0 @@
-failure
-errors:
-- line 6: 'xs' cannot be captured by copy - 'List' is not Copy; write one of '[xs.&]', '[xs.clone()]', '[take xs]'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:113-115
-  'xs' cannot be captured by copy - 'List' is not Copy; write one of '[xs.&]', '[xs.clone()]', '[take xs]'

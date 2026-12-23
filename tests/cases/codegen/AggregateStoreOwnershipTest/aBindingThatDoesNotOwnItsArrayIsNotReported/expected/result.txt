@@ -1,6 +1,0 @@
-failure
-errors:
-- line 6: cannot initialise 'view' from 'h.xs' - 'Array<Int>' is not Copy; create an independent value with 'h.xs.clone()', or borrow it with 'h.xs.&'
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:152-156
-  cannot initialise 'view' from 'h.xs' - 'Array<Int>' is not Copy; create an independent value with 'h.xs.clone()', or borrow it with 'h.xs.&'

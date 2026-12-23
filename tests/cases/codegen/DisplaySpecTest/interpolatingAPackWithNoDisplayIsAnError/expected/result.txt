@@ -1,6 +1,0 @@
-failure
-errors:
-- line 7: cannot interpolate a 'Vec2' - Vec2 does not implement Display; add 'impl Display for Vec2 { func &.display(formatter: Formatter!) { … } }'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:87-91
-  cannot interpolate a 'Vec2' - Vec2 does not implement Display; add 'impl Display for Vec2 { func &.display(formatter: Formatter!) { … } }'

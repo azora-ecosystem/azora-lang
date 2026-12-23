@@ -1,9 +1,0 @@
-failure
-errors:
-- line 5: undefined function 'Vector' - 'Vector' is provided by 'lib.seq': add 'import lib.seq::Vector'
-diagnostics:
-- AZ-SYM-0001 ERROR SYMBOLS memory-main:141-147 "not imported here"
-  undefined function 'Vector' - 'Vector' is provided by 'lib.seq': add 'import lib.seq::Vector'
-  symbol Vector FUNCTION provider lib.seq
-  fix import-lib.seq-Vector QUICK_FIX MACHINE_APPLICABLE preferred - Import 'Vector' from 'lib.seq'
-  edit memory-main memory-main:0-28 "import lib.seq::{Seq, Table, Vector}" expects "import lib.seq::{Seq, Table}" version -

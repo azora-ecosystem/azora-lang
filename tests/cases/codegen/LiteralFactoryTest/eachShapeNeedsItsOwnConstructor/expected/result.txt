@@ -1,6 +1,0 @@
-failure
-errors:
-- line 3: an element of a 'Pairs' literal must have type (Int, Int), got Int
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:131-136
-  an element of a 'Pairs' literal must have type (Int, Int), got Int

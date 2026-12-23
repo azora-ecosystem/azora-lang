@@ -1,0 +1,12 @@
+module sample
+
+import std.io
+import std.container.array
+pack Crate { var label: String }
+func empty(crates: Array<Crate>!, into: Array<Crate>!) {
+    for crate in crates then into.add(take crate)
+}
+func peek(crates: Array<Crate>&, into: Array<Crate>!) {
+    for crate in crates then into.add(take crate)
+}
+func main() {}

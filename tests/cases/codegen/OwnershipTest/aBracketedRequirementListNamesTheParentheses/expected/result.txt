@@ -1,6 +1,0 @@
-failure
-errors:
-- requirements are listed in parentheses: write 'requires (A, B)', or 'requires A' for one, at line 3
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:14-36
-  requirements are listed in parentheses: write 'requires (A, B)', or 'requires A' for one, at line 3

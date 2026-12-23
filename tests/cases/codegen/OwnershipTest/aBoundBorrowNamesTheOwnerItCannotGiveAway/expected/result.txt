@@ -1,6 +1,0 @@
-failure
-errors:
-- line 8: cannot take 'b' - 'b' is a borrow of 'h', which owns nothing; take the owner instead, or declare 'b' by ownership so there is something to give away
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:268-269
-  cannot take 'b' - 'b' is a borrow of 'h', which owns nothing; take the owner instead, or declare 'b' by ownership so there is something to give away

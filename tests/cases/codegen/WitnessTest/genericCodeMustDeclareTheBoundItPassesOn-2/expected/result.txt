@@ -1,6 +1,0 @@
-failure
-errors:
-- line 3: 'T' of 'setOf' must be Equal, and 'T' is not declared to be; add 'where T: Equal'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:65-66
-  'T' of 'setOf' must be Equal, and 'T' is not declared to be; add 'where T: Equal'

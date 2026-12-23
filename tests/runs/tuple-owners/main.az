@@ -1,0 +1,114 @@
+import std.io::println
+import std.container.array
+import std.container.list
+import std.container.map
+
+// A tuple is a block of its own. Whoever holds it - a local, a list, a map, a
+// pack, an array, another tuple - frees it, with the parts it was given. Every
+// program part runs in a loop, so that a block left behind is found by the leak
+// checker (ways.txt).
+
+pack Box {
+    var n: Int = 0
+    var parts: Array<Int> = [1, 2]
+}
+
+pack Kit { var parts: Array<Int> = [1, 2] }
+
+pack Held<T> { var item: T }
+
+func numbered(n: Int): (Int, Box) = (n, Box(n))
+
+func boxes(n: Int): (Box, Box) = (Box(n), Box(n + 1))
+
+func total(parts: Array<Int>&): Int {
+    var sum = 0
+    for i: Int in 0..<parts.size { sum += parts[i] }
+    return sum
+}
+
+func<A, B: Copy> second(pair: (A, B)): B = pair.1
+
+func lists() {
+    var rows: ArrayList<(Int, Box)> = .()
+    for i: Int in 0..<5 { rows.add((i, Box(i))) }
+    rows.add(numbered(7))
+    fin named = numbered(8)
+    rows.add(take named)
+    println("${rows.size} ${rows[6].0} ${rows[6].1.n} ${rows[6].1.parts.size}")
+    rows[0] = (9, Box(9))
+    fin gone = rows.removeAt(1)
+    println("${gone.0} ${gone.1.n} ${rows[0].1.n}")
+    rows.removeAt(1)
+    println(rows.size)
+}
+
+func plain() {
+    var points: ArrayList<(Int, Int)> = .()
+    points.add((1, 2))
+    points.add((3, 4))
+    fin at = points[1]
+    println("${at.0} ${at.1} ${points.contains((1, 2))} ${points.contains((2, 1))}")
+    fin copy = points.clone()
+    points[0] = (5, 6)
+    println("${copy[0]} ${points[0]} ${copy == points}")
+    println("${second((1, 2))} ${second(at)}")
+}
+
+func maps() {
+    var places: HashMap<String, (Int, Box)> = .()
+    places.put("a", (1, Box(1)))
+    places.put("b", numbered(2))
+    places.put("a", (3, Box(3)))
+    println("${places.size} ${places.containsKey("a")}")
+    var keyed: HashMap<(Int, Int), String> = .()
+    keyed.put((1, 2), "one")
+    keyed.put((2, 1), "two")
+    println("${keyed.size} ${keyed[(1, 2)]} ${keyed.containsKey((2, 2))}")
+    var built: HashMap<String, Int> = .(("x", 1), ("y", 2))
+    println("${built["x"]} ${built["y"]}")
+}
+
+func held() {
+    var one = Held<(Int, Box)>((1, Box(1)))
+    one.item = (2, Box(2))
+    println("${one.item.0} ${one.item.1.n}")
+    fin many: Array<(Int, Box)> = [(3, Box(3)), numbered(4)]
+    println("${many.size} ${many[1].1.n}")
+    fin nested = (1, (2, Box(5)))
+    println(nested.1.1.n)
+}
+
+func parts() {
+    let (left, right) = boxes(10)
+    println("${left.n} ${right.n}")
+    fin pair = boxes(20)
+    fin taken = take pair.0
+    println("${taken.n} ${pair.1.n}")
+    println(boxes(30).1.n)
+    var a = Box(1)
+    var b = Box(2)
+    (a, b) = (take b, take a)
+    println("${a.n} ${b.n}")
+    var again = numbered(1)
+    again = numbered(2)
+    println(again.1.n)
+}
+
+func temporaries() {
+    println(total(Kit().parts))
+    println(total(Box(4).parts))
+    println(total(numbered(4).1.parts))
+}
+
+func main() {
+    for round in 0..<3 {
+        println("round $round")
+        lists()
+        plain()
+        maps()
+        held()
+        parts()
+        temporaries()
+    }
+}

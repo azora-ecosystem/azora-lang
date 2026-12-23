@@ -1,6 +1,0 @@
-failure
-errors:
-- 'by' does not follow an operator declaration; a step is written in a 'for' header, at line 3
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:56-58
-  'by' does not follow an operator declaration; a step is written in a 'for' header, at line 3

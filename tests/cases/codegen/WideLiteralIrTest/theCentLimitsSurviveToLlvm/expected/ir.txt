@@ -1,4 +1,0 @@
-func main(): Unit {
-    var smallest: Cent = 0
-    var largest: Cent = -1
-}

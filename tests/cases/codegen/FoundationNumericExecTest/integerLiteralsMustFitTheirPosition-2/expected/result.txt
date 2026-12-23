@@ -1,6 +1,0 @@
-failure
-errors:
-- line 1: integer literal 2147483648 does not fit Int
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:0-34
-  integer literal 2147483648 does not fit Int

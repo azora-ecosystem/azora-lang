@@ -35,9 +35,25 @@ and at run time (`fin d = DEBUG`).
 ## 2. Inline functions
 
 ```azora
-inline func square(x: Int): Int { return x * x }
+inline func square(x: Int): Int = x * x
 println(square(5))            // folded to 25 at the call site
 ```
+
+With arguments known at compile time an inline function is worked out then, its
+loops, bit operations and comparisons of enum values included:
+
+```azora
+inline func bits(count: Int): Int {
+    var all = 0
+    for i: Int in 0..<count then all |= 1 << i
+    return all
+}
+inline fin mask: Int = bits(5)      // 31
+```
+
+With other arguments it stands in the call's place or is called; which of the two
+changes nothing a program can see (FUNCTIONS_DIP §1.7). A constant with a stated
+type is folded as that type: `inline fin top: UByte = 255`.
 
 ## 3. Conditional compilation
 
@@ -56,7 +72,16 @@ deepinline if RELEASE {
 inline for Field in ...T {
     // unrolled once per pack element at compile time
 }
+
+inline for Ty in ...T with index {
+    let store$index: Storage<Ty>! = storageIn<Ty>(world, index)
+}
 ```
+
+`with index` counts the turns, and `$index` in a name written in the body makes a
+name for each: `store0`, `store1`. A turn of one statement takes `then`. In a
+turn over types `inline if Ty is Spec then … else …` keeps one branch, and the
+other need not make sense for that type.
 
 ## 5. Type properties (`deepinline prop`)
 

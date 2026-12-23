@@ -1,6 +1,0 @@
-success
-llvm error:
-- LLVM cannot apply GTE to Any yet (in 'factorial')
-digest ast 3d8599994e7853ff4780c26e5f60768c21f7ca7a3649c0535e269f7e97b87eb3
-digest wasm-host 5ba5c0cea6fdf7faf74fe39d014141d8b304cde2ddbf25e24529569ef0e6a37a
-digest wasm-binary a39434f08ee348486200adb1d538a31fbca4d5e1b9e701b50b305c1d61a5052e

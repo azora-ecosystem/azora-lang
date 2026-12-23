@@ -1,6 +1,0 @@
-====== ir
-=== output
-
-=== failure Panic
-panic: index 3 out of bounds for size 2
-

@@ -1,1 +1,0 @@
-(Failure IllegalStateException "A single derived spec does not use parentheses; write 'pack NavOwnerId derives Copy' at line 1")

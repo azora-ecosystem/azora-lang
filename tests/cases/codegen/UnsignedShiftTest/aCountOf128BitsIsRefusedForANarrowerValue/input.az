@@ -1,0 +1,6 @@
+module sample
+
+func main() {
+    var count: Cent = 3
+    fin x = 1 << count
+}

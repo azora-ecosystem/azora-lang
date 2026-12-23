@@ -1,9 +1,0 @@
-failure
-errors:
-- line 13: 'T' of 'measure' must be Shape, and 'U' is not declared to be; add 'where U: Shape'
-- line 14: 'T' of 'measure' must be Shape, and 'T' is not declared to be; add 'where T: Shape'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:471-472
-  'T' of 'measure' must be Shape, and 'U' is not declared to be; add 'where U: Shape'
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:532-533
-  'T' of 'measure' must be Shape, and 'T' is not declared to be; add 'where T: Shape'

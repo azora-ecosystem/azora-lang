@@ -1,3 +1,0 @@
-Program
-    Impl(type=Fixture::name for SerialName, methods=[])
-    Impl(type=Fixture::password for SerialName, methods=[])

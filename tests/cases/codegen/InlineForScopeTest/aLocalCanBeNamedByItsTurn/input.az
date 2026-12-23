@@ -1,0 +1,35 @@
+module sample
+import std.io
+pack Box { var a: Int }
+pack All<...T> {
+    inline for Ty in ...T with index { inline "one$index: $Ty" }
+}
+impl All<...T> {
+    func !.show() {
+        inline for Ty in ...T with index {
+            let one$index: Ty = self.one$index
+            var times$index = 10 * (index + 1)
+        }
+        for i: Int in 0..<2 {
+            inline for Ty in ...T with index { times$index += one$index.a }
+        }
+        inline for Ty in ...T with index { println("${index}: ${one$index.a} ${times$index}") }
+        inline for Ty in ...T with index { inline if index == 1 { println("last ${one$index.a}") } }
+        self.total { sum -> println(sum) }
+    }
+    func &.total(body: inline (Int) -> Unit) {
+        var sum = 0
+        inline for Ty in ...T with index { fin each$index = self.one$index.a * 2 }
+        inline for Ty in ...T with index { sum += each$index }
+        body(sum)
+    }
+}
+typealias Both = All<Box!, Box&>
+func main() {
+    var a: Box = .(1)
+    var b: Box = .(2)
+    var all = Both(a, b)
+    all.show()
+    inline for i in 0..<3 { var row$i = i * i }
+    println(row0 + row1 + row2)
+}

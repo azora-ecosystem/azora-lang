@@ -1,6 +1,0 @@
-failure
-errors:
-- line 3: @since is redundant with @Experimental(since:)/@Stable(since:) - use only one
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:28-45
-  @since is redundant with @Experimental(since:)/@Stable(since:) - use only one

@@ -1,8 +1,0 @@
-====== ir
-=== output
-/usr/local/bin/azora
-/usr/bin
-bin
-/usr
-
-

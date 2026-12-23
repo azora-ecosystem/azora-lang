@@ -1,7 +1,0 @@
-Program
-    Impl(type=Gauge, methods=[read])
-    Impl(type=Gauge, methods=[reset])
-    Impl(type=Ticket, methods=[redeem])
-    Impl(type=Box, methods=[unwrap])
-    Impl(type=Box, methods=[depth])
-    Impl(type=A, methods=[merge])

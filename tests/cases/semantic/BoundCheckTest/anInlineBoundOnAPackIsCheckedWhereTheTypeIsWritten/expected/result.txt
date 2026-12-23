@@ -1,6 +1,0 @@
-failure
-errors:
-- line 9: 'Box<NoShape>' does not satisfy its 'where' clause: 'T is Shape': NoShape does not implement Shape
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:236-241
-  'Box<NoShape>' does not satisfy its 'where' clause: 'T is Shape': NoShape does not implement Shape

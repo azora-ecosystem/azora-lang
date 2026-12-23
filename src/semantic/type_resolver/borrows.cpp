@@ -261,26 +261,42 @@ void TypeResolver::checkImplicitBorrowsFree(const std::vector<CallBorrow>& borro
     }
 }
 
-OrderedMap<std::string, int32_t> TypeResolver::inBranch(const std::function<void()>& body) {
-    OrderedMap<std::string, int32_t> before = movedBindings;
-    body();
-    OrderedMap<std::string, int32_t> made;
-    for (const auto& [name, line] : movedBindings) {
-        if (!before.contains(name)) made.set(name, line);
-    }
-    movedBindings = std::move(before);
-    return made;
+void TypeResolver::checkNotWalked(const Expr& changed, const std::string& verb, int32_t line) {
+    if (walkedArrays.empty()) return;
+    for (const std::vector<std::string>& place : borrowedPlaces(changed)) checkNotWalked(place, verb, line);
 }
 
-void TypeResolver::inLoop(const std::function<void()>& body) {
-    OrderedSet<std::string> enclosing = table.enclosingVariableNames();
-    for (const auto& [name, line] : inBranch(body)) {
-        if (!enclosing.contains(name)) continue;
-        errors.push_back("line " + str(line) + ": '" + name +
-                         "' is moved inside a loop, so the next iteration would use a value that is gone; move it after the loop, or create an "
-                         "independent value with '" +
-                         name + ".clone()'");
+void TypeResolver::checkNotWalked(const std::vector<std::string>& place, const std::string& verb, int32_t line) {
+    for (WalkedArray& walked : walkedArrays) {
+        // Replacing what holds the array replaces the array.
+        bool reaches = place.size() <= walked.place.size() && std::equal(place.begin(), place.end(), walked.place.begin());
+        if (!reaches || (verb != "replace" && place.size() != walked.place.size())) continue;
+        if (table.lookupVariable(place[0]) != walked.root) continue;
+        // `items.removeAt(i)` before a `break` is the last thing the loop sees of it; a lambda kept for later runs after the loop.
+        if (leavingBlocks > walked.leaving) {
+            if (verb != "add to" && verb != "insert into") walked.mended = true;
+            continue;
+        }
+        if (std::any_of(openLambdas.begin() + (std::ptrdiff_t)walked.lambdas, openLambdas.end(), [](const OpenLambda& l) { return !l.isInlineBlock; })) {
+            continue;
+        }
+        errors.push_back("line " + str(line) + ": cannot " + verb + " '" + join(place, "") + "' inside the 'for' that walks it (line " +
+                         str(walked.line) + "): the loop goes over the elements it began with; walk it by position, or make the change after the loop");
+        return;
     }
+}
+
+void TypeResolver::checkLeavesLoop(const std::string& word, const std::optional<std::string>& label, int32_t line) {
+    if (openLambdas.empty()) return;
+    const OpenLambda& lambda = openLambdas.back();
+    bool inside = label ? std::find(lambda.labels.begin(), lambda.labels.end(), *label) != lambda.labels.end() : lambda.loops > 0;
+    if (inside) return;
+    if (lambda.isInlineBlock) {
+        table.defineBlockLeave(lambda.site, word, line);
+        return;
+    }
+    errors.push_back("line " + str(line) + ": '" + word + "' has no loop to act on inside this lambda, which may run after the loop around it has ended; " +
+                     "write 'return' to leave the lambda");
 }
 
 void TypeResolver::checkNotGivenToBorrow(const Expr& arg, int32_t index, const FunctionSymbol& func, const std::string& callee, int32_t line) {
@@ -311,12 +327,6 @@ void TypeResolver::checkLend(const Expr& arg, int32_t index, const FunctionSymbo
         errors.push_back("line " + str(line) + ": parameter '" + name + "' of '" + callee +
                          "' gives ownership back, so its argument is lent; write 'lend' before it");
     }
-}
-
-void TypeResolver::recordMove(const Expr& target, int32_t line) {
-    std::optional<std::string> name = movableRootName(target);
-    if (!name) return;
-    movedBindings.set(*name, line);
 }
 
 std::optional<std::string> TypeResolver::movablePath(const Expr& target) {
@@ -388,7 +398,7 @@ void TypeResolver::checkCaptureMode(const Capture& capture, const IrType& type) 
     switch (capture.mode) {
         case CaptureMode::SHARED:
         case CaptureMode::MUTABLE: break;
-        case CaptureMode::MOVE: movedBindings.set(capture.source, capture.line); break;
+        case CaptureMode::MOVE: markMoved(capture.source, capture.source, capture.line); break;
         case CaptureMode::COPY: {
             // Only meaningful once the capability lattice is in scope - see
             // checkByValueTransfer for why.
@@ -416,16 +426,6 @@ void TypeResolver::checkCaptureMode(const Capture& capture, const IrType& type) 
             break;
         }
     }
-}
-
-void TypeResolver::checkNotMoved(const std::string& name, int32_t line) {
-    const int32_t* movedAt = movedBindings.get(name);
-    if (!movedAt) return;
-    // `[take s] { … s … }` - inside the closure, `s` is the closure's own
-    // binding, not the one the move emptied. Only the outer name is stale.
-    if (isBoundInsideCurrentLambda(name)) return;
-    errors.push_back("line " + str(line) + ": use of taken value '" + name + "' - its ownership transferred at line " + str(*movedAt) + "; use '" + name +
-                     ".clone()' instead when both owners need a value");
 }
 
 std::optional<std::string> TypeResolver::ownedPlaceSpelling(const Expr& value) {

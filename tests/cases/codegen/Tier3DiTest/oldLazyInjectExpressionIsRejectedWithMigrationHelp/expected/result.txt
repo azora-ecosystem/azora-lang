@@ -1,6 +1,0 @@
-failure
-errors:
-- 'lazy' modifies a binding at line 1; write 'lazy fin name = expression' or 'lazy let name = expression'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:22-26
-  'lazy' modifies a binding at line 1; write 'lazy fin name = expression' or 'lazy let name = expression'

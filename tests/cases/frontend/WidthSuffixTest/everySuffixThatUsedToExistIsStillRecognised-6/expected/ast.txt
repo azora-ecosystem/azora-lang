@@ -1,1 +1,0 @@
-(Failure IllegalStateException "a width suffix is not part of a literal at line 1: write '1', or name the width - 'Long(1)'")

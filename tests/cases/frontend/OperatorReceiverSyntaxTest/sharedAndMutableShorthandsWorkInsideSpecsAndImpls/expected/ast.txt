@@ -1,4 +1,0 @@
-Program
-    Spec(name=Bitwise<Rhs, Out>, methods=[oper&, oper&=])
-    Pack(name=Bits, fields=[value: Int])
-    Impl(type=Bits, methods=[oper&@Bits, oper&=@Bits])

@@ -1,6 +1,0 @@
-failure
-errors:
-- line 1: async lambdas do not use 'func'; write 'async { ... }' or 'async [take] { ... }'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:0-4
-  async lambdas do not use 'func'; write 'async { ... }' or 'async [take] { ... }'

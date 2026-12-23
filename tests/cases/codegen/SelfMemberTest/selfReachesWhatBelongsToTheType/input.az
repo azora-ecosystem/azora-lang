@@ -1,0 +1,14 @@
+module sample
+
+import std.io
+pack Disc { var radius: Int = 1 }
+impl Disc {
+    func name(): String = "disc"
+    prop unit: Disc = .()
+    func &.line(): String = "${Self::name()} ${Self::unit.radius} ${self.radius}"
+    func twice(): String = "${Self::name()}${Self::name()}"
+}
+func main() {
+    println(Disc(3).line())
+    println(Disc::twice())
+}

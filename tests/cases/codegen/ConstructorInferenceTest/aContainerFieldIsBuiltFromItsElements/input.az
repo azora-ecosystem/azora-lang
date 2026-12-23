@@ -1,0 +1,36 @@
+module sample
+
+import std.io
+import std.container.array
+import std.container.list
+pack Box { var name: Array<Int> = [] }
+pack Many<T> {
+    var one: T
+    var rest: ArrayList<T> = .()
+}
+pack Fixed {
+    var boxes: ArrayList<Box>
+    var more: ArrayList<Box> = .()
+}
+func count(all: ArrayList<Box>): Int = all.size
+func made(): Many<Box> = .(Box([1]), .(Box([2, 3])))
+func main() {
+    var a = Many<Box>(Box([9]), .(Box([8, 8])))
+    println("${a.rest.size}")
+    var b: Many<Box> = .(Box([9]), .(Box([8, 8])))
+    b.rest = .(Box([4]), Box([5]))
+    println("${b.rest.size}")
+    var c = Fixed(.(Box([1])), .(Box([2])))
+    c.more = .(Box([6]))
+    println("${c.boxes.size + c.more.size}")
+    var d = Fixed(more: .(Box([2])), boxes: .(Box([1]), Box([1])))
+    println("${d.boxes.size + d.more.size}")
+    println("${count(.(Box([1]), Box([2])))}")
+    var e = made()
+    println("${e.rest.size}")
+    var f: Array<Many<Box>> = [.(Box([1]), .(Box([2])))]
+    println("${f[0].rest.size}")
+    var g: ArrayList<Many<Box>> = .()
+    g.add(.(Box([1]), .(Box([2]))))
+    println("${g[0].rest.size}")
+}

@@ -7,6 +7,7 @@
 #include "semantic/symbol_table.h"
 
 #include <memory>
+#include <unordered_map>
 #include <unordered_set>
 #include <optional>
 #include <string>
@@ -97,8 +98,29 @@ using Bindings = OrderedMap<std::string, Binding>;
 /** A type parameter of the asking code and the bounds it is known to have (none: assume nothing). */
 using Assumed = OrderedMap<std::string, std::optional<std::vector<Bounds::Bound>>>;
 
+/**
+ * What a program's types are written to implement, known before its symbols are
+ * collected. The capabilities a type is given without writing them (`Copy`,
+ * `Clone`) and an implementation with a condition are left undecided.
+ */
+class DeclaredConformances {
+public:
+    explicit DeclaredConformances(const Program& program);
+    /** Whether [type] implements [spec]; none where the declarations alone cannot tell. */
+    std::optional<bool> answer(const std::string& type, const std::string& spec) const;
+
+private:
+    std::unordered_set<std::string> types;
+    /** Every declared spec with the specs it refines. */
+    std::unordered_map<std::string, std::vector<std::string>> specs;
+    std::unordered_map<std::string, std::vector<std::string>> implemented;
+    std::unordered_set<std::string> conditional;
+};
+
 /** Evaluates [clause] under [bindings]; Satisfied when there is no clause. */
 Outcome evaluate(Arena& arena, const Expr& clause, const Bindings& bindings, const SymbolTable* table, const Assumed& assumed = {});
+/** The same before there is a symbol table, by what is [declared]. */
+Outcome evaluate(Arena& arena, const Expr& clause, const Bindings& bindings, const DeclaredConformances& declared);
 /** The values a compile-time range spans, or none when not yet decidable. */
 std::optional<std::vector<int64_t>> rangeOf(const Expr& range, const Bindings& bindings, const OrderedMap<std::string, int64_t>& extra);
 /** Replaces each named value with the number it is bound to. */

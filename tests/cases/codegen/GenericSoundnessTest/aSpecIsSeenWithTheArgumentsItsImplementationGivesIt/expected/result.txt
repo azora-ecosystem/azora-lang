@@ -1,6 +1,0 @@
-failure
-errors:
-- line 12: type mismatch in 'ys': declared List<String> but initializer is ArrayList<Int>
-diagnostics:
-- AZ-TYP-0001 ERROR TYPES memory-main:210-212
-  expected List<String>, found ArrayList<Int>

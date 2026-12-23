@@ -1,6 +1,0 @@
-failure
-errors:
-- line 1: return type mismatch: expected Any but got Any?
-diagnostics:
-- AZ-TYP-0001 ERROR TYPES memory-main:0-34
-  expected Any, found Any?

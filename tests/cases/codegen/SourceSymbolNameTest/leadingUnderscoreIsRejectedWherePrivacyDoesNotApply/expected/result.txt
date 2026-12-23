@@ -1,6 +1,0 @@
-failure
-errors:
-- line 1: invalid module '_private': this declaration cannot be private with a leading '_'
-diagnostics:
-- AZ-CMP-9000 ERROR MODULE_LOADING memory-main:7-15
-  invalid module '_private': this declaration cannot be private with a leading '_'

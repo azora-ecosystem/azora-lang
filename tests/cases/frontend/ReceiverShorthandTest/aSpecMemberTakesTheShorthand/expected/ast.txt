@@ -1,2 +1,0 @@
-Program
-    Spec(name=Map<K, V>, methods=[size, firstKey])

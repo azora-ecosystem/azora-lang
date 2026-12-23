@@ -1,9 +1,0 @@
-failure
-errors:
-- line 17: cannot pass 'b' by ownership - 'Res' is not Copy; transfer ownership with 'take b', or create an independent value with 'b.clone()', or declare the parameter 'Res&' to borrow it
-- line 19: cannot pass 'a' by ownership - 'Res' is not Copy; transfer ownership with 'take a', or create an independent value with 'a.clone()', or declare the parameter 'Res&' to borrow it
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:377-378
-  cannot pass 'b' by ownership - 'Res' is not Copy; transfer ownership with 'take b', or create an independent value with 'b.clone()', or declare the parameter 'Res&' to borrow it
-- AZ-CMP-9000 ERROR BORROWING memory-main:420-421
-  cannot pass 'a' by ownership - 'Res' is not Copy; transfer ownership with 'take a', or create an independent value with 'a.clone()', or declare the parameter 'Res&' to borrow it

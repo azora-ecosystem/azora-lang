@@ -1,6 +1,0 @@
-failure
-errors:
-- line 3: 'main' gets its command-line arguments as text: declare '...args: String', not '...args: Int'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:20-24
-  'main' gets its command-line arguments as text: declare '...args: String', not '...args: Int'

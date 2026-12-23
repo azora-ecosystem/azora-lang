@@ -1,2 +1,0 @@
-Program
-    UseImport(std.container.array::*, std.container.list::*, std.container.map::*)

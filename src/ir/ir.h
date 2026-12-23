@@ -24,7 +24,10 @@
 namespace azora {
 
 /** Binary operators in the IR (their order is fixed). */
-enum class IrBinaryOp : uint8_t { ADD, SUB, MUL, DIV, MOD, EQ, NEQ, LT, LTE, GT, GTE, AND, OR, BIT_AND, BIT_OR, BIT_XOR, SHL, SHR };
+enum class IrBinaryOp : uint8_t { ADD, SUB, MUL, DIV, MOD, EQ, NEQ, LT, LTE, GT, GTE, AND, OR, BIT_AND, BIT_OR, BIT_XOR, SHL, SHR, USHR };
+
+/** Whether [op] shifts its left operand, whose type it is done at whatever the count's is. */
+constexpr bool isShift(IrBinaryOp op) { return op == IrBinaryOp::SHL || op == IrBinaryOp::SHR || op == IrBinaryOp::USHR; }
 const char* name(IrBinaryOp op);
 
 /** Unary operators in the IR. */
@@ -185,6 +188,8 @@ struct IrExprIntLiteral {
     int64_t value = 0;
     IrType type = IrTypes::intType();
     std::optional<std::string> text;
+    /** The value is a drop descriptor: it names the type an erased `T` holds, for the `__witness_*` dispatchers. */
+    bool descriptor = false;
 };
 /** Floating-point literal; [text] is what was written, for a backend wider than Double. */
 struct IrExprDoubleLiteral {
@@ -284,6 +289,18 @@ struct IrExprStringTemplate {
 struct IrExprTupleLit {
     std::vector<IrExpr> elements;
     IrType type;
+    /**
+     * A bit for each part the tuple was given to own: it goes when the tuple
+     * does. Any other part - plain data, or a value some place still holds -
+     * is only seen through it. A part past the sixty-fourth is never owned.
+     */
+    uint64_t owned = 0;
+
+    static constexpr size_t MOST_OWNED = 64;
+    bool owns(size_t part) const { return part < MOST_OWNED && (owned >> part & 1); }
+    void own(size_t part) {
+        if (part < MOST_OWNED) owned |= (uint64_t)1 << part;
+    }
 };
 struct IrExprVariantLit {
     std::vector<IrExpr> elements;
@@ -309,6 +326,8 @@ struct IrExprIfExpr {
 struct IrExprNumCast {
     IrExpr value;
     IrType type;
+    /** Whether arithmetic asked for it, rather than an `as` in the source. */
+    bool implied = false;
 };
 /** An enum's variant payload as a string. */
 struct IrExprEnumToString {
@@ -498,6 +517,8 @@ struct IrStmtForEach {
     std::vector<IrStmt> body;
     std::optional<std::string> indexName;
     std::optional<std::string> label;
+    /** The iterable was made for the loop, and goes with it. */
+    bool ownsIterable = false;
 };
 
 // -- Top level ---------------------------------------------------------------------------
@@ -517,12 +538,24 @@ struct IrFunction {
     bool isReactive = false;
     /** Lowered from a library's declaration rather than the program's own. */
     bool isLibrary = false;
+    /**
+     * Generic code that computes with a value of its type parameter: it is called through copies made for the types of the
+     * calls, and stays only for a call that knows no types.
+     */
+    bool isCopied = false;
     /** Indices of `x!` parameters. */
     OrderedSet<int32_t> exclusiveParams;
+    /**
+     * Those of them the caller's own place must be written for: every type but a pack, which its address already stands for
+     * (`__replace` puts a new one's fields there), and a spec, whose view is made for the call.
+     */
+    OrderedSet<int32_t> placeParams;
     /** Index of the parameter a variadic `...name: T` packs into. */
     std::optional<int32_t> variadicParam;
     /** Compiled into a package interface already: body is empty. */
     bool isPrecompiled = false;
+    /** Runs a constructor on its first parameter, the value the construction just built for it, and hands that value back. */
+    bool fillsFirst = false;
     /**
      * The type parameter each by-value parameter holds a value of (`T`), by
      * index, empty for the others: a generic function's own, described by its
@@ -549,6 +582,8 @@ struct IrSpecMethod {
     std::string name;
     std::vector<IrType> paramTypes;
     IrType returnType;
+    /** As a function's: the `x!` parameters the caller's own place must be written for. */
+    OrderedSet<int32_t> placeParams;
 };
 
 /** A concrete implementer of a spec: its type name and, per method, the impl function. */
@@ -598,6 +633,26 @@ struct IrTopLevelExtern {
     bool foreign = false;
 };
 
+/** One payload of a variant enum's case. */
+struct IrVariantPayload {
+    /** Its type as declared, naming the enum's type parameters. */
+    IrType type;
+    /** Its type as a `when` binds it: a type parameter's is erased. */
+    IrType cell;
+    /** A payload declared `T&` or `T!`: somebody else's value. */
+    bool borrowed = false;
+};
+struct IrVariantCase {
+    std::string name;
+    std::vector<IrVariantPayload> payloads;
+};
+/** What the values of a variant enum are made of. */
+struct IrVariantShape {
+    std::string name;
+    std::vector<std::string> typeParams;
+    std::vector<IrVariantCase> cases;
+};
+
 /** The root of an IR program. */
 struct IrProgram {
     std::optional<std::string> moduleName;
@@ -607,6 +662,12 @@ struct IrProgram {
     OrderedSet<std::string> sourceNames;
     /** Tagged variants are allocations too. */
     OrderedSet<std::string> ownedSlots;
+    /** Whether a tuple's block has one owner, which frees it: the program knows `Copy`, so a use of another's tuple says how. */
+    bool ownsTuples = false;
+    /** The variant enums, for the passes that make functions over their cases; not part of a dump. */
+    std::vector<IrVariantShape> variants;
+    /** The types that own something and can be copied, by the descriptor a generic value may carry; not part of a dump. */
+    std::vector<std::pair<int32_t, IrType>> described;
 
     std::vector<IrStmt> globals() const;
     std::vector<const IrFunction*> functions() const;

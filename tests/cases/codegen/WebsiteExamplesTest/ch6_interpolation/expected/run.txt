@@ -1,8 +1,0 @@
-====== ir
-=== output
-Hello, Azora!
-3 + 4 = 7
-first is 10
-count is 3
-
-

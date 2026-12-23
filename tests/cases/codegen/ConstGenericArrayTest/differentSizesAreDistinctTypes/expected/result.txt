@@ -1,9 +1,0 @@
-failure
-errors:
-- line 3: cannot initialise 'b' from 'a' - 'Array<Int, 2>' is not Copy; transfer ownership with 'take a', or create an independent value with 'a.clone()', or borrow it with 'a.&'
-- line 3: type mismatch in 'b': declared Array<Int, 3> but initializer is Array<Int, 2>
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:56-57
-  cannot initialise 'b' from 'a' - 'Array<Int, 2>' is not Copy; transfer ownership with 'take a', or create an independent value with 'a.clone()', or borrow it with 'a.&'
-- AZ-TYP-0001 ERROR TYPES memory-main:56-57
-  expected Array<Int, 3>, found Array<Int, 2>

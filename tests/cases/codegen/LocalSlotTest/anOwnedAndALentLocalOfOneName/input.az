@@ -1,0 +1,27 @@
+module sample
+
+import std.io
+
+pack Box { var n: Int }
+pack Shelf { var boxes: Array<Box> }
+
+func atOf(shelf: Shelf&, i: Int): Box& = shelf.boxes[i]
+
+func make(n: Int): Box = .(n)
+
+func main() {
+    var shelf: Shelf = .([.(1), .(2)])
+    var i = 0
+    while i < 2 {
+        fin item: Box = make(i)
+        println("own ${item.n}")
+        i += 1
+    }
+    i = 0
+    while i < 2 {
+        let item: Box& = atOf(shelf, i)
+        println("lent ${item.n}")
+        i += 1
+    }
+    println("done ${shelf.boxes[1].n}")
+}

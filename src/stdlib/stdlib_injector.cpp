@@ -9,6 +9,7 @@
 #include "frontend/lexer.h"
 #include "frontend/macro_expander.h"
 #include "frontend/parser.h"
+#include "frontend/test_scopes.h"
 #include "stdlib/az_stdlib.h"
 
 #include <algorithm>
@@ -142,7 +143,8 @@ std::shared_ptr<StdlibInjector> StdlibInjector::standard() {
 
 // static
 std::shared_ptr<StdlibInjector> StdlibInjector::create(const std::vector<LibrarySource>& additionalSources /*= {}*/,
-                                                       const OrderedMap<std::string, std::string>& overrides /*= {}*/) {
+                                                       const OrderedMap<std::string, std::string>& overrides /*= {}*/,
+                                                       bool tests /*= true*/) {
     if (additionalSources.empty() && overrides.empty()) return standard();
     // Seeded with the standard library's compile-time lists, so a package
     // source can iterate `Numbers` as a stdlib file does.
@@ -159,7 +161,7 @@ std::shared_ptr<StdlibInjector> StdlibInjector::create(const std::vector<Library
         std::optional<Program> program;
         try {
             Parser parser(injector->arena, Lexer(library.source).tokenize(), &typeListEnv, &enumEnv, false, &listScopes);
-            program = parser.parse();
+            program = withoutTests(parser.parse(), tests);
         } catch (const CompileFailure& error) {
             skippedSources.push_back({library.path, declaredModuleIn(library.source),
                                       "Failed to parse library source '" + library.path + "': " + error.message});
@@ -799,7 +801,11 @@ std::optional<std::pair<std::string, std::string>> StdlibInjector::selectedTypeL
     std::vector<std::string> segments = split(path, ".");
     for (size_t itemStart = segments.size() - 1; itemStart >= 1; itemStart--) {
         std::string module = joinWith(segments, ".", 0, itemStart);
-        if (index().modules.contains(module)) return std::make_pair(module, joinWith(segments, "__", itemStart, segments.size()));
+        if (!index().modules.contains(module)) continue;
+        std::string item = joinWith(segments, "__", itemStart, segments.size());
+        std::optional<std::string> provider =
+            providerOf(module, item, [&](const std::string& candidate) { return declaresTypeLevel(candidate, item); });
+        return std::make_pair(provider ? *provider : module, item);
     }
     return std::nullopt;
 }
@@ -917,6 +923,35 @@ std::optional<std::string> StdlibInjector::declaringModule(const TopLevel& item,
     return std::nullopt;
 }
 
+/**
+ * The module that [declares] what `module::name` means: [module] itself, or
+ * the nearest one it re-exports [name] from. None when nothing does.
+ */
+std::optional<std::string> StdlibInjector::providerOf(const std::string& module, const std::string& name,
+                                                      const std::function<bool(const std::string&)>& declares) {
+    std::deque<std::string> pending{module};
+    std::unordered_set<std::string> visited{module};
+    std::string selection = "." + replaceAll(name, "__", ".");
+    while (!pending.empty()) {
+        std::string at = std::move(pending.front());
+        pending.pop_front();
+        if (declares(at)) return at;
+        const std::vector<ImportRequest>* exported = index().exportedImportsByModule.get(at);
+        if (exported == nullptr) continue;
+        for (const ImportRequest& request : *exported) {
+            if (request.without.contains(name) || request.without.contains(substringAfterLast(name, "__"))) continue;
+            std::vector<std::string> next = modulesForPath(request.path);
+            // `exposed import module::name`, which passes on that name alone.
+            if (next.empty() && endsWith(request.path, selection)) next = {removeSuffix(request.path, selection)};
+            for (std::string& reached : next) {
+                if (visited.insert(reached).second) pending.push_back(std::move(reached));
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+/** `lib.rows.Row` → (`lib.rows`, `Row`): the module declaring what a dotted path selects, re-exports followed. */
 std::optional<std::pair<std::string, std::string>> StdlibInjector::resolveSelectedLibraryPath(const std::string& path) {
     std::vector<std::string> segments = split(path, ".");
     if (segments.size() < 2) return std::nullopt;
@@ -926,6 +961,17 @@ std::optional<std::pair<std::string, std::string>> StdlibInjector::resolveSelect
         if (items == nullptr) continue;
         std::string item = joinWith(segments, "__", itemStart, segments.size());
         if (items->contains(item)) return std::make_pair(module, item);
+    }
+    if (!modulesForPath(path).empty()) return std::nullopt;
+    for (size_t itemStart = segments.size() - 1; itemStart >= 1; itemStart--) {
+        std::string module = joinWith(segments, ".", 0, itemStart);
+        if (!index().modules.contains(module)) continue;
+        std::string item = joinWith(segments, "__", itemStart, segments.size());
+        std::optional<std::string> provider = providerOf(module, item, [&](const std::string& candidate) {
+            const OrderedMap<std::string, TopLevel>* items = index().modules.get(candidate);
+            return items && items->contains(item);
+        });
+        if (provider) return std::make_pair(*provider, item);
     }
     return std::nullopt;
 }

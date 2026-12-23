@@ -1,9 +1,0 @@
-failure
-errors:
-- line 11: cannot initialise 'inner' from 'h.handle' - 'Handle' is not Copy; transfer ownership with 'take h.handle', or create an independent value with 'h.handle.clone()', or borrow it with 'h.handle.&'
-- line 12: cannot initialise 'all' from 'h.names' - 'Array<String>' is not Copy; transfer ownership with 'take h.names', or create an independent value with 'h.names.clone()', or borrow it with 'h.names.&'
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:315-320
-  cannot initialise 'inner' from 'h.handle' - 'Handle' is not Copy; transfer ownership with 'take h.handle', or create an independent value with 'h.handle.clone()', or borrow it with 'h.handle.&'
-- AZ-CMP-9000 ERROR BORROWING memory-main:348-351
-  cannot initialise 'all' from 'h.names' - 'Array<String>' is not Copy; transfer ownership with 'take h.names', or create an independent value with 'h.names.clone()', or borrow it with 'h.names.&'

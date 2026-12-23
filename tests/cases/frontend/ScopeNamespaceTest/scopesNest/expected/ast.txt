@@ -1,6 +1,0 @@
-Program
-    FuncDecl(name=std__math__abs, returnType=Explicit(ref=Int))
-        Param(name=x, type=Int)
-        body:
-            Return
-                Identifier(x)

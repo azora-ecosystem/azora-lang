@@ -1,3 +1,0 @@
-digest ast 64456929f46b66fe1c039c46882814c7b7ec5aeb55e84343f655f2f5a4237971
-validator:
-- line 1: function 'f' declares return type 'Explicit(ref=Int)' but has no return statement

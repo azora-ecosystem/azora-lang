@@ -1,6 +1,0 @@
-failure
-errors:
-- line 2: top-level 'var' is not allowed (not thread-safe). Use 'fin' for immutable globals or 'inline var' for compile-time variables
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:14-17
-  top-level 'var' is not allowed (not thread-safe). Use 'fin' for immutable globals or 'inline var' for compile-time variables

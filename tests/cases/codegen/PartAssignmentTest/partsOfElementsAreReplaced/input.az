@@ -1,0 +1,48 @@
+module sample
+
+import std.io
+import std.container.array
+import std.traits::{Clone, Copy}
+pack Three derives Copy { var x: Double = 0.0, var y: Double = 0.0 }
+impl Three {
+    oper- &.(other: Three&): Three = .(self.x - other.x, self.y - other.y)
+}
+pack Body derives Clone { var at: Three, var moved: Three = .(), var parts: Array<Int> = [], var next: Three? = null }
+pack Slot<T> { var held: T, var spare: Array<T> = [] }
+pack World { var bodies: Array<Body> = [], var slots: Array<Slot<Body>> = [] }
+func at(i: Int): Int {
+    print(".")
+    return i
+}
+impl World {
+    func !.step() {
+        for i: Int in 0..<self.bodies.size {
+            self.bodies[i].moved = self.bodies[i].at - self.bodies[i].moved
+            self.bodies[at(i)].parts = [i, i]
+            self.bodies[i].next = if i == 0 then null else self.bodies[i].at - self.bodies[i].moved
+        }
+        for each in self.bodies with i {
+            fin was = each.moved
+            self.bodies[i].moved = was - each.at
+            self.bodies[i].at.x += was.x
+        }
+    }
+}
+func main() {
+    var world: World = .()
+    for i: Int in 0..<3 then world.bodies.add(Body(.(1.0 * i, 2.0)))
+    for i: Int in 0..<3 then world.step()
+    for each in world.bodies then print(" ${each.moved.x} ${each.at.x} ${each.parts[1]} ${each.next == null}")
+    println("")
+    var found: Array<Body> = [Body(.(1.0)), Body(.(2.0))]
+    fin old = found[0].parts.clone()
+    found[1].parts = [7]
+    found[1].parts = [8, 9]
+    println("${old.size} ${found[1].parts[1]}")
+    world.slots.add(Slot<Body>(Body(.(4.0))))
+    world.slots[0].held = Body(.(5.0))
+    world.slots[0].held = Body(.(6.0))
+    world.slots[0].spare = [Body(.(7.0))]
+    world.slots[0].spare = []
+    println("${world.slots[0].held.at.x} ${world.slots[0].spare.size}")
+}

@@ -6,6 +6,7 @@
 #include "base/failure.h"
 #include "base/text.h"
 #include "ir/mangling.h"
+#include "backend/bit_ops.h"
 #include "ir/text_cleanup.h"
 
 namespace azora {
@@ -42,22 +43,9 @@ void eraseLine(std::string& module, const std::string& text) {
 
 }  // namespace
 
-/** A type an `x!` parameter passes as the address of the caller's storage. */
-bool LlvmCodegen::passesBySlot(const IrType& type) {
-    switch (type.kind()) {
-    case IrTypeKind::Integer:
-    case IrTypeKind::Bool:
-    case IrTypeKind::Char:
-    case IrTypeKind::Double:
-    case IrTypeKind::Float:
-    case IrTypeKind::String:
-    case IrTypeKind::Array:
-    case IrTypeKind::Map:
-    case IrTypeKind::Set:
-        return true;
-    default:
-        return false;
-    }
+/** Which of [function]'s parameters its callers pass by the address of their storage. */
+OrderedSet<int32_t> LlvmCodegen::slotsOf(const IrFunction& function) {
+    return function.isTask || function.name == "main" ? OrderedSet<int32_t>{} : function.placeParams;
 }
 
 /** Whether [symbol] is linked from outside (`bridge .C`), whatever it is named. */
@@ -111,6 +99,7 @@ std::string LlvmCodegen::generate(const IrProgram& source) {
     usesStdio = false;
     usesSystem = false;
     usesGetpid = false;
+    usesClock = false;
     usesSnprintf = false;
     usesStrConcat = false;
     usesStrCopy = false;
@@ -135,6 +124,7 @@ std::string LlvmCodegen::generate(const IrProgram& source) {
 
     structDefs.clear();
     funcParamTypes.clear();
+    sharedParams.clear();
     funcReturnTypes.clear();
     nativeExterns.clear();
     programFunctions.clear();
@@ -153,7 +143,9 @@ std::string LlvmCodegen::generate(const IrProgram& source) {
     deferredFunctions.clear();
     injectedSingletons.clear();
     ownershipDrops.clear();
+    optionalCells.clear();
     ownedSlots = program.ownedSlots;
+    ownsTuples = program.ownsTuples;
     constructionOwners.clear();
     usesMemset = false;
     for (const IrTopLevel& item : program.items) {
@@ -185,14 +177,6 @@ std::string LlvmCodegen::generate(const IrProgram& source) {
     for (const auto& [_, t] : specDispatch) {
         for (const IrSpecMethod& m : t->methods) deferredFunctions.push_back(renderSpecDispatcher(*t, m));
     }
-    // Spec implementations are also called through dispatch tables, which
-    // forward plain values, so they keep the value convention.
-    std::unordered_set<std::string> dispatched;
-    for (const auto& [_, table] : specDispatch) {
-        for (const IrSpecImpl& impl : table->impls) {
-            for (const auto& [__, fn] : impl.methodFuncs) dispatched.insert(fn);
-        }
-    }
     elementReads = ElementReads(functions, interfaceElementReads);
     specViews = SpecViews(program, interfaceLookedAt, open);
     for (const IrTopLevel& item : program.items) {
@@ -202,15 +186,14 @@ std::string LlvmCodegen::generate(const IrProgram& source) {
             std::vector<IrType> params;
             for (const IrParam& p : function.params) params.push_back(p.second);
             funcParamTypes[function.name] = std::move(params);
+            OrderedSet<int32_t> looked;
+            for (int32_t index : function.refParams) {
+                if (!function.exclusiveParams.contains(index)) looked.add(index);
+            }
+            if (!looked.empty()) sharedParams[function.name] = std::move(looked);
             if (!function.isLibrary) programFunctions.insert(function.name);
             if (!(function.isLibrary && Intrinsics::isRuntime(function.name))) emittedFunctions.insert(function.name);
-            if (!function.isTask && !dispatched.count(function.name) && function.name != "main") {
-                OrderedSet<int32_t> bySlot;
-                for (int32_t index : function.exclusiveParams) {
-                    if (index < (int32_t)function.params.size() && passesBySlot(function.params[(size_t)index].second)) bySlot.add(index);
-                }
-                if (!bySlot.empty()) slotParams[function.name] = bySlot;
-            }
+            if (OrderedSet<int32_t> bySlot = slotsOf(function); !bySlot.empty()) slotParams[function.name] = std::move(bySlot);
             // A task's public symbol is its spawner, not its payload body.
             funcReturnTypes[function.name] = function.isTask && function.name != "main" ? IrType(make(arena, IrTypeTask{function.returnType}))
                                                                                         : function.returnType;
@@ -442,7 +425,22 @@ std::string LlvmCodegen::generate(const IrProgram& source) {
             body += "}\n";
             continue;
         }
+        // `std.math`'s bit counts are one instruction each.
+        if (std::optional<BitOp> op = bitOpOf(*item)) {
+            const char* intrinsic = *op == BitOp::TrailingZeros ? "cttz" : *op == BitOp::LeadingZeros ? "ctlz" : "ctpop";
+            bool answersZero = *op != BitOp::BitCount;
+            intrinsicDeclarations.add(std::string("declare i64 @llvm.") + intrinsic + ".i64(i64" + (answersZero ? ", i1)" : ")"));
+            body += "define i32 @" + item->name + "(i64 %a0) {\n";
+            body += "entry:\n";
+            body += std::string("  %wide = call i64 @llvm.") + intrinsic + ".i64(i64 %a0" + (answersZero ? ", i1 false)" : ")") + "\n";
+            body += "  %r = trunc i64 %wide to i32\n";
+            body += "  ret i32 %r\n";
+            body += "}\n";
+            continue;
+        }
         // `std.os` / `std.filesystem` bridges: defined here for the same reason.
+        // The clock hooks are declared for whoever imports `std.time`; only who reads one needs its body.
+        if (startsWith(item->name, "azoraTime") && !referencesSymbol(body, item->name)) continue;
         std::optional<std::string> osBody = osIntrinsicBody(*item);
         if (osBody) {
             body += *osBody;
@@ -542,6 +540,7 @@ std::string LlvmCodegen::generate(const IrProgram& source) {
     if (usesAccess) declare("declare i32 @access(i8*, i32)");
     if (usesSystem) declare("declare i32 @system(i8*)");
     if (usesGetpid) declare("declare i32 @getpid()");
+    if (usesClock) declare("declare i32 @clock_gettime(i32, { i64, i64 }*)");
     if (usesStdio) {
         declare("declare i8* @fopen(i8*, i8*)");
         declare("declare i32 @fclose(i8*)");
@@ -851,6 +850,7 @@ void LlvmCodegen::emitFunction(const IrFunction& func, const std::string* reacti
 
     line("define " + retType + " @" + func.name + "(" + params + ") {");
     line("entry:");
+    mainArguments.clear();
     if (mainTakesArguments) emitMainArguments(func);
 
     // Spill parameters to the stack so they can be referenced (and reassigned).
@@ -866,6 +866,7 @@ void LlvmCodegen::emitFunction(const IrFunction& func, const std::string* reacti
         emit("  " + alloca + " = alloca " + t);
         emit("  store " + t + " %arg." + name + ", " + t + "* " + alloca);
         localVars[name] = LocalVar{alloca, t, type};
+        if (mainTakesArguments) mainArguments = alloca;
     }
 
     // All local allocas live in the entry block (never inside loops).
@@ -907,7 +908,7 @@ void LlvmCodegen::emitFunction(const IrFunction& func, const std::string* reacti
  * arguments after the program's own name, as `azora run` gives them. A String
  * is never freed, and argv's strings live as long as the program, so the
  * array holds argv's own; the array itself is an allocation like any other,
- * which the program may take and free.
+ * which the program may take, and `main` frees at its end when it did not.
  */
 void LlvmCodegen::emitMainArguments(const IrFunction& func) {
     const IrTypeArray* array = func.params.size() == 1 ? irAs<IrTypeArray>(func.params[0].second) : nullptr;
@@ -969,6 +970,13 @@ void LlvmCodegen::emitTaskFunction(const IrFunction& func) {
     emitTaskPublicSpawner(func);
 }
 
+/** Ends a task's thread with [result]: the memory it kept for its next blocks goes to the next thread. */
+void LlvmCodegen::emitThreadEnd(const std::string& result) {
+    usesAllocatorRuntime = true;
+    emit("  call void @__azora_cache_leave()");
+    emitTerminator("  ret i8* " + result);
+}
+
 void LlvmCodegen::emitTaskEntryWrapper(const IrFunction& func, const std::string& bodyName) {
     localVars.clear();
     loopStack.clear();
@@ -1008,7 +1016,7 @@ void LlvmCodegen::emitTaskEntryWrapper(const IrFunction& func, const std::string
     }
     if (irIs<IrTypeUnit>(func.returnType)) {
         emit("  call void @" + bodyName + "(" + args + ")");
-        emitTerminator("  ret i8* null");
+        emitThreadEnd("null");
     } else if (irIs<IrTypeNothing>(func.returnType)) {
         emit("  call void @" + bodyName + "(" + args + ")");
         emitTerminator("  unreachable");
@@ -1016,8 +1024,7 @@ void LlvmCodegen::emitTaskEntryWrapper(const IrFunction& func, const std::string
         std::string retType = mapType(func.returnType);
         std::string result = "%task.result";
         emit("  " + result + " = call " + retType + " @" + bodyName + "(" + args + ")");
-        std::string raw = emitResultBox(result, func.returnType);
-        emitTerminator("  ret i8* " + raw);
+        emitThreadEnd(emitResultBox(result, func.returnType));
     }
     line("}");
 }
@@ -1092,6 +1099,10 @@ void LlvmCodegen::emitFunctionExitCleanup(bool failing /*= false*/) {
     if (terminated) return;
     emitAllTaskScopeCleanups();
     emitDeferred(failing);
+    if (mainArguments.empty()) return;
+    std::string args = nextTmp();
+    emit("  " + args + " = load i8*, i8** " + mainArguments);
+    emit("  call void @__azora_free(i8* " + args + ")");
 }
 
 /** Gives each `defer` in [body] a counter, zeroed on entry. */

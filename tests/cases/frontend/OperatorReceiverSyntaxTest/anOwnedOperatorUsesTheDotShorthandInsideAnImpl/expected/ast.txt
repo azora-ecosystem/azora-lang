@@ -1,3 +1,0 @@
-Program
-    Pack(name=Token, fields=[value: Int])
-    Impl(type=Token, methods=[oper-])

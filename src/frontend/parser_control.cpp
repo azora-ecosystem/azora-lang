@@ -214,7 +214,7 @@ StmtDeepInlineIf* Parser::parseDeepInlineIf() {
     Expr condition = withoutTrailingLambda([&] { return parseExpr(); });
     std::vector<Stmt> thenBranch = parseThenOrBracedBody("deepinline if condition");
     std::optional<std::vector<Stmt>> elseBranch;
-    if (match(TokenType::ELSE)) elseBranch = parseElseBody("deepinline if");
+    if (matchElse()) elseBranch = parseElseBody("deepinline if");
     consumeNewline();
     return make(arena, StmtDeepInlineIf{condition, thenBranch, elseBranch, start.line, start.column});
 }
@@ -411,7 +411,7 @@ StmtIf* Parser::parseIf() {
     std::vector<Stmt> thenBranch = parseThenOrBracedBody("if condition");
     skipNewlines();  // tolerate newlines between } and else
     std::optional<std::vector<Stmt>> elseBranch;
-    if (match(TokenType::ELSE)) elseBranch = parseElseBody("if");
+    if (matchElse()) elseBranch = parseElseBody("if");
     consumeNewline();
     return make(arena, StmtIf{condition, thenBranch, elseBranch, start.line, start.column});
 }
@@ -423,7 +423,7 @@ StmtInlineIf* Parser::parseInlineIf() {
     Expr condition = withoutTrailingLambda([&] { return parseExpr(); });
     std::vector<Stmt> thenBranch = parseThenOrBracedBody("inline if condition");
     std::optional<std::vector<Stmt>> elseBranch;
-    if (match(TokenType::ELSE)) elseBranch = parseElseBody("inline if");
+    if (matchElse()) elseBranch = parseElseBody("inline if");
     consumeNewline();
     return make(arena, StmtInlineIf{condition, thenBranch, elseBranch, start.line, start.column});
 }

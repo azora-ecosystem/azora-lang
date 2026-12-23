@@ -1,6 +1,0 @@
-failure
-errors:
-- an in-brace receiver is not a declaration at line 5; declare the member with its receiver in brackets, as 'func into[self: Self&](): T { … }'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:51-89
-  an in-brace receiver is not a declaration at line 5; declare the member with its receiver in brackets, as 'func into[self: Self&](): T { … }'

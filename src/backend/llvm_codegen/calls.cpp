@@ -2,6 +2,7 @@
 // C callbacks, tuples, raw pointers, printing, and value-to-string conversion.
 #include "backend/llvm_codegen.h"
 
+#include "backend/bit_ops.h"
 #include "backend/native_abi.h"
 #include "base/collections.h"
 #include "base/failure.h"
@@ -33,18 +34,33 @@ bool isIntegerOf(const IrType& type, int32_t bits, bool isSigned) {
 /**
  * What a tuple's slot for a component of [type] holds it as: what an erased
  * slot holds - an `Any` for a value it keeps in a cell, an `Any?` for such a
- * value's optional.
+ * value's optional. Any other optional is held as itself, flag and all.
  */
 IrType tupleStorage(LlvmCodegen& codegen, const IrType& type) {
-    if (LlvmCodegen::heldInCell(type, IrTypes::any())) return IrTypes::any();
-    const IrTypeNullable* optional = irAs<IrTypeNullable>(type);
-    if (optional && codegen.isFlagged(type) && LlvmCodegen::heldInCell(codegen.nullableInner(*optional), IrTypes::any())) {
-        return make(codegen.arena, IrTypeNullable{IrTypes::any()});
+    if (const IrTypeNullable* optional = irAs<IrTypeNullable>(type)) {
+        bool cell = codegen.isFlagged(type) && LlvmCodegen::heldInCell(codegen.nullableInner(*optional), IrTypes::any());
+        return cell ? IrType(make(codegen.arena, IrTypeNullable{IrTypes::any()})) : type;
     }
-    return type;
+    return LlvmCodegen::heldInCell(type, IrTypes::any()) ? IrTypes::any() : type;
 }
 
 }  // namespace
+
+/** Frees the temporaries made since there were [mark] of them, once what was read from them is held. */
+void LlvmCodegen::releaseTemporaries(size_t mark) {
+    while (pendingTemporaries.size() > mark) {
+        auto [value, type] = pendingTemporaries.back();
+        pendingTemporaries.pop_back();
+        unlessReturned.erase(value);
+        std::string raw = value;
+        if (mapType(type) != "i8*") {
+            raw = nextTmp();
+            emit("  " + raw + " = bitcast " + mapType(type) + " " + value + " to i8*");
+        }
+        usesAllocatorRuntime = true;
+        emit("  call void @__azora_free(i8* " + raw + ")");
+    }
+}
 
 /**
  * Lowers a call, checking the error slot when the callee can fail, and frees
@@ -93,7 +109,9 @@ std::string LlvmCodegen::emitCall(const IrExprCall& expr) {
         for (size_t k = lent.size(); k-- > 0;) {
             const auto& [value, type] = lent[k];
             std::string raw = value;
-            if (mapType(type) != "i8*") {
+            if (isErasedSlot(type) && isFlagged(type)) {
+                raw = resultCell(value, type);
+            } else if (mapType(type) != "i8*") {
                 raw = nextTmp();
                 emit("  " + raw + " = bitcast " + mapType(type) + " " + value + " to i8*");
             }
@@ -335,6 +353,16 @@ std::string LlvmCodegen::emitCallValue(const IrExprCall& expr) {
         return "void";
     }
     if (expr.name == "__isolated") return emitIsolatedCopy(single(expr.args));
+    // An array's own block, whose slots hold what the first's do.
+    if (expr.name == "__blockCopy") {
+        const IrExpr& array = single(expr.args);
+        std::string value = emitExpr(array);
+        const IrType& element = irCast<IrTypeArray>(typeOf(array)).element;
+        std::string copy = isolatedArrayCopy(value, element, false);
+        // What a type parameter's values are destroyed by, only the first array says.
+        if (irIs<IrTypeAny>(element)) inheritPointerDrop(copy, value);
+        return copy;
+    }
     if (expr.name == "__inject") return emitInject(expr);
     if (expr.name == "__panic") {
         // Report and stop: the message is printed before the abort.
@@ -381,21 +409,25 @@ std::string LlvmCodegen::emitCallValue(const IrExprCall& expr) {
         IrExprStructCtor* ctor = make(arena, IrExprStructCtor{named.name, std::move(fields), std::move(args), expr.type});
         return emitStructCtor(*ctor);
     }
-    if (expr.name == "__take") return emitOwnershipTake(single(expr.args));
+    if (expr.name == "__take") {
+        // What was taken out of a value made only for that outlives it.
+        size_t mark = pendingTemporaries.size();
+        std::string taken = emitOwnershipTake(single(expr.args));
+        releaseTemporaries(mark);
+        return taken;
+    }
     if (expr.name == TextCleanup::FREE_TEXT) {
         std::string text = emitExpr(single(expr.args));
         freeBuilt(text);
         return "void";
     }
+    if (expr.name == "__replace") return emitReplace(expr);
     if (expr.name == "__purge") {
         const IrExpr& value = single(expr.args);
         IrType type = typeOf(value);
         const IrTypeNullable* nullable = irAs<IrTypeNullable>(type);
         IrType inner = nullable ? nullable->inner : type;
-        const IrTypeNamed* named = irAs<IrTypeNamed>(inner);
-        bool purgeable = irIs<IrTypePointer>(inner) || irIs<IrTypeArray>(inner) || isClosure(inner) ||
-                         (named && (structDefs.contains(named->name) || specDispatch.contains(named->name) || ownedSlots.contains(named->name)));
-        if (!purgeable) fail("purge of " + toString(type) + " is not supported by the LLVM target");
+        if (!irIs<IrTypePointer>(inner) && !isOwnedBlock(inner)) fail("purge of " + toString(type) + " is not supported by the LLVM target");
         std::string emitted = emitOwnershipTake(value);
         std::string raw = emitted;
         if (mapType(type) != "i8*") {
@@ -403,7 +435,8 @@ std::string LlvmCodegen::emitCallValue(const IrExprCall& expr) {
             emit("  " + raw + " = bitcast " + mapType(type) + " " + emitted + " to i8*");
         }
         usesAllocatorRuntime = true;
-        emit("  call void @__azora_free(i8* " + raw + ")");
+        // Without a drop to look up, a block that never leaves its function is no block at all once LLVM has seen it.
+        emit("  call void @" + std::string(ownsNothing(type) ? "__azora_release" : "__azora_free") + "(i8* " + raw + ")");
         return "void";
     }
     if (callDenotesBuiltin(expr.name, "concurrency_cancel")) {
@@ -426,7 +459,7 @@ std::string LlvmCodegen::emitCallValue(const IrExprCall& expr) {
     const IrTopLevelExtern* native = nullptr;
     if (auto found = nativeExterns.find(expr.name); found != nativeExterns.end()) {
         const IrTopLevelExtern* candidate = found->second;
-        if (!stringIntrinsicOf(candidate->name) && !mathIntrinsicOf(*candidate) && !osIntrinsicBody(*candidate)) native = candidate;
+        if (!stringIntrinsicOf(candidate->name) && !mathIntrinsicOf(*candidate) && !bitOpOf(*candidate) && !osIntrinsicBody(*candidate)) native = candidate;
     }
     if (native) NativeAbi::checkSignature(*native);
     // `sin`, `exp` and the rest of the correctly rounded functions call the
@@ -465,7 +498,10 @@ std::string LlvmCodegen::emitCallValue(const IrExprCall& expr) {
             const IrExpr& given = view ? view->value : arg;
             IrType givenType = typeOf(given);
             std::string emitted = emitExpr(given);
-            if (!native) qualifyConcreteOwnership(emitted, givenType);
+            // Who only looks at a value neither frees it nor puts anything else in it: it needs no drop for that.
+            auto shared = sharedParams.find(expr.name);
+            bool looked = shared != sharedParams.end() && shared->second.contains((int32_t)i);
+            if (!native && !looked) qualifyConcreteOwnership(emitted, givenType);
             std::string value = asArgument(expr.name, (int32_t)i, [&] {
                 bool looksOnly = !native && specViews.looksOnly(expr.name, (int32_t)i);
                 if (!view) return emitArgument(emitted, argType, paramType, looksOnly);
@@ -494,6 +530,32 @@ std::string LlvmCodegen::emitCallValue(const IrExprCall& expr) {
     std::string result = coerceNumeric(tmp, physicalReturn, expr.type);
     if (!native) qualifyConcreteOwnership(result, expr.type);
     return result;
+}
+
+/**
+ * `__replace(place, value)`: the pack at [place], which its owners know by its
+ * address, becomes [value]. The two exchange their fields, so what leaves is
+ * destroyed as any pack is: with the old fields, in the new one's block.
+ */
+std::string LlvmCodegen::emitReplace(const IrExprCall& expr) {
+    const IrExpr& place = expr.args[0];
+    IrType type = typeOf(place);
+    std::string mapped = mapType(type);
+    std::string pack = mapped.substr(0, mapped.size() - 1);
+    std::string value = coerceNumeric(emitExpr(expr.args[1]), typeOf(expr.args[1]), type);
+    qualifyConcreteOwnership(value, type);
+    std::string held = emitExpr(place);
+    std::string incoming = nextTmp();
+    emit("  " + incoming + " = load " + pack + ", " + mapped + " " + value);
+    std::string outgoing = nextTmp();
+    emit("  " + outgoing + " = load " + pack + ", " + mapped + " " + held);
+    emit("  store " + pack + " " + incoming + ", " + mapped + " " + held);
+    emit("  store " + pack + " " + outgoing + ", " + mapped + " " + value);
+    std::string raw = nextTmp();
+    emit("  " + raw + " = bitcast " + mapped + " " + value + " to i8*");
+    usesAllocatorRuntime = true;
+    emit("  call void @" + std::string(ownsNothing(type) ? "__azora_release" : "__azora_free") + "(i8* " + raw + ")");
+    return "void";
 }
 
 /**
@@ -713,7 +775,67 @@ std::string LlvmCodegen::emitTupleLit(const IrExprTupleLit& expr) {
         emit("  " + typed + " = bitcast i8* " + slot + " to " + stored + "*");
         emit("  store " + stored + " " + values[i] + ", " + stored + "* " + typed + ", align 1");
     }
+    registerTupleDrop(raw, expr, types);
     return raw;
+}
+
+/** Has the tuple built at [raw] free, when it goes, the parts [expr] gives it, and the cells made for its 16-byte parts. */
+void LlvmCodegen::registerTupleDrop(const std::string& raw, const IrExprTupleLit& expr, const std::vector<IrType>& types) {
+    if (!ownsTuples) return;
+    std::vector<int32_t> offsets = tupleOffsets(types).first;
+    std::vector<int32_t> owned;
+    std::string key = "tuple:";
+    for (size_t i = 0; i < types.size() && i < expr.elements.size(); i++) {
+        // A cell is made here for a part whose slot holds one; an optional's is before its flag.
+        IrType storage = tupleStorage(*this, types[i]);
+        IrType given = typeOf(expr.elements[i]);
+        const IrTypeNullable* optional = irAs<IrTypeNullable>(storage);
+        auto inCell = [&](const IrType& type) {
+            const IrTypeNullable* wide = optional ? irAs<IrTypeNullable>(type) : nullptr;
+            return heldInCell(wide ? nullableInner(*wide) : type, IrTypes::any());
+        };
+        bool cell = isErasedSlot(storage) && (inCell(types[i]) || inCell(given));
+        if (!cell && !expr.owns(i)) continue;
+        owned.push_back(offsets[i]);
+        key += str(offsets[i]) + ",";
+    }
+    if (owned.empty()) return;
+    std::string name;
+    if (const std::string* existing = ownershipDrops.get(key)) {
+        name = *existing;
+    } else {
+        std::string symbol = "__azora_drop_tuple_" + str((int)ownershipDrops.size());
+        std::string body = "define void @" + symbol + "(i8* %raw, i64 %count) {\nentry:\n";
+        for (size_t k = owned.size(); k-- > 0;) {
+            std::string n = str((int)k);
+            body += "  %slot.raw." + n + " = getelementptr i8, i8* %raw, i64 " + str(owned[k]) + "\n";
+            body += "  %slot." + n + " = bitcast i8* %slot.raw." + n + " to i8**\n";
+            body += "  %value." + n + " = load i8*, i8** %slot." + n + ", align 1\n";
+            body += "  store i8* null, i8** %slot." + n + ", align 1\n";
+            body += "  call void @__azora_free(i8* %value." + n + ")\n";
+        }
+        body += "  ret void\n}\n";
+        deferredFunctions.push_back(body);
+        ownershipDrops.set(key, symbol);
+        name = symbol;
+    }
+    usesAllocatorRuntime = true;
+    emit("  call void @__azora_set_drop(i8* " + raw + ", void (i8*, i64)* @" + name + ", i64 1)");
+}
+
+/** Where [expr] is kept in its tuple, for a part held there as a pointer; none for one held as its bits, or in a cell. */
+std::optional<std::string> LlvmCodegen::tupleSlot(const IrExprTupleAccess& expr) {
+    IrType targetType = typeOf(expr.target);
+    const IrTypeTuple* tuple = irAs<IrTypeTuple>(targetType);
+    if (!tuple) return std::nullopt;
+    const IrType& component = at(tuple->elements, expr.index);
+    if (mapType(component).back() != '*' || mapType(expr.type).back() != '*') return std::nullopt;
+    std::string raw = emitExpr(expr.target);
+    std::string slot = nextTmp();
+    emit("  " + slot + " = getelementptr i8, i8* " + raw + ", i64 " + str(tupleOffsets(tuple->elements).first[(size_t)expr.index]));
+    std::string typed = nextTmp();
+    emit("  " + typed + " = bitcast i8* " + slot + " to i8**");
+    return typed;
 }
 
 std::string LlvmCodegen::emitTupleAccess(const IrExprTupleAccess& expr) {
@@ -725,6 +847,7 @@ std::string LlvmCodegen::emitTupleAccess(const IrExprTupleAccess& expr) {
     IrType storage = tupleStorage(*this, component);
     bool erased = fitsErasedSlot(storage);
     std::string stored = erased ? "i8*" : mapType(storage);
+    size_t mark = pendingTemporaries.size();
     std::string raw = emitExpr(expr.target);
     std::string slot = nextTmp();
     emit("  " + slot + " = getelementptr i8, i8* " + raw + ", i64 " + str(tupleOffsets(types).first[(size_t)expr.index]));
@@ -733,7 +856,9 @@ std::string LlvmCodegen::emitTupleAccess(const IrExprTupleAccess& expr) {
     std::string loaded = nextTmp();
     emit("  " + loaded + " = load " + stored + ", " + stored + "* " + typed + ", align 1");
     std::string value = coerceNumeric(erased ? fromErasedBits(loaded, storage) : loaded, storage, component);
-    return coerceNumeric(value, component, expr.type);
+    value = coerceNumeric(value, component, expr.type);
+    releaseTemporaries(mark);
+    return value;
 }
 
 std::string LlvmCodegen::emitPointerAlloc(const IrExpr& valueExpr, const IrType& pointerType) {
@@ -760,6 +885,11 @@ std::string LlvmCodegen::emitPointerAlloc(const IrExpr& valueExpr, const IrType&
         std::string copied = nextTmp();
         emit("  " + copied + " = call i8* @memcpy(i8* " + buffer + ", i8* " + data + ", i64 " + bytes + ")");
         registerPointerDrop(buffer, arrayType->element, length);
+        // The array itself is still its owner's, with nothing to destroy but its block.
+        if (irIs<IrTypeAny>(arrayType->element) || copiesOnIsolation(arrayType->element) || irIs<IrTypeNamed>(arrayType->element) ||
+            irIs<IrTypeNullable>(arrayType->element)) {
+            emit("  call void @__azora_set_array_drop(i8* " + value + ", void (i8*, i64)* null)");
+        }
         return buffer;
     }
     std::string raw = emitHeapAlloc(str(sizeOfScalar(valueType)));

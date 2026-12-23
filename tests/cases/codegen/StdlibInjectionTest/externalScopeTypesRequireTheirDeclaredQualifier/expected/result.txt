@@ -1,6 +1,0 @@
-failure
-errors:
-- line 2: undefined type 'Handle'; 'Handle' is part of scope 'engine', use 'engine::Handle' instead
-diagnostics:
-- AZ-CMP-9000 ERROR SYMBOLS memory-main:41-47
-  undefined type 'Handle'; 'Handle' is part of scope 'engine', use 'engine::Handle' instead

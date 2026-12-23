@@ -1,0 +1,83 @@
+import std.io
+
+// Values of every size up to and past the one the small-block lists serve, and
+// values one task makes and another destroys: each block goes back to where
+// the next one is taken from, so the heap stops growing.
+bridge .C {
+    func heapBlocks(): Int
+}
+
+pack Pair {
+    var a: Int
+    var b: Int
+}
+
+pack Wide {
+    var a: Long
+    var b: Long
+    var c: Long
+    var pair: Pair
+    var name: String
+}
+
+func pairs(from: Int, count: Int): Array<Pair> {
+    var made: Array<Pair> = []
+    for i: Int in 0..<count { made.add(Pair(from + i, i)) }
+    return made
+}
+
+async func pairsLater(from: Int, count: Int): Array<Pair> {
+    return pairs(from, count)
+}
+
+func sum(values: Array<Pair>&): Int {
+    var total = 0
+    for value in values { total += value.a - value.b }
+    return total
+}
+
+/** Arrays of 1 to 70 numbers: 32 bytes to over 500, grown one element at a time. */
+func sizes(): Int {
+    var total = 0
+    for n: Int in 1..70 {
+        var numbers: Array<Int> = []
+        for i: Int in 0..<n { numbers.add(i) }
+        total += numbers.size + numbers[n - 1]
+        while numbers.size > 1 { numbers.removeAt(0) }
+        numbers.add(n)
+        total += numbers[0] + numbers[1]
+    }
+    return total
+}
+
+func wide(count: Int): Long {
+    var kept: Array<Wide> = []
+    for i: Int in 0..<count { kept.add(Wide(i as Long, 2, 3, Pair(i, 1), "w")) }
+    var total: Long = 0
+    for value in kept { total += value.a + value.b + value.c + (value.pair.a as Long) }
+    return total
+}
+
+/** Destroys here what two tasks made; the next two take these blocks again. */
+async func rounds(count: Int): Int {
+    var total = 0
+    for i: Int in 0..<count { total += await round() }
+    return total
+}
+
+async func round(): Int {
+    fin first = pairsLater(1, 500)
+    fin second = pairsLater(2, 700)
+    fin a = await first
+    fin b = await second
+    return sum(a) + sum(b)
+}
+
+async func main() {
+    println(sizes())
+    println(wide(300))
+    println(await rounds(20))
+    fin before = heapBlocks()
+    println(await rounds(200))
+    println(heapBlocks() - before < 40)
+}

@@ -1,2 +1,0 @@
-Program
-    UseImport(a.b.c, a.d::*)

@@ -271,7 +271,7 @@ impl Greet for Point {
 Every comparison operator is a member of the spec that governs it, and a type
 states its comparison **once**.
 
-- Arithmetic `+ - * / %`, bitwise `& | ^ ~ << >>`, logical `&& || !`
+- Arithmetic `+ - * / %`, bitwise `& | ^ ~ << >> >>>`, logical `&& || !`
 - Assignment `= += -= *= /= %=`, `++`, `--`
 - Comparison `== != < <= > >=` and the three-way `<=>`
 - Null-conditional `??` `?.` and compound forms `?+= ?-= ?*= ?/= ?%= ?++ ?--`
@@ -335,7 +335,7 @@ spell, and a type implements the part it wants:
 | spec | operators |
 |---|---|
 | `Arithmetic` | `+ - * / %` and their `=` forms |
-| `Bitwise` | `& \| ^ << >>` and their `=` forms, `~` |
+| `Bitwise` | `& \| ^ << >> >>>` and their `=` forms, `~` |
 | `Neg` / `Logical` | unary `-` / unary `!` |
 | `Indexable` | `[]` `[]=` `[:]` |
 | `Deref` / `DerefMut` | `.*` / `.^` |
@@ -668,8 +668,10 @@ about 3,800, each a source and everything the compiler answers for it,
 compared byte for byte), the whole programs in `tests/runs` (interpreted,
 linked natively with clang, run as WebAssembly under node, and under the macOS
 leak checker), and the standard library's own `test` blocks. After an intended
-change, `tools/run-cases.sh --update` records the new answers; review the diff
-like code. `tests/cases/README.md` describes the format.
+change, read what differs with `tools/run-cases.sh --show`, then record the new
+answers with `--update`. The answers are generated and not in git: on a fresh
+clone, run `tools/run-cases.sh --update` once before changing the compiler.
+`tests/cases/README.md` describes the format.
 
 ---
 

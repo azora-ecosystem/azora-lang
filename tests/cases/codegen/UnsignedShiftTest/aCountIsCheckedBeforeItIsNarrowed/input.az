@@ -1,0 +1,10 @@
+module sample
+
+import std.io
+
+func main() {
+    var b: Byte = 1
+    var count: Long = 4294967296
+    println("before")
+    println(b << count)
+}

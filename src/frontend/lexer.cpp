@@ -137,7 +137,7 @@ bool isContinuationType(TokenType t) {
         case TokenType::EQUAL_EQUAL: case TokenType::BANG_EQUAL:
         case TokenType::LESS: case TokenType::LESS_EQUAL: case TokenType::GREATER: case TokenType::GREATER_EQUAL:
         case TokenType::AMP: case TokenType::PIPE: case TokenType::CARET:
-        case TokenType::SHIFT_LEFT: case TokenType::SHIFT_RIGHT:
+        case TokenType::SHIFT_LEFT: case TokenType::SHIFT_RIGHT: case TokenType::SHIFT_RIGHT_UNSIGNED:
         case TokenType::EQUAL: case TokenType::COMMA: case TokenType::DOT: case TokenType::ARROW:
         case TokenType::FAT_ARROW: case TokenType::QMARK_QMARK:
             return true;
@@ -154,6 +154,11 @@ std::string charText(char16_t c) { return encodeUtf8(std::u16string_view(&c, 1))
 }  // namespace
 
 Lexer::Lexer(std::string_view sourceUtf8) : source(decodeUtf8(sourceUtf8)) {}
+
+Lexer::Lexer(std::string_view sourceUtf8, int32_t firstLine, int32_t firstColumn) : Lexer(sourceUtf8) {
+    line = firstLine;
+    column = firstColumn;
+}
 
 bool Lexer::shouldEmitNewline() const {
     if (tokens.empty()) return false;
@@ -234,7 +239,8 @@ void Lexer::scanToken() {
             } else if (match(u'=')) {
                 addToken(TokenType::GREATER_EQUAL);
             } else if (match(u'>')) {
-                addToken(match(u'=') ? TokenType::SHIFT_RIGHT_EQUAL : TokenType::SHIFT_RIGHT);
+                if (match(u'>')) addToken(match(u'=') ? TokenType::SHIFT_RIGHT_UNSIGNED_EQUAL : TokenType::SHIFT_RIGHT_UNSIGNED);
+                else addToken(match(u'=') ? TokenType::SHIFT_RIGHT_EQUAL : TokenType::SHIFT_RIGHT);
             } else {
                 addToken(TokenType::GREATER);
             }
@@ -342,7 +348,7 @@ void Lexer::scanString() {
 
     auto flushLiteral = [&]() {
         if (!sb.empty()) {
-            parts.push_back(StringPart{StringPart::Kind::Literal, encodeUtf8(sb)});
+            parts.push_back(StringPart{StringPart::Kind::Literal, encodeUtf8(sb), line, column});
             sb.clear();
         }
     };
@@ -372,6 +378,8 @@ void Lexer::scanString() {
             if (!isAtEnd() && peek() == u'{') {
                 advance();  // consume '{'
                 std::u16string exprSrc;
+                int32_t exprLine = line;
+                int32_t exprColumn = column;
                 int depth = 1;
                 while (!isAtEnd() && depth > 0) {
                     char16_t c = advance();
@@ -388,15 +396,16 @@ void Lexer::scanString() {
                     if (depth > 0) exprSrc.push_back(c);
                 }
                 if (depth > 0) fail("Unterminated interpolation in string at line " + str(line));
-                parts.push_back(StringPart{StringPart::Kind::Expr, encodeUtf8(exprSrc)});
+                parts.push_back(StringPart{StringPart::Kind::Expr, encodeUtf8(exprSrc), exprLine, exprColumn});
             } else {
                 // $identifier
                 std::u16string ident;
+                int32_t identColumn = column;
                 while (!isAtEnd() && (isLetterOrDigit(peek()) || peek() == u'_')) ident.push_back(advance());
                 if (ident.empty()) {
                     sb.push_back(u'$');  // lone '$' - treat as literal
                 } else {
-                    parts.push_back(StringPart{StringPart::Kind::Expr, encodeUtf8(ident)});
+                    parts.push_back(StringPart{StringPart::Kind::Expr, encodeUtf8(ident), line, identColumn});
                 }
             }
         } else {

@@ -99,6 +99,9 @@ IrType TypeResolver::resolveMember(const Expr& whole) {
         if (!meta) meta = typeMetaMemberFallback(expr.name);
         if (meta) return meta;
     }
+    if (const ExprCall* query = parameterQuery(expr.target, "__annotMeta")) {
+        if (IrType declared = decoratorFieldType(*query, expr.name)) return declared;
+    }
     if (std::optional<std::string> path = movablePath(whole)) checkNotMoved(*path, expr.line);
     // A union member read reinterprets storage; see requireUnsafeForUnion.
     if (std::optional<std::string> unionName = unionNameOf(inferredTargetType(expr.target))) requireUnsafeForUnion(*unionName, expr.line);
@@ -293,6 +296,10 @@ IrType TypeResolver::resolveMethodCall(const ExprMethodCall& expr) {
         resolveExpr(expr.target);
         return IrTypes::ulongType();
     }
+    // An array whose elements a loop took is whole again once there are none.
+    if (expr.name == "clear" && expr.args.empty() && !emptiedArrays.empty()) {
+        if (std::optional<std::string> path = movablePath(expr.target); path && emptiedArrays.contains(*path)) placeRestored(*path);
+    }
     // `x.clone()` - the `Clone` member. Compiler-provided for any conforming
     // type that does not write one, so it resolves here rather than needing a
     // body per type. A clone of a T is a T.
@@ -383,7 +390,7 @@ IrType TypeResolver::resolveMethodCall(const ExprMethodCall& expr) {
             const FunctionSymbol* func = table.lookupFunction(*mangled);
             if (!func) failWith(FailureKind::NullPointer, "");
             if (!requireReactiveCaller(*func, expr.line)) return IrType{};
-            if (!requireTestCaller(func->name, expr.line)) return IrType{};
+            if (!requireTestCaller(func->name, expr.line, toString(targetType) + "." + expr.name)) return IrType{};
             int64_t declared = (int64_t)func->params.size() - 1;
             if ((int64_t)expr.args.size() != declared) {
                 errors.push_back("line " + str(expr.line) + ": method '" + expr.name + "' expects " + str((long long)declared) + " args, got " +
@@ -433,9 +440,13 @@ IrType TypeResolver::resolveMethodCall(const ExprMethodCall& expr) {
             !checkValueMutable(expr.target, expr.line, "resize an array")) {
             return IrType{};
         }
+        if (expr.name == "add") checkNotWalked(expr.target, "add to", expr.line);
+        if (expr.name == "insert") checkNotWalked(expr.target, "insert into", expr.line);
+        if (startsWith(expr.name, "remove") || expr.name == "pop") checkNotWalked(expr.target, "remove from", expr.line);
+        if (expr.name == "clear") checkNotWalked(expr.target, "clear", expr.line);
         return resolveArrayMethod(expr.name, expr.args, *array, expr.line);
     }
-    if (irIs<IrTypeSet>(targetType)) return resolveSetMethod(expr.name, expr.args, expr.line);
+    if (const IrTypeSet* set = irAs<IrTypeSet>(targetType)) return resolveSetMethod(expr.name, expr.args, *set, expr.line);
     if (const IrTypeMap* map = irAs<IrTypeMap>(targetType)) return resolveMapMethod(expr.name, expr.args, *map, expr.line);
     if (IrType bound = boundMemberType(expr)) return bound;
     return resolveBuiltinMethod(targetType, expr.name, expr.args, expr.line);
@@ -455,9 +466,15 @@ std::optional<IrType> TypeResolver::resolveNamedMethodCall(const ExprMethodCall&
         if (is<TypeRefReference>(func.returnTypeRef)) lentResults[static_cast<const void*>(&expr)] = func.returnTypeRef;
         table.stability.member(*mangled, named.name, expr.name, expr.line, expr.column);
         if (!requireReactiveCaller(func, expr.line)) return IrType{};
-        if (!requireTestCaller(func.name, expr.line)) return IrType{};
+        if (!requireTestCaller(func.name, expr.line, named.name + "." + expr.name)) return IrType{};
         if (func.memberCallStyle == MemberCallStyle::PROPERTY) {
             errors.push_back("line " + str(expr.line) + ": property '" + expr.name + "' must be accessed without parentheses");
+            return IrType{};
+        }
+        // Expanded before anything is typed, where what it is called on states its type.
+        if (func.isInline && !func.typeParams.empty() && func.memberCallStyle == MemberCallStyle::NORMAL) {
+            errors.push_back("line " + str(expr.line) + ": '" + expr.name + "' is an inline member with a type parameter, so the '" +
+                             sourcePackTypeName(named.name) + "' it is called on must be a name declared with that type");
             return IrType{};
         }
         if (!canAccessMember(named.name, expr.name, func.visibility)) {
@@ -505,6 +522,7 @@ std::optional<IrType> TypeResolver::resolveNamedMethodCall(const ExprMethodCall&
             const IrType& paramType = azora::at(func.params, parameter).second;
             IrType argType = resolveContextualArgument(argument, paramType);
             if (!argType) return IrType{};
+            recordInlineTarget(argument, paramType, named.name, expr.name, *mangled);
             argTypes[i] = argType;
             if (methodIsGeneric && (size_t)parameter < func.paramTypeRefs.size()) writtenRefs[i] = func.paramTypeRefs[(size_t)parameter];
             if (methodIsGeneric && func.whereClause && (size_t)parameter < func.paramTypeRefs.size()) {

@@ -1,6 +1,0 @@
-failure
-errors:
-- line 4: Type property 'OnlyPairs' does not satisfy its 'where' clause: 'Types.size >= 2': 1 vs 2
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:103-112
-  Type property 'OnlyPairs' does not satisfy its 'where' clause: 'Types.size >= 2': 1 vs 2

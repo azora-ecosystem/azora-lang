@@ -256,7 +256,7 @@ func<R> withThreads(body: (ThreadScope!) -> R): R
 Used:
 
 ```azora
-var data = @arr[1, 2, 3, 4]
+var data = [1, 2, 3, 4]
 
 withThreads { s ->
     fin left  = s.spawn { sum(data.&[0..2]) }

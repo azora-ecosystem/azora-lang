@@ -147,6 +147,7 @@ Value laneBinary(IrBinaryOp op, const Value& a, const Value& b, const Lane& lane
                 // A signed lane is held sign-extended and an unsigned one zero-extended, so either shift is exact.
                 if (lane.kind == Lane::Signed) return wrapped((uint64_t)(a.asLong() >> count()));
                 return wrapped(x >> count());
+            case IrBinaryOp::USHR: return wrapped((x & (~0ULL >> (64 - lane.bits))) >> count());
             default: break;
         }
     }

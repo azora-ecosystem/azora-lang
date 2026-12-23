@@ -187,7 +187,7 @@ impl ArrayList<T> {
 
     // this is .(1, 2, 3), and what `[1, 2, 3]` calls where an `ArrayList<T>` is expected
     ctor .(...args: T) {
-        self._data = alloc args
+        self._data = alloc^ args
         self._size = args.length
         self._capacity = args.length
     }

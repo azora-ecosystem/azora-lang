@@ -1,0 +1,9 @@
+module sample
+
+import std.io
+
+func main() {
+    var grid: Array<Array<Int>> = [[1]]
+    grid[3].add(2)
+    println("never")
+}

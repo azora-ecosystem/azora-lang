@@ -1,4 +1,0 @@
-digest ast 99161c05a25ad8ba378513447e047bce9c5e325bfca0dcf1fcf8c213b7c00b9f
-digest analyzed 99161c05a25ad8ba378513447e047bce9c5e325bfca0dcf1fcf8c213b7c00b9f
-semantic:
-- line 2: decorator '@PackOnly' cannot target .Func

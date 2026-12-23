@@ -1,0 +1,52 @@
+module sample
+
+import std.io
+import std.traits::{Clone}
+import std.container.array
+import std.container.list
+import std.container.map
+spec Shape: Clone {
+    func &.area(): Int
+}
+pack Square { var parts: Array<Int> = [] }
+impl Shape for Square { func &.area(): Int = self.parts.size }
+pack Many<T> {
+    var one: T
+    var rest: ArrayList<T> = .()
+}
+impl Shape for Many<T> { func &.area(): Int = 100 + self.rest.size }
+impl Clone for Many<T: Clone> { func &.clone(): Many<T> = .(self.one.clone(), self.rest.clone()) }
+pack Held {
+    var shape: Shape
+    var also: Shape? = null
+}
+func total(all: ArrayList<Shape>&): Int {
+    var sum = 0
+    for i: Int in 0..<all.size then sum += all[i].area()
+    return sum
+}
+func pick(): Shape = Square([1, 1, 1])
+func main() {
+    var all: ArrayList<Shape> = .()
+    all.add(Square([1, 2]))
+    all.add(Square([1, 2, 3]))
+    all.add(Many<Square>(Square([9]), .(Square([8, 8]))))
+    var twin = all.clone()
+    all[0] = Square([1])
+    println("${total(all)} ${total(twin)}")
+    var held: Held = .(Square([4]))
+    held.shape = Square([4, 5])
+    held.also = pick()
+    var other = held.clone()
+    held.shape = Square([])
+    held.also = null
+    println("${held.shape.area()} ${other.shape.area()} ${held.also == null} ${other.also == null}")
+    var byName: HashMap<String, Shape> = .()
+    byName.put("a", Square([1]))
+    byName.put("a", Square([1, 2]))
+    println("${byName.size}")
+    fin gone = all.removeAt(2)
+    println("${gone.area()} ${all.size}")
+    twin.clear()
+    println("${twin.size}")
+}

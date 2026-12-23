@@ -1,6 +1,0 @@
-failure
-errors:
-- 'oper>..' is not declared: every ordered type forms ranges; to walk them, implement 'Step' (RANGE_DIP §5), at line 3
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:31-35
-  'oper>..' is not declared: every ordered type forms ranges; to walk them, implement 'Step' (RANGE_DIP §5), at line 3

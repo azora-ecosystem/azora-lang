@@ -1,6 +1,0 @@
-success
-wasm error:
-- WebAssembly cannot share Array<Int, 5> as Array<Any> yet: its elements are 4 bytes apart where this code reads 8; generic code is not specialized for Int (GENERICS_DIP §21.2)
-llvm error:
-- LLVM cannot share Array<Int, 5> as Array<Any> yet: its elements are 4 bytes apart where this code reads 8; generic code is not specialized for Int (GENERICS_DIP §21.2)
-digest ast c24c5d43ac86fb6617ffd3da8f6b3a46b02fada11c41530a92952c4dea3c00d2

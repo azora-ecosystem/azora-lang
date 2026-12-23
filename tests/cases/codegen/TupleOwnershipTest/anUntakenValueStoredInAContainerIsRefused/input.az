@@ -1,0 +1,47 @@
+module sample
+
+import std.io
+import std.container.array
+import std.container.list
+import std.container.map
+import std.traits::{Copy, Clone}
+
+// Each line would leave a value with two owners: a store through `[]=`, an
+// element of a literal that builds a collection, and either side of `??` and
+// `catch`.
+
+pack Box derives Clone {
+    var n: Int = 0
+    var parts: Array<Int> = [1]
+}
+
+error Missing { None }
+
+func numbered(n: Int): (Int, Box) = (n, Box(n))
+
+func found(n: Int): (Int, Box) ?! Missing {
+    if n == 0 { return .None }
+    return numbered(n)
+}
+
+func either(some: Bool): (Int, Box) {
+    fin other = numbered(1)
+    fin first: (Int, Box)? = if some { numbered(2) } else { null }
+    return take first ?? other
+}
+
+func main() {
+    fin pair = numbered(3)
+    fin box = Box(4)
+    fin absent: (Int, Box)? = null
+    var rows: ArrayList<(Int, Box)> = .()
+    rows.add(numbered(5))
+    rows[0] = pair
+    var boxes: HashMap<Int, Box> = .()
+    boxes[1] = box
+    fin listed: ArrayList<(Int, Box)> = [pair]
+    fin mapped: HashMap<Int, Box> = [1: box]
+    fin chosen = absent ?? numbered(6)
+    fin caught = found(0) catch pair
+    println(chosen.0 + caught.0 + listed.size + mapped.size + either(true).0)
+}

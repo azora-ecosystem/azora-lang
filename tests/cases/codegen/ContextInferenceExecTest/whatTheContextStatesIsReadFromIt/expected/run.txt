@@ -1,9 +1,0 @@
-====== ir
-=== output
-7
-7
-Box
-Box
-Box
-
-

@@ -527,6 +527,70 @@ func main() {
     EXPECT_EQ("true true true true\nfalse true false", run(second.parts, memory, second.link));
 }
 
+TEST(aLocalNamedAsALibraryFunctionAsksNothingOfIt) {
+    // `min` is a number here: the package needs no `std.math::min` for every type there is.
+    const LibrarySource spans{"pkg/spans.az", R"az(module pkg.spans
+
+import std.math
+
+pack Span {
+    var min: Double = 1.0
+    var max: Double = 3.5
+}
+
+func wide(span: Span&): Double {
+    fin min = span.min
+    fin max = span.max
+    return max - min
+}
+)az", true};
+    const std::string source = "import std.io\nimport pkg.spans\n\nfunc main() { println(\"${wide(Span())}\") }";
+    Memory memory;
+    PackageBuild builder(memory.store(), "test", [](const LibrarySource& library) { return startsWith(library.path, "pkg/"); });
+    PackageBuild::Outcome first = builder.compile(source, {spans}, 2, {}, true).outcome.value_or(PackageBuild::Outcome{});
+    EXPECT(noted(first, "package interface made"));
+    PackageBuild::Outcome second = builder.compile(source, {spans}, 2, {}, true).outcome.value_or(PackageBuild::Outcome{});
+    EXPECT(noted(second, "package interface used"));
+    EXPECT_EQ("2.5", run(second.parts, memory, second.link));
+}
+
+TEST(aSpecOnlyTheProgramImplementsIsCalledFromThePackage) {
+    const LibrarySource readers{"pkg/readers.az", R"az(module pkg.readers
+
+spec Source {
+    func &.strength(code: Int): Int
+}
+
+func total(sources: Array<Source>&): Int {
+    var sum = 0
+    for source in sources then sum += source.strength(2)
+    return sum
+}
+)az", true};
+    const std::string source = R"az(import std.io
+import pkg.readers
+
+pack Hand {
+    var grip: Int
+}
+
+impl Source for Hand {
+    func &.strength(code: Int): Int = self.grip * code
+}
+
+func main() {
+    println("${total([Hand(3), Hand(4)])}")
+}
+)az";
+    Memory memory;
+    PackageBuild builder(memory.store(), "test", [](const LibrarySource& library) { return startsWith(library.path, "pkg/"); });
+    PackageBuild::Outcome first = builder.compile(source, {readers}, 2, {}, true).outcome.value_or(PackageBuild::Outcome{});
+    EXPECT(noted(first, "package interface made"));
+    PackageBuild::Outcome second = builder.compile(source, {readers}, 2, {}, true).outcome.value_or(PackageBuild::Outcome{});
+    EXPECT(noted(second, "package interface used"));
+    EXPECT_EQ("14", run(second.parts, memory, second.link));
+}
+
 TEST(theInterfaceReadsBackAsItWasWritten) {
     Memory memory;
     build(memory, program());

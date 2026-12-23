@@ -206,19 +206,19 @@ differs, split when the promise differs*:
 /** Converts to `To`. Total: it cannot fail. */
 @Since("0.1")
 spec Cast<To> {
-    prop &.cast<To>: To
+    prop &.castValue: To
 }
 
 /** Converts to `To` when the value permits it, and answers null when not. */
 @Since("0.1")
 spec CheckedCast<To> {
-    prop &.cast<To>: To?
+    prop &.castValue: To?
 }
 
 /** Reinterprets the bits as a `To`. Sizes must match; checked at lowering. */
 @Since("0.1")
 spec BitCast<To> {
-    prop &.cast<To>: To
+    prop &.castValue: To
 }
 ```
 
@@ -229,7 +229,7 @@ infallible form - and `BitCast` requires neither.
 
 ```azora
 impl Cast<Fahrenheit> for Celsius {
-    prop &.cast: Fahrenheit {
+    prop &.castValue: Fahrenheit {
         return Fahrenheit(self.degrees * 1.8 + 32.0)
     }
 }
@@ -240,6 +240,20 @@ c as* Fahrenheit     // error: Celsius has no BitCast<Fahrenheit>
 
 The target moves from the operator to the **impl**, which is what makes the body
 checkable and what makes `where T: Cast<String>` expressible.
+
+An implementation may be generic on both sides, and then covers every pair it
+fits:
+
+```azora
+impl Cast<Vec<T, N>> for Vec<U, N> {
+    prop &.castValue: Vec<T, N> = .(inline for f in reflect<Vec<U, N>>.fields then self.${f.name} as T)
+}
+
+fin whole = position as Vec3i
+```
+
+A cast between packs nobody declared is refused, whatever their fields look like:
+`'A' cannot be cast to 'B' - declare the conversion with 'impl Cast<B> for A …'`.
 
 ### 4.1 `FullCast`
 
@@ -280,14 +294,14 @@ A type that wants both writes both. They are two lines.
 
 ```
 line 12: 'Celsius' has no 'Cast<Fahrenheit>' - cannot write 'c as Fahrenheit'
-  add 'impl Cast<Fahrenheit> for Celsius { prop &.cast: Fahrenheit { … } }'
+  add 'impl Cast<Fahrenheit> for Celsius { prop &.castValue: Fahrenheit { … } }'
   or, if the conversion allocates or consumes, implement 'Into' and write 'c.into<Fahrenheit>'
 
 line 20: 'as*' requires equal sizes - Celsius is 8 bytes, Flag is 1
   a bit reinterpretation cannot change a value's width
 
 line 27: 'impl as Fahrenheit for Celsius' was removed
-  write 'impl Cast<Fahrenheit> for Celsius { prop &.cast: Fahrenheit { … } }'
+  write 'impl Cast<Fahrenheit> for Celsius { prop &.castValue: Fahrenheit { … } }'
 
 line 33: 'Username' has 'From<String>' but no 'Into<String>'
   the two directions are separate; 'Username::from(s)' is what this type declares

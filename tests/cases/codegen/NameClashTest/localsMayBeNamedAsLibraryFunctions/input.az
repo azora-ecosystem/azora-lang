@@ -1,0 +1,14 @@
+module sample
+
+import std.io
+import std.math
+pack Span { var min: Double = 1.0, var max: Double = 2.0 }
+func wide(span: Span&): Double {
+    fin min = span.min
+    fin max = span.max
+    return max - min
+}
+func main() {
+    fin clamp = 3
+    println("${wide(Span())} ${clamp}")
+}

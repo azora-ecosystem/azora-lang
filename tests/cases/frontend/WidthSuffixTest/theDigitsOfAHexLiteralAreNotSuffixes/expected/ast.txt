@@ -1,4 +1,0 @@
-Program
-    FinDecl(name=colour, type=inferred)
-        init:
-            IntLiteral(48879)

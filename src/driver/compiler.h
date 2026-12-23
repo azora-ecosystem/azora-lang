@@ -119,6 +119,8 @@ struct Compiler {
     OrderedSet<std::string> exports;
     /** What compile generates beside the IR. */
     CompileTargets targets;
+    /** Whether the unit's tests are compiled, with what its test scopes declare for them. */
+    bool tests = true;
     /** Fails a compile that has warnings, with the warnings as its errors. */
     bool warningsAsErrors = false;
     /** The workspace an analysis reads: semantic facts locate declarations in these sources as written. */

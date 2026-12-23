@@ -1,9 +1,0 @@
-failure
-errors:
-- line 4: undefined function 'unrelated' - 'unrelated' is provided by 'lib.seq': add 'import lib.seq::unrelated'
-diagnostics:
-- AZ-SYM-0001 ERROR SYMBOLS memory-main:87-96 "not imported here"
-  undefined function 'unrelated' - 'unrelated' is provided by 'lib.seq': add 'import lib.seq::unrelated'
-  symbol unrelated FUNCTION provider lib.seq
-  fix import-lib.seq-unrelated QUICK_FIX MACHINE_APPLICABLE preferred - Import 'unrelated' from 'lib.seq'
-  edit memory-main memory-main:0-19 "import lib.seq::{Seq, unrelated}" expects "import lib.seq::Seq" version -

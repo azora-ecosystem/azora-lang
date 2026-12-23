@@ -1,4 +1,0 @@
-digest ast aed061ae957413325942a6b3f64aad3eb510e2265a600dacd4759e5c0e9aae71
-digest analyzed aed061ae957413325942a6b3f64aad3eb510e2265a600dacd4759e5c0e9aae71
-semantic:
-- line 1: decorator 'Broken' binds unknown spec or decorator 'MissingSpec'

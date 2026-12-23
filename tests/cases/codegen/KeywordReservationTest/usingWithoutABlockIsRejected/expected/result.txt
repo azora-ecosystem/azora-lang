@@ -1,8 +1,0 @@
-failure
-errors:
-- Expected '{' or 'then' after contextual values, got '
-  ' (NEWLINE) at line 2
-diagnostics:
-- AZ-CMP-9000 ERROR PARSER memory-main:14-18
-  Expected '{' or 'then' after contextual values, got '
-  ' (NEWLINE) at line 2

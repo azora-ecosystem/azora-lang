@@ -1,6 +1,0 @@
-failure
-errors:
-- line 1: lambdas do not use 'func'; write '{ ... }' or '{ params -> ... }'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:0-4
-  lambdas do not use 'func'; write '{ ... }' or '{ params -> ... }'

@@ -1,0 +1,33 @@
+module sample
+
+import std.io
+import std.container.array
+import std.container.list
+variant enum Tree {
+    Leaf(value: Int)
+    Branch(parts: List<Tree>)
+}
+func sum(tree: Tree&): Int {
+    when tree {
+        .Leaf(value) -> return value
+        .Branch(parts) -> {
+            var all = 0
+            for i: Int in 0..<parts.size then all += sum(parts[i])
+            return all
+        }
+    }
+    return 0
+}
+func main() {
+    var parts: ArrayList<Tree> = .()
+    parts.add(Tree.Leaf(1))
+    parts.add(Tree.Leaf(2))
+    var inner: ArrayList<Tree> = .()
+    inner.add(Tree.Leaf(10))
+    parts.add(Tree.Branch(take inner))
+    var tree: Tree = Tree.Branch(take parts)
+    var copy = tree.clone()
+    println("${sum(tree)} ${sum(copy)}")
+    tree = Tree.Leaf(0)
+    println("${sum(tree)} ${sum(copy)}")
+}

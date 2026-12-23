@@ -23,9 +23,11 @@ Any change that alters public-facing behavior, modifies the language syntax or s
 - Every code generator change must include tests for **all** targets (the
   interpreter, LLVM IR and WebAssembly).
 - All existing tests must pass. Run `tools/run-tests.sh` (and, for memory or ownership
-  changes, `BUILD=asan tools/run-tests.sh`) locally before pushing. A change that
-  alters recorded output is re-recorded with `tools/run-cases.sh --update` and the
-  diff reviewed like code.
+  changes, `BUILD=asan tools/run-tests.sh`) locally before pushing. The recorded
+  answers of `tests/cases` are not in git: run `tools/run-cases.sh --update` on a
+  fresh clone before you change the compiler. Afterwards `tools/run-cases.sh --show`
+  says which answers your change altered; read them, record them again with
+  `--update`, and name the intended ones in the pull request. CI cannot see them.
 
 ### 5. Code Style
 

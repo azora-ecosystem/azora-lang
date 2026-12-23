@@ -1,0 +1,17 @@
+module sample
+import std.io
+pack Tall
+pack Bold
+pack With<...T>
+impl With<...T> {
+    func narrow(rows: Int): Int {
+        var sum = rows
+        inline for Ty in ...T {
+            var those = Ty.typeName.size
+            those += 1
+            sum += those
+        }
+        return sum
+    }
+}
+func main() scope println(With<Tall, Bold, Tall>::narrow(1))

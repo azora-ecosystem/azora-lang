@@ -1,6 +1,0 @@
-====== ir
-=== output
-alpha 3 first
-beta 0 none
-
-

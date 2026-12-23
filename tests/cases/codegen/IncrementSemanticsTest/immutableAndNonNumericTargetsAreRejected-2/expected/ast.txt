@@ -1,9 +1,0 @@
-Program
-    FuncDecl(name=main, returnType=inferred)
-        body:
-            VarDecl(name=value, type=inferred)
-                init:
-                    BoolLiteral(true)
-            ExprStmt
-                PostfixIncDec(op=PLUS_PLUS)
-                    Identifier(value)

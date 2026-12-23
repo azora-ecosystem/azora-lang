@@ -1,0 +1,27 @@
+module sample
+
+import std.io
+import std.container.array
+import std.traits::Clone
+enum Layer: Int { Play(0) Menu(1) }
+variant enum Shape { Dot Ring(radius: Int) }
+variant enum Label { None Said(text: Array<Int>) }
+pack Noisy {
+    var n: Int = 0
+}
+impl Noisy { dtor .() { println("gone ${self.n}") } }
+func main() {
+    var layers: Array<Layer> = [.Menu, .Play, .Menu]
+    layers.removeAt(0)
+    var maybe: Array<Layer?> = [.Menu, null]
+    maybe.removeAt(0)
+    var shapes: Array<Shape> = [.Dot, .Ring(3), .Ring(4)]
+    shapes.removeAt(1)
+    var labels: Array<Label> = [.Said([1, 2]), .None]
+    labels.removeAt(0)
+    var loud: Array<Noisy> = []
+    loud.add(.(1))
+    loud.add(.(2))
+    loud.removeAt(0)
+    println("${layers.size} ${layers[0]} ${maybe.size} ${shapes.size} ${labels.size} ${loud.size}")
+}

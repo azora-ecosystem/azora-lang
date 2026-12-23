@@ -1,0 +1,12 @@
+module sample
+
+import std.io
+import std.container.list
+pack Crate { var label: String }
+func main() {
+    var crates: ArrayList<Crate> = [.("a"), .("b")]
+    var kept: ArrayList<Crate> = []
+    for crate in crates then kept.add(take crate)
+    println("${kept.size} ${kept[1].label}")
+    println(crates[0].label)
+}

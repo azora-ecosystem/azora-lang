@@ -1,4 +1,0 @@
-digest ast 09af447afabd54e9fe5338e09a5dca0c17989eb37f384d6b09066876c1570678
-digest analyzed 09af447afabd54e9fe5338e09a5dca0c17989eb37f384d6b09066876c1570678
-semantic:
-- line 3: exchange requires stable variable, field, or array-element locations; calls, lazy/reactive storage, and raw dereferences need location-loan support

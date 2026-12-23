@@ -1,0 +1,21 @@
+module sample
+
+import std.io
+import std.reflection
+import std.traits::Clone
+
+pack Spot derives Clone {
+    var x: Int = 3
+}
+pack Holder {
+    var at: Spot = .()
+}
+
+inline func<T> nameOf(value: T): String = T.typeName
+
+func<T> plain(value: T&): Int = 1
+
+func main() {
+    var h: Holder = .()
+    println(nameOf(h.at.clone()))
+}

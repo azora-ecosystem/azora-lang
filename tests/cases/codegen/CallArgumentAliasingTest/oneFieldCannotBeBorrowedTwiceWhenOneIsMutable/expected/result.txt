@@ -1,6 +1,0 @@
-failure
-errors:
-- line 10: cannot pass 'pair.left' to 'target' and 'pair.left' to 'amount' of 'addTo' in one call - 'target' borrows 'pair.left' mutably, and a mutable borrow must be exclusive for its lifetime; pass one of them a value of its own
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:163-169
-  cannot pass 'pair.left' to 'target' and 'pair.left' to 'amount' of 'addTo' in one call - 'target' borrows 'pair.left' mutably, and a mutable borrow must be exclusive for its lifetime; pass one of them a value of its own

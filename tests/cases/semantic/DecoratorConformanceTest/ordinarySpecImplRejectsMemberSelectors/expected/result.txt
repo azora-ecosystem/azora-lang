@@ -1,4 +1,0 @@
-digest ast b05228d66954062a0115b37b601b9482a8309674b5670243228738c6cec78c12
-digest analyzed b05228d66954062a0115b37b601b9482a8309674b5670243228738c6cec78c12
-semantic:
-- line 3: member and wildcard implementation targets are only allowed for decorators

@@ -1,1 +1,0 @@
-(Failure IllegalStateException "an in-brace receiver is not a declaration at line 2; declare the dtor with its receiver before the parameter list, as 'dtor .() { … }'")

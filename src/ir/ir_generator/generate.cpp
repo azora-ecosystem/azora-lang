@@ -7,6 +7,9 @@
 #include "frontend/ast_util.h"
 #include "ir/ir_symbol_canonicalizer.h"
 #include "ir/mangling.h"
+#include "ir/tuple_locals.h"
+#include "ir/value_copies.h"
+#include "semantic/inline_expansion.h"
 #include "semantic/program_passes.h"
 #include "semantic/type_function_evaluator.h"
 
@@ -99,14 +102,16 @@ std::string IrGenerator::registerName(const std::string& name) {
 }
 
 /**
- * Register a local binding of [type]. A name already declared in this function
- * at another type gets a name of its own, as a shadowing one does.
+ * Register a local binding. A name already declared in this function gets a
+ * name of its own, as a shadowing one does: what a `defer` does with the
+ * earlier local, its release included, runs as the function ends, when this
+ * one has been bound too.
  */
-std::string IrGenerator::registerLocal(const std::string& name, const IrType& type) {
-    IrType earlier = localTypes.getOrPut(name, type);
-    bool inScope = false;
-    for (const auto& scope : nameScopes) inScope = inScope || scope.contains(name);
-    if (irEquals(earlier, type) || inScope) return registerName(name);
+std::string IrGenerator::registerLocal(const std::string& name) {
+    if (localNames.add(name)) return registerName(name);
+    for (const auto& scope : nameScopes) {
+        if (scope.contains(name)) return registerName(name);
+    }
     std::string mangled = startsWith(name, "__") ? name + "_" + std::to_string(mangledCounter++) : "__" + name + std::to_string(mangledCounter++);
     nameScopes.back().set(name, mangled);
     return mangled;
@@ -590,7 +595,7 @@ IrProgram IrGenerator::generate(const Program& program) {
     currentTraceOwner = std::nullopt;
     contextualValues.clear();
     nameScopes.clear();
-    localTypes = {};
+    localNames = {};
     mangledCounter = 0;
     pushNameScope();  // global scope
 
@@ -646,6 +651,21 @@ IrProgram IrGenerator::generate(const Program& program) {
         return f;
     };
     auto func = [&](IrFunction f) -> IrTopLevel { return make(arena, IrTopLevelFunc{std::move(f)}); };
+
+    // An `inline` function of concrete types is one a call may need as it is: its body is
+    // more than an expression, so a call written inside one keeps calling it.
+    inlineFunctions.clear();
+    calledInlineFunctions = {};
+    auto standsAlone = [](const FuncDecl& decl) {
+        return decl.isInline && !decl.body.empty() && decl.typeParams.empty() && !decl.variadicParam &&
+               std::none_of(decl.params.begin(), decl.params.end(), [](const Param& p) { return InlineCallables::isInlineParam(p); });
+    };
+    for (const TopLevel& item : program.items) {
+        const TopLevelFunc* f = as<TopLevelFunc>(item);
+        if (!f || !standsAlone(f->decl)) continue;
+        bool library = program.injectedNames.contains(f->decl.name);
+        inlineFunctions.emplace(f->decl.name, [this, decl = &f->decl, library, ownedBy] { return ownedBy(lowerFunction(*decl), library); });
+    }
 
     // Lower top-level items in source order to preserve interleaving.
     std::vector<IrTopLevel> items;
@@ -747,7 +767,8 @@ IrProgram IrGenerator::generate(const Program& program) {
                 items.push_back(make(arena, IrTopLevelStruct{s.name, std::move(fields), ns ? std::optional<std::string>(*ns) : std::nullopt}));
                 // Lower methods as free functions Name_method (like impl); the receiver type is in scope.
                 for (const FuncDecl& method : s.methods) {
-                    if (method.isInline) continue;
+                    // One with a type parameter was expanded where it was called.
+                    if (expandsWithItsTypes(method)) continue;
                     std::optional<std::string> saved = currentReceiverType;
                     currentReceiverType = s.name;
                     struct Restore {
@@ -774,7 +795,8 @@ IrProgram IrGenerator::generate(const Program& program) {
                 const TopLevelImpl& impl = cast<TopLevelImpl>(item);
                 if (impl.isBridge) break;
                 for (const FuncDecl& method : impl.methods) {
-                    if (method.isInline) continue;
+                    // One with a type parameter was expanded where it was called.
+                    if (expandsWithItsTypes(method)) continue;
                     std::optional<std::string> saved = currentReceiverType;
                     currentReceiverType = impl.typeName;
                     struct Restore {
@@ -824,7 +846,7 @@ IrProgram IrGenerator::generate(const Program& program) {
             for (size_t i = 0; i < params.size(); i++) {
                 const auto& [name, t] = params[i];
                 IrExpr value = var(name, t);
-                bool ownedType = irIs<IrTypeArray>(t);
+                bool ownedType = irIs<IrTypeArray>(t) || (irIs<IrTypeTuple>(t) && hasOwner(t));
                 if (const IrTypeNamed* n = irAs<IrTypeNamed>(t)) {
                     const StructType* st = table.lookupStruct(n->name);
                     ownedType = st && !st->isBridge;
@@ -883,6 +905,7 @@ IrProgram IrGenerator::generate(const Program& program) {
                 if (ctor.params[i].modifier != ParamModifier::NONE) factory.refParams.add(bounded ? (int32_t)i + 1 : (int32_t)i);
             }
             if (variadic) factory.variadicParam = bounded ? *variadic + 1 : *variadic;
+            factory.fillsFirst = bounded;
             items.push_back(func(std::move(factory)));
         }
     }
@@ -909,6 +932,7 @@ IrProgram IrGenerator::generate(const Program& program) {
         IrFunction f;
         f.name = ctorRunSymbol(impl->typeName);
         f.params = {{"__self", type}};
+        f.fillsFirst = true;
         f.returnType = declared ? declared : type;
         if (declared) {
             f.body = ctorResultBody(make(arena, IrStmtVarDecl{"__constructed", type, IrExpr(self), std::nullopt, true, false, true}),
@@ -928,7 +952,7 @@ IrProgram IrGenerator::generate(const Program& program) {
             const StructType* structType = table.lookupStruct(reg.typeName);
             if (!structType) continue;
             // A field the registration leaves out takes its declared default; only one without is zeroed.
-            std::vector<IrExpr> fullArgs = loweredFieldValues(*structType, reg.args);
+            std::vector<IrExpr> fullArgs = loweredFieldValues(*structType, reg.args, {});
             for (size_t i = 0; i < fullArgs.size(); i++) {
                 if (i >= reg.args.size() && !structType->fields[i].default_) fullArgs[i] = defaultValueForType(structType->fields[i].type);
             }
@@ -945,6 +969,12 @@ IrProgram IrGenerator::generate(const Program& program) {
                 items.push_back(func(std::move(bound)));
             }
         }
+    }
+
+    // Last of the functions, once every call is known: one may call another.
+    for (size_t next = 0; next < calledInlineFunctions.size(); next++) {
+        std::string name = calledInlineFunctions.items[next];
+        items.push_back(func(inlineFunctions.at(name)()));
     }
 
     // Extern declarations for `bridge` (FFI) function signatures.
@@ -989,20 +1019,28 @@ IrProgram IrGenerator::generate(const Program& program) {
     for (const IrFunction& f : generatedTraceFunctions) lowered.items.push_back(func(f));
     for (const auto& [n, f] : generatedRenderFunctions) lowered.items.push_back(func(f));
     for (const IrTopLevel& t : oneSingletonFactoryEach(items)) lowered.items.push_back(t);
-    lowered.specTables = buildSpecTables();
+    lowered.specTables = buildSpecTables(lowered.items);
     for (const TopLevel& item : program.items) {
-        if (const TopLevelSlot* s = as<TopLevelSlot>(item); s && !s->isError) lowered.ownedSlots.add(s->name);
+        if (const TopLevelSlot* s = as<TopLevelSlot>(item); s && !s->isError) {
+            lowered.ownedSlots.add(s->name);
+            lowered.variants.push_back(variantShape(*s));
+        }
     }
-    auto copied = [this](const IrType& type) {
-        const IrTypeNamed* n = irAs<IrTypeNamed>(type);
-        if (!n) return false;
-        const StructType* st = table.lookupStruct(n->name);
-        return st && !st->isBridge && !table.lookupEnum(n->name) && !table.lookupFail(n->name) && table.conformsTo(n->name, "Copy");
-    };
+    bool clones = witnessDispatchers.contains("__witness_clone");
+    for (size_t id = 0; id < witnessTypes.size(); id++) {
+        const IrType& type = witnessTypes.entries[id].second;
+        auto needs = witnessNeeds.find((int32_t)id);
+        if (needs == witnessNeeds.end() || !needs->second.contains(Witnesses::DROP) || !table.isClonable(type)) continue;
+        // One the dispatcher has a branch for already.
+        if (clones && needs->second.contains(Witnesses::CLONE)) continue;
+        lowered.described.emplace_back((int32_t)id, type);
+    }
+    auto copied = [this](const IrType& type) { return copiedByValue(type); };
     // A value the checker made the caller give away when it was passed by value.
     bool lattice = table.conformsTo("Int", "Copy");
     auto transferred = [this, lattice, copied](const IrType& type) {
         if (irIs<IrTypeArray>(type)) return true;
+        if (irIs<IrTypeTuple>(type)) return lattice && !copied(type);
         if (const IrTypeNamed* n = irAs<IrTypeNamed>(type)) {
             const StructType* st = table.lookupStruct(n->name);
             return lattice && st && !st->isBridge && !copied(type);
@@ -1015,31 +1053,122 @@ IrProgram IrGenerator::generate(const Program& program) {
     // symbol table knows each function by the name it had before.
     OrderedMap<std::string, std::string> declaredNames;
     for (const auto& [before, after] : functionNames.entries) declaredNames.set(after, before);
+    auto returnsBorrow = [this, declaredNames](const std::string& name) {
+        const std::string* declared = declaredNames.get(name);
+        const FunctionSymbol* f = table.lookupFunction(declared ? *declared : name);
+        return borrowedRef(f ? f->returnTypeRef : TypeRef{});
+    };
+    auto lendsPart = [this, declaredNames](const std::string& name, size_t part) {
+        const std::string* declared = declaredNames.get(name);
+        const FunctionSymbol* f = table.lookupFunction(declared ? *declared : name);
+        return lendsTuplePart(f ? f->returnTypeRef : TypeRef{}, part);
+    };
+    canonical.ownsTuples = lattice;
+    canonical = TupleLocals::split(arena, canonical, returnsBorrow, copied, lattice);
     SpecViews views(canonical, interfaceLookedAt, open);
-    return OwnershipCleanup::lower(
-        arena, canonical, views,
-        [this, declaredNames](const std::string& name) {
-            const std::string* declared = declaredNames.get(name);
-            const FunctionSymbol* f = table.lookupFunction(declared ? *declared : name);
-            return borrowedRef(f ? f->returnTypeRef : TypeRef{});
-        },
-        transferred, copied,
+    IrProgram owned = OwnershipCleanup::lower(
+        arena, canonical, views, returnsBorrow, lendsPart, transferred, copied,
         [this](const std::string& name) {
             const FunctionSymbol* f = table.lookupFunction(name);
             return f && f->isVariadic;
         },
         interfaceOwnership, [this](const OwnershipCleanup::Facts& facts) { ownershipFacts = facts; });
+    ValueCopies::Lowered lowering = ValueCopies::lower(arena, owned, copied, copyFacts());
+    if (lowering.described) {
+        // Separately compiled code leaves the dispatcher to its program, which must then cover the same types.
+        witnessDispatchers.add("__witness_clone");
+        for (const auto& [id, type] : lowered.described) witnessNeeds[id].add(Witnesses::CLONE);
+    }
+    return lowering.program;
+}
+
+/**
+ * Whether a by-value use of a [type] makes a copy of it, which its new owner
+ * frees: a `Copy` pack or variant enum, and a tuple of such and plain data.
+ */
+bool IrGenerator::copiedByValue(const IrType& type) {
+    if (const IrTypeNullable* optional = irAs<IrTypeNullable>(type)) return irIs<IrTypeTuple>(optional->inner) && copiedByValue(optional->inner);
+    if (const IrTypeTuple* tuple = irAs<IrTypeTuple>(type)) {
+        return table.conformsTo("Int", "Copy") &&
+               std::all_of(tuple->elements.begin(), tuple->elements.end(), [&](const IrType& part) { return copiedPart(part); });
+    }
+    const IrTypeNamed* n = irAs<IrTypeNamed>(type);
+    if (!n) return false;
+    if (table.lookupSlot(n->name) && !table.lookupFail(n->name)) return table.conformsTo(n->name, "Copy");
+    const StructType* st = table.lookupStruct(n->name);
+    return st && !st->isBridge && !table.lookupEnum(n->name) && !table.lookupFail(n->name) && table.conformsTo(n->name, "Copy");
+}
+
+/** Whether a tuple with a part of [type] can be copied: the part is plain data, or copied when it is used by value. */
+bool IrGenerator::copiedPart(const IrType& type) {
+    if (const IrTypeNullable* optional = irAs<IrTypeNullable>(type)) return copiedPart(optional->inner);
+    switch (type.kind()) {
+        case IrTypeKind::Any:
+        case IrTypeKind::Array:
+        case IrTypeKind::Set:
+        case IrTypeKind::Map:
+        case IrTypeKind::Task:
+        case IrTypeKind::Variant: return false;
+        case IrTypeKind::Tuple: return copiedByValue(type);
+        case IrTypeKind::Named: {
+            const std::string& name = irCast<IrTypeNamed>(type).name;
+            return table.lookupEnum(name) || table.lookupFail(name) || table.conformsTo(name, "Copy");
+        }
+        default: return true;
+    }
+}
+
+/** What the pass that copies values asks of the program besides its code. */
+ValueCopies::Facts IrGenerator::copyFacts() {
+    ValueCopies::Facts facts;
+    for (const auto& [member, witnesses] : memberWitnesses) {
+        if (member.second != "clone") continue;
+        std::optional<std::string> declared = table.lookupMethod(member.first, "clone");
+        if (!declared) continue;
+        std::vector<std::string> params;
+        for (const MemberWitness& witness : witnesses) {
+            if (witness.passed) params.push_back(witness.param.value_or(""));
+        }
+        const std::string* canonical = functionNames.get(*declared);
+        facts.cloners.set(canonical ? *canonical : *declared, params);
+    }
+    facts.specs = interfaceCopiedSpecs;
+    return facts;
+}
+
+/** Adds the specs [type] mentions to [found]. */
+void IrGenerator::specsIn(const IrType& type, OrderedSet<std::string>& found) {
+    if (const IrTypeNamed* named = irAs<IrTypeNamed>(type)) {
+        if (table.lookupSpec(named->name)) found.add(named->name);
+        for (const IrType& argument : named->args) specsIn(argument, found);
+    } else if (const IrTypeNullable* optional = irAs<IrTypeNullable>(type)) {
+        specsIn(optional->inner, found);
+    } else if (const IrTypeArray* array = irAs<IrTypeArray>(type)) {
+        specsIn(array->element, found);
+    }
 }
 
 /**
  * A dynamic-dispatch table for every spec with at least one concrete `pack`
- * implementer whose `impl` methods all resolve to real functions.
+ * implementer whose `impl` methods all resolve to real functions, and for every
+ * one a function takes or answers or a pack holds in [items], though nothing here
+ * implements it yet: a package is compiled before the program that does.
  */
-std::vector<IrSpecTable> IrGenerator::buildSpecTables() {
+std::vector<IrSpecTable> IrGenerator::buildSpecTables(const std::vector<IrTopLevel>& items) {
     OrderedMap<std::string, std::vector<const TraitConformance*>> bySpec;
     for (const TraitConformance& c : table.allConformances()) {
         if (!c.isDecorator) bySpec.getOrPut(c.contractName, {}).push_back(&c);
     }
+    OrderedSet<std::string> mentioned;
+    for (const IrTopLevel& item : items) {
+        if (const IrTopLevelFunc* f = as<IrTopLevelFunc>(item)) {
+            for (const IrParam& p : f->function.params) specsIn(p.second, mentioned);
+            specsIn(f->function.returnType, mentioned);
+        } else if (const IrTopLevelStruct* s = as<IrTopLevelStruct>(item)) {
+            for (const IrField& field : s->fields) specsIn(field.type, mentioned);
+        }
+    }
+    for (const std::string& name : mentioned) bySpec.getOrPut(name, {});
     std::vector<IrSpecTable> tables;
     for (const auto& [specName, confs] : bySpec) {
         if (!table.lookupSpec(specName)) continue;
@@ -1049,10 +1178,12 @@ std::vector<IrSpecTable> IrGenerator::buildSpecTables() {
         for (const std::string& ancestorName : table.specAndAncestors(specName)) {
             const SpecSymbol* ancestor = table.lookupSpec(ancestorName);
             if (!ancestor) continue;
+            // `clone` copies a value as the pack it is, whether or not the pack writes one (see ValueCopies).
+            if (ancestorName == Witnesses::CLONE && ancestorName != specName) continue;
             for (const auto& [methodName, sig] : ancestor->methodSigs) {
                 if (callableByName.contains(methodName) || propertyByName.contains(methodName)) continue;
                 if (sig.isProperty) {
-                    propertyByName.set(methodName, IrSpecMethod{methodName, {}, sig.returnType});
+                    propertyByName.set(methodName, IrSpecMethod{methodName, {}, sig.returnType, {}});
                 } else {
                     // Descriptors for the member's bounds on its spec's parameters follow the written arguments.
                     std::string owner = sig.owner.empty() ? ancestorName : sig.owner;
@@ -1061,7 +1192,7 @@ std::vector<IrSpecTable> IrGenerator::buildSpecTables() {
                     if (it != specMemberWitnesses.end()) {
                         for (size_t i = 0; i < it->second.size(); i++) paramTypes.push_back(IrTypes::intType());
                     }
-                    callableByName.set(methodName, IrSpecMethod{methodName, paramTypes, sig.returnType});
+                    callableByName.set(methodName, IrSpecMethod{methodName, paramTypes, sig.returnType, placesAmong(paramTypes, sig.exclusiveParams)});
                 }
             }
         }
@@ -1095,7 +1226,7 @@ std::vector<IrSpecTable> IrGenerator::buildSpecTables() {
             }
             impls.push_back(IrSpecImpl{typeName, methodFuncs});
         }
-        if (!impls.empty()) tables.push_back(IrSpecTable{specName, methods, impls});
+        if (!impls.empty() || mentioned.contains(specName)) tables.push_back(IrSpecTable{specName, methods, impls});
     }
     return tables;
 }
@@ -1109,8 +1240,8 @@ IrFunction IrGenerator::lowerFunction(const FuncDecl& func) {
     currentGenericTypeParams = {};
     for (const std::string& tp : func.typeParams) currentGenericTypeParams.add(tp);
     knownEnumValues.clear();
-    OrderedMap<std::string, IrType> savedLocalTypes = localTypes;
-    localTypes = {};
+    OrderedSet<std::string> savedLocalNames = localNames;
+    localNames = {};
     // Borrowed parameters are passed by reference, and so are lent ones: the
     // caller keeps the value, and whatever the callee leaves there goes back.
     OrderedSet<int32_t> refParams;
@@ -1211,7 +1342,7 @@ IrFunction IrGenerator::lowerFunction(const FuncDecl& func) {
             OrderedMap<std::string, OrderedSet<std::string>> savedLazyDependencies;
             std::optional<std::string> previousOwner;
             OrderedSet<std::string> previousTypeParams;
-            OrderedMap<std::string, IrType> savedLocalTypes;
+            OrderedSet<std::string> savedLocalNames;
             ~Restore() {
                 self.reactiveNames = std::move(savedReactiveNames);
                 self.lazyReactiveDependencies = std::move(savedLazyDependencies);
@@ -1219,9 +1350,9 @@ IrFunction IrGenerator::lowerFunction(const FuncDecl& func) {
                 self.table.popScope();
                 self.currentTraceOwner = previousOwner;
                 self.currentGenericTypeParams = std::move(previousTypeParams);
-                self.localTypes = std::move(savedLocalTypes);
+                self.localNames = std::move(savedLocalNames);
             }
-        } restore{*this, savedReactiveNames, savedLazyDependencies, previousOwner, previousTypeParams, savedLocalTypes};
+        } restore{*this, savedReactiveNames, savedLazyDependencies, previousOwner, previousTypeParams, savedLocalNames};
         // A precompiled function keeps its signature and leaves its code to the package interface.
         if (!func.precompiled) {
             OrderedSet<std::string> typeParams;
@@ -1257,9 +1388,27 @@ IrFunction IrGenerator::lowerFunction(const FuncDecl& func) {
     for (size_t i = 0; i < func.params.size(); i++) {
         if (func.params[i].modifier == ParamModifier::EXCLUSIVE || func.params[i].returnsOwnership) out.exclusiveParams.add((int32_t)i);
     }
+    std::vector<IrType> paramTypes;
+    for (const IrParam& p : out.params) paramTypes.push_back(p.second);
+    out.placeParams = placesAmong(paramTypes, out.exclusiveParams);
     out.variadicParam = variadicIndex(func.params, symbol->params);
     out.isPrecompiled = func.precompiled;
+    out.isCopied = table.copiedFunctions.contains(func.name);
     return out;
+}
+
+/** Which of the [exclusive] parameters, of [types], are values the caller's own place holds rather than packs known by address. */
+OrderedSet<int32_t> IrGenerator::placesAmong(const std::vector<IrType>& types, const OrderedSet<int32_t>& exclusive) {
+    OrderedSet<int32_t> places;
+    for (int32_t index : exclusive) {
+        if (index >= (int32_t)types.size()) continue;
+        const IrType& type = types[(size_t)index];
+        const IrTypeNamed* named = irAs<IrTypeNamed>(type);
+        bool choice = named && (table.lookupEnum(named->name) || table.lookupFail(named->name));
+        bool byAddress = named && !choice && (table.lookupStruct(named->name) || table.lookupSpec(named->name));
+        if (!byAddress && !irIs<IrTypeUnit>(type) && !irIs<IrTypeNothing>(type) && !irIs<IrTypeTask>(type)) places.add(index);
+    }
+    return places;
 }
 
 /** Where [params]' trailing `...name` sits among the lowered parameters. */

@@ -1,8 +1,0 @@
-Program
-    FuncDecl(name=f, returnType=Explicit(ref=Int))
-        body:
-            InlineAssert
-                condition:
-                    Identifier(ready)
-                message:
-                    StringLiteral("not ready")

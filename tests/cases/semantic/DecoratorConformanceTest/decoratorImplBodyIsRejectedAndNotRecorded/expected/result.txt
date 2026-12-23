@@ -1,4 +1,0 @@
-digest ast 73e24802d6a2d12368045e1b0fd43278f5bd2acc1d9a7d88f7185e0ec3907b23
-digest analyzed 73e24802d6a2d12368045e1b0fd43278f5bd2acc1d9a7d88f7185e0ec3907b23
-semantic:
-- line 5: decorator 'Serializable' is a marker contract; its implementation body must be empty

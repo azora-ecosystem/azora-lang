@@ -1,1 +1,0 @@
-(Failure IllegalStateException "A 'when' in a type computation must end with 'else' at line 4")

@@ -1,6 +1,0 @@
-failure
-errors:
-- 'T: Shape' bounds a type parameter, and nothing is declared here; write the bound where 'T' is declared at line 13
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:460-461
-  'T: Shape' bounds a type parameter, and nothing is declared here; write the bound where 'T' is declared at line 13

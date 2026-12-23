@@ -1,8 +1,0 @@
-Program
-    FuncDecl(name=main, returnType=inferred)
-        body:
-            Assert
-                condition:
-                    IntLiteral(42)
-                message:
-                    StringLiteral("bad condition")

@@ -1,0 +1,5 @@
+kind	compile
+library	m/base.az
+library	m/use.az
+run	ir
+run	optimized

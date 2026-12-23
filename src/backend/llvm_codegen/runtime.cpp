@@ -91,31 +91,33 @@ std::string LlvmCodegen::buildRuntimeHelpers() {
     }
 
     if (usesAllocatorRuntime) {
-        usesMalloc = true;
-        usesFree = true;
-        usesAbort = true;
+        buildSmallBlocks(sb);
         sb += trimIndent(R"LL(
 ; runtime: allocation headers retain the concrete destructor across erased generic calls.
-; Header alignment is sixteen bytes and the payload keeps malloc alignment.
+; Header alignment is sixteen bytes and the payload keeps malloc alignment. The header's
+; second word is what the destructor is given in its low 40 bits, and the block's class
+; in the 8 above them.
 define i8* @__azora_alloc_raw(i64 %size) {
 entry:
   %total = add i64 %size, 16
   %overflow = icmp ult i64 %total, %size
   br i1 %overflow, label %oom, label %allocate
-allocate:
-  %base = call i8* @malloc(i64 %total)
-  %isnull = icmp eq i8* %base, null
-  br i1 %isnull, label %oom, label %ok
 oom:
   call void @__azora_abort()
   unreachable
-ok:
+allocate:
+  %base = call i8* @__azora_block(i64 %total)
   %drop = bitcast i8* %base to void (i8*, i64)**
   store void (i8*, i64)* null, void (i8*, i64)** %drop
-  %count.raw = getelementptr i8, i8* %base, i64 8
-  %count = bitcast i8* %count.raw to i64*
-  store i64 0, i64* %count
-  %payload = getelementptr i8, i8* %base, i64 16
+  %small = icmp ule i64 %total, 256
+  %rounded = add i64 %total, 15
+  %steps = lshr i64 %rounded, 4
+  %class = select i1 %small, i64 %steps, i64 0
+  %word = shl i64 %class, 40
+  %word.raw = getelementptr inbounds i8, i8* %base, i64 8
+  %word.slot = bitcast i8* %word.raw to i64*
+  store i64 %word, i64* %word.slot
+  %payload = getelementptr inbounds i8, i8* %base, i64 16
   ret i8* %payload
 }
 define i8* @__azora_alloc(i64 %size) {
@@ -128,12 +130,43 @@ entry:
   %isnull = icmp eq i8* %ptr, null
   br i1 %isnull, label %end, label %set
 set:
-  %base = getelementptr i8, i8* %ptr, i64 -16
+  %base = getelementptr inbounds i8, i8* %ptr, i64 -16
   %slot = bitcast i8* %base to void (i8*, i64)**
   store void (i8*, i64)* %destroy, void (i8*, i64)** %slot
-  %count.raw = getelementptr i8, i8* %base, i64 8
-  %count.slot = bitcast i8* %count.raw to i64*
-  store i64 %count, i64* %count.slot
+  %word.raw = getelementptr inbounds i8, i8* %base, i64 8
+  %word.slot = bitcast i8* %word.raw to i64*
+  %word = load i64, i64* %word.slot
+  %kept = and i64 %word, -1099511627776
+  %counted = or i64 %kept, %count
+  store i64 %counted, i64* %word.slot
+  br label %end
+end:
+  ret void
+}
+define void @__azora_set_array_drop(i8* %ptr, void (i8*, i64)* %destroy) {
+entry:
+  %isnull = icmp eq i8* %ptr, null
+  br i1 %isnull, label %end, label %set
+set:
+  %base = getelementptr inbounds i8, i8* %ptr, i64 -16
+  %slot = bitcast i8* %base to void (i8*, i64)**
+  store void (i8*, i64)* %destroy, void (i8*, i64)** %slot
+  br label %end
+end:
+  ret void
+}
+define void @__azora_release(i8* %ptr) {
+entry:
+  %isnull = icmp eq i8* %ptr, null
+  br i1 %isnull, label %end, label %release
+release:
+  %base = getelementptr inbounds i8, i8* %ptr, i64 -16
+  %word.raw = getelementptr inbounds i8, i8* %base, i64 8
+  %word.slot = bitcast i8* %word.raw to i64*
+  %word = load i64, i64* %word.slot
+  %above = lshr i64 %word, 40
+  %class = and i64 %above, 255
+  call void @__azora_block_free(i8* %base, i64 %class)
   br label %end
 end:
   ret void
@@ -143,20 +176,23 @@ entry:
   %isnull = icmp eq i8* %ptr, null
   br i1 %isnull, label %end, label %dropcheck
 dropcheck:
-  %base = getelementptr i8, i8* %ptr, i64 -16
+  %base = getelementptr inbounds i8, i8* %ptr, i64 -16
   %slot = bitcast i8* %base to void (i8*, i64)**
   %destroy = load void (i8*, i64)*, void (i8*, i64)** %slot
   store void (i8*, i64)* null, void (i8*, i64)** %slot
   %hasdrop = icmp ne void (i8*, i64)* %destroy, null
+  %word.raw = getelementptr inbounds i8, i8* %base, i64 8
+  %word.slot = bitcast i8* %word.raw to i64*
+  %word = load i64, i64* %word.slot
+  %above = lshr i64 %word, 40
+  %class = and i64 %above, 255
   br i1 %hasdrop, label %destroyvalue, label %release
 destroyvalue:
-  %count.raw = getelementptr i8, i8* %base, i64 8
-  %count.slot = bitcast i8* %count.raw to i64*
-  %count = load i64, i64* %count.slot
+  %count = and i64 %word, 1099511627775
   call void %destroy(i8* %ptr, i64 %count)
   br label %release
 release:
-  call void @free(i8* %base)
+  call void @__azora_block_free(i8* %base, i64 %class)
   br label %end
 end:
   ret void
@@ -507,41 +543,88 @@ allocate:
     }
 
     if (usesArrayGrow) {
-        // The buffer grows in place by `realloc`, to a power-of-two size, so
-        // appending n elements copies O(n) bytes in all rather than O(n²):
-        // while the next element still fits the rounded block, `realloc`
-        // keeps the block where it is. The 16-byte header (drop function
-        // and count) moves with it.
+        // The buffer grows to a power-of-two size, so appending n elements
+        // copies O(n) bytes in all rather than O(n²). An array's drop takes no
+        // count, so its header holds the size of the block it was last grown
+        // to: while the next element fits that, the block stays as it is. One
+        // that was never grown holds less there than any block takes. The
+        // 16-byte header moves with the block.
+        usesMemcpy = true;
         sb += "; runtime: append one element to a packed array buffer\n";
         sb += runtimeDeclaration("declare i8* @realloc(i8*, i64)") + "\n";
         sb += "declare i64 @llvm.ctlz.i64(i64, i1)\n";
-        sb += "define i8* @__azora_array_grow(i8* %old, i64 %elemSize) {\n";
-        sb += "entry:\n";
-        sb += "  %lenPtr = bitcast i8* %old to i64*\n";
-        sb += "  %len = load i64, i64* %lenPtr\n";
-        sb += "  %newLen = add i64 %len, 1\n";
-        sb += "  %newBytes = mul i64 %newLen, %elemSize\n";
-        sb += "  %needed = add i64 %newBytes, 24\n";
-        sb += "  %minus = sub i64 %needed, 1\n";
-        sb += "  %zeros = call i64 @llvm.ctlz.i64(i64 %minus, i1 false)\n";
-        sb += "  %shift = sub i64 64, %zeros\n";
-        sb += "  %rounded = shl i64 1, %shift\n";
-        sb += "  %small = icmp ult i64 %rounded, 64\n";
-        sb += "  %capacity = select i1 %small, i64 64, i64 %rounded\n";
-        sb += "  %base = getelementptr i8, i8* %old, i64 -16\n";
-        sb += "  %newBase = call i8* @realloc(i8* %base, i64 %capacity)\n";
-        sb += "  %failed = icmp eq i8* %newBase, null\n";
-        sb += "  br i1 %failed, label %oom, label %ok\n";
-        sb += "oom:\n";
-        sb += "  call void @__azora_abort()\n";
-        sb += "  unreachable\n";
-        sb += "ok:\n";
-        sb += "  %newRaw = getelementptr i8, i8* %newBase, i64 16\n";
-        sb += "  %newLenPtr = bitcast i8* %newRaw to i64*\n";
-        sb += "  store i64 %newLen, i64* %newLenPtr\n";
-        sb += "  ret i8* %newRaw\n";
-        sb += "}\n";
-        sb += "\n";
+        sb += trimIndent(R"LL(
+define i8* @__azora_array_grow(i8* %old, i64 %elemSize) {
+entry:
+  %lenPtr = bitcast i8* %old to i64*
+  %len = load i64, i64* %lenPtr
+  %newLen = add i64 %len, 1
+  %newBytes = mul i64 %newLen, %elemSize
+  %needed = add i64 %newBytes, 24
+  %wordRaw = getelementptr i8, i8* %old, i64 -8
+  %wordPtr = bitcast i8* %wordRaw to i64*
+  %word = load i64, i64* %wordPtr
+  %size = and i64 %word, 1099511627775
+  %fits = icmp ule i64 %needed, %size
+  br i1 %fits, label %grown, label %grow
+grown:
+  store i64 %newLen, i64* %lenPtr
+  ret i8* %old
+grow:
+  %moved = call i8* @__azora_array_move(i8* %old, i64 %newLen, i64 %needed)
+  ret i8* %moved
+}
+define i8* @__azora_array_move(i8* %old, i64 %newLen, i64 %needed) noinline {
+entry:
+  %base = getelementptr i8, i8* %old, i64 -16
+  %wordRaw = getelementptr i8, i8* %base, i64 8
+  %wordPtr = bitcast i8* %wordRaw to i64*
+  %word = load i64, i64* %wordPtr
+  %above = lshr i64 %word, 40
+  %class = and i64 %above, 255
+  %held = shl i64 %class, 4
+  %minus = sub i64 %needed, 1
+  %zeros = call i64 @llvm.ctlz.i64(i64 %minus, i1 false)
+  %shift = sub i64 64, %zeros
+  %rounded = shl i64 1, %shift
+  %tiny = icmp ult i64 %rounded, 64
+  %larger = select i1 %tiny, i64 64, i64 %rounded
+  %small = icmp ne i64 %class, 0
+  br i1 %small, label %own, label %system
+own:
+  %enough = icmp ule i64 %needed, %held
+  br i1 %enough, label %ok, label %copy
+copy:
+  %copied = call i8* @__azora_block(i64 %larger)
+  %from = call i8* @memcpy(i8* %copied, i8* %base, i64 %held)
+  call void @__azora_block_free(i8* %base, i64 %class)
+  %fromSmall = icmp ule i64 %larger, 256
+  %steps = lshr i64 %larger, 4
+  %copiedClass = select i1 %fromSmall, i64 %steps, i64 0
+  br label %ok
+system:
+  %grown = call i8* @realloc(i8* %base, i64 %larger)
+  %failed = icmp eq i8* %grown, null
+  br i1 %failed, label %oom, label %ok
+oom:
+  call void @__azora_abort()
+  unreachable
+ok:
+  %newBase = phi i8* [ %base, %own ], [ %copied, %copy ], [ %grown, %system ]
+  %newClass = phi i64 [ %class, %own ], [ %copiedClass, %copy ], [ 0, %system ]
+  %capacity = phi i64 [ %held, %own ], [ %larger, %copy ], [ %larger, %system ]
+  %classBits = shl i64 %newClass, 40
+  %newWord = or i64 %classBits, %capacity
+  %newWordRaw = getelementptr i8, i8* %newBase, i64 8
+  %newWordPtr = bitcast i8* %newWordRaw to i64*
+  store i64 %newWord, i64* %newWordPtr
+  %newRaw = getelementptr i8, i8* %newBase, i64 16
+  %newLenPtr = bitcast i8* %newRaw to i64*
+  store i64 %newLen, i64* %newLenPtr
+  ret i8* %newRaw
+}
+)LL");
+        sb += "\n\n";
     }
 
     if (usesMapGrow) {

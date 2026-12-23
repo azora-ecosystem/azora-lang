@@ -1,8 +1,0 @@
-Program
-    InlineFin(name=native)
-        init:
-            Member(name=C)
-                Identifier(Target)
-    Bridge(target=C, funcs=[abs], values=[])
-    Bridge(target=C, funcs=[labs], values=[])
-    Bridge(target=Compiler, funcs=[fill], values=[])

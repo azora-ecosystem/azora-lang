@@ -1,6 +1,0 @@
-failure
-errors:
-- Expected 'prop', 'func', 'ctor', 'async prop', or 'async func' after 'react' at line 3
-diagnostics:
-- AZ-CMP-9000 ERROR PARSER memory-main:35-39
-  Expected 'prop', 'func', 'ctor', 'async prop', or 'async func' after 'react' at line 3

@@ -1,1 +1,0 @@
-(Failure IllegalStateException "'Coins' is not a literal at line 1: write '__int' or '__uint' or '__float'")

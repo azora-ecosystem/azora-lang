@@ -1,9 +1,0 @@
-failure
-errors:
-- line 6: use of taken value 'a' - its ownership transferred at line 5; use 'a.clone()' instead when both owners need a value
-diagnostics:
-- AZ-OWN-0002 ERROR OWNERSHIP memory-main:114-115 "used here after transfer"
-  'a' is unavailable after ownership was transferred
-  related memory-main:100-101 ownership was transferred here
-  suggestion use 'lend' when the callee returns ownership
-  suggestion clone explicitly when two independent values are intended

@@ -134,12 +134,13 @@ IrType TypeResolver::resolveVectorBinary(TokenType op, const IrType& left, const
         case TokenType::CARET:
         case TokenType::SHIFT_LEFT:
         case TokenType::SHIFT_RIGHT:
+        case TokenType::SHIFT_RIGHT_UNSIGNED:
             if (!integer) {
                 errors.push_back("line " + str(line) + ": '" + opName + "' needs integer lanes, and " + shape.name + "'s are " + shown(shape.element));
                 return IrType{};
             }
             // A shift's count is a lane value or a vector of them, never shifted itself.
-            if ((op == TokenType::SHIFT_LEFT || op == TokenType::SHIFT_RIGHT) && !lv) {
+            if (isShift(op) && !lv) {
                 errors.push_back("line " + str(line) + ": '" + opName + "' shifts a vector; its count cannot be one");
                 return IrType{};
             }
@@ -179,6 +180,7 @@ IrType TypeResolver::resolveVectorUnary(TokenType op, const IrType& operand, int
             }
             return operand;
         }
+        case TokenType::PLUS: return operand;
         case TokenType::TILDE:
             if (!hasIntegerLanes(operand)) {
                 errors.push_back("line " + str(line) + ": '~' needs integer lanes, and " + shape.name + "'s are " + shown(shape.element));

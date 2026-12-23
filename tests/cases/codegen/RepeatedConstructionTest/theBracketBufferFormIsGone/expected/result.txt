@@ -1,6 +1,0 @@
-failure
-errors:
-- 'alloc Int[…]' was removed at line 2; a buffer is a repeated allocation - write 'alloc Int*() * <count>'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:14-44
-  'alloc Int[…]' was removed at line 2; a buffer is a repeated allocation - write 'alloc Int*() * <count>'

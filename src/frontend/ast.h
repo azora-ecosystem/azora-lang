@@ -12,6 +12,7 @@
 // field that is missing, misordered or mistyped.
 #pragma once
 
+/** One argument per iteration of `inline for name in iterable with indexName`. */
 #include "base/arena.h"
 #include "base/dump.h"
 #include "base/ordered.h"
@@ -746,6 +747,8 @@ struct ExprIdentifier {
     int32_t line = {};
     int32_t column = 0;
     int32_t length = 0;
+    /** The arguments the type of a static member is applied to: `Vec<Float, 3>::zero`. */
+    std::vector<TypeRef> ownerArgs = {};
 };
 
 struct ExprBinary {
@@ -783,6 +786,8 @@ struct ExprCall {
     std::vector<TypeRef> typeArgs;
     Expr receiver;
     std::optional<std::vector<TypeRef>> inferredTypeArgs;  // set by a later pass
+    /** The function called instead: the copy of [callee] made for the types of this call (see TypeResolver::makeTypedCopies). */
+    std::optional<std::string> typedCopy;
 };
 
 struct ExprGrouping {
@@ -949,7 +954,8 @@ struct ExprLambda {
     std::vector<std::string> typeParams;
     std::optional<std::string> variadicTypeParam;
     // Resolution metadata, independent of source coordinates (which repeat
-    // across files). AST copies retain the site through lowering.
+    // across files). AST copies retain the site through lowering; a pass that
+    // writes one lambda out several times before types are resolved gives each its own.
     static uint64_t nextSite();
     uint64_t site = nextSite();
 };
@@ -961,6 +967,7 @@ struct ExprInlineForArgs {
     int32_t line = {};
     int32_t column = 0;
     int32_t length = 0;
+    std::optional<std::string> indexName;
 };
 
 struct ExprNamedArg {
@@ -1500,6 +1507,11 @@ struct TypeRefNullable {
 struct TypeRefFailable {
     TypeRef ok;
     std::vector<std::string> errSets;
+    /**
+     * `Self inline if T is Integer { inline "?! MathError" }`: the type can fail only where this holds. Decided where
+     * the declaration is specialized; while it is open the type is failable, so a caller answers for both cases.
+     */
+    Expr condition = {};
 };
 
 struct TypeRefPointer {
@@ -1636,7 +1648,8 @@ struct TopLevelPack {
     OrderedMap<std::string, TypeRef> constDefaults;
     OrderedMap<std::string, std::string> constEnums;
     Expr whereClause;
-    std::optional<VariadicFieldTemplate> fieldTemplate;
+    /** The `inline for` loops of a variadic pack: each makes its fields for every type, one loop after the other. */
+    std::vector<VariadicFieldTemplate> fieldTemplates;
     bool isBridge = false;
     std::optional<std::string> literalKind;
     bool isUnion = false;
@@ -1744,6 +1757,11 @@ struct TopLevelImpl {
     OrderedMap<std::string, TypeRef> assocBindings;
     /** `impl Clone for Box<T: Clone>`: the bounds under which the spec holds; null when it holds for every argument. */
     Expr whereClause;
+    /**
+     * Which of the implementations written at one place this is: `inline for N in 2..4 { impl Cast<Vec<Int, N>> for Int { … } }`
+     * writes three, numbered from 0.
+     */
+    int32_t application = 0;
 };
 
 struct TopLevelSpec {
@@ -1771,6 +1789,8 @@ struct TopLevelTypeAlias {
     std::vector<Annotation> annotations;
     std::vector<std::string> typeParams;
     Expr whereClause;
+    /** The parameter standing for every remaining argument: the `T` of `typealias Query<...T> = …`. */
+    std::optional<std::string> variadicParam;
 };
 
 struct TopLevelSlot {
@@ -1861,6 +1881,13 @@ struct TypeFunctionExprConditional {
 /** The `null` literal: one shared instance. */
 Expr nullLiteral();
 
+/** Where a `test scope { … }` stands in its file, and which files' tests may use what it declares. */
+struct TestScope {
+    int32_t firstLine = 0;
+    int32_t lastLine = 0;
+    Visibility visibility;
+};
+
 struct Program {
     std::optional<std::string> moduleName;
     std::vector<TopLevel> items;
@@ -1875,7 +1902,12 @@ struct Program {
     std::vector<InfixMacroRule> infixMacros;
     bool usesMacros = false;
     OrderedMap<std::string, std::string> scopeTypeNamespaces;
+    /** What the test scopes declare, and which files' tests may use it. */
     OrderedMap<std::string, Visibility> testScopeMembers;
+    /** The types among [testScopeMembers]. */
+    OrderedSet<std::string> testScopeTypes;
+    /** The test scopes of the file, in order. */
+    std::vector<TestScope> testScopes;
     std::vector<Annotation> moduleAnnotations;
     OrderedSet<std::string> injectedNames;
     std::vector<TopLevelImpl*> tupleTemplates;

@@ -1,6 +1,0 @@
-failure
-errors:
-- line 4: type mismatch in 'data': declared Array<Int> but initializer is MutableList<Int>
-diagnostics:
-- AZ-TYP-0001 ERROR TYPES memory-main:98-102
-  expected Array<Int>, found MutableList<Int>

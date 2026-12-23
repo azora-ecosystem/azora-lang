@@ -1,0 +1,17 @@
+module sample
+
+import std.io
+import std.container.array
+pack Crate { var label: String }
+func main() {
+    var rows: Array<Array<Crate>> = [[.("a")], [.("b"), .("c")]]
+    var kept: Array<Crate> = []
+    for row in rows {
+        for crate in row then kept.add(take crate)
+    }
+    println("${kept.size} ${kept[2].label}")
+    var more: Array<Crate> = [.("d")]
+    for turn in 0..<2 {
+        for crate in more then kept.add(take crate)
+    }
+}

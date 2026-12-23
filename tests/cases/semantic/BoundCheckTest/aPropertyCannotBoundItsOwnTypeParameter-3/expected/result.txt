@@ -1,6 +1,0 @@
-failure
-errors:
-- a property cannot bound a type parameter: no use writes a property's type argument, so nothing checks the bound; remove the ': Spec' at line 8
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:222-263
-  a property cannot bound a type parameter: no use writes a property's type argument, so nothing checks the bound; remove the ': Spec' at line 8

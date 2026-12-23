@@ -1,0 +1,17 @@
+module sample
+
+import std.io
+
+pack Log { var lines: Array<Int> = [] }
+
+func note(log: Log!, value: Int): Int {
+    log.lines.add(value)
+    return log.lines.size
+}
+
+func main() {
+    var log = Log()
+    log.lines.add(note(log, 5))
+    log.lines.insert(0, note(log, 6))
+    for line in log.lines then println(line)
+}

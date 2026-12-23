@@ -1,6 +1,0 @@
-failure
-errors:
-- property 'doubled' must declare its type at line 3: write 'prop doubled[…]: T = …'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:54-61
-  property 'doubled' must declare its type at line 3: write 'prop doubled[…]: T = …'

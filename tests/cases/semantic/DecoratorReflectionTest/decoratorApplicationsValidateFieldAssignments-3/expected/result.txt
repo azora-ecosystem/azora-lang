@@ -1,4 +1,0 @@
-digest ast d2f7a1fb428c93b797f86619dae5bdb64d831b4d152e45abc3fd2e5d6ff5d4ed
-digest analyzed d2f7a1fb428c93b797f86619dae5bdb64d831b4d152e45abc3fd2e5d6ff5d4ed
-semantic:
-- line 2: decorator '@Config' expects at most 1 argument(s), got 2

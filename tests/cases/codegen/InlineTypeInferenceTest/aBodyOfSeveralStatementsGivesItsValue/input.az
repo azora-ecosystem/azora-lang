@@ -1,0 +1,17 @@
+module sample
+import std.io
+pack Name { var text: String = "x" }
+inline func<T> shown(value: T&): String {
+    fin name = T.typeName
+    fin twice = name + name
+    return twice
+}
+inline func<T> outer(value: T&): String = shown<T>(value) + "!"
+func main() {
+    var n: Name = .()
+    fin first = shown(n)
+    println(first)
+    println(shown(n))
+    println(outer(n))
+    if shown(n) == "NameName" then println("same")
+}

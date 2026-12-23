@@ -1,0 +1,17 @@
+module sample
+
+import std.io
+pack Point { var x: Int = 0 }
+pack Holder {
+    var name: String = ""
+    var at: Point? = null
+}
+func main() {
+    var a: Holder = .("a", Point(1))
+    var b = a
+    b.at = Point(2)
+    println("${a.at != null} ${b.at != null}")
+    var c = a.clone()
+    c.at = null
+    println("${a.at != null} ${c.at != null}")
+}

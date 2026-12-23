@@ -1,0 +1,21 @@
+module sample
+import std.io
+pack P {
+    var x: Int = 0
+    var y: Int = 0
+}
+prop answer: Int = 42
+impl P {
+    prop zero: P = .(3, 4)
+    prop made: Self = Self(5, 6)
+    prop &.sum: Int = self.x + self.y + P::zero.x
+}
+func total(p: P&): Int = p.x + p.y
+func main() {
+    println("${P::zero.x} ${P::made.y} ${answer}")
+    fin z: P = ::zero
+    println("${z.y} ${z.sum} ${total(::made)} ${total(P::zero)}")
+    var w = P::zero
+    w.x = 100
+    println("${P::zero.x} ${w.x}")
+}

@@ -1,6 +1,0 @@
-failure
-errors:
-- line 1: unknown decorator '@Serializable' - '@Serializable' is provided by 'std.serializer': add 'import std.serializer::Serializable'
-diagnostics:
-- AZ-CMP-9000 ERROR MODULE_LOADING memory-main:0-13
-  unknown decorator '@Serializable' - '@Serializable' is provided by 'std.serializer': add 'import std.serializer::Serializable'

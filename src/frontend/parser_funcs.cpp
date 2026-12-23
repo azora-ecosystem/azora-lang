@@ -238,7 +238,7 @@ bool Parser::isSelfReceiverHeaderAhead() {
                 std::optional<TokenType> t = type(j);
                 if (!t) return false;
                 if (*t == TokenType::LESS) depth++;
-                else if (*t == TokenType::GREATER) depth--;
+                else if (closingLevels(*t) > 0) depth -= closingLevels(*t);
                 else if (depth == 0 && (*t == TokenType::COMMA || *t == TokenType::ARROW)) break;
                 j += 1;
             }

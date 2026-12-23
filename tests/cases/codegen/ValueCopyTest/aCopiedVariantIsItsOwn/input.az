@@ -1,0 +1,37 @@
+module sample
+
+import std.io
+variant enum Shape {
+    Dot
+    Circle(radius: Double)
+    Box(width: Int, depth: Int?)
+}
+pack Item {
+    var at: Int = 0
+    var shape: Shape = Shape.Dot
+}
+func tell(shape: Shape&) {
+    when shape {
+        .Dot -> println("dot")
+        .Circle(radius) -> println("circle ${radius}")
+        .Box(width, depth) -> println("box ${width} ${depth ?? -1}")
+    }
+}
+func main() {
+    var a: Shape = Shape.Circle(0.5)
+    var b = a
+    a = Shape.Box(3, 4)
+    tell(a)
+    tell(b)
+    var c = a
+    var i: Item = .(1, a)
+    var j = i
+    i.shape = Shape.Dot
+    tell(i.shape)
+    tell(j.shape)
+    var k = j.clone()
+    j.shape = b
+    tell(k.shape)
+    tell(j.shape)
+    tell(c)
+}

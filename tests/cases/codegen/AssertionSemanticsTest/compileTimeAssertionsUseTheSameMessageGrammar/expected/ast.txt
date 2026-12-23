@@ -1,8 +1,0 @@
-Program
-    InlineAssert
-        condition:
-            BoolLiteral(true)
-        message:
-            StringLiteral("checked")
-    FuncDecl(name=main, returnType=inferred)
-        body:

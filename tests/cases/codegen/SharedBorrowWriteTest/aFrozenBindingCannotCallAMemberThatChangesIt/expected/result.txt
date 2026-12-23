@@ -1,6 +1,0 @@
-failure
-errors:
-- line 16: cannot call 'inc', which changes its receiver, through 'c' - its value is immutable; declare it 'var' (or 'let' to fix only the name)
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:234-237
-  cannot call 'inc', which changes its receiver, through 'c' - its value is immutable; declare it 'var' (or 'let' to fix only the name)

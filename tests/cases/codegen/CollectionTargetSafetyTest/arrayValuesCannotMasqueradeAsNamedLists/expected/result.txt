@@ -1,9 +1,0 @@
-failure
-errors:
-- line 5: cannot initialise 'value' from 'data' - 'Array<Int, 2>' is not Copy; transfer ownership with 'take data', or create an independent value with 'data.clone()', or borrow it with 'data.&'
-- line 5: type mismatch in 'value': declared List<Int> but initializer is Array<Int, 2>
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:183-188
-  cannot initialise 'value' from 'data' - 'Array<Int, 2>' is not Copy; transfer ownership with 'take data', or create an independent value with 'data.clone()', or borrow it with 'data.&'
-- AZ-TYP-0001 ERROR TYPES memory-main:183-188
-  expected List<Int>, found Array<Int, 2>

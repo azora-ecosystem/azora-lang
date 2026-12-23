@@ -1,0 +1,25 @@
+module sample
+
+import std.io
+
+pack Row<...T> {
+    var name: String
+    inline for Ty in ...T with index {
+        inline "place$index: Int"
+    }
+    inline for Ty in ...T with index {
+        inline "value$index: $Ty"
+    }
+}
+impl Row<...T> {
+    prop &.places: Int {
+        var sum = 0
+        inline for Ty in ...T with index { sum += self.place$index }
+        return sum
+    }
+}
+
+func main() {
+    fin row = Row<Int, String>("both", 1, 2, 7, "seven")
+    println("${row.name} ${row.places} ${row.value0} ${row.value1}")
+}

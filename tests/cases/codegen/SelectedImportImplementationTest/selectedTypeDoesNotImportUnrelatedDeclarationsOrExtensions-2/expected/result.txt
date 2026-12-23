@@ -1,6 +1,0 @@
-failure
-errors:
-- line 2: no method 'extra' on Value
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:48-53
-  no method 'extra' on Value

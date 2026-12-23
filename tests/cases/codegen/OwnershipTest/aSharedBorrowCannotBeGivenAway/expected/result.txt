@@ -1,6 +1,0 @@
-failure
-errors:
-- line 5: cannot take 'h' - 'h' is borrowed, so this function does not own it; take the owner instead, or declare 'h' by ownership so there is something to give away
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:157-158
-  cannot take 'h' - 'h' is borrowed, so this function does not own it; take the owner instead, or declare 'h' by ownership so there is something to give away

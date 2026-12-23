@@ -1,2 +1,0 @@
-Program
-    Slot(name=Option, variants=[Some(T), None()])

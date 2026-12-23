@@ -1,0 +1,82 @@
+module sample
+
+import std.io
+import std.container.array
+enum Mode: Int { Off(0) On(1) }
+variant enum Shape { Dot Ring(radius: Int) }
+pack Point {
+    var x: Int = 0
+    var y: Int = 0
+}
+
+func number(v: Int!) { v += 1 }
+func wide(v: Long!) { v = 5_000_000_000 }
+func real(v: Double!) { v = v * 0.5 }
+func flag(v: Bool!) { v = !v }
+func letter(v: Char!) { v = 'z' }
+func text(v: String!) { v = "${v}!" }
+func mode(v: Mode!) { v = .On }
+func maybe(v: Int?!) { v = null }
+func filled(v: Int?!) { v = 7 }
+func held(v: Point?!) { v = null }
+func shape(v: Shape!) { v = .Ring(4) }
+func list(v: Array<Int>!) { for i: Int in 0..<20 then v.add(i) }
+func point(v: Point!) { v = .(8, 9) }
+func early(v: Int!): Int {
+    v = 40
+    if v > 3 then return v + 2
+    v = 1
+    return 0
+}
+func nested(v: Int!) {
+    number(v)
+    number(v)
+}
+pack Box {
+    var n: Int = 1
+    var values: Array<Int> = [1, 2, 3]
+    var mode: Mode = .Off
+}
+func main() {
+    var n = 1
+    number(n)
+    nested(n)
+    var w: Long = 1
+    wide(w)
+    var r: Double = 3
+    real(r)
+    var b = false
+    flag(b)
+    var c = 'a'
+    letter(c)
+    var t = "hey"
+    text(t)
+    println("${n} ${w} ${r} ${b} ${c} ${t}")
+    println("${early(n)} ${n}")
+    var box: Box = .()
+    number(box.n)
+    number(box.values[1])
+    list(box.values)
+    println("${box.n} ${box.values[1]} ${box.values.size}")
+    var p: Point = .(1, 2)
+    point(p)
+    println("${p.x} ${p.y}")
+    var m: Mode = .Off
+    mode(m)
+    mode(box.mode)
+    println("${m} ${box.mode}")
+    var o: Int? = 3
+    maybe(o)
+    println(o ?? -1)
+    filled(o)
+    println(o ?? -1)
+    var q: Point? = .(1, 2)
+    held(q)
+    println(q == null)
+    var s: Shape = .Dot
+    shape(s)
+    when s {
+        .Dot -> println(0)
+        .Ring(radius) -> println(radius)
+    }
+}

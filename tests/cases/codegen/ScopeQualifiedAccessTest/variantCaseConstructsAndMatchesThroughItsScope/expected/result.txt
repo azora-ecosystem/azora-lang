@@ -1,4 +1,0 @@
-success
-wasm error:
-- no WebAssembly layout for pack '__shapes_Kind'
-digest ast 57bac3410ce1a475d155c20c94c4c64ffdd73aa471f8738a844de337c1e7a0fe

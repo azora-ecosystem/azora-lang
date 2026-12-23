@@ -1,0 +1,20 @@
+module sample
+
+import std.io
+import std.container.array
+import std.container.list
+pack Box { var items: Array<Int> = [] }
+func total(list: List<Box>&): Int {
+    var sum = 0
+    for i: Int in 0..<list.size then sum += list[i].items.size
+    return sum
+}
+pack Bag { var list: List<Box> }
+func main() {
+    var list: ArrayList<Box> = .()
+    list.add(.([1, 2]))
+    list.add(.([3]))
+    var bag: Bag = .(take list)
+    var other = bag.clone()
+    println("${total(bag.list)} ${total(other.list)}")
+}

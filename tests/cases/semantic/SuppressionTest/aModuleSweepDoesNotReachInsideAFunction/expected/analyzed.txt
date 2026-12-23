@@ -1,7 +1,0 @@
-Program
-    module: app.main
-    FuncDecl(name=main, returnType=inferred)
-        body:
-            FinDecl(name=unread, type=inferred)
-                init:
-                    IntLiteral(1)

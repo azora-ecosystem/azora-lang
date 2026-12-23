@@ -259,13 +259,23 @@ TopLevelSpec* Parser::parseSpec(bool isBridge /*= false*/, bool isDirect /*= fal
         if (match(TokenType::COLON)) returnType = explicitType(parseTypeName());
         // What the member needs of its own and its spec's type parameters.
         Expr memberWhere = withInlineBounds(mtypeParams.boundClause, parseWhereClause(), start.line);
-        // A body makes the member *provided*.
+        // A body makes the member *provided*, `{}` too: doing nothing is what it does.
         std::vector<Stmt> provided;
-        if (match(TokenType::L_BRACE)) {
-            provided = parseBlock();
-            consume(TokenType::R_BRACE, "Expected '}' after a provided spec method");
+        std::vector<std::string> savedFailSets = currentFailSets;
+        currentFailSets = {};
+        if (TypeRefFailable* failable = as<TypeRefFailable>(returnType.ref)) currentFailSets = failable->errSets;
+        if (match(TokenType::EQUAL)) {
+            provided = parseExpressionBody();
+        } else {
+            if (check(TokenType::L_BRACE)) {
+                Token open = advance();
+                provided = parseBlock();
+                if (provided.empty()) provided.push_back(make(arena, StmtScope{{}, open.line, open.column}));
+                consume(TokenType::R_BRACE, "Expected '}' after a provided spec method");
+            }
+            consumeNewline();
         }
-        consumeNewline();
+        currentFailSets = savedFailSets;
         FuncDecl decl;
         decl.name = mname;
         decl.params = params;

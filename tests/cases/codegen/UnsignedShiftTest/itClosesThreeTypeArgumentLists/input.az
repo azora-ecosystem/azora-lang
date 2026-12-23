@@ -1,0 +1,13 @@
+module sample
+
+import std.io
+
+pack Box<T> { var value: T }
+
+func nested(b: Box<Box<Box<Int>>>): Int = b.value.value.value
+
+func main() {
+    println(nested(Box(Box(Box(41)))))
+    var many: Array<Array<Array<Int>>> = [[[1, 2], [3]]]
+    println(many[0][0].size)
+}

@@ -1,7 +1,0 @@
-Program
-    Pack(name=Text, fields=[])
-    Impl(type=Text for Copy, methods=[])
-    Impl(type=Text for Clone, methods=[])
-    Impl(type=Text for Equal, methods=[])
-    Impl(type=Text for Hash, methods=[])
-    Impl(type=Text for Compose, methods=[])

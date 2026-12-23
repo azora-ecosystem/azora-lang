@@ -1,6 +1,0 @@
-failure
-errors:
-- line 5: pack 'Counter' has no exposed fields, so extension 'bump' cannot use mut ref self
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:56-63
-  pack 'Counter' has no exposed fields, so extension 'bump' cannot use mut ref self

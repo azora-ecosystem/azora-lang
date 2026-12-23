@@ -1,9 +1,0 @@
-unsafe func raw(): Int {
-    return 1
-}
-
-func main(): Unit {
-    scope {
-        assert (raw() == 1) { "inside" }
-    }
-}

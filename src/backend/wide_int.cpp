@@ -261,6 +261,8 @@ WideInt WideInt::shiftedRight(int32_t count) const {
     return w;
 }
 
+WideInt WideInt::shiftedRightUnsigned(int32_t count) const { return at(bits, false).shiftedRight(count).at(bits, isSigned); }
+
 int WideInt::compareTo(const WideInt& other) const {
     if (isSigned) {
         bool leftNegative = isNegative();

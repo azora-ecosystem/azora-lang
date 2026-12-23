@@ -1,7 +1,0 @@
-pack Point {
-    x: Int
-    y: Int
-}
-
-func main(): Unit {
-}

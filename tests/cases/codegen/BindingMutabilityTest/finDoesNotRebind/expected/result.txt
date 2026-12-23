@@ -1,6 +1,0 @@
-failure
-errors:
-- line 2: cannot reassign immutable binding 'x'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:24-25
-  cannot reassign immutable binding 'x'

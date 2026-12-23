@@ -1,6 +1,0 @@
-failure
-errors:
-- line 25: cannot call 'step', which changes its receiver, through 's' - its value is immutable; declare it 'var' (or 'let' to fix only the name)
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:385-389
-  cannot call 'step', which changes its receiver, through 's' - its value is immutable; declare it 'var' (or 'let' to fix only the name)

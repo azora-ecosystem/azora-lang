@@ -1,8 +1,0 @@
-====== ir
-=== output
-0 alpha
-1 beta
-2 gamma
-picked beta
-
-

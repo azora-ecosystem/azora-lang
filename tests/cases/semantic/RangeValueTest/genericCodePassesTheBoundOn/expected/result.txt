@@ -1,6 +1,0 @@
-failure
-errors:
-- line 2: a range of 'U' needs an order, and 'U' is not declared to have one; add 'where U: PartialOrder'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:19-20
-  a range of 'U' needs an order, and 'U' is not declared to have one; add 'where U: PartialOrder'

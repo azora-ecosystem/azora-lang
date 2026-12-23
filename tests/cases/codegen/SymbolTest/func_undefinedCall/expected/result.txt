@@ -1,7 +1,0 @@
-failure
-errors:
-- line 3: undefined function 'unknown'
-diagnostics:
-- AZ-SYM-0001 ERROR SYMBOLS memory-main:32-39 "not found here"
-  undefined function 'unknown'
-  symbol unknown FUNCTION provider -

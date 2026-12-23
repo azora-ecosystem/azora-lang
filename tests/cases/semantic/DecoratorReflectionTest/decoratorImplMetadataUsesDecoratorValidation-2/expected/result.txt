@@ -1,4 +1,0 @@
-digest ast f9d6659e2555473cc9b6f53cbdb963488e866422d9830a7119a4efde78a1be34
-digest analyzed f9d6659e2555473cc9b6f53cbdb963488e866422d9830a7119a4efde78a1be34
-semantic:
-- line 3: decorator field 'enabled' is assigned more than once

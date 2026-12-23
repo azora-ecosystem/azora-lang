@@ -1,4 +1,0 @@
-Program
-    Pack(name=Item, fields=[])
-    Impl(type=Item for Clone, methods=[])
-    Impl(type=Item for Iterator<T>, methods=[])

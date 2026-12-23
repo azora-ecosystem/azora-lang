@@ -1,6 +1,0 @@
-failure
-errors:
-- line 13: 'oper+' does not satisfy its 'where' clause here: 'U is Shape': NoShape does not implement Shape
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:325-330
-  'oper+' does not satisfy its 'where' clause here: 'U is Shape': NoShape does not implement Shape

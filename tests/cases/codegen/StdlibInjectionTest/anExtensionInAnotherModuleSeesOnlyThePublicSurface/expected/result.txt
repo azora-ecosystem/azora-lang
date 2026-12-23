@@ -1,6 +1,0 @@
-failure
-errors:
-- line 3: cannot access private field '_secret' of Model - the leading underscore keeps the member inside the type and module that declare Model
-diagnostics:
-- AZ-CMP-9000 ERROR MODULE_LOADING memory-main:65-72
-  cannot access private field '_secret' of Model - the leading underscore keeps the member inside the type and module that declare Model

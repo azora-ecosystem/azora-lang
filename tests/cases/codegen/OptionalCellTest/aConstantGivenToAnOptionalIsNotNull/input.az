@@ -1,0 +1,11 @@
+import std.io::println
+
+func<T> same(x: T): T = x
+
+func main() {
+    println(same<Int?>(0) == null)
+    println(same<Bool?>(false) == null)
+    println(same<String?>("a") != null)
+    fin back = same<Double?>(1.5)
+    println(back == null)
+}

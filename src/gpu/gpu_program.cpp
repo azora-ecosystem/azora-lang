@@ -853,7 +853,7 @@ const GpuAggregate* GpuProgram::findAggregate(const std::string& name) const {
 GpuAggregate GpuProgram::makeAggregate(const TopLevel& item, const GpuSite& site) {
     if (const TopLevelPack* pack = as<TopLevelPack>(item)) {
         site.require(pack->typeParams.empty() && !pack->whereClause && !pack->isBridge && !pack->isUnion &&
-                         pack->annotations.empty() && !pack->fieldTemplate,
+                         pack->annotations.empty() && pack->fieldTemplates.empty(),
                      "unsupported pack modifier");
         std::vector<std::string> names;
         for (const PackField& field : pack->fields) names.push_back(field.name);

@@ -1,6 +1,0 @@
-failure
-errors:
-- line 3: type mismatch in 'd': declared Double but initializer is Int
-diagnostics:
-- AZ-TYP-0001 ERROR TYPES memory-main:32-33
-  expected Double, found Int

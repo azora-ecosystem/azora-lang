@@ -1,6 +1,0 @@
-failure
-errors:
-- line 2: the default of 'amount' is String, but the parameter is Double
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:36-42
-  the default of 'amount' is String, but the parameter is Double

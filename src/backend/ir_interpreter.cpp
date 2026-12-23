@@ -1,6 +1,7 @@
 // See ir_interpreter.h.
 #include "backend/ir_interpreter.h"
 
+#include "backend/bit_ops.h"
 #include "backend/interp_vectors.h"
 
 #include "backend/os_access.h"
@@ -76,6 +77,8 @@ struct ExecState {
     std::vector<ScopeRef> scopes;
     std::vector<DeferredBlock> deferStack;
     Scope threadLocals;
+    /** Values made only to be lent or read from, which go once that is done; [second]: not if they are what comes of it. */
+    std::vector<std::pair<Value, bool>> temporaries;
     std::vector<std::string> reactiveOwners;
     std::vector<CellRef>* lazyDependencyCollector = nullptr;
     std::vector<CellRef>* effectDependencyCollector = nullptr;
@@ -375,6 +378,16 @@ private:
 
     // -- Execution ---------------------------------------------------------------------------
 
+    /** The element an argument names through an index that is worked out once: `f(items[next()])`. */
+    struct LentElement {
+        int32_t argument;
+        std::shared_ptr<ValueList> list;
+        int32_t at;
+    };
+    std::optional<LentElement> lentElement(const IrExpr& arg, int32_t argument);
+    Value callLending(const IrFunction& func, const std::vector<Value>& args, const std::vector<IrExpr>& places,
+                      const std::vector<LentElement>& elements = {});
+    void storeLent(const IrExpr& place, const Value& value);
     Value executeFunction(const Callable& func, const std::vector<Value>& args);
     Value executeFunction(const IrFunction& func, const std::vector<Value>& args) {
         return executeFunction(Callable{func.name, func.params, func.returnType, func.body, func.isReactive}, args);
@@ -420,6 +433,8 @@ private:
     void destroyOwned(const Value& value);
     std::string repeated(const std::string& text, int64_t count);
     Value evalCall(const IrExprCall& expr);
+    Value evalCallValue(const IrExprCall& expr);
+    void releaseTemporaries(size_t mark, const Value& result);
     std::optional<Value> callExtern(const std::string& name, const std::vector<Value>& args);
 
     // -- Tasks -------------------------------------------------------------------------------
@@ -861,6 +876,97 @@ Machine::ExchangeLocation Machine::exchangeLocation(const IrExpr& place) {
 
 // -- Execution ---------------------------------------------------------------------------------
 
+/**
+ * Calls [func] with [args], read from [places]: a borrowed parameter arrives
+ * in a cell, and what the call leaves there goes back to the place it was
+ * lent from - also when the call fails, since the writes before that happened.
+ */
+Value Machine::callLending(const IrFunction& func, const std::vector<Value>& args, const std::vector<IrExpr>& places,
+                           const std::vector<LentElement>& elements) {
+    if (func.refParams.items.empty()) return executeFunction(func, args);
+    std::vector<std::pair<int32_t, std::shared_ptr<RefCell>>> cells;
+    std::vector<Value> given = args;
+    for (int32_t i : func.refParams.items) {
+        if (i < 0 || (size_t)i >= given.size()) continue;
+        auto cell = std::make_shared<RefCell>();
+        cell->value = given[(size_t)i];
+        cells.emplace_back(i, cell);
+        given[(size_t)i] = refCellValue(cell);
+    }
+    auto returnPlaces = [&] {
+        for (const auto& [i, cell] : cells) {
+            IrExpr place = (size_t)i < places.size() ? places[(size_t)i] : IrExpr{};
+            const LentElement* known = nullptr;
+            for (const LentElement& element : elements) {
+                if (element.argument == i) known = &element;
+            }
+            if (known) {
+                if (func.exclusiveParams.contains(i) && known->at < known->list->size()) known->list->set(known->at, cell->value);
+            } else if (const IrExprVar* var = as<IrExprVar>(place)) {
+                assignVar(var->name, cell->value);
+            } else if (func.exclusiveParams.contains(i)) {
+                storeLent(place, cell->value);
+            }
+        }
+    };
+    Value result;
+    try {
+        result = executeFunction(func, given);
+    } catch (...) {
+        returnPlaces();
+        throw;
+    }
+    returnPlaces();
+    return result;
+}
+
+namespace {
+
+/** Whether reading [expr] again answers the same and does nothing else. */
+bool readsOnly(const IrExpr& expr) {
+    switch (expr.kind()) {
+        case IrExprKind::Var:
+        case IrExprKind::IntLiteral:
+        case IrExprKind::StringLiteral:
+        case IrExprKind::EnumLiteral:
+            return true;
+        case IrExprKind::Member: return readsOnly(cast<IrExprMember>(expr).target);
+        case IrExprKind::Index: return readsOnly(cast<IrExprIndex>(expr).target) && readsOnly(cast<IrExprIndex>(expr).index);
+        case IrExprKind::Binary: return readsOnly(cast<IrExprBinary>(expr).left) && readsOnly(cast<IrExprBinary>(expr).right);
+        case IrExprKind::NumCast: return readsOnly(cast<IrExprNumCast>(expr).value);
+        default: return false;
+    }
+}
+
+}  // namespace
+
+/** The array element [arg] names, when working out which does something, so that it is done once; none for any other. */
+std::optional<Machine::LentElement> Machine::lentElement(const IrExpr& arg, int32_t argument) {
+    const IrExprIndex* index = as<IrExprIndex>(arg);
+    if (!index || !irIs<IrTypeArray>(typeOf(index->target)) || readsOnly(arg)) return std::nullopt;
+    Value owner = evalExpr(index->target);
+    if (owner.kind() != ValueKind::List) raiseState("cannot index " + valueText(owner));
+    std::shared_ptr<ValueList> list = owner.asList();
+    int32_t at = slot(evalExpr(index->index), list->size());
+    return LentElement{argument, list, at};
+}
+
+/** Puts [value] in the field or element [place] names. */
+void Machine::storeLent(const IrExpr& place, const Value& value) {
+    if (const IrExprMember* member = as<IrExprMember>(place)) {
+        Value owner = evalExpr(member->target);
+        if (owner.kind() == ValueKind::Pointer) owner = owner.asPointer()->value();
+        if (owner.kind() != ValueKind::Map) return;
+        ValueMap& map = *owner.asMap();
+        map.putString(unionSlotKey(map).value_or(member->name), value);
+    } else if (const IrExprIndex* index = as<IrExprIndex>(place)) {
+        Value owner = evalExpr(index->target);
+        if (owner.kind() != ValueKind::List) return;
+        std::shared_ptr<ValueList> list = owner.asList();
+        list->set(slot(evalExpr(index->index), list->size()), value);
+    }
+}
+
 Value Machine::executeFunction(const Callable& func, const std::vector<Value>& args) {
     guard();
     pushScope();
@@ -1082,7 +1188,7 @@ Signal Machine::executeStmt(const IrStmt& stmt) {
             int32_t cursor = 0;
             int64_t ordinal = 0;
             while (cursor != list->size()) {
-                if (list->modCount != expected) raise(Throwable::ConcurrentModification, "");
+                if (list->modCount != expected) raise(Throwable::ConcurrentModification, "an array changed its size inside the 'for' that walks it");
                 if (cursor >= list->size()) raise(Throwable::NoSuchElement, "");
                 Value item = list->items[(size_t)cursor];
                 cursor++;
@@ -1650,6 +1756,7 @@ Value Machine::evalExpr(const IrExpr& expr) {
         }
         case IrExprKind::Index: {
             const IrExprIndex& e = cast<IrExprIndex>(expr);
+            size_t mark = state().temporaries.size();
             Value target = evalExpr(e.target);
             Value key = evalExpr(e.index);
             switch (target.kind()) {
@@ -1682,11 +1789,14 @@ Value Machine::evalExpr(const IrExpr& expr) {
                 }
                 default: raiseState("Cannot index into " + valueText(target));
             }
+            releaseTemporaries(mark, value);
             break;
         }
         case IrExprKind::Member: {
             bool direct = false;
+            size_t mark = state().temporaries.size();
             value = evalMember(cast<IrExprMember>(expr), direct);
+            releaseTemporaries(mark, value);
             if (direct) return value;
             break;
         }
@@ -1722,6 +1832,7 @@ Value Machine::evalExpr(const IrExpr& expr) {
             std::vector<Value> values;
             for (const IrExpr& element : cast<IrExprTupleLit>(expr).elements) values.push_back(evalExpr(element));
             value = listValue(std::move(values));
+            value.asList()->owned = cast<IrExprTupleLit>(expr).owned;
             break;
         }
         case IrExprKind::VariantLit: {
@@ -1732,9 +1843,11 @@ Value Machine::evalExpr(const IrExpr& expr) {
         }
         case IrExprKind::TupleAccess: {
             const IrExprTupleAccess& e = cast<IrExprTupleAccess>(expr);
+            size_t mark = state().temporaries.size();
             Value target = evalExpr(e.target);
             if (target.kind() != ValueKind::List) raiseCast(target, Expected::ElementList);
             value = target.asList()->get(e.index);
+            releaseTemporaries(mark, value);
             break;
         }
         case IrExprKind::IfExpr: {
@@ -1872,7 +1985,15 @@ Value Machine::evalMember(const IrExprMember& expr, bool& direct) {
 Value Machine::evalMethodCall(const IrExprMethodCall& expr, bool& direct) {
     Value receiver = evalExpr(expr.target);
     std::vector<Value> args;
-    for (const IrExpr& a : expr.args) args.push_back(evalExpr(a));
+    std::vector<LentElement> elements;
+    for (const IrExpr& a : expr.args) {
+        if (std::optional<LentElement> element = lentElement(a, (int32_t)args.size() + 1)) {
+            args.push_back(element->list->get(element->at));
+            elements.push_back(std::move(*element));
+        } else {
+            args.push_back(evalExpr(a));
+        }
+    }
     if (receiver.kind() == ValueKind::Map) {
         // A pack instance carries its concrete type in `__type`: a spec-typed call
         // reaches the concrete implementation rather than a builtin.
@@ -1880,8 +2001,10 @@ Value Machine::evalMethodCall(const IrExprMethodCall& expr, bool& direct) {
             if (const IrFunction* func = function(*structType + "_" + expr.name)) {
                 std::vector<Value> callArgs{receiver};
                 callArgs.insert(callArgs.end(), args.begin(), args.end());
+                std::vector<IrExpr> places{IrExpr{}};
+                places.insert(places.end(), expr.args.begin(), expr.args.end());
                 direct = true;
-                return executeFunction(*func, callArgs);
+                return callLending(*func, callArgs, places, elements);
             }
         }
     }
@@ -2147,7 +2270,7 @@ Value Machine::wideBinary(const IrExprBinary& expr, const Value& left, const Val
             break;
         }
     }
-    if (expr.op == IrBinaryOp::SHL || expr.op == IrBinaryOp::SHR) {
+    if (isShift(expr.op)) {
         int64_t count = 0;
         if (std::optional<Number> number = numberOf(right)) {
             count = number->toLong();
@@ -2158,7 +2281,9 @@ Value Machine::wideBinary(const IrExprBinary& expr, const Value& left, const Val
         }
         if (!(count >= 0 && count <= 127)) raiseState("panic: integer shift count is outside the operand width");
         WideInt value = widened(left, typeOf(expr.left), operandType);
-        return wideValue(expr.op == IrBinaryOp::SHL ? value.shiftedLeft((int32_t)count) : value.shiftedRight((int32_t)count));
+        return wideValue(expr.op == IrBinaryOp::SHL   ? value.shiftedLeft((int32_t)count)
+                         : expr.op == IrBinaryOp::SHR ? value.shiftedRight((int32_t)count)
+                                                      : value.shiftedRightUnsigned((int32_t)count));
     }
     WideInt a = widened(left, typeOf(expr.left), operandType);
     WideInt b = widened(right, typeOf(expr.right), operandType);
@@ -2210,15 +2335,14 @@ Value Machine::evalBinary(const IrExprBinary& expr) {
     if (std::optional<Value> dispatched = dispatchOperatorOnRuntimeType(expr.op, left, right)) return *dispatched;
 
     bool bothLong = left.kind() == ValueKind::Long && right.kind() == ValueKind::Long;
-    if (bothLong && (expr.op == IrBinaryOp::SHL || expr.op == IrBinaryOp::SHR)) {
-        const IrTypeInteger* l = irAs<IrTypeInteger>(typeOf(expr.left));
-        const IrTypeInteger* r = irAs<IrTypeInteger>(typeOf(expr.right));
-        int32_t lw = l ? l->bits : 64;
-        int32_t rw = r ? r->bits : 64;
-        int64_t width = lw > rw ? lw : rw;
+    if (bothLong && isShift(expr.op)) {
+        // Shifted at the left operand's width, whatever the count's is.
+        const IrTypeInteger* shifted = irAs<IrTypeInteger>(typeOf(expr.left));
+        int32_t width = shifted ? shifted->bits : 64;
         if (!(right.asLong() >= 0 && right.asLong() < width)) {
             raiseState("panic: integer shift count is outside the operand width");
         }
+        if (expr.op == IrBinaryOp::USHR) return longValue((int64_t)(((uint64_t)left.asLong() & (~0ULL >> (64 - width))) >> right.asLong()));
     }
 
     // A 64-bit unsigned value is held in a Long; dividing and ordering it reads
@@ -2333,6 +2457,11 @@ Value Machine::evalBinary(const IrExprBinary& expr) {
             int32_t count = (int32_t)expectLong(right);
             return longValue(a >> (count & 63));
         }
+        case IrBinaryOp::USHR: {
+            int64_t a = expectLong(left);
+            int32_t count = (int32_t)expectLong(right);
+            return longValue((int64_t)((uint64_t)a >> (count & 63)));
+        }
     }
     return Value{};
 }
@@ -2390,6 +2519,14 @@ Value Machine::takeOwnedPlace(const IrExpr& place) {
             }
             raiseState("cannot move out of " + valueText(target));
         }
+        case IrExprKind::TupleAccess: {
+            const IrExprTupleAccess& part = cast<IrExprTupleAccess>(place);
+            Value target = evalExpr(part.target);
+            if (target.kind() != ValueKind::List) raiseCast(target, Expected::ElementList);
+            Value value = target.asList()->get(part.index);
+            target.asList()->set(part.index, Value{});
+            return value;
+        }
         default: return evalExpr(place);
     }
 }
@@ -2423,7 +2560,8 @@ void Machine::destroyOwned(const Value& value) {
                 if (i >= elements->items.size()) continue;
                 Value element = elements->items[i];
                 elements->items[i] = Value{};
-                destroyOwned(element);
+                bool owned = !elements->owned || (i < IrExprTupleLit::MOST_OWNED && (*elements->owned >> i & 1));
+                if (owned) destroyOwned(element);
             }
             elements->clear();
             break;
@@ -2433,8 +2571,8 @@ void Machine::destroyOwned(const Value& value) {
             for (int32_t i = pointer->index; i < pointer->buffer->size(); i++) {
                 Value element = pointer->buffer->items[(size_t)i];
                 pointer->buffer->items[(size_t)i] = Value{};
-                // Pointees that are packs keep their runtime concrete type.
-                if (element.kind() == ValueKind::Map) destroyOwned(element);
+                // Pointees that are packs keep their runtime concrete type; an array or a tuple holds what it owns.
+                if (element.kind() == ValueKind::Map || element.kind() == ValueKind::List) destroyOwned(element);
             }
             break;
         }
@@ -2494,6 +2632,9 @@ std::optional<Value> Machine::callExtern(const std::string& name, const std::vec
             return doubleValue(RoundedMath::evaluate(*rounded, x, RoundedMath::arity(*rounded) == 2 ? d(1) : 0.0));
         }
         if (key == "sqrt") return doubleValue(std::sqrt(d(0)));
+        for (auto [op, spelled] : {std::pair{BitOp::TrailingZeros, "trailingZeros"}, {BitOp::LeadingZeros, "leadingZeros"}, {BitOp::BitCount, "bitCount"}}) {
+            if (key == spelled) return longValue(evaluateBitOp(op, (uint64_t)expectLong(arg(args, 0))));
+        }
         if (key == "ln") return doubleValue(std::log(d(0)));
         if (key == "floor") return doubleValue(std::floor(d(0)));
         if (key == "ceil") return doubleValue(std::ceil(d(0)));
@@ -2535,7 +2676,7 @@ std::optional<Value> Machine::callExtern(const std::string& name, const std::vec
     static const char* const known[] = {"sin",   "cos",   "tan",   "asin",  "acos",  "atan",  "sqrt",  "exp",
                                         "ln",    "log",   "floor", "ceil",  "round", "abs",   "pow",   "fabs",
                                         "fmod",  "fmin",  "fmax",  "atan2", "hypot", "log2",  "log10", "sinh",
-                                        "cosh",  "tanh",  "trunc", "cbrt",  "exp2",  "azoraTimeUnixNanoseconds",
+                                        "cosh",  "tanh",  "trunc", "cbrt",  "exp2",  "trailingZeros", "leadingZeros", "bitCount", "azoraTimeUnixNanoseconds",
                                         "azoraTimeMonotonicNanoseconds"};
     auto isKnown = [&](const std::string& key) {
         for (const char* k : known) {
@@ -2552,12 +2693,65 @@ std::optional<Value> Machine::callExtern(const std::string& name, const std::vec
     return std::nullopt;
 }
 
+/** Whether two values are one and the same object. */
+bool sameObject(const Value& one, const Value& other) {
+    if (one.kind() != other.kind()) return false;
+    switch (one.kind()) {
+        case ValueKind::List: return one.asList() == other.asList();
+        case ValueKind::Map: return one.asMap() == other.asMap();
+        case ValueKind::Closure: return one.asClosure() == other.asClosure();
+        case ValueKind::Pointer: return one.asPointer()->buffer == other.asPointer()->buffer;
+        default: return false;
+    }
+}
+
+/** Destroys the temporaries made since there were [mark] of them, latest first, as they are natively; [result] came of them. */
+void Machine::releaseTemporaries(size_t mark, const Value& result) {
+    while (state().temporaries.size() > mark) {
+        auto [temporary, unlessReturned] = std::move(state().temporaries.back());
+        state().temporaries.pop_back();
+        if (!unlessReturned || !sameObject(temporary, result)) destroyOwned(temporary);
+    }
+}
+
 Value Machine::evalCall(const IrExprCall& expr) {
+    if ((expr.name == "__temporary" || expr.name == "__temporaryUnlessReturned") && expr.args.size() == 1) {
+        Value value = evalExpr(expr.args.front());
+        // An array of a type parameter's values does not say how they are destroyed: it goes without them.
+        const IrTypeArray* array = irAs<IrTypeArray>(expr.type);
+        if (array && irIs<IrTypeAny>(array->element)) return value;
+        state().temporaries.emplace_back(value, expr.name != "__temporary");
+        return value;
+    }
+    size_t mark = state().temporaries.size();
+    try {
+        Value value = evalCallValue(expr);
+        if (state().temporaries.size() > mark) releaseTemporaries(mark, value);
+        return value;
+    } catch (...) {
+        if (state().temporaries.size() > mark) state().temporaries.resize(mark);
+        throw;
+    }
+}
+
+Value Machine::evalCallValue(const IrExprCall& expr) {
     // `a ?? b` short-circuits: `b` runs only when `a` is null.
     if (expr.name == Intrinsics::NULL_COALESCE) {
         Value first = evalExpr(expr.args.at(0));
         if (!first.isNull()) return first;
         return evalExpr(expr.args.at(1));
+    }
+    if (expr.name == "__replace") {
+        // The pack its owners share becomes the new one; what it was leaves with the old fields.
+        Value place = evalExpr(expr.args[0]);
+        Value value = evalExpr(expr.args[1]);
+        std::shared_ptr<ValueMap> held = expectMap(place);
+        std::shared_ptr<ValueMap> incoming = expectMap(value);
+        if (held != incoming) {
+            std::swap(*held, *incoming);
+            destroyOwned(value);
+        }
+        return Value{};
     }
     if (expr.name == "__take" || expr.name == "__purge") {
         if (expr.args.size() != 1) raise(Throwable::IllegalArgument, expr.args.empty() ? "List is empty." : "List has more than one element.");
@@ -2570,13 +2764,19 @@ Value Machine::evalCall(const IrExprCall& expr) {
     }
     // Arguments, a spread (arr...) spliced into its elements.
     std::vector<Value> args;
+    std::vector<LentElement> elements;
     for (const IrExpr& argExpr : expr.args) {
         if (const IrExprSpread* spread = as<IrExprSpread>(argExpr)) {
             Value array = evalExpr(spread->array);
             if (array.kind() != ValueKind::List) raiseState("spread requires an array, got " + valueText(array));
             for (const Value& item : array.asList()->items) args.push_back(item);
         } else {
-            args.push_back(evalExpr(argExpr));
+            if (std::optional<LentElement> element = lentElement(argExpr, (int32_t)args.size())) {
+                args.push_back(element->list->get(element->at));
+                elements.push_back(std::move(*element));
+            } else {
+                args.push_back(evalExpr(argExpr));
+            }
         }
     }
 
@@ -2654,7 +2854,18 @@ Value Machine::evalCall(const IrExprCall& expr) {
         Value value = arg(args, 0);
         return typeTest(value, expectString(arg(args, 1)), true) ? value : Value{};
     }
-    if (name == "__alloc") return pointerValue(asPointer(arg(args, 0)));
+    if (name == "__alloc") {
+        Value value = arg(args, 0);
+        if (value.kind() != ValueKind::List) return pointerValue(asPointer(value));
+        // The elements move into a buffer of their own: the array keeps its length, and nothing to destroy.
+        std::shared_ptr<ValueList> source = value.asList();
+        Value moved = listValue(std::vector<Value>(source->items));
+        for (Value& item : source->items) {
+            bool owns = item.kind() == ValueKind::Map || item.kind() == ValueKind::List || item.kind() == ValueKind::Closure || item.kind() == ValueKind::Pointer;
+            if (owns) item = Value{};
+        }
+        return pointerValue(asPointer(moved));
+    }
     if (name == "__allocBuffer") {
         // alloc T(count): `count` null slots, pointed at from index 0.
         int32_t count = (int32_t)expectLong(arg(args, 0));
@@ -2683,9 +2894,8 @@ Value Machine::evalCall(const IrExprCall& expr) {
         return longValue((int64_t)(a.index - b.index));
     }
     if (name == "__isolated") return deepCopy(arg(args, 0));
-    // A call argument the native targets free after the call; values here are
-    // collected, so it is the value itself.
-    if (name == "__temporary" || name == "__temporaryUnlessReturned" || name == "__cellResult") return arg(args, 0);
+    if (name == "__blockCopy") return listValue(std::vector<Value>(arg(args, 0).asList()->items));
+    if (name == "__cellResult") return arg(args, 0);
     // A heap cell the interpreter never made: nothing to give up.
     if (name == "__dropCell") return unitValue();
     if (name == "__inject") {
@@ -2943,43 +3153,7 @@ Value Machine::evalCall(const IrExprCall& expr) {
             handle->job = startTask(childState(), [this, func, args] { return executeFunction(*func, args); });
             return taskValue(handle);
         }
-        // Borrowed parameters arrive in cells, so writes through them reach the caller.
-        if (func->refParams.items.empty()) return executeFunction(*func, args);
-        std::vector<std::pair<int32_t, std::shared_ptr<RefCell>>> refCells;
-        std::vector<Value> wrappedArgs = args;
-        for (int32_t i : func->refParams.items) {
-            if (i >= 0 && (size_t)i < wrappedArgs.size()) {
-                auto cell = std::make_shared<RefCell>();
-                cell->value = wrappedArgs[(size_t)i];
-                refCells.emplace_back(i, cell);
-                wrappedArgs[(size_t)i] = refCellValue(cell);
-            }
-        }
-        Value result = executeFunction(*func, wrappedArgs);
-        // A write to a borrowed variable, or through an exclusive borrow of a field or an element, reaches that place.
-        for (const auto& [i, cell] : refCells) {
-            IrExpr argExpr = (size_t)i < expr.args.size() ? expr.args[(size_t)i] : IrExpr{};
-            if (const IrExprVar* var = as<IrExprVar>(argExpr)) {
-                assignVar(var->name, cell->value);
-            } else if (func->exclusiveParams.contains(i) && is<IrExprMember>(argExpr)) {
-                const IrExprMember& member = cast<IrExprMember>(argExpr);
-                Value owner = evalExpr(member.target);
-                if (owner.kind() == ValueKind::Pointer) owner = owner.asPointer()->value();
-                if (owner.kind() == ValueKind::Map) {
-                    ValueMap& map = *owner.asMap();
-                    map.putString(unionSlotKey(map).value_or(member.name), cell->value);
-                }
-            } else if (func->exclusiveParams.contains(i) && is<IrExprIndex>(argExpr)) {
-                const IrExprIndex& index = cast<IrExprIndex>(argExpr);
-                Value owner = evalExpr(index.target);
-                if (owner.kind() == ValueKind::List) {
-                    std::shared_ptr<ValueList> list = owner.asList();
-                    int32_t at = slot(evalExpr(index.index), list->size());
-                    list->set(at, cell->value);
-                }
-            }
-        }
-        return result;
+        return callLending(*func, args, expr.args, elements);
     }
 
     // A lambda stored in a variable.

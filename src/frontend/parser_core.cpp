@@ -10,6 +10,9 @@
 #include "frontend/scope_access_rewriter.h"
 #include "frontend/source_symbol_validator.h"
 
+#include <algorithm>
+#include <unordered_map>
+
 namespace azora {
 
 // static
@@ -253,6 +256,18 @@ Program Parser::parse() {
     }
     // Stamp each pack and impl with the module it was written in. A private
     // member is reachable only from its own module.
+    // A compile-time loop writes an impl at one place once per iteration: the
+    // ones that differ are told apart by a number. The `bridge` operators the
+    // library writes for each pair of primitives need none: the built-in
+    // arithmetic answers for them all.
+    auto placeOf = [](const TopLevelImpl& impl) {
+        return impl.typeName + " " + impl.traitName.value_or("") + " " + str(impl.line) + ":" + str(impl.column);
+    };
+    std::unordered_map<std::string, int32_t> writtenAt;
+    for (const TopLevel& item : items) {
+        if (const TopLevelImpl* impl = as<TopLevelImpl>(item); impl && !impl->isBridge) writtenAt[placeOf(*impl)]++;
+    }
+    std::unordered_map<std::string, OrderedSet<std::string>> applications;
     for (TopLevel& item : items) {
         if (TopLevelPack* p = as<TopLevelPack>(item)) {
             TopLevelPack copy = *p;
@@ -261,6 +276,16 @@ Program Parser::parse() {
         } else if (TopLevelImpl* i = as<TopLevelImpl>(item)) {
             TopLevelImpl copy = *i;
             copy.declaringModule = moduleName;
+            if (i->isBridge) {
+                item = make(arena, copy);
+                continue;
+            }
+            if (std::string place = placeOf(*i); writtenAt[place] > 1) {
+                std::string written = structuralKey(TopLevel(i));
+                OrderedSet<std::string>& seen = applications[place];
+                seen.add(written);
+                copy.application = (int32_t)(std::find(seen.items.begin(), seen.items.end(), written) - seen.items.begin());
+            }
             item = make(arena, copy);
         }
     }
@@ -282,6 +307,8 @@ Program Parser::parse() {
     program.usesMacros = usedMetaInvoke;
     program.scopeTypeNamespaces = scopeTypeNamespaces;
     program.testScopeMembers = testScopeMembers;
+    program.testScopeTypes = testScopeTypes;
+    program.testScopes = testScopes;
     program.moduleAnnotations = moduleAnnotations;
     Program normalized = CallbackImplNormalizer::normalize(arena, program);
     Program rewritten = ScopeAccessRewriter::rewrite(arena, normalized);
@@ -504,12 +531,14 @@ std::string Parser::parseOperatorName() {
     if (match(TokenType::EQUAL_EQUAL)) return "==";
     if (match(TokenType::BANG_EQUAL)) return "!=";
     if (match(TokenType::SHIFT_LEFT)) return "<<";
-    // `&=`, `|=`, `^=`, `<<=`, `>>=` are recognised here - an operator name is
+    // `&=`, `|=`, `^=`, `<<=`, `>>=`, `>>>=` are recognised here - an operator name is
     // the one place they appear.
     if (match(TokenType::AMP_EQUAL)) return "&=";
     if (match(TokenType::PIPE_EQUAL)) return "|=";
     if (match(TokenType::CARET_EQUAL)) return "^=";
     if (match(TokenType::SHIFT_LEFT_EQUAL)) return "<<=";
+    if (match(TokenType::SHIFT_RIGHT_UNSIGNED_EQUAL)) return ">>>=";
+    if (match(TokenType::SHIFT_RIGHT_UNSIGNED)) return ">>>";
     if (match(TokenType::SHIFT_RIGHT_EQUAL)) return ">>=";
     if (match(TokenType::SHIFT_RIGHT)) return ">>";
     if (match(TokenType::LESS)) return "<";
@@ -598,6 +627,22 @@ std::vector<Param> Parser::parseOperatorOperands(const std::string& opName) {
     return operands;
 }
 
+/** Whether what follows an operator's signature is its body: `= value`, `scope statement` or a block. */
+bool Parser::isOperatorBodyAhead() {
+    return check(TokenType::L_BRACE) || check(TokenType::EQUAL) || check(TokenType::SCOPE);
+}
+
+/** The body of an operator, wherever it is declared: `= value`, `scope statement` or a block. */
+std::vector<Stmt> Parser::parseOperatorBody(const std::string& opName) {
+    if (match(TokenType::EQUAL)) {
+        skipNewlines();
+        Expr value = parseExpr();
+        consumeNewline();
+        return {make(arena, StmtReturn{.value = value, .line = value.line(), .column = value.column()})};
+    }
+    return parseMemberBody("operator", "oper" + opName + " &.(…) { … }");
+}
+
 /** Operators the compiler looks up by their bare member name. */
 bool Parser::isBareLookupOperator(const std::string& opName) {
     return opName == "index" || opName == "indexSet" || opName == "slice";
@@ -639,7 +684,7 @@ TopLevel Parser::parseFreeOperator(const std::vector<Annotation>& annotations, c
     }
     // `inline if cond { inline "?! E" }` - a fragment spliced into the signature.
     TypeAnnotation operRet = ret;
-    if (std::optional<std::vector<Token>> fragment = parseSignatureFragment()) {
+    if (std::optional<SignatureFragment> fragment = parseSignatureFragment()) {
         operRet = applySignatureFragment(operRet, *fragment, start);
     }
     // An operator may carry its own constraint.
@@ -649,8 +694,10 @@ TopLevel Parser::parseFreeOperator(const std::vector<Annotation>& annotations, c
     std::string memberName = operatorMemberName(opName) +
                              (isBareLookupOperator(opName) ? std::string()
                                                            : operatorOverloadSuffix(opName, recv.modifier, operands));
+    // The body may start on the line below the signature. A bridge has none, so what is below it is the next declaration.
+    if (!isBridge) skipNewlines();
     // A declaration with no body is provided by the backend, and says so.
-    if (!check(TokenType::L_BRACE)) {
+    if (!isOperatorBodyAhead()) {
         if (!isBridge) {
             fail("operator '" + opName + "' has no body, so it is compiler-provided - declare it 'bridge oper" + opName +
                  "' at line " + str(start.line));
@@ -678,12 +725,12 @@ TopLevel Parser::parseFreeOperator(const std::vector<Annotation>& annotations, c
         impl.isBridge = true;
         return makeImpl(impl);
     }
-    consume(TokenType::L_BRACE, "Expected '{' after operator declaration");
-    skipNewlines();
-    std::vector<Stmt> body = parseBlock();
-    consume(TokenType::R_BRACE, "Expected '}' after operator body");
+    std::vector<std::string> savedFailSets = currentFailSets;
+    currentFailSets = fragmentFailSets;
+    if (TypeRefFailable* failable = as<TypeRefFailable>(operRet.ref)) currentFailSets = failable->errSets;
+    std::vector<Stmt> body = parseOperatorBody(opName);
+    currentFailSets = savedFailSets;
     fragmentFailSets.clear();
-    consumeNewline();
     FuncDecl method;
     method.name = memberName;
     method.params = operands;
@@ -723,9 +770,9 @@ bool Parser::isSpecStaticImplAhead() {
             TokenType t = tokens[(size_t)afterName].type;
             if (t == TokenType::LESS) {
                 generics++;
-            } else if (t == TokenType::GREATER) {
-                generics--;
-                if (generics == 0) {
+            } else if (closingLevels(t) > 0) {
+                generics -= closingLevels(t);
+                if (generics <= 0) {
                     afterName++;
                     break;
                 }
@@ -742,8 +789,8 @@ bool Parser::isSpecStaticImplAhead() {
         TokenType t = tokens[(size_t)i].type;
         if (t == TokenType::L_BRACKET || t == TokenType::LESS) {
             depth++;
-        } else if (t == TokenType::R_BRACKET || t == TokenType::GREATER) {
-            depth--;
+        } else if (t == TokenType::R_BRACKET || closingLevels(t) > 0) {
+            depth -= std::max(closingLevels(t), 1);
         } else if (t == TokenType::DOUBLE_COLON) {
             if (depth == 0) return typeIs(i + 1, TokenType::L_BRACE);
         } else if (t == TokenType::L_BRACE || t == TokenType::NEWLINE || t == TokenType::EOF_) {
@@ -779,9 +826,9 @@ bool Parser::isStaticImplAhead() {
             while (i < (int32_t)tokens.size()) {
                 TokenType t = tokens[(size_t)i].type;
                 if (t == TokenType::LESS) depth++;
-                if (t == TokenType::GREATER) {
-                    depth--;
-                    if (depth == 0) {
+                if (closingLevels(t) > 0) {
+                    depth -= closingLevels(t);
+                    if (depth <= 0) {
                         i++;
                         break;
                     }
@@ -894,12 +941,9 @@ bool Parser::exposeStartsAnotherForm() {
 // Token helpers
 // ---------------------------------------------------------------------------
 
-/**
- * Parses an expression from a raw source string (used to parse the embedded
- * expressions of an interpolated string).
- */
-Expr Parser::parseSubExpr(const std::string& source) {
-    std::vector<Token> subTokens = Lexer(source).tokenize();
+/** Parses the expression embedded in an interpolated string, where it stands in the file. */
+Expr Parser::parseSubExpr(const StringPart& part) {
+    std::vector<Token> subTokens = Lexer(part.text, part.line, part.column).tokenize();
     Parser sub(arena, std::move(subTokens));
     return sub.parseExpr();
 }
@@ -957,7 +1001,13 @@ void Parser::skipNewlines() {
     while (check(TokenType::NEWLINE)) current++;
 }
 
+/** A `>` that `>>` or `>>>` still holds belongs to an enclosing type; where none is open, it is one too many. */
+void Parser::refuseExtraClosers() {
+    if (pendingGreater > 0) fail("Unexpected '>' after the type arguments: they are closed already, at line " + str(peek().line));
+}
+
 void Parser::consumeNewline() {
+    refuseExtraClosers();
     if (check(TokenType::NEWLINE)) current++;
 }
 

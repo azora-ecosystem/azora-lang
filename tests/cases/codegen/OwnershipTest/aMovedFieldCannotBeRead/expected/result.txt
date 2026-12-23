@@ -1,9 +1,0 @@
-failure
-errors:
-- line 11: use of taken value 'a.db' - its ownership transferred at line 10; use 'a.db.clone()' instead when both owners need a value
-diagnostics:
-- AZ-OWN-0002 ERROR OWNERSHIP memory-main:338-368 "used here after transfer"
-  'a.db' is unavailable after ownership was transferred
-  related memory-main:332-336 ownership was transferred here
-  suggestion use 'lend' when the callee returns ownership
-  suggestion clone explicitly when two independent values are intended

@@ -1,0 +1,100 @@
+module main
+
+import std.io
+import std.reflection
+
+// Packs whose fields, operators and statics compile-time loops write: each operator makes a value of its own, and
+// the ones an expression only passes through are gone when it ends.
+
+pack Lanes<T, N: Int> where T is Number && N in 2..4 {
+    var x: T = 0
+    var y: T = 0
+    var z: T = 0 where N >= 3
+    var w: T = 0 where N >= 4
+}
+
+impl Lanes<T, N> {
+    ctor .(all: T)
+    scope inline for f in reflect<Self>.fields then self.${f.name} = all
+
+    inline for [name, x, y] in [["right", "up"], [1, 0], [0, 1]] {
+        prop $name: Self where N == 2 = .(x, y)
+    }
+
+    inline for op in ["+", "-", "*"] {
+        inline fin assignOp = "${op}="
+
+        oper$op &.(rhs: Self&): Self = .(inline for f in reflect<Self>.fields then self.${f.name} $op rhs.${f.name})
+        oper$op &.(rhs: T): Self = .(inline for f in reflect<Self>.fields then self.${f.name} $op rhs)
+
+        oper$assignOp !.(rhs: Self&)
+        scope inline for f in reflect<Self>.fields then self.${f.name} $assignOp rhs.${f.name}
+    }
+
+    oper- &.(): Self = .(inline for f in reflect<Self>.fields then -self.${f.name})
+
+    prop &.sum: T {
+        var total: T = 0
+        inline for f in reflect<Self>.fields then total += self.${f.name}
+        return total
+    }
+}
+
+inline for op in ["+", "*"] {
+    inline for Ty in [Int, Float, Double] {
+        oper$op<N: Int> Ty&.(rhs: Lanes<Ty, N>&): Lanes<Ty, N>
+        where N in 2..4 = .(inline for f in reflect<Lanes<Ty, N>>.fields then self $op rhs.${f.name})
+    }
+}
+
+pack Grid<T, R: Int, C: Int> where T is Number && R in 2..3 && C in 2..3 {
+    inline for r in 0..<R then inline for c in 0..<C then var m$r$c: T = 0
+}
+
+impl Grid<T, R, C> {
+    prop identity: Self where R == C =
+        .(inline for r in 0..<R then inline for c in 0..<C then m$r$c: if r == c then 1 as T else 0 as T)
+
+    prop &.transposed: Grid<T, C, R> =
+        .(inline for r in 0..<R then inline for c in 0..<C then m$c$r: self.m$r$c)
+
+    oper*<K: Int> &.(rhs: Grid<T, C, K>&): Grid<T, R, K> where K in 2..3 {
+        var product: Grid<T, R, K> = .()
+        inline for r in 0..<R {
+            inline for k in 0..<K {
+                var sum: T = 0
+                inline for i in 0..<C then sum += self.m$r$i * rhs.m$i$k
+                product.m$r$k = sum
+            }
+        }
+        return product
+    }
+}
+
+func step(at: Lanes<Double, 3>&, speed: Lanes<Double, 3>&, seconds: Double): Lanes<Double, 3> {
+    fin moved = at + speed * seconds
+    if moved.y < 0 then return .(moved.x, 0, moved.z)
+    return moved
+}
+
+func main() {
+    var at: Lanes<Double, 3> = .(0, 1, 0)
+    fin speed: Lanes<Double, 3> = .(1, -0.25, 0.5)
+    for i: Int in 0..<1000 then at = step(at, speed, 0.5)
+    at += speed * 2 - speed
+    println("${at.x} ${at.y} ${at.z} ${(at - speed).sum} ${(-at).x}")
+
+    fin a: Lanes<Int, 4> = .(
+        1
+        -2
+        +3
+        4
+    )
+    println("${a.sum} ${(10 + a).sum} ${(2 * a * a).sum} ${Lanes<Int, 4>(7).w}")
+    println("${Lanes<Int, 2>::right.x} ${Lanes<Float, 2>::up.y}")
+
+    fin left: Grid<Int, 2, 3> = .(1, 2, 3, 4, 5, 6)
+    fin square = left * left.transposed
+    fin same = square * Grid<Int, 2, 2>::identity
+    println("${square.m00} ${square.m01} ${square.m10} ${square.m11} ${same.m11}")
+}

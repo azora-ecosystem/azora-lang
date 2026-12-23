@@ -1,6 +1,0 @@
-failure
-errors:
-- line 7: 'Cell' has 1 fields, got 2 arguments
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:231-235
-  'Cell' has 1 fields, got 2 arguments

@@ -1,0 +1,28 @@
+module sample
+import std.io
+
+pack Walk { var at: Int = 0
+    var top: Int = 3 }
+impl Walk {
+    func make(top: Int): Walk {
+        println("made")
+        return Walk(0, top) }
+    func !.more(): Bool = self.at < self.top
+    func !.each(body: inline (Int) -> Unit) {
+        self.at = 0
+        while self.more() {
+            fin x = self.at
+            self.at++
+            body(x)
+        }
+    }
+}
+func main() {
+    var n = 0
+    Walk::make(3).each { x -> 
+        n++
+        if n < 6 then println("row ${x}") 
+        if n > 20 then panic "endless"
+    }
+    println("done ${n}")
+}

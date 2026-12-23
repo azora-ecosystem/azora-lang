@@ -1,6 +1,0 @@
-failure
-errors:
-- line 3: cannot print a 'T' - 'T' is not bounded by 'Display'; write 'where T: Display'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:37-38
-  cannot print a 'T' - 'T' is not bounded by 'Display'; write 'where T: Display'

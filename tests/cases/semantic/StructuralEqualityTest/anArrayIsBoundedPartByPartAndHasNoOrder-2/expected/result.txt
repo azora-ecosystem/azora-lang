@@ -1,6 +1,0 @@
-failure
-errors:
-- line 3: 'TreeSet<Array<Int>>' does not satisfy its 'where' clause: 'T is Order': Array<Int> does not implement Order
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:39-44
-  'TreeSet<Array<Int>>' does not satisfy its 'where' clause: 'T is Order': Array<Int> does not implement Order

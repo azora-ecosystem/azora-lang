@@ -1,4 +1,0 @@
-digest ast 8f9fc3c186d16dee2537bb3c2e97d9c90c0ea8cabfef3932b29f8349488e9a25
-digest analyzed 8f9fc3c186d16dee2537bb3c2e97d9c90c0ea8cabfef3932b29f8349488e9a25
-semantic:
-- line 1: if condition must be Bool, got Int

@@ -1,1 +1,0 @@
-(Failure IllegalStateException "a 'prop' only observes, so 'reversed' takes '[self&]' rather than '[self]' at line 1: declare a 'func' for one that consumes its receiver")

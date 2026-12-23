@@ -1,6 +1,0 @@
-failure
-errors:
-- line 3: a 'Set' literal does not satisfy its constructor's 'where' clause: 'T is Equal': Double does not implement Equal
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:50-53
-  a 'Set' literal does not satisfy its constructor's 'where' clause: 'T is Equal': Double does not implement Equal

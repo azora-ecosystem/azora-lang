@@ -96,6 +96,7 @@ IrType TypeResolver::resolveCall(ExprCall& expr) {
         errors.push_back("line " + str(expr.line) + ": reflect is compile-time-only and must be followed by .hasAnnot<D> or .annotMeta<D>");
         return IrType{};
     }
+    if (parameterQuery(&expr, "__hasAnnot")) return IrTypes::boolean();
     if (expr.callee == "__hasAnnot" || expr.callee == "__annotMeta") {
         errors.push_back("line " + str(expr.line) + ": '" + (expr.callee == "__hasAnnot" ? "hasAnnot" : "annotMeta") +
                          "' is a compile-time-only property and must be used inside inline code");
@@ -404,6 +405,12 @@ IrType TypeResolver::resolveConstruction(ExprCall& expr, const StructType& struc
     for (size_t i = 0; i < structType.typeParams.size() && i < expr.typeArgs.size(); i++) {
         if (!isHole(expr.typeArgs[i])) bindings.set(structType.typeParams[i], {expr.typeArgs[i]});
     }
+    // With every type argument stated, what a field expects is known before its value is.
+    IrTypeNamed statedPack{structType.name};
+    for (const TypeRef& stated : expr.typeArgs) {
+        if (isHole(stated)) break;
+        statedPack.args.push_back(IrTypes::resolve(arena, stated));
+    }
     std::vector<IrType> argTypes(effectiveArgs.size());
     std::vector<CallBorrow> borrows;
     std::vector<ActiveBorrow> borrowedBefore = pendingBorrows;
@@ -430,7 +437,7 @@ IrType TypeResolver::resolveConstruction(ExprCall& expr, const StructType& struc
             Finally pop{[&] { table.popScope(); }};
             argType = resolveContextualArgument(argument, fieldType);
         } else {
-            argType = resolveContextualArgument(argument, fieldType);
+            argType = resolveContextualArgument(argument, fieldTypeIn(structType, statedPack, fields[i]));
         }
         if (!argType) return IrType{};
         argTypes[i] = argType;
@@ -603,6 +610,16 @@ IrType TypeResolver::resolveFunctionCall(ExprCall& expr) {
         errors.push_back("line " + str(expr.line) + ": call to unsafe '" + expr.callee + "' requires an unsafe block or unsafe function");
         return IrType{};
     }
+    // One whose body is a value was put in place of the call before anything is typed; one that takes a block is after.
+    bool takesBlock = std::any_of(func->params.begin(), func->params.end(), [](const auto& p) {
+        const IrTypeFunction* callable = irAs<IrTypeFunction>(p.second);
+        return callable && callable->isInline;
+    });
+    if (func->isInline && !func->isBridge && !func->typeParams.empty() && !takesBlock && !inInlineFunction) {
+        errors.push_back("line " + str(expr.line) + ": '" + sourceSymbol(expr.callee) + "' is inline and has a type parameter, so where its value " +
+                         "is used, its body has to be that value; take 'inline' off it, or move what else it does to a function it calls");
+        return IrType{};
+    }
     bool printCall = func->isBridge && !func->isForeign &&
                      (symbolDenotes(expr.callee, Intrinsics::PRINTLN) || symbolDenotes(expr.callee, Intrinsics::PRINT));
     if (!requireReactiveCaller(*func, expr.line)) return IrType{};
@@ -736,6 +753,9 @@ IrType TypeResolver::resolveFunctionCall(ExprCall& expr) {
         IrType paramType = written;
         if (statedDecl && i < statedDecl->params.size()) {
             paramType = IrTypes::resolve(arena, withStatedTypeArgs(statedDecl->params[i].type, stated));
+        } else if (isGeneric && i > 0 && takesItsTypeFromContext(arg)) {
+            // `put(store, .(1, 2))` - the arguments before this one already say what `T` is.
+            if (TypeRef known = parameterTypeAfter(*func, declaredFunction(expr.callee), i, argTypes)) paramType = IrTypes::resolve(arena, known);
         }
         IrType argType;
         if (const ExprSpread* spread = as<ExprSpread>(arg)) {
@@ -746,6 +766,7 @@ IrType TypeResolver::resolveFunctionCall(ExprCall& expr) {
         } else {
             argType = resolveContextualArgument(arg, paramType);
             if (!argType) return IrType{};
+            recordInlineTarget(arg, paramType, "", expr.callee, func->name);
         }
         argTypes.push_back(argType);
         if (printCall) {
@@ -895,6 +916,7 @@ std::optional<IrType> TypeResolver::resolveGenericCall(ExprCall& expr, const Fun
         if (!single) allBound = false;
         inferredArgs.push_back(single);
     }
+    if (!funcDecl.variadicParam && allBound) rememberGenericCall(expr, funcDecl, inferredArgs);
     if (expr.typeArgs.empty() && !funcDecl.variadicParam && allBound) {
         expr.inferredTypeArgs = std::move(inferredArgs);
     } else {
@@ -932,6 +954,40 @@ std::optional<IrType> TypeResolver::resolveGenericCall(ExprCall& expr, const Fun
  * `42` as a `Long`. A literal states no width of its own, so the place the result lands in does. Only a
  * numeric binding is taken (a nullable one for its inner type), and never one a written argument states.
  */
+/** Whether [arg] leaves its type to its place: `.(1, 2)`, `.Red`, a choice or list of such, or a block, for its parameters'. */
+bool TypeResolver::takesItsTypeFromContext(const Expr& arg) {
+    switch (arg.kind()) {
+        case ExprKind::InferredMember:
+        case ExprKind::Lambda:
+            return true;
+        case ExprKind::Grouping: return takesItsTypeFromContext(cast<ExprGrouping>(arg).expr);
+        case ExprKind::IfExpr: return takesItsTypeFromContext(cast<ExprIfExpr>(arg).thenExpr) || takesItsTypeFromContext(cast<ExprIfExpr>(arg).elseExpr);
+        case ExprKind::ArrayLiteral: {
+            const std::vector<Expr>& elements = cast<ExprArrayLiteral>(arg).elements;
+            return !elements.empty() && takesItsTypeFromContext(elements.front());
+        }
+        default: return false;
+    }
+}
+
+/**
+ * The type of parameter [index] of the generic [func], declared as [decl], once the [earlier]
+ * arguments have said what each of its type parameters is; none while one of them is still open.
+ */
+TypeRef TypeResolver::parameterTypeAfter(const FunctionSymbol& func, const FuncDecl* decl, size_t index, const std::vector<IrType>& earlier) {
+    if (!decl || index >= decl->params.size() || decl->params[index].variadic) return TypeRef{};
+    OrderedSet<std::string> params;
+    for (const std::string& name : func.typeParams) params.add(name);
+    Bindings found;
+    for (size_t i = 0; i < index && i < earlier.size(); i++) unifyTypeArguments(decl->params[i].type, earlier[i], params, found);
+    OrderedMap<std::string, TypeRef> bound;
+    for (const std::string& name : func.typeParams) {
+        if (TypeRef ref = singleOrNull(found.get(name))) bound.set(name, ref);
+    }
+    if (mentionsUnbound(decl->params[index].type, params, found)) return TypeRef{};
+    return withStatedTypeArgs(decl->params[index].type, bound);
+}
+
 OrderedMap<std::string, TypeRef> TypeResolver::literalBindingsFromResult(const ExprCall& expr, const FunctionSymbol& func, const FuncDecl& decl,
                                                                          const std::vector<Expr>& args) {
     OrderedMap<std::string, TypeRef> bound;

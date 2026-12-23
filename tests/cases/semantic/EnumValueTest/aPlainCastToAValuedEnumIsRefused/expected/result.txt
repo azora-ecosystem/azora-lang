@@ -1,6 +1,0 @@
-failure
-errors:
-- line 5: 'Int' cannot be cast to 'Key' with 'as' - a value may name no case; write 'as? Key', which is 'Key?'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:42-45
-  'Int' cannot be cast to 'Key' with 'as' - a value may name no case; write 'as? Key', which is 'Key?'

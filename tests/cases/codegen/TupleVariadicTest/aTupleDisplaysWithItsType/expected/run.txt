@@ -1,5 +1,0 @@
-====== ir
-=== output
-Tuple<String, String>("Hello from Azora!", ":)")
-
-

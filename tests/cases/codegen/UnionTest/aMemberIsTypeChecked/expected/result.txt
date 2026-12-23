@@ -1,6 +1,0 @@
-failure
-errors:
-- line 7: member 'b' of union 'Value': expected Bool, got Int
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:125-126
-  member 'b' of union 'Value': expected Bool, got Int

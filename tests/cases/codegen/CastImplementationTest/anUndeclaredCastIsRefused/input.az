@@ -1,0 +1,15 @@
+module sample
+
+import std.io
+
+pack A {
+    var x: Int = 0
+}
+
+pack B {
+    var x: Int = 0
+}
+
+func main() {
+    println((A(4) as B).x)
+}

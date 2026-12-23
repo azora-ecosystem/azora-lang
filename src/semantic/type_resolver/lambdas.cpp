@@ -234,7 +234,9 @@ IrType TypeResolver::resolveLambda(const ExprLambda& expr) {
         (expectedFunction->kind == CallableKind::REACT || expectedFunction->kind == CallableKind::REACT_TASK)) {
         contextualKind = CallableKind::REACT;
     }
-    reactiveContext = contextualKind == CallableKind::REACT || contextualKind == CallableKind::REACT_TASK;
+    // A block given to an `inline` callable runs where it is written, as a loop's body does: reactive where that is.
+    bool inPlace = savedReactive && expectedFunction && expectedFunction->isInline;
+    reactiveContext = inPlace || contextualKind == CallableKind::REACT || contextualKind == CallableKind::REACT_TASK;
     bool unitResult = expectedFunction && irEquals(expectedFunction->ret, IrTypes::unit());
     std::vector<Stmt> resolvedBody;
     if (unitResult) {
@@ -249,7 +251,12 @@ IrType TypeResolver::resolveLambda(const ExprLambda& expr) {
     } else {
         resolvedBody = expr.body;
     }
+    openLambdas.push_back(OpenLambda{expr.site, expectedFunction && expectedFunction->isInline, 0, {}});
+    // What the lambda returns from is itself, and the loops around it are not its own.
+    bool endsBefore = std::exchange(pathEnds, false);
     unnarrowed([&] { resolveBody(resolvedBody, IrTypes::unit()); });
+    pathEnds = endsBefore;
+    openLambdas.pop_back();
     reactiveContext = savedReactive;
     LambdaFrame frame = std::move(lambdaFrames.back());
     lambdaFrames.pop_back();

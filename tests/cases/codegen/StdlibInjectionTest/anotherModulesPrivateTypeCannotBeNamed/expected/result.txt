@@ -1,6 +1,0 @@
-failure
-errors:
-- '_Internal' is private to module 'lib.lib' - a leading underscore keeps the declaration inside its owning module
-diagnostics:
-- AZ-CMP-9000 ERROR MODULE_LOADING memory-main:0-9
-  '_Internal' is private to module 'lib.lib' - a leading underscore keeps the declaration inside its owning module

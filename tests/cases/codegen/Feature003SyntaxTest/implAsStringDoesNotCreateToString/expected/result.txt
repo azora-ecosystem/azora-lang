@@ -1,6 +1,0 @@
-failure
-errors:
-- line 12: no member 'toString' on pack Label
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:215-223
-  no member 'toString' on pack Label

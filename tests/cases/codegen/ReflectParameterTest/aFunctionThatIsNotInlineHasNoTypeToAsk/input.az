@@ -1,0 +1,10 @@
+module sample
+
+import std.io
+
+annot @Relation for .Pack { fin exclusive: Bool = true }
+@Relation pack Wire
+
+func<R> exclusiveOf(): Bool = reflect<R>.annotMeta<Relation>.exclusive
+
+func main() { println(exclusiveOf<Wire>()) }

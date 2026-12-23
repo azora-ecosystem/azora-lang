@@ -1,1 +1,0 @@
-(Failure IllegalStateException "A function may have one 'out' contract at line 3 - put every postcondition in the same clause")

@@ -1,6 +1,0 @@
-failure
-errors:
-- a property cannot bound its own type parameter: no use writes a property's type argument, so nothing checks the bound; remove it from the 'where' clause at line 9
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:261-266
-  a property cannot bound its own type parameter: no use writes a property's type argument, so nothing checks the bound; remove it from the 'where' clause at line 9

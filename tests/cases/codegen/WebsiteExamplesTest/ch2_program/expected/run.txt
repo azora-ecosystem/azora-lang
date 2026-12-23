@@ -1,6 +1,0 @@
-====== ir
-=== output
-Hello, Azora!
-version 1.0.0
-
-

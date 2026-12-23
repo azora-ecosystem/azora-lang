@@ -1,9 +1,0 @@
-Program
-    FuncDecl(name=f, returnType=inferred)
-        body:
-            VarDecl(name=p, type=Explicit(ref=Int*))
-                init:
-                    Binary(op=STAR)
-                        Alloc
-                            InferredMember .
-                        IntLiteral(4)

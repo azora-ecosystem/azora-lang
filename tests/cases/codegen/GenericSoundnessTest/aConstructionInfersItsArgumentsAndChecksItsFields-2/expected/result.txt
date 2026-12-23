@@ -1,9 +1,0 @@
-failure
-errors:
-- line 11: field 'value' of 'Box': expected Int, got String
-- line 12: type mismatch in 'r': declared Pair<Int, Int> but initializer is Pair<Int, String>
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:176-181
-  field 'value' of 'Box': expected Int, got String
-- AZ-TYP-0001 ERROR TYPES memory-main:210-211
-  expected Pair<Int, Int>, found Pair<Int, String>

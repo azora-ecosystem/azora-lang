@@ -1,1 +1,0 @@
-(Failure IllegalStateException "Expected 'prop', 'func', 'async prop', 'async func', 'oper', 'ctor', 'dtor', 'fin', 'var', 'val', 'let', or 'bridge' in impl block at line 2")

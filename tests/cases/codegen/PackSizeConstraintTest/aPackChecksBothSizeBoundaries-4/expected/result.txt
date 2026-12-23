@@ -1,6 +1,0 @@
-failure
-errors:
-- variadic pack 'Pair' does not satisfy its 'where' clause: 'Types.size == 2': 3 vs 2
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:5-9
-  variadic pack 'Pair' does not satisfy its 'where' clause: 'Types.size == 2': 3 vs 2

@@ -420,6 +420,7 @@ std::optional<std::string> symbol(TokenType op) {
         case TokenType::COLON: return ":";
         case TokenType::SHIFT_LEFT: return "<<";
         case TokenType::SHIFT_RIGHT: return ">>";
+        case TokenType::SHIFT_RIGHT_UNSIGNED: return ">>>";
         case TokenType::AMP: return "&";
         case TokenType::PIPE: return "|";
         case TokenType::CARET: return "^";

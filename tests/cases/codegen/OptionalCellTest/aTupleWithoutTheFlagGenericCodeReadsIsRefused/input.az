@@ -1,0 +1,14 @@
+import std.io::println
+
+pack Box { var n: Int = 0 }
+
+func<T> second(pair: (T?, Int)): Int = pair.1
+
+func boxed(n: Int): (Box?, Int) {
+    fin box: Box? = Box(n)
+    return (take box, n)
+}
+
+func main() {
+    println(second<Box>(boxed(3)))
+}

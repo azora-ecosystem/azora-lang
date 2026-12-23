@@ -1,9 +1,0 @@
-====== ir
-=== output
-Grace
-Ada
-Zed
-Amy
-4.0
-
-

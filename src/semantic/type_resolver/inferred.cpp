@@ -260,6 +260,15 @@ IrType TypeResolver::resolveInferredMember(const ExprInferredMember& expr, const
                          "' belongs to here - nothing states the type at this position, so write it: 'Type." + expr.name + "'");
         return IrType{};
     }
+    // `.name` is a case of the expected type; what a pack has are statics, which are written `::name`.
+    if (!expr.name.empty() && table.lookupStruct(*owner)) {
+        bool called = expr.ctorArgs.has_value();
+        if (called ? inferredStatic(*owner, expr.name).has_value() : table.inferredStaticValue(*owner, expr.name).has_value()) {
+            errors.push_back("line " + str(expr.line) + ": '" + substringAfterLast(*owner, "__") + "' has no case '" + expr.name +
+                             "', but a static member of that name: write '::" + expr.name + (called ? "(…)'" : "'"));
+            return IrType{};
+        }
+    }
     table.defineInferredMember(expr, *owner);
     if (!expr.name.empty()) table.stability.inferred(*owner, expr.name, expr.line, expr.column);
     if (expr.ctorArgs) {
@@ -331,6 +340,17 @@ IrType TypeResolver::substituteFieldType(const StructType& structType, const std
                                          const IrType& declared) {
     const StructField* field = structType.field(fieldName);
     return field ? instantiateField(arena, structType, referring, *field) : declared;
+}
+
+/**
+ * What [field] of a value of [owner] holds, [owner] being an instance of
+ * [structType]: its declared type where generic code around it knows the
+ * arguments only as type parameters.
+ */
+IrType TypeResolver::fieldTypeIn(const StructType& structType, const IrTypeNamed& owner, const StructField& field) {
+    if (owner.args.size() != structType.typeParams.size() || owner.args.empty()) return field.type;
+    IrType instantiated = instantiateField(arena, structType, owner, field);
+    return instantiated && !namesTypeParameter(instantiated) ? instantiated : field.type;
 }
 
 bool TypeResolver::canAccessMember(const std::string& ownerType, const std::string& name, const Visibility& visibility) {
@@ -565,6 +585,13 @@ IrType TypeResolver::resolveContextualArgument(const Expr& argument, const IrTyp
     // The body has expanded a capture default to the bindings it selected, so escaping is checked here.
     if (callable && callable->isEscaping) checkEscapingValue(argument, "is passed to an escaping parameter");
     return resolved;
+}
+
+void TypeResolver::recordInlineTarget(const Expr& argument, const IrType& expected, const std::string& owner, const std::string& name,
+                                      const std::string& function) {
+    const ExprLambda* block = as<ExprLambda>(argument);
+    const IrTypeFunction* callable = irAs<IrTypeFunction>(expected);
+    if (block && callable && callable->isInline) table.defineInlineTarget(*block, owner, name, function);
 }
 
 bool TypeResolver::isUnboundTypeParam(const IrType& type) {

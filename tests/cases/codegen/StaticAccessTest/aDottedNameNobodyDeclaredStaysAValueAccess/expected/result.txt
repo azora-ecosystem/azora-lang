@@ -1,7 +1,0 @@
-failure
-errors:
-- line 2: undefined value 'nowhere'
-diagnostics:
-- AZ-SYM-0001 ERROR SYMBOLS memory-main:26-33 "not found here"
-  undefined value 'nowhere'
-  symbol nowhere VALUE provider -

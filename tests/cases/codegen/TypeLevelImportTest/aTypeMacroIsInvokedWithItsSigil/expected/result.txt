@@ -1,6 +1,0 @@
-failure
-errors:
-- a type macro is invoked with '@': write '@rows …' instead of 'rows …' at line 4
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:44-73
-  a type macro is invoked with '@': write '@rows …' instead of 'rows …' at line 4

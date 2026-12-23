@@ -25,7 +25,8 @@ bool isLiteralArithmeticOp(TokenType op) {
         case TokenType::PIPE:
         case TokenType::CARET:
         case TokenType::SHIFT_LEFT:
-        case TokenType::SHIFT_RIGHT: return true;
+        case TokenType::SHIFT_RIGHT:
+        case TokenType::SHIFT_RIGHT_UNSIGNED: return true;
         default: return false;
     }
 }
@@ -180,6 +181,38 @@ bool TypeResolver::isRealOperand(const Expr& expr) {
     return isUntypedDoubleLiteral(expr) || untypedIntLiteral(expr).has_value() || isRealLiteralArithmetic(expr);
 }
 
+/** Whether [expr], resolved, is real by its literals alone: `0.5`, `1.0 / 3`, `count * 0.5`. */
+bool TypeResolver::isUntypedReal(const Expr& expr) {
+    if (isUntypedDoubleLiteral(expr) || isRealLiteralArithmetic(expr)) return true;
+    switch (expr.kind()) {
+        case ExprKind::Grouping: return isUntypedReal(cast<ExprGrouping>(expr).expr);
+        case ExprKind::Unary: {
+            const ExprUnary& unary = cast<ExprUnary>(expr);
+            return (unary.op == TokenType::MINUS || unary.op == TokenType::PLUS) && isUntypedReal(unary.operand);
+        }
+        // `if first then 0 else count * 0.5` is real, and either answer is read at what the place asks for.
+        case ExprKind::IfExpr: {
+            const ExprIfExpr& choice = cast<ExprIfExpr>(expr);
+            bool first = isUntypedReal(choice.thenExpr), second = isUntypedReal(choice.elseExpr);
+            return (first || second) && (first || isUntypedIntLiteral(choice.thenExpr)) && (second || isUntypedIntLiteral(choice.elseExpr));
+        }
+        case ExprKind::Binary: return realOverWholes.count(nodeId(expr)) > 0;
+        default: return false;
+    }
+}
+
+/** Remembers that the arithmetic [whole], on operands of types [left] and [right], states no width of its own. */
+void TypeResolver::noteRealOverWholes(const Expr& whole, const IrType& left, const IrType& right) {
+    const ExprBinary& binary = cast<ExprBinary>(whole);
+    if (!isRealArithmeticOp(binary.op)) return;
+    bool realLeft = isUntypedReal(binary.left);
+    bool realRight = isUntypedReal(binary.right);
+    if (!realLeft && !realRight) return;
+    // `(7 / 2) * 1.0` stays what it says, a whole division: only a whole number that is not itself a sum of literals.
+    if ((!realLeft && isLiteralArithmetic(binary.left)) || (!realRight && isLiteralArithmetic(binary.right))) return;
+    if ((realLeft || IrTypes::isInteger(left)) && (realRight || IrTypes::isInteger(right))) realOverWholes.insert(nodeId(whole));
+}
+
 bool TypeResolver::isLiteralValue(const Expr& expr) { return isLiteralOperand(expr) || isRealOperand(expr); }
 
 /** Whether [expr] calls a generic function whose arguments, all literals, are all that would bind its type parameters. */
@@ -196,7 +229,7 @@ bool TypeResolver::isLiteralBoundCall(const Expr& expr) {
 
 /** Whether [expr] states no width of its own: a literal, a conditional of literals, or arithmetic on literals alone. */
 bool TypeResolver::isUntypedLiteral(const Expr& expr) {
-    return isUntypedIntLiteral(expr) || isUntypedDoubleLiteral(expr) || isLiteralArithmetic(expr) || isRealLiteralArithmetic(expr);
+    return isUntypedIntLiteral(expr) || isLiteralArithmetic(expr) || isUntypedReal(expr);
 }
 
 std::vector<Expr> TypeResolver::literalLeaves(const Expr& expr) {
@@ -208,6 +241,8 @@ std::vector<Expr> TypeResolver::literalLeaves(const Expr& expr) {
 }
 
 void TypeResolver::seedLiteralWidth(const Expr& expr, const IrType& width) {
+    // What lands in a `Long?` is computed as the `Long` it holds.
+    if (const IrTypeNullable* optional = irAs<IrTypeNullable>(width)) return seedLiteralWidth(expr, optional->inner);
     bool integer = IrTypes::isInteger(width) && isLiteralArithmetic(expr);
     if (!integer && !(IrTypes::isFloat(width) && isRealLiteralArithmetic(expr))) return;
     if (const ExprGrouping* grouping = as<ExprGrouping>(expr)) {

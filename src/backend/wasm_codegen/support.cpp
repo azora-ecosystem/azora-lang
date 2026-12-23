@@ -505,11 +505,7 @@ bool WasmCodegen::hasFunctionResult(const IrType& type) { return !irIs<IrTypeUni
 
 /** What a nullable holds when it holds something; `T??` is `T?`. */
 // static
-IrType WasmCodegen::nullableInner(const IrTypeNullable& type) {
-    IrType inner = type.inner;
-    while (const IrTypeNullable* nested = irAs<IrTypeNullable>(inner)) inner = nested->inner;
-    return inner;
-}
+IrType WasmCodegen::nullableInner(const IrTypeNullable& type) { return IrTypes::optionalInner(type); }
 
 /** True for a nullable that carries a presence flag beside its value's bits. */
 // static
@@ -520,21 +516,7 @@ bool WasmCodegen::isFlagged(const IrType& type) {
 
 /** True when no present value of [type] is address 0. */
 // static
-bool WasmCodegen::hasNullNiche(const IrType& type) {
-    switch (type.kind()) {
-    case IrTypeKind::String:
-    case IrTypeKind::Array:
-    case IrTypeKind::Map:
-    case IrTypeKind::Set:
-    case IrTypeKind::Tuple:
-    case IrTypeKind::Function:
-    case IrTypeKind::Task:
-    case IrTypeKind::Variant:
-    case IrTypeKind::Pointer:
-    case IrTypeKind::Named: return true;
-    default: return false;
-    }
-}
+bool WasmCodegen::hasNullNiche(const IrType& type) { return IrTypes::hasNullNiche(type); }
 
 /** True when a value of [type] can be null: a nullable, an erased value or an address. */
 // static
@@ -614,6 +596,10 @@ std::string WasmCodegen::asArgument(const std::string& callee, int32_t index, co
  * miscompiled.
  */
 void WasmCodegen::checkSharedElements(const IrType& from, const IrType& to) {
+    if (!lengthOnlyArgument && !IrTypes::sameTupleSlots(from, to)) {
+        fail("WebAssembly cannot share " + shown(from) + " as " + shown(to) + " yet: one keeps a flag beside an optional part " +
+             "where the other has none; generic code is not specialized for " + shown(from) + " (GENERICS_DIP §21.2)");
+    }
     const IrTypeArray* fromArray = irAs<IrTypeArray>(from);
     const IrTypeArray* toArray = irAs<IrTypeArray>(to);
     if (fromArray == nullptr || toArray == nullptr || lengthOnlyArgument) return;
@@ -641,6 +627,14 @@ std::optional<std::string> WasmCodegen::coerceNullable(const std::string& value,
         IrType inner = nullableInner(irCast<IrTypeNullable>(to));
         if (fromFlagged) {
             IrType held = nullableInner(irCast<IrTypeNullable>(from));
+            // An erased `T?` whose `T` is itself an optional (`Int?`): what it holds is that optional's cell.
+            if (irIs<IrTypeAny>(held) && IrTypes::optionalInCell(irCast<IrTypeNullable>(to).inner)) return readOptionalCell(heldBits(value), to);
+            if (irIs<IrTypeAny>(inner) && IrTypes::optionalInCell(irCast<IrTypeNullable>(from).inner)) {
+                std::string t = newTemp("v128");
+                std::string optional = "(local.get " + t + ")";
+                return "(block (result v128) (local.set " + t + " " + value + ") (if (result v128) " + presenceOf(optional) + " (then " +
+                       presentNullable(makeOptionalCell(optional, from)) + ") (else " + WASM_ABSENT + ")))";
+            }
             // Erased and concrete code agree on the bits; only a change of
             // number (`Int?` to `Long?`) converts what is held.
             if (irEquals(held, inner) || irIs<IrTypeAny>(held) || irIs<IrTypeAny>(inner)) return value;
@@ -660,18 +654,42 @@ std::optional<std::string> WasmCodegen::coerceNullable(const std::string& value,
                    " (" + scalar + ".const 0)) " + "(then " + present + ") (else " + WASM_ABSENT + ")))";
         }
         if (irIs<IrTypeAny>(from) && value == WASM_NULL) return std::string(WASM_ABSENT);
+        if (irIs<IrTypeAny>(from) && IrTypes::optionalInCell(to)) return readOptionalCell(value, to);
         return presentNullable(erase(coerceWasm(value, from, inner), inner));
     }
     IrType inner = nullableInner(irCast<IrTypeNullable>(from));
     std::string held = unerase(heldBits(value), inner);
     // A null's bits are zero, which is an address-form nullable's null.
     if (const IrTypeNullable* nullable = irAs<IrTypeNullable>(to)) return coerceWasm(held, inner, nullableInner(*nullable));
+    if (irIs<IrTypeAny>(to) && IrTypes::optionalInCell(from)) return makeOptionalCell(value, from);
     if (irIs<IrTypeAny>(to)) {
         fail("WebAssembly cannot pass " + toString(from) +
              " through an erased slot yet: its null needs a flag the eight-byte slot has no room for");
     }
     // Proven present by the checker (a narrowed `x`): what it holds.
     return coerceWasm(held, inner, to);
+}
+
+/** The optional of [type] an erased slot holding [slot] holds: null, or what its cell does. */
+std::string WasmCodegen::readOptionalCell(const std::string& slot, const IrType& type) {
+    return cat({"(call $", optionalCell(type), "read ", slot, ")"});
+}
+
+/** The optional [value] of [type] as an erased slot holds it: 0, or the address of a new cell. */
+std::string WasmCodegen::makeOptionalCell(const std::string& value, const IrType& type) {
+    return cat({"(call $", optionalCell(type), "cell ", value, ")"});
+}
+
+/** What the names of the two runtime functions for the cell of an optional of [type] begin with. */
+std::string WasmCodegen::optionalCell(const IrType& type) {
+    usesAlloc = true;
+    if (!wideOptional(type)) {
+        usesOptionalCell = true;
+        return "__optional_";
+    }
+    usesWide = true;
+    usesWideOptionalCell = true;
+    return "__wide_optional_";
 }
 
 /** The WebAssembly value type a value of [type] is held in. */

@@ -1,0 +1,10 @@
+module sample
+
+import std.io
+import app.web
+import app.near
+
+func main() {
+    println(near(8.0))
+    log("x")
+}

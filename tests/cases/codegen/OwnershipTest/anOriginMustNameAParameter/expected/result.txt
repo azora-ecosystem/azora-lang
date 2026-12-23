@@ -1,9 +1,0 @@
-failure
-errors:
-- line 1: 'first' names borrow origin 'c', which is not one of its borrowed parameters (a, b)
-- line 1: returns a borrow of 'a', but the signature says the result is borrowed from 'c'
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:5-10
-  'first' names borrow origin 'c', which is not one of its borrowed parameters (a, b)
-- AZ-CMP-9000 ERROR BORROWING memory-main:11-12
-  returns a borrow of 'a', but the signature says the result is borrowed from 'c'

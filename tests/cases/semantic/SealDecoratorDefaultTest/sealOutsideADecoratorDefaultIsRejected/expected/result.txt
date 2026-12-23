@@ -1,4 +1,0 @@
-digest ast 9c4690e61c289e5eada183249cd8da767c492e3e3b1daf639d14c57de96476ef
-digest analyzed 9c4690e61c289e5eada183249cd8da767c492e3e3b1daf639d14c57de96476ef
-semantic:
-- line 5: 'seal' marks a decorator field default that an application may not override, so it belongs on a branch of an 'annot' field's default and nowhere else

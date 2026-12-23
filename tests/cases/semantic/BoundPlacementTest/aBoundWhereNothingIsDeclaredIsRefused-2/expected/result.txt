@@ -1,6 +1,0 @@
-failure
-errors:
-- 'impl Conv<…>' bounds a type parameter in the spec's arguments, which declare nothing; the target declares the parameters at line 12
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:399-462
-  'impl Conv<…>' bounds a type parameter in the spec's arguments, which declare nothing; the target declares the parameters at line 12

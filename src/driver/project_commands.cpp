@@ -174,16 +174,17 @@ std::vector<std::string> linkArguments(const BuildPlan& plan) {
     return link;
 }
 
-/** Compiles [file] of [plan] as the entry. */
-CompileResult compileEntry(Arena& arena, const BuildPlan& plan, const std::string& file, bool release) {
+/** Compiles [file] of [plan] as the entry, with its [tests] or without. */
+CompileResult compileEntry(Arena& arena, const BuildPlan& plan, const std::string& file, bool release, bool tests) {
     Compiler compiler(plan.librariesFor(file));
+    compiler.tests = tests;
     return compiler.compile(arena, plan.ownSources.get(file)->source, release);
 }
 
 /** The LLVM text of [file] of [plan] compiled as the entry; none, having said why, when it does not compile for the LLVM target. */
 std::optional<std::string> compileLlvm(const BuildPlan& plan, const std::string& file, bool debug, const std::string& base) {
     Arena arena;
-    CompileResult result = compileEntry(arena, plan, file, !debug);
+    CompileResult result = compileEntry(arena, plan, file, !debug, false);
     std::string shown = Paths::relative(base, file);
     if (!result.success) {
         printError("error: " + shown + " does not compile");
@@ -418,7 +419,7 @@ int test(const std::vector<std::string>& args) {
             if (!hasTestBlock(own.source)) continue;
             std::string shown = Paths::relative(dir, file);
             Arena arena;
-            CompileResult result = compileEntry(arena, plan, file, false);
+            CompileResult result = compileEntry(arena, plan, file, false, true);
             if (!result.success) {
                 broken++;
                 printOut("✗ " + shown + " - compile error");
@@ -429,7 +430,11 @@ int test(const std::vector<std::string>& args) {
             if (native) {
                 std::vector<std::string> names;
                 for (const IrTopLevelTest* test : result.ir->tests()) names.push_back(test->name);
-                outcomes = runTestsNatively(result.llvm, names, linkArguments(plan));
+                if (const std::string* reason = result.backendErrors.get("llvm")) {
+                    for (const std::string& name : names) outcomes.push_back(Outcome{name, false, "cannot run natively: " + *reason});
+                } else {
+                    outcomes = runTestsNatively(result.llvm, names, linkArguments(plan));
+                }
             } else {
                 for (const TestResult& test : interpretTests(*result.ir)) outcomes.push_back(Outcome{test.name, test.passed, test.message});
             }

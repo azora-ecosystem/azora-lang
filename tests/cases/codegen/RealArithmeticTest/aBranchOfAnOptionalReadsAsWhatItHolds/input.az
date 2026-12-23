@@ -1,0 +1,18 @@
+module sample
+
+import std.io
+func whole(n: Int): Long? = if n > 0 then 5 else null
+func big(n: Int): Long? = if n > 1 then 5 else if n > 0 then 3_000_000_000 else null
+func maybe(n: Int): Double? = if n > 0 then 0.1 else null
+func part(n: Int): Double? = if n > 0 then n * 0.1 else null
+func third(): Double? = 1.0 / 3.0
+func taking(limit: Double? = null, n: Int = 2): Double = limit ?? n * 0.1
+func main() {
+    println("${whole(2) ?? 0} ${whole(0) ?? 7} ${big(2) ?? 0} ${big(1) ?? 0} ${big(0) == null}")
+    println("${maybe(2) ?? 0.0} ${maybe(0) ?? 0.7} ${part(3) ?? 0.0} ${third() ?? 0.0}")
+    fin n = 3
+    fin x: Double? = if n > 0 then 0.1 else null
+    var y: Double? = null
+    y = if n > 3 then null else n * 0.1
+    println("${x ?? 0.0} ${y ?? 0.0} ${taking()} ${taking(n * 0.1)} ${taking(if n > 1 then n * 0.7 else null)}")
+}

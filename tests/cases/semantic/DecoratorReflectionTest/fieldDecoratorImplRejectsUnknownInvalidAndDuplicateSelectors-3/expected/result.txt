@@ -1,4 +1,0 @@
-digest ast c69a378985eaccb49865c7c43a370d7ac0bd404faa793060515b3a2b21fbb092
-digest analyzed c69a378985eaccb49865c7c43a370d7ac0bd404faa793060515b3a2b21fbb092
-semantic:
-- line 3: decorator '@PackOnly' cannot target .Field

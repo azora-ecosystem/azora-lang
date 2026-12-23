@@ -1,6 +1,0 @@
-pack Version {
-    major: Int
-}
-
-func main(): Unit {
-}

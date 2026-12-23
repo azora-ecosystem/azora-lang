@@ -1,6 +1,0 @@
-success
-llvm error:
-- LLVM native ABI does not support Vector in parameter 'value' of 'consume'; use scalar values or an explicit pointer and a C layout adapter
-digest ast c39885fb76c83bab5aab2a0099bba4669b7fe4d1a8daedbad328df9ec65ad553
-digest wasm-host f8ee42cacdc3116a498accf4b947861c894260f5de03c98bc449058ec292fdfd
-digest wasm-binary abc8500c02556cd34607fcbfa5fc1bcecfd0f6a2e20640e5184a3241db48d378

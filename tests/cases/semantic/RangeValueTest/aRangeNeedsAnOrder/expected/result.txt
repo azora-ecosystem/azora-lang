@@ -1,6 +1,0 @@
-failure
-errors:
-- line 4: 'Vec2' has no order, so 'a..b' cannot be a range of it; a range needs 'PartialOrder'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:76-80
-  'Vec2' has no order, so 'a..b' cannot be a range of it; a range needs 'PartialOrder'

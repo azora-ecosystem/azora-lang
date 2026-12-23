@@ -258,6 +258,12 @@ std::string WasmCodegen::emitBinary(const IrExprBinary& expr) {
         const IrExprNumCast* cast = as<IrExprNumCast>(side);
         return isNullLiteral(cast != nullptr ? cast->value : side);
     };
+    if (equality && isNull(expr.left) != isNull(expr.right)) {
+        // A constant an optional was given is read at its own type, which has no null.
+        const IrExpr& side = isNull(expr.right) ? expr.left : expr.right;
+        const char* answer = expr.op == IrBinaryOp::EQ ? "(i32.const 0)" : "(i32.const 1)";
+        if (!mayBeNull(typeOf(side))) return "(block (result i32) (drop " + emitExpr(side) + ") " + answer + ")";
+    }
     if (equality && (isNullableText(leftType) || isNullableText(rightType)) && !isNull(expr.left) && !isNull(expr.right)) {
         const IrType& text = isNullableText(leftType) ? leftType : rightType;
         std::string left = emitAs(expr.left, text);
@@ -316,11 +322,15 @@ std::string WasmCodegen::emitBinary(const IrExprBinary& expr) {
         usesStrCmp = true;
         return cat({"(i32.", relational, " (call $__str_cmp ", emitExpr(l), " ", emitExpr(r), ") (i32.const 0))"});
     }
+    // The slot of a type parameter does not say what it holds: as an integer it would compute, and be wrong for a real.
+    if (irIs<IrTypeAny>(leftType) && expr.op != IrBinaryOp::EQ && expr.op != IrBinaryOp::NEQ) {
+        fail(std::string("WebAssembly cannot apply ") + name(expr.op) + " to " + toString(leftType) + " yet (in '" + currentFunctionName + "')");
+    }
     if (isWide(leftType) || isWide(rightType) || isWide(expr.type)) return emitWideBinary(expr.op, l, r, expr.type);
     // Mixed numeric operands widen to a common type so the machine op sees two
-    // operands of one Wasm type.
+    // operands of one Wasm type; a shift is done at the left one's.
     bool bothNum = isNumericWasm(leftType) && isNumericWasm(rightType);
-    IrType opType = bothNum ? commonNumericWasm(leftType, rightType) : leftType;
+    IrType opType = bothNum && !isShift(expr.op) ? commonNumericWasm(leftType, rightType) : leftType;
     std::string p = numPrefix(opType);
     bool u = isUnsigned(opType);
     bool flt = p == "f64" || p == "f32";
@@ -345,8 +355,17 @@ std::string WasmCodegen::emitBinary(const IrExprBinary& expr) {
     case IrBinaryOp::BIT_XOR: instr = p + ".xor"; break;
     case IrBinaryOp::SHL: instr = p + ".shl"; break;
     case IrBinaryOp::SHR: instr = p + ".shr_" + sign; break;
+    case IrBinaryOp::USHR: instr = p + ".shr_u"; break;
     }
     std::string lv = bothNum ? coerceWasm(emitExpr(l), leftType, opType) : emitExpr(l);
+    if (isShift(expr.op) && !flt) {
+        const IrTypeInteger* integer = irAs<IrTypeInteger>(opType);
+        int32_t width = integer ? integer->bits : irIs<IrTypeChar>(opType) ? 32 : 64;
+        // A narrow integer is held with its sign spread over the bits above it, which are not its own.
+        bool spread = expr.op == IrBinaryOp::USHR && !u && width < 32;
+        if (spread) lv = "(i32.and " + lv + " (i32.const " + str((1 << width) - 1) + "))";
+        return "(" + instr + " " + lv + " " + emitShiftCount(r, rightType, opType, width) + ")";
+    }
     std::string rv = bothNum ? coerceWasm(emitExpr(r), rightType, opType) : emitExpr(r);
     if (expr.op == IrBinaryOp::MOD && flt) {
         // The remainder of a float, as C's `fmod` and LLVM's `frem` give it -
@@ -355,19 +374,26 @@ std::string WasmCodegen::emitBinary(const IrExprBinary& expr) {
         if (p == "f64") return "(call $__fmod " + lv + " " + rv + ")";
         return "(f32.demote_f64 (call $__fmod (f64.promote_f32 " + lv + ") (f64.promote_f32 " + rv + ")))";
     }
-    if ((expr.op == IrBinaryOp::SHL || expr.op == IrBinaryOp::SHR) && !flt) {
-        // A count outside the operand's width stops the program, as on every
-        // target; WebAssembly alone would take it modulo the width.
-        const IrTypeInteger* integer = irAs<IrTypeInteger>(opType);
-        int64_t width = integer ? integer->bits : irIs<IrTypeChar>(opType) ? 32 : 64;
-        const IrExprIntLiteral* literal = as<IrExprIntLiteral>(r);
-        if (!literal || literal->value < 0 || literal->value >= width) {
-            std::string count = newTemp(p);
-            rv = "(block (result " + p + ") (local.set " + count + " " + rv + ") (if (" + p + ".ge_u (local.get " + count + ") (" + p +
-                 ".const " + str((long long)width) + ")) (then unreachable)) (local.get " + count + "))";
-        }
-    }
     return "(" + instr + " " + lv + " " + rv + ")";
+}
+
+/**
+ * The count [count] shifts by, as an [opType]. One outside [width] stops the
+ * program, as on every target; WebAssembly alone would take it modulo the
+ * width. It is checked at the wider of the two types, so narrowing it hides
+ * nothing.
+ */
+std::string WasmCodegen::emitShiftCount(const IrExpr& count, const IrType& countType, const IrType& opType, int32_t width) {
+    const IrExprIntLiteral* literal = as<IrExprIntLiteral>(count);
+    std::string value = emitExpr(count);
+    if (literal && literal->value >= 0 && literal->value < width) return coerceWasm(value, countType, opType);
+    bool wider = numPrefix(countType) == "i64" && numPrefix(opType) != "i64";
+    if (!wider) value = coerceWasm(value, countType, opType);
+    std::string p = numPrefix(wider ? countType : opType);
+    std::string held = newTemp(p);
+    std::string checked = "(block (result " + p + ") (local.set " + held + " " + value + ") (if (" + p + ".ge_u (local.get " + held + ") (" + p +
+                          ".const " + str((long long)width) + ")) (then unreachable)) (local.get " + held + "))";
+    return wider ? coerceWasm(checked, countType, opType) : checked;
 }
 
 /** `Cent` or `UCent`: 128 bits, held in a `v128`. */
@@ -389,10 +415,12 @@ std::string WasmCodegen::emitWideBinary(IrBinaryOp op, const IrExpr& l, const Ir
     if (!isWide(wideType)) failWith(FailureKind::NoSuchElement, "Collection contains no element matching the predicate.");
     bool isSigned = irEquals(wideType, IrTypes::cent());
     std::string a = coerceWasm(emitExpr(l), leftType, wideType);
-    if (op == IrBinaryOp::SHL || op == IrBinaryOp::SHR) {
-        std::string count = coerceWasm(emitExpr(r), rightType, IrTypes::intType());
+    if (isShift(op)) {
+        // The runtime checks an `Int`; a wider count is checked before it becomes one.
+        std::string count = numPrefix(rightType) == "i64" ? emitShiftCount(r, rightType, IrTypes::intType(), 128)
+                                                          : coerceWasm(emitExpr(r), rightType, IrTypes::intType());
         if (op == IrBinaryOp::SHL) return "(call $__w_shl " + a + " " + count + ")";
-        return "(call $__w_shr " + a + " " + count + " (i32.const " + (isSigned ? "1" : "0") + "))";
+        return "(call $__w_shr " + a + " " + count + " (i32.const " + (isSigned && op == IrBinaryOp::SHR ? "1" : "0") + "))";
     }
     std::string b = coerceWasm(emitExpr(r), rightType, wideType);
     std::string less = isSigned ? "__w_lt_s" : "__w_lt_u";
@@ -526,6 +554,7 @@ std::string WasmCodegen::realToInteger(const std::string& value, const IrType& f
 
 /** [value] of type [from] as the eight-byte bits of an erased slot. */
 std::string WasmCodegen::erase(const std::string& value, const IrType& from) {
+    if (irIs<IrTypeHalf>(from)) fail("WebAssembly cannot hold a Half in an eight-byte slot yet: it has no 16-bit float");
     std::string type = wasmType(from);
     if (type == "i64") return value;
     if (type == "v128") {
@@ -541,6 +570,7 @@ std::string WasmCodegen::erase(const std::string& value, const IrType& from) {
 
 /** The erased bits [value] read back as a value of [to]. */
 std::string WasmCodegen::unerase(const std::string& value, const IrType& to) {
+    if (irIs<IrTypeHalf>(to)) fail("WebAssembly cannot hold a Half in an eight-byte slot yet: it has no 16-bit float");
     std::string type = wasmType(to);
     if (type == "i64") return value;
     if (type == "v128") return "(v128.load (i32.wrap_i64 " + value + "))";
@@ -597,7 +627,7 @@ std::string WasmCodegen::emitArgument(const std::string& value, const IrType& fr
     if (!looksOnly || !seenThroughView(from, to)) return coerceWasm(value, from, to);
     std::string box;
     std::string view = boxForSpec(value, irCast<IrTypeNamed>(from).name, box);
-    lent.push_back("(local.get " + box + ")");
+    lent.push_back("(call $__free (local.get " + box + "))");
     return view;
 }
 
@@ -605,7 +635,7 @@ std::string WasmCodegen::emitArgument(const std::string& value, const IrType& fr
 std::string WasmCodegen::emitArgumentOf(const IrExpr& argument, const IrType& to, bool looksOnly, std::vector<std::string>& lent) {
     if (!looksOnly || !viewedInBranches(argument, to)) return emitArgument(emitExpr(argument), typeOf(argument), to, looksOnly, lent);
     std::string box = newTemp("i32");
-    lent.push_back("(local.get " + box + ")");
+    lent.push_back("(call $__free (local.get " + box + "))");
     return emitBranchViews(argument, to, box);
 }
 
@@ -667,16 +697,19 @@ std::string WasmCodegen::emitDispatch(const IrExpr& target, const std::string& n
     neededDispatchers.getOrPut(dispatcher, {table, method});
     std::string operands = emitExpr(target);
     std::vector<std::string> lent;
+    std::vector<LentPlace> places;
     for (size_t i = 0; i < args.size(); i++) {
         std::string value;
-        if (i < method->paramTypes.size()) {
+        if (method->placeParams.contains((int32_t)i)) {
+            value = coerceWasm(emitLent(args[i], i + 1, method->paramTypes[i], places), typeOf(args[i]), method->paramTypes[i]);
+        } else if (i < method->paramTypes.size()) {
             value = emitArgumentOf(args[i], method->paramTypes[i], specViews.memberLooksOnly(table->specName, name, (int32_t)i), lent);
         } else {
             value = emitExpr(args[i]);
         }
         operands += " " + value;
     }
-    std::string call = "(call $" + dispatcher + " " + operands + ")";
+    std::string call = takeBack("(call $" + dispatcher + " " + operands + ")", method->returnType, places);
     return freeLent(wrapCallResult(type, callResult(call, method->returnType, type)), type, lent);
 }
 
@@ -690,7 +723,9 @@ std::string WasmCodegen::renderDispatcher(const std::string& name, const IrSpecT
         params += cat({" (param $a", str((long long)i), " ", wasmType(method.paramTypes[i]), ")"});
     }
     std::string result = hasFunctionResult(method.returnType) ? cat({" (result ", wasmType(method.returnType), ")"}) : "";
-    std::string sb = "  (func $" + name + " (param $box i32)" + params + result + "\n";
+    std::string sb;
+    // The answer waits in a local while what the implementer was lent is handed on.
+    bool held = false;
     for (const IrSpecImpl& impl : table.impls) {
         const std::string* function = impl.methodFuncs.get(method.name);
         if (function == nullptr) continue;
@@ -707,17 +742,21 @@ std::string WasmCodegen::renderDispatcher(const std::string& name, const IrSpecT
         auto physical = functionResults.find(*function);
         if (physical == functionResults.end()) failWith(FailureKind::NoSuchElement, "Key " + *function + " is missing in the map.");
         std::string body;
-        if (hasFunctionResult(method.returnType)) {
+        std::string lent = passOnLent(method, *function, declared->second);
+        if (!lent.empty() && hasFunctionResult(method.returnType)) {
+            body = "(local.set $result " + coerceWasm(call, physical->second, method.returnType) + ")" + lent + " (return (local.get $result))";
+            held = true;
+        } else if (hasFunctionResult(method.returnType)) {
             body = "(return " + coerceWasm(call, physical->second, method.returnType) + ")";
         } else if (hasFunctionResult(physical->second)) {
-            body = "(drop " + call + ") (return)";
+            body = "(drop " + call + ")" + lent + " (return)";
         } else {
-            body = call + " (return)";
+            body = call + lent + " (return)";
         }
         sb += "    (if (i32.eq (i32.load (local.get $box)) (i32.const " + str(specTypeId(impl.typeName)) + ")) (then " + body + "))\n";
     }
-    sb += "    unreachable)\n";
-    return sb;
+    std::string head = "  (func $" + name + " (param $box i32)" + params + result + (held ? " (local $result " + wasmType(method.returnType) + ")" : "");
+    return head + "\n" + sb + "    unreachable)\n";
 }
 
 /** [expr] as a value of [type], converting at an erased or numeric boundary. */

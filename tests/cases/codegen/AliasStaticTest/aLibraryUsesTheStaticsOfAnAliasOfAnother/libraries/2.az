@@ -1,0 +1,5 @@
+module m.use
+
+import m.base
+
+func total(): Int = Place::zero.x + Place::at(3).x

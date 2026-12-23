@@ -1,5 +1,0 @@
-digest ast e75a4b06827da2b1d65dd33ae89436b56e20bfb38473e4c674a2804a712fc5c2
-digest analyzed e75a4b06827da2b1d65dd33ae89436b56e20bfb38473e4c674a2804a712fc5c2
-semantic:
-- line 1: recursive decorator binding: A -> B -> A
-- line 2: recursive decorator binding: B -> A -> B

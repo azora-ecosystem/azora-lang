@@ -195,6 +195,7 @@ void printError(const std::string& text) {
 CompileResult compile(Arena& arena, const UnitSources& unit, const std::vector<std::string>& args, CompileTargets targets = {}) {
     Compiler compiler(unit.libraries, exportsOf(args));
     compiler.targets = targets;
+    compiler.tests = false;
     CompileResult result = compiler.compile(arena, unit.text, !has(args, "--debug"), false, defines(args), has(args, "--experimental"));
     if (!result.success) {
         for (const std::string& message : result.errors) printError(message);

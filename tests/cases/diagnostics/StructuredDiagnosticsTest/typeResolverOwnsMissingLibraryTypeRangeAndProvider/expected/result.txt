@@ -1,7 +1,0 @@
-diagnostics:
-- AZ-SYM-0001 ERROR SYMBOLS missing-type:30-34 "not imported here"
-  undefined type 'List' - 'List' is provided by 'std.container.list': add 'import std.container.list::List'
-  symbol List TYPE provider std.container.list
-  fix import-std.container.list-List QUICK_FIX MACHINE_APPLICABLE preferred - Import 'List' from 'std.container.list'
-  edit missing-type missing-type:0-0 "import std.container.list::List\n\n" expects "" version 5
-program false

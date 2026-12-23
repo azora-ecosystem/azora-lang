@@ -1,0 +1,16 @@
+module sample
+import std.io
+func a(v: Double): Double = if v > 1 then 1 else v
+func b(v: Double): Double = if v > 1 then 1 else if v < -1 then -1 else v
+func c(v: Double): Double = if v > 1 then 1 else 0
+func d(v: Double): Double {
+    fin x: Double = if v > 1 then 1 else if v < -1 then -1 else 0
+    return x / 2
+}
+func e(v: Double): Double {
+    if v > 1 then return 1
+    return if v < 0 then 0 else v
+}
+func f(v: Double): Double { return when v > 1 { true -> 1
+ else -> 2 } }
+func main() { println("${a(3)} ${b(-3)} ${c(2)} ${d(5)} ${e(0.5)} ${f(3)}") }

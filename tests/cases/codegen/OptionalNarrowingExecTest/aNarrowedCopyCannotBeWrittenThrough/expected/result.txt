@@ -1,6 +1,0 @@
-failure
-errors:
-- line 8: cannot borrow mutably for parameter 'v' through 'a' - it reads as 'Int' here because a test proved it non-null, and that reading is a copy; write through it where it is still 'Int?'
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:162-163
-  cannot borrow mutably for parameter 'v' through 'a' - it reads as 'Int' here because a test proved it non-null, and that reading is a copy; write through it where it is still 'Int?'

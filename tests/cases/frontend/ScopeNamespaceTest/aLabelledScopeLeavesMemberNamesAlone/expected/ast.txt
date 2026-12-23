@@ -1,4 +1,0 @@
-Program
-    FuncDecl(name=cancel, returnType=Explicit(ref=Unit))
-        Param(name=task, type=Any)
-        body:

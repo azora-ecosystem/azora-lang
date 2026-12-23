@@ -1,3 +1,0 @@
-func main(): Unit {
-    var tenth: Quad = 0.1
-}

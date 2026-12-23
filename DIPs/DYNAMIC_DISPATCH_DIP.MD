@@ -1,8 +1,7 @@
 # Azora Dynamic Dispatch - DIP Implementation Profile
 
 > Status: **implemented** in the interpreter and LLVM; **absent** in
-> WebAssembly. The gap that matters most is §6.1: a collection of spec-typed
-> values cannot be built, which is the main thing dispatch is for.
+> WebAssembly.
 
 A value whose type is a **spec** carries its concrete type with it, and a call
 on it picks the implementation at run time.
@@ -158,31 +157,21 @@ name and methods are found by name, so `IrSpecTable` is ignored there.
 
 ## 6. What is broken
 
-### 6.1 A collection of spec-typed values cannot be built
+### 6.1 A collection of spec-typed values
 
-This is the gap worth fixing first, because it is the reason dynamic dispatch
-exists at all:
+An array literal's elements are seen as the element type the position asks for,
+so one array holds every kind of thing that shares a capability:
 
 ```azora
-fin all = @arr[Square(2), Circle(1)]
-// variadic arguments for 'std__arrayOf' must share a type, got Square and Circle
+fin all: Array<Shape> = [Square(2), Circle(1)]
+for shape in all then println("${shape.area()}")
 ```
 
-An explicit annotation does not help - `Array<Shape, 2>` still fails,
-because the elements are not upcast to `Shape` before the shared-type check
-runs. So:
-
-- a spec-typed **binding** works,
-- a spec-typed **parameter** works,
-- a spec-typed **field** works,
-- a spec-typed **collection** does not.
-
-Every "a list of things that share a capability" program is unwritable, which is
-most of what people reach for dispatch to do.
-
-- ⬜ Upcast a literal's elements to the annotated element type before checking
-  that they agree, so `Array<Shape, 2> = @arr[Square(2), Circle(1)]`
-  compiles
+It works wherever an `Array<Shape>` is expected - a binding, a parameter, a
+field, a result, a nested or optional element - and so does `all.add(Square(3))`.
+An element that does not implement the spec is refused where it is written. With
+nothing to say what the elements are, they must still share one type:
+`fin all = [Square(2), Circle(1)]` asks for the annotation.
 
 ### 6.2 The default case answers wrongly and silently
 

@@ -1,4 +1,0 @@
-digest ast 2e198be7e8a6ead98b10fb6788480bf0b3dfd1770a51ba2e9b184704ed51ffae
-digest analyzed 2e198be7e8a6ead98b10fb6788480bf0b3dfd1770a51ba2e9b184704ed51ffae
-semantic:
-- line 4: duplicate decorator 'Marker' on 'User.name'

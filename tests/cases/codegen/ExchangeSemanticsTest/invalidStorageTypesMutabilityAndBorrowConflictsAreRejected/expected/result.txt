@@ -1,4 +1,0 @@
-digest ast 0978c6387343fc430437cf678ce2721bbb38dcf13766145ac24e69d02c884eda
-digest analyzed 0978c6387343fc430437cf678ce2721bbb38dcf13766145ac24e69d02c884eda
-semantic:
-- line 3: exchange requires mutable binding 'a'

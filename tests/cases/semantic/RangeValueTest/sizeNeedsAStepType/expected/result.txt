@@ -1,6 +1,0 @@
-failure
-errors:
-- line 4: 'size' does not satisfy its 'where' clause here: 'T is Step': String does not implement Step
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:78-82
-  'size' does not satisfy its 'where' clause here: 'T is Step': String does not implement Step

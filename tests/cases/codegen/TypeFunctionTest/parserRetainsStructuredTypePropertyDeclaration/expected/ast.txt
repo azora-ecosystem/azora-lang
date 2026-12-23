@@ -1,6 +1,0 @@
-Program
-    TypeFunction(name=Wider, params=[A: Type, B: Type])
-    FuncDecl(name=result, returnType=Explicit(ref=Wider<Int, Double>))
-        body:
-            Return
-                DoubleLiteral(1.0)

@@ -1,6 +1,0 @@
-failure
-errors:
-- line 16: property 'toString' must be accessed without parentheses
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:285-293
-  property 'toString' must be accessed without parentheses

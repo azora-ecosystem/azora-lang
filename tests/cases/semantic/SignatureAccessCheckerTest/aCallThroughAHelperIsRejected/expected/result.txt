@@ -1,6 +1,0 @@
-failure
-errors:
-- line 12: 'run' reaches 'fetch' through grab, and declares what it touches in its signature - ask for what it returns as a parameter of 'run' instead
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:188-191
-  'run' reaches 'fetch' through grab, and declares what it touches in its signature - ask for what it returns as a parameter of 'run' instead

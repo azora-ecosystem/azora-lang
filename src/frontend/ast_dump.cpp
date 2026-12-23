@@ -326,6 +326,10 @@ static void dumpExprIdentifier(Dumper& d, const ExprIdentifier& v, int ind) {
     dumpValue(d, v.column, ind + 2);
     d.field("length", ind);
     dumpValue(d, v.length, ind + 2);
+    if (!v.ownerArgs.empty()) {
+        d.field("ownerArgs", ind);
+        dumpValue(d, v.ownerArgs, ind + 2);
+    }
     d.close(ind);
 }
 static void dumpExprBinary(Dumper& d, const ExprBinary& v, int ind) {
@@ -692,6 +696,10 @@ static void dumpExprInlineForArgs(Dumper& d, const ExprInlineForArgs& v, int ind
     dumpValue(d, v.name, ind + 2);
     d.field("iterable", ind);
     dumpValue(d, v.iterable, ind + 2);
+    if (v.indexName) {
+        d.field("indexName", ind);
+        dumpValue(d, v.indexName, ind + 2);
+    }
     d.field("body", ind);
     dumpValue(d, v.body, ind + 2);
     d.field("line", ind);
@@ -1740,6 +1748,10 @@ static void dumpTypeRefFailable(Dumper& d, const TypeRefFailable& v, int ind) {
     dumpValue(d, v.ok, ind + 2);
     d.field("errSets", ind);
     dumpValue(d, v.errSets, ind + 2);
+    if (v.condition) {
+        d.field("condition", ind);
+        dumpValue(d, v.condition, ind + 2);
+    }
     d.close(ind);
 }
 static void dumpTypeRefPointer(Dumper& d, const TypeRefPointer& v, int ind) {
@@ -2008,7 +2020,8 @@ static void dumpTopLevelPack(Dumper& d, const TopLevelPack& v, int ind) {
     d.field("whereClause", ind);
     dumpValue(d, v.whereClause, ind + 2);
     d.field("fieldTemplate", ind);
-    dumpValue(d, v.fieldTemplate, ind + 2);
+    if (v.fieldTemplates.size() > 1) dumpValue(d, v.fieldTemplates, ind + 2);
+    else dumpValue(d, v.fieldTemplates.empty() ? std::optional<VariadicFieldTemplate>() : v.fieldTemplates[0], ind + 2);
     d.field("isBridge", ind);
     dumpValue(d, v.isBridge, ind + 2);
     d.field("literalKind", ind);
@@ -2257,6 +2270,10 @@ static void dumpTopLevelTypeAlias(Dumper& d, const TopLevelTypeAlias& v, int ind
     dumpValue(d, v.typeParams, ind + 2);
     d.field("whereClause", ind);
     dumpValue(d, v.whereClause, ind + 2);
+    if (v.variadicParam) {
+        d.field("variadicParam", ind);
+        dumpValue(d, v.variadicParam, ind + 2);
+    }
     d.close(ind);
 }
 static void dumpTopLevelSlot(Dumper& d, const TopLevelSlot& v, int ind) {

@@ -1,6 +1,0 @@
-failure
-errors:
-- line 15: 'same' does not satisfy its 'where' clause here: 'T is PartialEqual': Meters implements PartialEqual<Int>, not PartialEqual<Meters>
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:608-612
-  'same' does not satisfy its 'where' clause here: 'T is PartialEqual': Meters implements PartialEqual<Int>, not PartialEqual<Meters>

@@ -103,7 +103,9 @@ struct Resolver {
             case TypeRefKind::Nullable: return edit<TypeRefNullable>(arena, type, [&](TypeRefNullable& c) { c.inner = resolve(c.inner); });
             case TypeRefKind::Failable: {
                 const TypeRefFailable& f = cast<TypeRefFailable>(type);
-                return makeFailable(arena, resolve(f.ok), f.errSets);
+                TypeRefFailable* resolved = makeFailable(arena, resolve(f.ok), f.errSets);
+                resolved->condition = f.condition;
+                return resolved;
             }
             case TypeRefKind::Pointer: return edit<TypeRefPointer>(arena, type, [&](TypeRefPointer& c) { c.inner = resolve(c.inner); });
             case TypeRefKind::Reference: return edit<TypeRefReference>(arena, type, [&](TypeRefReference& c) { c.inner = resolve(c.inner); });

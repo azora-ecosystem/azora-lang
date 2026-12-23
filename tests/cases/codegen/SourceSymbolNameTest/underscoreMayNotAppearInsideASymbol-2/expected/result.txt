@@ -1,6 +1,0 @@
-failure
-errors:
-- line 1: invalid symbol 'local_value': '_' is allowed only once, at the beginning of a private declaration
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:18-29
-  invalid symbol 'local_value': '_' is allowed only once, at the beginning of a private declaration

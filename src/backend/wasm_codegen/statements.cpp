@@ -83,7 +83,7 @@ void WasmCodegen::emitStmt(const IrStmt& stmt) {
         const IrExpr& value = cast<IrStmtReturn>(stmt).value;
         // The value is computed before the deferred bodies run, which is
         // what makes `return x` with a `defer` changing `x` return `x`.
-        std::string deferred = deferredCode(false);
+        std::string deferred = exitCode(false);
         if (!value) {
             if (!deferred.empty()) line(deferred);
             line("(return)");
@@ -175,10 +175,10 @@ void WasmCodegen::emitThrow(const IrStmtThrow& stmt) {
 std::string WasmCodegen::failureExit() {
     if (!errorHandlers.empty()) return "(br $" + errorHandlers.back() + ")";
     if (currentIsFailable && hasFunctionResult(currentReturnType)) {
-        std::string deferred = deferredCode(true);
+        std::string deferred = exitCode(true);
         return trim(cat({deferred, " (return ", wasmZero(currentReturnType), ")"}));
     }
-    if (currentIsFailable && irIs<IrTypeUnit>(currentReturnType)) return trim(deferredCode(true) + " (return)");
+    if (currentIsFailable && irIs<IrTypeUnit>(currentReturnType)) return trim(exitCode(true) + " (return)");
     return "unreachable";
 }
 

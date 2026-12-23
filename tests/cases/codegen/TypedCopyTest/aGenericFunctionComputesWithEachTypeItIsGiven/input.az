@@ -1,0 +1,17 @@
+module sample
+import std.io
+func<T> smaller(a: T, b: T): T where T: Copy {
+    var least = a
+    if b < least { least = b }
+    return least
+}
+func<T> sum(a: T, b: T): T = a + b
+func read(): Double = -3.0
+func main() {
+    println(smaller(read(), -5.0))
+    println(smaller("b", "a"))
+    println(smaller(3, -4))
+    println(smaller(true, false))
+    println(sum(2, 3))
+    println(sum(read(), 1.5))
+}

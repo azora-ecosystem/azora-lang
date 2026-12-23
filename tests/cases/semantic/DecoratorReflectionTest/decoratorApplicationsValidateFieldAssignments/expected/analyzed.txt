@@ -1,5 +1,0 @@
-Program
-    Deco(name=Config, fields=[enabled: Bool], targets=[Pack])
-    Pack(name=Feature, fields=[])
-    FuncDecl(name=main, returnType=inferred)
-        body:

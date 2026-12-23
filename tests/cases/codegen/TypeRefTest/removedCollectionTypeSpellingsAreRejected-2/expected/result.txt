@@ -1,6 +1,0 @@
-failure
-errors:
-- 'arr[...]' type syntax was removed; use Array<T>, List<T>, Set<T>, or Map<K, V> at line 1
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:0-37
-  'arr[...]' type syntax was removed; use Array<T>, List<T>, Set<T>, or Map<K, V> at line 1

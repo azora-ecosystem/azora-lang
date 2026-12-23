@@ -399,7 +399,7 @@ value and `GpuTensor<T>` is a non-owning view over a typed buffer.
 
 ```azora
 fin storage = uploadAsync<Double>(stream, values, BufferUsage.Storage)
-fin layout = tiled(@arr[4096, 4096], 32, 32, 1)
+fin layout = tiled([4096, 4096], 32, 32, 1)
 fin matrix = view<Double>(storage, layout)
 ```
 

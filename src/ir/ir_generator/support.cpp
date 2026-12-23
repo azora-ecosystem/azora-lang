@@ -130,18 +130,6 @@ std::optional<std::string> IrGenerator::operOverloadName(TokenType op) {
     }
 }
 
-/** `Alias__member` under the type the alias names, or none. See the resolver. */
-std::optional<std::string> IrGenerator::throughTypeAlias(const std::string& name) {
-    size_t separator = name.find("__");
-    if (separator == std::string::npos || separator == 0) return std::nullopt;
-    std::string owner = name.substr(0, separator);
-    const TypeRef* alias = table.lookupAlias(owner);
-    const TypeRefNamed* target = alias ? as<TypeRefNamed>(*alias) : nullptr;
-    if (!target) return std::nullopt;
-    if (target->name == owner) return std::nullopt;
-    return target->name + name.substr(separator);
-}
-
 /** The return type of the function being lowered; Any outside one. */
 IrType IrGenerator::currentReturnType() {
     if (currentTraceOwner) {
@@ -190,9 +178,17 @@ IrExpr IrGenerator::asPayload(const IrExpr& value, const IrType& declared) {
  * [value] given to a [slot] its callee's code holds a type parameter in, where
  * the call binds that parameter to [bound]. Generic code is erased, so a pack
  * given where the parameter is a spec goes as the view the spec's code
- * expects, made here, where the spec is known.
+ * expects, made here, where the spec is known. So does a number given where
+ * the parameter is an optional one (`Int?`): the slot holds an optional's cell.
  */
 IrExpr IrGenerator::seenAsBound(const IrExpr& value, const IrType& slot, const IrType& bound) {
+    const IrTypeNullable* optionalSlot = irAs<IrTypeNullable>(slot);
+    const IrTypeNullable* optionalBound = irAs<IrTypeNullable>(bound);
+    if (irIs<IrTypeAny>(optionalSlot ? optionalSlot->inner : slot) &&
+        IrTypes::optionalInCell(optionalSlot && optionalBound ? optionalBound->inner : bound)) {
+        const IrExprVar* var = as<IrExprVar>(value);
+        return var && var->name == "__null" ? value : intoNullable(value, bound);
+    }
     if (!irIs<IrTypeAny>(slot)) return value;
     const IrTypeNamed* spec = irAs<IrTypeNamed>(bound);
     const IrTypeNamed* actual = irAs<IrTypeNamed>(typeOf(value));
@@ -200,6 +196,17 @@ IrExpr IrGenerator::seenAsBound(const IrExpr& value, const IrType& slot, const I
     const SpecSymbol* symbol = table.lookupSpec(spec->name);
     if (!symbol || symbol->isDecorator || !table.conformsTo(actual->name, spec->name)) return value;
     return make(arena, IrExprNumCast{value, bound});
+}
+
+/** Argument [index] of a call through a spec to a member [declared], whose signature here is [required]. */
+IrExpr IrGenerator::givenToSpec(const Expr& argument, const SpecMethodSig& declared, const SpecMethodSig& required, size_t index) {
+    IrExpr value = lowerExpr(argument);
+    if (index >= required.paramTypes.size()) return value;
+    const IrType& bound = required.paramTypes[index];
+    value = coerceToFloat(value, bound);
+    // The implementer's code holds a type parameter in an erased slot.
+    bool erased = index < declared.paramTypes.size() && !irEquals(declared.paramTypes[index], bound);
+    return erased ? seenAsBound(value, IrTypes::any(), bound) : value;
 }
 
 /** The type an `if` expression's two branches meet at. */
@@ -224,22 +231,59 @@ IrType IrGenerator::branchJoin(const IrExpr& thenExpr, const IrExpr& elseExpr) {
     };
     if (implemented(a, b)) return b;
     if (implemented(b, a)) return a;
-    // A literal has no width of its own to insist on.
-    if (isNumberLiteral(thenExpr) && !isNumberLiteral(elseExpr) && IrTypes::isNumeric(b)) return b;
-    if (isNumberLiteral(elseExpr) && !isNumberLiteral(thenExpr) && IrTypes::isNumeric(a)) return a;
+    // A literal has no width of its own to insist on, nor has `count * 0.5`.
+    auto unstated = [&](const IrExpr& e) { return isNumberLiteral(e) || realConstantAt(e, IrTypes::doubleType()); };
+    if (IrTypes::isNumeric(a) && IrTypes::isNumeric(b) && !irEquals(a, b)) {
+        bool first = unstated(thenExpr), second = unstated(elseExpr);
+        if (first && second) return IrTypes::isFloat(a) ? a : b;
+        if (first) return b;
+    }
     return a;
+}
+
+/** [value], one of several an expression of [type] can give, as a number of that type: the `0` of `ratio catch 0`. */
+IrExpr IrGenerator::numberAs(const IrExpr& value, const IrType& type) {
+    return IrTypes::isNumeric(type) && IrTypes::isNumeric(typeOf(value)) ? asPayload(value, type) : value;
 }
 
 bool IrGenerator::isNumberLiteral(const IrExpr& e) { return is<IrExprIntLiteral>(e) || is<IrExprDoubleLiteral>(e); }
 
-/** A tuple written in place, built at the type of the [slot] it is passed to. */
-IrExpr IrGenerator::tupleAtSlot(const IrExpr& value, const IrType& slot) {
-    const IrExprTupleLit* tuple = as<IrExprTupleLit>(value);
+/**
+ * A tuple written in place, built at the type of the [slot] it is passed to.
+ * [bound] is what that slot is where the call binds its type parameters, or none
+ * when the call does not say. A local's tuple that code reading a [slot] would
+ * not find the parts of, a `(String, Int?)` given as an `(A, B)`, is built
+ * again there from its parts.
+ */
+IrExpr IrGenerator::tupleAtSlot(const IrExpr& value, const IrType& slot, const IrType& bound) {
     const IrTypeTuple* slotTuple = irAs<IrTypeTuple>(slot);
-    if (tuple && slotTuple && !irEquals(tuple->type, slot) && tuple->elements.size() == slotTuple->elements.size()) {
-        return make(arena, IrExprTupleLit{tuple->elements, slot});
+    if (!slotTuple) return value;
+    if (const IrExprTupleLit* tuple = as<IrExprTupleLit>(value)) {
+        if (irEquals(tuple->type, slot) || tuple->elements.size() != slotTuple->elements.size()) return value;
+        return make(arena, IrExprTupleLit{partsAtSlots(tuple->elements, *slotTuple, bound), slot});
     }
-    return value;
+    const IrExprCall* take = as<IrExprCall>(value);
+    if (take && (take->name != "__take" || take->args.size() != 1)) take = nullptr;
+    const IrExpr& local = take ? take->args.front() : value;
+    IrType type = typeOf(local);
+    if (!is<IrExprVar>(local) || !irIs<IrTypeTuple>(type) || IrTypes::sameTupleSlots(type, slot)) return value;
+    // Read in place: a part only its owner may give away is not copied here.
+    if (!take && !copiedByValue(type)) return value;
+    std::vector<IrExpr> parts;
+    const std::vector<IrType>& types = irCast<IrTypeTuple>(type).elements;
+    for (size_t i = 0; i < types.size(); i++) {
+        IrExpr part = make(arena, IrExprTupleAccess{local, (int32_t)i, types[i]});
+        parts.push_back(take && movedOut(types[i]) ? call("__take", {part}, types[i]) : part);
+    }
+    return make(arena, IrExprTupleLit{partsAtSlots(std::move(parts), *slotTuple, bound), slot});
+}
+
+/** The [parts] of a tuple built at type [slots], each seen as what [bound], if it is a tuple, says its slot is. */
+std::vector<IrExpr> IrGenerator::partsAtSlots(std::vector<IrExpr> parts, const IrTypeTuple& slots, const IrType& bound) {
+    const IrTypeTuple* types = bound ? irAs<IrTypeTuple>(bound) : nullptr;
+    if (!types || types->elements.size() != parts.size()) return parts;
+    for (size_t i = 0; i < parts.size(); i++) parts[i] = seenAsBound(parts[i], slots.elements[i], types->elements[i]);
+    return parts;
 }
 
 /** [expr] as an operand of float arithmetic of type [target]: a literal read at it, any other number converted. */
@@ -258,16 +302,35 @@ IrExpr IrGenerator::promotedOperand(const IrExpr& expr, const IrType& target) {
         return make(arena, std::move(c));
     }
     if (IrExpr real = realConstantAt(expr, target)) return real;
-    return make(arena, IrExprNumCast{expr, target});
+    return make(arena, IrExprNumCast{expr, target, IrTypes::isInteger(type)});
 }
 
 IrExpr IrGenerator::coerceToFloat(const IrExpr& expr, const IrType& target) {
     IrType type = typeOf(expr);
     if (irEquals(target, type)) return expr;
+    // What lands in a `Double?` is a `Double`, or null.
+    if (const IrTypeNullable* optional = irAs<IrTypeNullable>(target); optional && IrTypes::isNumeric(optional->inner)) {
+        if (IrTypes::isNumeric(type)) return coerceToFloat(expr, optional->inner);
+        const IrExprIfExpr* choice = as<IrExprIfExpr>(expr);
+        if (!choice || !irIs<IrTypeNullable>(type)) return expr;
+        IrExprIfExpr c = *choice;
+        c.thenExpr = coerceToFloat(choice->thenExpr, target);
+        c.elseExpr = coerceToFloat(choice->elseExpr, target);
+        c.type = target;
+        return make(arena, std::move(c));
+    }
     // `2 * 3` landing in a `Cent` is computed in a `Cent`; `0.1 * 3` landing in a `Double` is not computed in a `Float`.
     if (is<IrExprBinary>(expr) || is<IrExprUnary>(expr) || is<IrExprIfExpr>(expr)) {
         if (IrExpr at = integerConstantAt(expr, target)) return at;
         if (IrExpr at = realConstantAt(expr, target)) return at;
+    }
+    // `if ready then 1 else 0` landing in a `Double` answers a `Double` from either branch.
+    if (const IrExprIfExpr* choice = as<IrExprIfExpr>(expr); choice && IrTypes::isNumeric(target) && IrTypes::isNumeric(type)) {
+        IrExprIfExpr c = *choice;
+        c.thenExpr = coerceToFloat(choice->thenExpr, target);
+        c.elseExpr = coerceToFloat(choice->elseExpr, target);
+        c.type = target;
+        if (irEquals(typeOf(c.thenExpr), target) && irEquals(typeOf(c.elseExpr), target)) return make(arena, std::move(c));
     }
     if (IrTypes::isNumeric(target) && (IrTypes::isInteger(type) || IrTypes::isFloat(type)) && isUntypedIntConstant(expr)) {
         // Context selects the literal's representation before emission.
@@ -287,7 +350,7 @@ IrExpr IrGenerator::coerceToFloat(const IrExpr& expr, const IrType& target) {
             c.type = target;
             return make(arena, std::move(c));
         }
-        return make(arena, IrExprNumCast{expr, target});
+        return make(arena, IrExprNumCast{expr, target, true});
     }
     return expr;
 }
@@ -317,7 +380,7 @@ IrExpr IrGenerator::integerConstantAt(const IrExpr& expr, const IrType& target) 
             const IrExprBinary& b = cast<IrExprBinary>(expr);
             bool integerOp = b.op == IrBinaryOp::ADD || b.op == IrBinaryOp::SUB || b.op == IrBinaryOp::MUL || b.op == IrBinaryOp::DIV ||
                              b.op == IrBinaryOp::MOD || b.op == IrBinaryOp::BIT_AND || b.op == IrBinaryOp::BIT_OR || b.op == IrBinaryOp::BIT_XOR ||
-                             b.op == IrBinaryOp::SHL || b.op == IrBinaryOp::SHR;
+                             isShift(b.op);
             if (!integerOp || !irEquals(b.type, IrTypes::defaultInt())) return IrExpr{};
             IrExpr left = integerConstantAt(b.left, target);
             if (!left) return IrExpr{};
@@ -334,17 +397,23 @@ IrExpr IrGenerator::integerConstantAt(const IrExpr& expr, const IrType& target) 
     }
 }
 
-/** [expr] read at the floating-point type [target] when it is real literals still at the default real type. */
+/** [expr] computed at the floating-point type [target] when it is real literals and whole numbers, at the default real type. */
 IrExpr IrGenerator::realConstantAt(const IrExpr& expr, const IrType& target) {
     if (!IrTypes::isFloat(target)) return IrExpr{};
-    std::function<IrExpr(const IrExpr&)> choice = [&](const IrExpr& e) -> IrExpr {
+    std::function<IrExpr(const IrExpr&)> arithmetic = [&](const IrExpr& e) -> IrExpr {
         if (const IrExprDoubleLiteral* d = as<IrExprDoubleLiteral>(e); d && irEquals(d->type, IrTypes::defaultFloat())) {
             IrExprDoubleLiteral c = *d;
             c.type = target;
             return make(arena, std::move(c));
         }
+        // `3` or `count` beside a real is already promoted to the default real type.
+        if (const IrExprNumCast* n = as<IrExprNumCast>(e); n && n->implied && irEquals(n->type, IrTypes::defaultFloat())) {
+            IrExprNumCast c = *n;
+            c.type = target;
+            return make(arena, std::move(c));
+        }
         if (const IrExprUnary* u = as<IrExprUnary>(e); u && u->op == IrUnaryOp::NEG) {
-            IrExpr operand = choice(u->operand);
+            IrExpr operand = arithmetic(u->operand);
             if (!operand) return IrExpr{};
             IrExprUnary c = *u;
             c.operand = operand;
@@ -352,33 +421,12 @@ IrExpr IrGenerator::realConstantAt(const IrExpr& expr, const IrType& target) {
             return make(arena, std::move(c));
         }
         if (const IrExprIfExpr* i = as<IrExprIfExpr>(e); i && irEquals(i->type, IrTypes::defaultFloat())) {
-            IrExpr chosen = choice(i->thenExpr);
-            IrExpr otherwise = choice(i->elseExpr);
+            IrExpr chosen = arithmetic(i->thenExpr);
+            IrExpr otherwise = arithmetic(i->elseExpr);
             if (!chosen || !otherwise) return IrExpr{};
             IrExprIfExpr c = *i;
             c.thenExpr = chosen;
             c.elseExpr = otherwise;
-            c.type = target;
-            return make(arena, std::move(c));
-        }
-        return IrExpr{};
-    };
-    std::function<IrExpr(const IrExpr&)> arithmetic = [&](const IrExpr& e) -> IrExpr {
-        if (IrExpr chosen = choice(e)) return chosen;
-        // `3` beside a real is already promoted to the default real type.
-        if (const IrExprNumCast* n = as<IrExprNumCast>(e); n && irEquals(n->type, IrTypes::defaultFloat())) {
-            const IrExprIntLiteral* i = as<IrExprIntLiteral>(n->value);
-            if (i && irEquals(i->type, IrTypes::defaultInt())) {
-                IrExprNumCast c = *n;
-                c.type = target;
-                return make(arena, std::move(c));
-            }
-        }
-        if (const IrExprUnary* u = as<IrExprUnary>(e); u && u->op == IrUnaryOp::NEG) {
-            IrExpr operand = arithmetic(u->operand);
-            if (!operand) return IrExpr{};
-            IrExprUnary c = *u;
-            c.operand = operand;
             c.type = target;
             return make(arena, std::move(c));
         }
@@ -419,7 +467,7 @@ bool IrGenerator::isUntypedIntegerLiteral(const Expr& expr) {
             const ExprBinary& b = cast<ExprBinary>(expr);
             bool literalArithmetic = b.op == TokenType::PLUS || b.op == TokenType::MINUS || b.op == TokenType::STAR || b.op == TokenType::SLASH ||
                                      b.op == TokenType::PERCENT || b.op == TokenType::AMP || b.op == TokenType::PIPE || b.op == TokenType::CARET ||
-                                     b.op == TokenType::SHIFT_LEFT || b.op == TokenType::SHIFT_RIGHT;
+                                     isShift(b.op);
             return literalArithmetic && isUntypedIntegerLiteral(b.left) && isUntypedIntegerLiteral(b.right);
         }
         default: return false;
@@ -461,6 +509,7 @@ IrBinaryOp IrGenerator::lowerBinaryOp(TokenType op) {
         case TokenType::CARET: return IrBinaryOp::BIT_XOR;
         case TokenType::SHIFT_LEFT: return IrBinaryOp::SHL;
         case TokenType::SHIFT_RIGHT: return IrBinaryOp::SHR;
+        case TokenType::SHIFT_RIGHT_UNSIGNED: return IrBinaryOp::USHR;
         default: fail(std::string("Unknown binary op: ") + tokenTypeName(op));
     }
 }
@@ -475,9 +524,11 @@ IrType IrGenerator::resolveTypeAnnotation(const TypeAnnotation& ann, const IrExp
  * The value of every field of [structType], in field order: what [supplied] gave
  * it, or its own default, lowered with the earlier fields bound to their values.
  * A default is the pack's own code: [drops] describes the pack's type parameters.
+ * One written at the call is the caller's, for a field of the pack [built] so.
  */
 std::vector<IrExpr> IrGenerator::loweredFieldValues(const StructType& structType, const std::vector<Expr>& supplied,
-                                                    const std::vector<IrType>& typeArgs /*= {}*/, const OrderedMap<std::string, IrExpr>& drops /*= {}*/) {
+                                                    const std::vector<TypeRef>& built, const std::vector<IrType>& typeArgs /*= {}*/,
+                                                    const OrderedMap<std::string, IrExpr>& drops /*= {}*/) {
     std::optional<OrderedMap<std::string, IrExpr>> saved = constructionBindings;
     struct Restore {
         IrGenerator& self;
@@ -494,7 +545,8 @@ std::vector<IrExpr> IrGenerator::loweredFieldValues(const StructType& structType
         // A field declared as a type parameter takes the call's argument for it.
         IrType type = field.typeParamIndex >= 0 && (size_t)field.typeParamIndex < typeArgs.size() ? typeArgs[(size_t)field.typeParamIndex] : field.type;
         Expr source = given ? given : field.default_ ? field.default_ : Expr(make(arena, ExprNullLiteral{}));
-        IrExpr held = given ? lowerExpr(source) : defaulting(field.typeRef, drops, [&] { return lowerExpr(source); });
+        IrExpr held = given ? expecting(builtWith(structType.name, built, field.typeRef), [&] { return lowerExpr(source); })
+                            : defaulting(field.typeRef, drops, [&] { return lowerExpr(source); });
         IrExpr lowered = coerceToFloat(held, type);
         IrExpr value = is<TypeRefReference>(field.typeRef) ? lowered : withImplicitCopy(source, lowered);
         // So does one declared as a borrow of a type parameter: either is a pack's view where the argument is a spec.

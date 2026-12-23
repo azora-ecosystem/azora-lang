@@ -1,0 +1,37 @@
+import std.io::println
+import std.container.list
+
+// A `Half` is two bytes: as an array's element, in the eight-byte slot of a
+// generic container, and beside the flag of an optional there. WebAssembly has
+// no 16-bit float, so this runs the other ways (ways.txt).
+
+func<T> same(x: T): T = x
+
+func<T> some(x: T, present: Bool): T? {
+    if present { return x }
+    return null
+}
+
+func main() {
+    fin h: Half = 0.5
+    var plain: Array<Half> = [h, 1.5, 2.5]
+    plain[1] = 3.5
+    println((h as Double) == 0.5)
+    println(plain[1] == 3.5)
+    println(plain[2] == 2.5)
+    println(same(h) == h)
+    var listed: ArrayList<Half> = .()
+    listed.add(h)
+    listed.add(plain[1])
+    println(listed[0] == h)
+    println(listed[1] == plain[1])
+    fin set: Half? = h
+    var optional: ArrayList<Half?> = .()
+    optional.add(set)
+    optional.add(null)
+    println(optional[0] == null)
+    println(optional[1] == null)
+    println(optional[0] == set)
+    println(some(h, true) == null)
+    println(some(h, false) == null)
+}

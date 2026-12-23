@@ -1,0 +1,5 @@
+module app.near
+
+import std.math
+
+func near(x: Double): Double = log(x) + sqrt(x)

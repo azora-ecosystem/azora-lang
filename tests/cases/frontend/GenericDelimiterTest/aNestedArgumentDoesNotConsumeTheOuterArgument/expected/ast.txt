@@ -1,4 +1,0 @@
-Program
-    Pack(name=Box, fields=[value: T])
-    Pack(name=Pair, fields=[first: A, second: B])
-    Pack(name=Holder, fields=[value: Pair<Box<Box<Int>>, Bool>])

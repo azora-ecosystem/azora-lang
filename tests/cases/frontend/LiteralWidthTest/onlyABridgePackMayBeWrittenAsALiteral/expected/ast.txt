@@ -1,1 +1,0 @@
-(Failure IllegalStateException "'pack Money(…)' is a bridge form at line 1: only the compiler's own types are written as literals")

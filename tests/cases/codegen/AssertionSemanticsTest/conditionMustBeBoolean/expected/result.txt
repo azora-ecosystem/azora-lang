@@ -1,4 +1,0 @@
-digest ast 9fecbc36d0045e8a97cb52d95817a10722519c94f39c8a852fec93df95d39255
-digest analyzed 9fecbc36d0045e8a97cb52d95817a10722519c94f39c8a852fec93df95d39255
-semantic:
-- line 1: assert condition must be Bool, got Int

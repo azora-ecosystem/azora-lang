@@ -39,12 +39,13 @@ struct ConstantFolder {
         if (!left) return std::nullopt;
         while (true) {
             const Token* op = peek();
-            if (op == nullptr || (op->type != TokenType::SHIFT_LEFT && op->type != TokenType::SHIFT_RIGHT)) return left;
+            if (op == nullptr || !isShift(op->type)) return left;
             TokenType type = op->type;
             at++;
             std::optional<int64_t> right = sum();
             if (!right) return std::nullopt;
-            left = type == TokenType::SHIFT_LEFT ? kshl(*left, ktoInt(*right)) : kshr(*left, ktoInt(*right));
+            int32_t count = ktoInt(*right);
+            left = type == TokenType::SHIFT_LEFT ? kshl(*left, count) : type == TokenType::SHIFT_RIGHT ? kshr(*left, count) : kushr(*left, count);
         }
     }
 

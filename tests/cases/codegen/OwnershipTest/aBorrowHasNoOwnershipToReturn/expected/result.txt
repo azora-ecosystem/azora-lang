@@ -1,6 +1,0 @@
-failure
-errors:
-- line 1: 'a' is a borrow, so 'f' never takes ownership of it and has none to give back; drop the 'lend', or drop the borrow to take ownership
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:7-8
-  'a' is a borrow, so 'f' never takes ownership of it and has none to give back; drop the 'lend', or drop the borrow to take ownership

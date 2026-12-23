@@ -23,9 +23,9 @@ const OrderedSet<std::string>& implicitLiteralTargets() {
     return names;
 }
 
-/** Non-bridge library types named by compiler code (the Display deriver, channels). */
+/** Non-bridge library types named by compiler code (the Display deriver, channels, `reflect<T>.mutability`). */
 const OrderedSet<std::string>& compilerNamedTypes() {
-    static const OrderedSet<std::string> names{"Formatter", "Channel"};
+    static const OrderedSet<std::string> names{"Formatter", "Channel", "ParamMutability"};
     return names;
 }
 
@@ -97,7 +97,8 @@ std::string StdlibInjector::itemIdentity(const TopLevel& item) {
         case TopLevelKind::Impl: {
             const TopLevelImpl& impl = cast<TopLevelImpl>(item);
             return "impl:" + (impl.declaringModule ? *impl.declaringModule : std::string()) + ":" + impl.typeName + ":" +
-                   (impl.traitName ? *impl.traitName : std::string()) + ":" + str(impl.line) + ":" + str(impl.column);
+                   (impl.traitName ? *impl.traitName : std::string()) + ":" + str(impl.line) + ":" + str(impl.column) + ":" +
+                   str(impl.application);
         }
         // Its functions by symbol: a name of their own is another identity (itemIdentities).
         case TopLevelKind::Bridge: {
@@ -566,8 +567,10 @@ StdlibInjector::Identified StdlibInjector::identifiedDeclarations(Walk& walk, co
         if (moduleOf == walk.moduleOf.end() || !moduleOf->second) continue;
         const std::string module = *moduleOf->second;
         std::string name = substringAfter(key, "::");
-        // A name the program declares is the program's, even for a compiler-known declaration.
-        bool known = isCompilerKnown(item, name) && !shadowed.contains(name);
+        // A name the program declares, or has from another module, is that one's, even for a compiler
+        // function. A foreign one stays where it is, being its symbol: the compiler's makes room for it.
+        bool taken = shadowed.contains(name) || (visible.contains(name) && !nameable.count(key) && isCompilerFunction(item));
+        bool known = isCompilerKnown(item, name) && !taken;
         bool moved = foreignSymbols.contains(name) && isCompilerFunction(item);
         if (!moved && (name.find("__") != std::string::npos || nameable.count(key) ||
                        index().scopeTypesByShortName.contains(name) || known)) {
@@ -849,7 +852,7 @@ std::string StdlibInjector::implKey(const TopLevelImpl& impl) {
     for (const FuncDecl& m : impl.methods) members.push_back(m.name);
     return "impl::" + (impl.declaringModule ? *impl.declaringModule : std::string("null")) + "::" +
            normalizedTypeName(impl.typeName) + "::" + (impl.traitName ? *impl.traitName : std::string()) + "::" +
-           str(impl.line) + ":" + str(impl.column) + "::" + join(members, ",");
+           str(impl.line) + ":" + str(impl.column) + ":" + str(impl.application) + "::" + join(members, ",");
 }
 
 /** The declaration an impl's module means by the impl's type name. */

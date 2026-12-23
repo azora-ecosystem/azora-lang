@@ -1,6 +1,0 @@
-failure
-errors:
-- line 11: 'annotMeta' is a compile-time-only property and must be used inside inline code
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:262-271
-  'annotMeta' is a compile-time-only property and must be used inside inline code

@@ -1,6 +1,0 @@
-failure
-errors:
-- line 3: call to unsafe 'raw' requires an unsafe block or unsafe function
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:72-75
-  call to unsafe 'raw' requires an unsafe block or unsafe function

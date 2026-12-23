@@ -1,6 +1,0 @@
-failure
-errors:
-- line 2: contextual receivers cannot be variadic
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:14-58
-  contextual receivers cannot be variadic

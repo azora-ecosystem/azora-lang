@@ -1,4 +1,0 @@
-Program
-    Deco(name=Marker, fields=[])
-    FuncDecl(name=main, returnType=inferred)
-        body:

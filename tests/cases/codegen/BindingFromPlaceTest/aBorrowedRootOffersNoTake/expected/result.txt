@@ -1,6 +1,0 @@
-failure
-errors:
-- line 10: cannot initialise 'inner' from 'h.handle' - 'Handle' is not Copy; create an independent value with 'h.handle.clone()', or borrow it with 'h.handle.&'
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:255-260
-  cannot initialise 'inner' from 'h.handle' - 'Handle' is not Copy; create an independent value with 'h.handle.clone()', or borrow it with 'h.handle.&'

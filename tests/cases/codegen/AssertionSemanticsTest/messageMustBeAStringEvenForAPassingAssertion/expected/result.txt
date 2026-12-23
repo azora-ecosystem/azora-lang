@@ -1,4 +1,0 @@
-digest ast 3c177472f476849946f550d2196aeffa3d0940cdebf17f6892022af0f8f7afb8
-digest analyzed 3c177472f476849946f550d2196aeffa3d0940cdebf17f6892022af0f8f7afb8
-semantic:
-- line 1: assert message must be String, got Int

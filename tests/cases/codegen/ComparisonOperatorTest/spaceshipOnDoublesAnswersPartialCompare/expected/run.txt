@@ -1,7 +1,0 @@
-====== ir
-=== output
-PartialCompare.Less
-PartialCompare.Equal
-PartialCompare.Greater
-
-

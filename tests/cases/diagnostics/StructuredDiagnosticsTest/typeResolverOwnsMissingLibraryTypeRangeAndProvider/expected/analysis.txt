@@ -1,3 +1,0 @@
-{"protocol":1,"version":0,"snapshot":"a-9a1acd0c","completeness":"blocked","diagnostics":[{"code":"AZ-SYM-0001","severity":"error","message":"undefined type 'List' - 'List' is provided by 'std.container.list': add 'import std.container.list::List'","source":"missing-type","start":30,"end":34,"startLine":1,"startByte":16,"endLine":1,"endByte":20}]}
-=== missing-type
-=== facts

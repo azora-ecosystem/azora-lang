@@ -1,8 +1,0 @@
-failure
-errors:
-- line 6: undefined function 'hidden'; 'hidden' is part of scope 'local', use 'local::hidden' instead
-diagnostics:
-- AZ-SYM-0001 ERROR SYMBOLS memory-main:71-77 "not found here"
-  undefined function 'hidden'; 'hidden' is part of scope 'local', use 'local::hidden' instead
-  symbol hidden FUNCTION provider -
-  candidate local::hidden -

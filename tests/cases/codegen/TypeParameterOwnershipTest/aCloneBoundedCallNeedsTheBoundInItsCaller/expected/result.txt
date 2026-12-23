@@ -1,6 +1,0 @@
-failure
-errors:
-- line 2: 'T' of 'copyOf' must be Clone, and 'U' is not declared to be; add 'where U: Clone'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:60-61
-  'T' of 'copyOf' must be Clone, and 'U' is not declared to be; add 'where U: Clone'

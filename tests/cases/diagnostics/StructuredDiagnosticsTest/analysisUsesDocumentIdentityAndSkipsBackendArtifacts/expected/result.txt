@@ -1,5 +1,0 @@
-diagnostics:
-- AZ-SYM-0001 ERROR SYMBOLS main:14-21 "not found here"
-  undefined function 'missing'
-  symbol missing FUNCTION provider -
-program false

@@ -1,0 +1,7 @@
+module sample
+import std.io
+import m.plat
+func main() {
+    var app = appInit()
+    println(app.n)
+}

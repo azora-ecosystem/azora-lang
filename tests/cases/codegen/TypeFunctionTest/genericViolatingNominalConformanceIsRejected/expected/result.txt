@@ -1,6 +1,0 @@
-failure
-errors:
-- line 5: 'Vec<String,2>' does not satisfy its 'where' clause: 'T is Number': String does not implement Number
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:101-106
-  'Vec<String,2>' does not satisfy its 'where' clause: 'T is Number': String does not implement Number

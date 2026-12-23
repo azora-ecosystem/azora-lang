@@ -1,6 +1,0 @@
-failure
-errors:
-- line 1: undefined type 'aString'
-diagnostics:
-- AZ-CMP-9000 ERROR SYMBOLS memory-main:14-21
-  undefined type 'aString'

@@ -1,6 +1,0 @@
-failure
-errors:
-- line 12: 'twice' does not satisfy its 'where' clause here: 'T is Conv<Int>': Text implements Conv<String>, not Conv<Int>
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:469-474
-  'twice' does not satisfy its 'where' clause here: 'T is Conv<Int>': Text implements Conv<String>, not Conv<Int>

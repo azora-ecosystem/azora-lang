@@ -1,8 +1,0 @@
-test TestMethod.All "everything" {
-    scope "passing" {
-        assert true { "passing" }
-    }
-    scope "failing" {
-        assert false { "child failed" }
-    }
-}

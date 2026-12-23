@@ -1,9 +1,0 @@
-failure
-errors:
-- line 11: cannot pass 'holder' as the receiver and 'holder.innerOf().box' to 'source' of 'setFrom' in one call - the receiver borrows 'holder' mutably, and a mutable borrow must be exclusive for its lifetime; pass one of them a value of its own
-- line 12: cannot pass 'holder' as the receiver and 'holder.peek()' to 'source' of 'setFrom' in one call - the receiver borrows 'holder' mutably, and a mutable borrow must be exclusive for its lifetime; pass one of them a value of its own
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:316-322
-  cannot pass 'holder' as the receiver and 'holder.innerOf().box' to 'source' of 'setFrom' in one call - the receiver borrows 'holder' mutably, and a mutable borrow must be exclusive for its lifetime; pass one of them a value of its own
-- AZ-CMP-9000 ERROR BORROWING memory-main:357-363
-  cannot pass 'holder' as the receiver and 'holder.peek()' to 'source' of 'setFrom' in one call - the receiver borrows 'holder' mutably, and a mutable borrow must be exclusive for its lifetime; pass one of them a value of its own

@@ -103,6 +103,10 @@ struct Parser {
     EnumEnv* declaredEnums;
     /** Compiler-generated source may use reserved `__` names while being reparsed. */
     bool internalSource;
+    /** Whether the expression being read is an element of a list whose elements a line break separates. */
+    bool lineBreaksSeparate = false;
+    /** Whether this reads one iteration of a member loop, whose members the implementation around the loop takes over. */
+    bool generatesMembers = false;
     /** Compile-time list name -> the named scope it was declared in, or "". */
     TypeListScopes* typeListScope;
     bool allowWhenExpressions;
@@ -151,12 +155,14 @@ struct Parser {
     std::vector<bool> lambdaMentionsIt;
     /** Declarations written inside a `test scope`, and how far each reaches. */
     OrderedMap<std::string, Visibility> testScopeMembers;
+    OrderedSet<std::string> testScopeTypes;
+    std::vector<TestScope> testScopes;
     /** Type declaration name → named namespace path (`std`, `container`, ...). */
     OrderedMap<std::string, std::string> scopeTypeNamespaces;
 
     int32_t current = 0;
-    /** When `>>` (SHIFT_RIGHT) is split for nested generics, a pending `>` for the enclosing type. */
-    bool pendingGreater = false;
+    /** When `>>` or `>>>` closes nested generics, how many of its `>` are left for the enclosing types. */
+    int32_t pendingGreater = 0;
     int32_t contractResultCounter = 0;
     OrderedMap<std::string, SpecCallback> callbackSpecs;
 
@@ -332,6 +338,9 @@ struct Parser {
     std::string operatorSourceName(const std::string& opName);
     std::vector<Param> parseOperatorOperands(const std::string& opName);
     bool isBareLookupOperator(const std::string& opName);
+    /** Whether what follows an operator's signature is its body. */
+    bool isOperatorBodyAhead();
+    std::vector<Stmt> parseOperatorBody(const std::string& opName);
     void refuseOperatorStep();
     TopLevel parseFreeOperator(const std::vector<Annotation>& annotations, const Visibility& visibility, bool isBridge = false);
     bool isSpecStaticImplAhead();
@@ -340,10 +349,12 @@ struct Parser {
     bool isInBraceReceiverAhead();
     Visibility parseVisibility();
     bool exposeStartsAnotherForm();
-    Expr parseSubExpr(const std::string& source);
+    Expr parseSubExpr(const StringPart& part);
     const Token& peek();
     const Token* peekNext();
     bool peekNextIs(TokenType type);
+    /** Takes an `else` that goes on with a condition: `else ->` is a branch of the `when` around it. */
+    bool matchElse() { return !peekNextIs(TokenType::ARROW) && match(TokenType::ELSE); }
     bool typeIs(int32_t index, TokenType type);
     bool lexemeIs(int32_t index, const std::string& lexeme);
     const Token* tokenOrNull(int32_t index);
@@ -354,6 +365,7 @@ struct Parser {
     const Token& advance();
     void skipNewlines();
     void consumeNewline();
+    void refuseExtraClosers();
     bool match(TokenType type);
     bool matchContinued(TokenType type);
     bool matchWithKeyword();
@@ -411,17 +423,23 @@ struct Parser {
     bool isVariadicFieldTemplateAhead();
     Expr parseArmPattern(const Expr& subject);
     std::vector<PackField> parseInlineFieldForm(bool enforceNumFields);
+    std::vector<PackField> fieldOrForm(bool enforceNumFields);
     std::vector<PackField> fieldBlock(bool enforceNumFields);
     std::vector<PackField> guardedFieldBlock(const Expr& guard, bool enforceNumFields);
     std::vector<PackField> repeatedFieldBlock(const std::string& loopVar, const Expr& iterable, bool enforceNumFields);
     std::vector<FuncDecl> parseInlineMemberFor(const std::string& typeName);
     std::vector<Token> foldInlineBindings(const std::vector<Token>& body, const std::vector<std::pair<std::string, std::string>>& bindings);
     std::vector<Token> substituteTokenSequence(const std::vector<Token>& tokens, const std::string& name, const std::vector<Token>& replacement);
-    std::optional<std::vector<Token>> parseSignatureFragment();
+    /** What `inline if cond { inline "…" }` adds to a signature, and the condition when a type parameter leaves it open. */
+    struct SignatureFragment {
+        std::vector<Token> tokens;
+        Expr condition;
+    };
+    std::optional<SignatureFragment> parseSignatureFragment();
     std::optional<bool> staticTruth(const Expr& expr);
     std::optional<std::string> literalText(const Expr& expr);
     std::vector<std::string> failSetsOf(const std::vector<Token>& fragment, const Token& at);
-    TypeAnnotation applySignatureFragment(const TypeAnnotation& ret, const std::vector<Token>& fragment, const Token& at);
+    TypeAnnotation applySignatureFragment(const TypeAnnotation& ret, const SignatureFragment& fragment, const Token& at);
     TypeRef parseTypeNameForFragment();
     std::string operatorOverloadSuffix(const std::string& opName, ParamModifier receiver, const std::vector<Param>& operands);
     std::string operandTypeKey(const TypeRef& type);
@@ -588,6 +606,7 @@ struct Parser {
     Stmt nullConditionalCompound(const Expr& target, TokenType op, const Expr& value, const Token& start);
     Stmt nullConditionalIncDec(const Expr& target, TokenType op, const Token& start);
     std::vector<Expr> parseCallArgumentList();
+    Expr parseCallArgument();
     bool isNextLineNamedArgument(const ExprIdentifier& previous);
     Expr parseInlineForArgument();
     bool isModulePath(const Expr& expr);
@@ -646,11 +665,20 @@ struct Parser {
     Expr parseReflectTarget();
     Expr parseUnary();
     bool opensWhenArmAt(int32_t index);
-    // parser_primary.cpp
-    Expr parseIfExpr();
+    // parser_loop_values.cpp
     Expr parseForExpr();
     std::pair<std::vector<Stmt>, bool> rewriteForYields(const std::vector<Stmt>& stmts, const std::string& temp);
     std::pair<Stmt, bool> rewriteForYield(const Stmt& stmt, const std::string& temp);
+    std::vector<Stmt> takePreludeFrom(size_t mark);
+    void placeLoops(const std::vector<Stmt>& loops, std::vector<Stmt>& body);
+    std::pair<Expr, Stmt> decision(int32_t line, int32_t column);
+    Expr branchesWithLoops(const ExprIfExpr& choice, const std::vector<Stmt>& inThen, const std::vector<Stmt>& inElse);
+    Expr reachedWithLoops(const Expr& left, TokenType op, const Expr& right, size_t mark);
+    void refuseLoopsSince(size_t mark, const std::string& place);
+    void typeForValues(std::vector<Stmt>& before, Stmt& stmt);
+    std::optional<Stmt> assigning(const Stmt& stmt, const std::string& temp, const Expr& value);
+    // parser_primary.cpp
+    Expr parseIfExpr();
     Expr parsePrimary();
     Expr withinExpressionDelimiterExpr(const std::function<Expr()>& parse);
     bool startsNextElementLine();
@@ -718,9 +746,9 @@ struct Parser {
     ImportSpec parseWildcardImportGroup(const std::string& base, const Token& clauseStart, TokenType closer, const std::string& closerText);
     std::vector<std::string> parseImportExclusionNames();
     std::vector<FuncDecl> bindSelf(const std::vector<FuncDecl>& methods, const std::string& typeName);
+    bool saysMemberOfSelf(int32_t from);
     bool declMentionsSelf(const FuncDecl& m);
     bool mentionsSelf(const TypeRef& t);
-    TypeRef selfTo(const TypeRef& t, TypeRefNamed* target);
     void requireObservingReceiver(const PropReceiver& receiver, const std::string& name, int32_t line);
     Parser::PropReceiver parsePropReceiver();
     std::pair<Parser::PropReceiver, std::vector<Param>> parseReceiverList();
@@ -751,6 +779,8 @@ struct Parser {
     // parser_when.cpp
     StmtWhen* parseWhen();
     Expr withoutTrailingLambda(const std::function<Expr()>& parse);
+    Expr parseListElement();
+    bool signOpensElement();
     void withoutTrailingLambdaRun(const std::function<void()>& parse);
     std::vector<Expr> withinExpressionDelimiter(const std::function<std::vector<Expr>()>& parse);
     Parser::WhenHead parseWhenHead();

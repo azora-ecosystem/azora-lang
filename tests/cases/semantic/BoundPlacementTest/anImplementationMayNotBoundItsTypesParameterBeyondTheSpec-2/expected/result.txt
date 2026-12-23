@@ -1,6 +1,0 @@
-failure
-errors:
-- line 14: 'Pile.firstArea' requires 'T: Shape', which 'Bag.firstArea' does not promise; a caller through 'Bag' may hold a 'Pile' of any 'T' - bound the spec member (a 'where' clause on 'Bag.firstArea'), make the implementation conditional ('impl Bag<T> for Pile<T: Shape>'), bound the type ('pack Pile<T: Shape>'), or drop the bound here
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:479-482
-  'Pile.firstArea' requires 'T: Shape', which 'Bag.firstArea' does not promise; a caller through 'Bag' may hold a 'Pile' of any 'T' - bound the spec member (a 'where' clause on 'Bag.firstArea'), make the implementation conditional ('impl Bag<T> for Pile<T: Shape>'), bound the type ('pack Pile<T: Shape>'), or drop the bound here

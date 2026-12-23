@@ -1,6 +1,0 @@
-failure
-errors:
-- a bridge function cannot bound a type parameter: nothing checks a bound written there; remove the ': Spec' at line 8
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:222-262
-  a bridge function cannot bound a type parameter: nothing checks a bound written there; remove the ': Spec' at line 8

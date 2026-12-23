@@ -1,0 +1,9 @@
+module sample
+import std.io
+enum Way { In
+ Out }
+func main() {
+    inline if Way.In == Way.In { println("same") } else { println("other") }
+    inline if Way.In == Way.Out { println("same") } else { println("other") }
+    inline if Way.In == .Out { println("same") } else { println("other") }
+}

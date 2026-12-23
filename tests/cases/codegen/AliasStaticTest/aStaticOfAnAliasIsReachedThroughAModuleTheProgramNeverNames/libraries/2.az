@@ -1,0 +1,5 @@
+module m.math
+
+exposed import m.mat
+
+func mat4Identity(): Mat4 = Mat4::identity

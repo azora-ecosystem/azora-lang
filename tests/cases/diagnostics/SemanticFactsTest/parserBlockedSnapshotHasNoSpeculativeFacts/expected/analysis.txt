@@ -1,3 +1,0 @@
-{"protocol":1,"version":0,"snapshot":"a-c37fb1bc","completeness":"blocked","diagnostics":[{"code":"AZ-PAR-0004","severity":"error","message":"expected ')'","source":"blocked","start":31,"end":31,"startLine":1,"startByte":0,"endLine":1,"endByte":0}]}
-=== blocked
-=== facts

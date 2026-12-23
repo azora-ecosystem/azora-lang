@@ -1,2 +1,0 @@
-Program
-    Spec(name=Chain, methods=[then])

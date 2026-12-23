@@ -1,6 +1,0 @@
-failure
-errors:
-- line 3: upper-scope access cannot bypass a lambda capture boundary; capture 'value' after ';' and use a capture alias when it is shadowed
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:54-59
-  upper-scope access cannot bypass a lambda capture boundary; capture 'value' after ';' and use a capture alias when it is shadowed

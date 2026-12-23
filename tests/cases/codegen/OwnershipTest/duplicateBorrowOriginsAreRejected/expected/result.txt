@@ -1,6 +1,0 @@
-failure
-errors:
-- Duplicate borrow origin at line 1
-diagnostics:
-- AZ-CMP-9000 ERROR SYMBOLS memory-main:0-50
-  Duplicate borrow origin at line 1

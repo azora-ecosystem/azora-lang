@@ -1,6 +1,0 @@
-failure
-errors:
-- line 3: assert message must be String, got Int
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:28-52
-  assert message must be String, got Int

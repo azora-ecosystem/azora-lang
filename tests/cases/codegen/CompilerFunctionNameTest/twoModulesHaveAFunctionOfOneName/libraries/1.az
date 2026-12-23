@@ -1,0 +1,6 @@
+module app.web
+
+import std.io
+
+/** Writes a message to the console. */
+func log(message: String) { println("log: ${message}") }

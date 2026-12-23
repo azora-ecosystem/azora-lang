@@ -1,6 +1,0 @@
-failure
-errors:
-- line 5: range bounds must have one type, got Int and Long; convert one, as in 'a as Long'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:67-83
-  range bounds must have one type, got Int and Long; convert one, as in 'a as Long'

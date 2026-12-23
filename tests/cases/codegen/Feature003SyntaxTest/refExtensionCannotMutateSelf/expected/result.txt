@@ -1,6 +1,0 @@
-failure
-errors:
-- line 6: cannot assign to member 'value' through 'self' - 'self' is a shared receiver ('self&'), which may not be changed; declare the member with a '!.' receiver to change it
-diagnostics:
-- AZ-CMP-9000 ERROR TYPES memory-main:82-87
-  cannot assign to member 'value' through 'self' - 'self' is a shared receiver ('self&'), which may not be changed; declare the member with a '!.' receiver to change it

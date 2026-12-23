@@ -1,0 +1,4 @@
+module sample
+import std.io
+import m.use
+func main() { println(total()) }

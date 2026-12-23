@@ -1,9 +1,0 @@
-failure
-errors:
-- line 12: 'T' of 'twice' must be Conv<Int>, and 'U' is not declared to be; add 'where U: Conv<Int>'
-- line 13: 'T' of 'twice' must be Conv<Int>, and 'U' is not declared to be; add 'where U: Conv<Int>'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:447-448
-  'T' of 'twice' must be Conv<Int>, and 'U' is not declared to be; add 'where U: Conv<Int>'
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:515-516
-  'T' of 'twice' must be Conv<Int>, and 'U' is not declared to be; add 'where U: Conv<Int>'

@@ -1,6 +1,0 @@
-failure
-errors:
-- line 7: cannot take 'a.db' - 'a' is a shared borrow, which may not be changed; take an exclusive borrow of 'a' to move a field out of it
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:192-193
-  cannot take 'a.db' - 'a' is a shared borrow, which may not be changed; take an exclusive borrow of 'a' to move a field out of it

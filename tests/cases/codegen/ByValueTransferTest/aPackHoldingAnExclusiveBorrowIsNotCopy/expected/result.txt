@@ -1,6 +1,0 @@
-failure
-errors:
-- line 20: cannot pass 'cursor' by ownership - 'Cursor' is not Copy; transfer ownership with 'take cursor', or create an independent value with 'cursor.clone()', or declare the parameter 'Cursor&' to borrow it
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:501-507
-  cannot pass 'cursor' by ownership - 'Cursor' is not Copy; transfer ownership with 'take cursor', or create an independent value with 'cursor.clone()', or declare the parameter 'Cursor&' to borrow it

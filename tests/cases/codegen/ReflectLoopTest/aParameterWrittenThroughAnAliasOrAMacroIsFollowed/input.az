@@ -1,0 +1,32 @@
+module sample
+
+import std.io
+import std.reflection
+
+annot @Job for .Func
+spec Telling {
+    func tell(): String
+}
+pack Everyone
+pack Where<F, ...T> {
+    var n: Int = 0
+}
+impl Telling for Where<F, ...T> {
+    func tell(): String {
+        var said = ""
+        inline for Ty in ...T { said += Ty.typeName }
+        return said
+    }
+}
+typealias Of<...T> = Where<Everyone, ...T>
+macro @look { [...$Q] => Where<Everyone, ...$Q> }
+
+@Job func one(a: Of<Int&>, b: @look [Int!, Bool&], c: Int) {}
+
+func main() {
+    inline for S in reflect<*>.withAnnot<Job> {
+        inline for P in reflect<S>.params {
+            inline if P is Telling { println(P::tell()) } else { println("? ${P.typeName}") }
+        }
+    }
+}

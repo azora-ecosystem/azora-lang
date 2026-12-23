@@ -1,3 +1,0 @@
-Program
-    DeepInlineBlock
-        Enum(name=CompilerTarget, variants=[Interpret, Native])

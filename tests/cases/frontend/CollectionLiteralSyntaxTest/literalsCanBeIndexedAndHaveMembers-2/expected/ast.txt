@@ -1,9 +1,0 @@
-Program
-    FuncDecl(name=main, returnType=inferred)
-        body:
-            FinDecl(name=x, type=inferred)
-                init:
-                    Member(name=size)
-                        ArrayLiteral
-                            IntLiteral(1)
-                            IntLiteral(2)

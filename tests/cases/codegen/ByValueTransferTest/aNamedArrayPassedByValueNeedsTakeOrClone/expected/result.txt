@@ -1,6 +1,0 @@
-failure
-errors:
-- line 16: cannot pass 'xs' by ownership - 'Array<Int>' is not Copy; transfer ownership with 'take xs', or create an independent value with 'xs.clone()', or declare the parameter 'Array<Int>&' to borrow it
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:360-362
-  cannot pass 'xs' by ownership - 'Array<Int>' is not Copy; transfer ownership with 'take xs', or create an independent value with 'xs.clone()', or declare the parameter 'Array<Int>&' to borrow it

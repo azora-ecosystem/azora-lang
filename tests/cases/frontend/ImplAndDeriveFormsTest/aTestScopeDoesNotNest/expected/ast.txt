@@ -1,1 +1,0 @@
-(Failure IllegalStateException "A 'test scope' cannot nest inside another at line 2 - its declarations are already test-only")

@@ -1,6 +1,0 @@
-failure
-errors:
-- line 2: integer literal 128 does not fit Byte
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:19-31
-  integer literal 128 does not fit Byte

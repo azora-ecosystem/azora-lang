@@ -2,11 +2,14 @@
 // declaration, body and type onto the specializations, named type macros, and
 // the argument-type inference that decides which specialization a call names.
 #include "semantic/mono_context.h"
+#include "semantic/variadic_monomorphizer.h"
 
 #include "base/collections.h"
 #include "base/failure.h"
 #include "base/numbers.h"
 #include "base/text.h"
+#include "frontend/ast_util.h"
+#include "frontend/ast_rewriter.h"
 
 #include <algorithm>
 #include <functional>
@@ -26,11 +29,16 @@ std::optional<std::string> iteratedName(const Expr& iterable) {
     return std::nullopt;
 }
 
-/** The parameter-separator position of a parser-mangled `Owner__member`, or none. */
-std::optional<size_t> separatorOf(const std::string& name) {
-    size_t separator = name.find("__");
-    if (separator == std::string::npos || separator == 0) return std::nullopt;
-    return separator;
+/**
+ * Where a static member's name parts from its owner's: at the last `__` before which [owns] knows the owner. A library type's
+ * name has separators of its own, its module's: `m__mat__Mat4__identity` is `identity` of `m__mat__Mat4`.
+ */
+template <typename Owns>
+std::optional<size_t> separatorOf(const std::string& name, Owns owns) {
+    for (size_t at = name.rfind("__"); at != std::string::npos && at > 0; at = name.rfind("__", at - 1)) {
+        if (owns(name.substr(0, at))) return at;
+    }
+    return std::nullopt;
 }
 
 }  // namespace
@@ -45,7 +53,8 @@ TopLevel MonoContext::rewriteTopLevel(const TopLevel& item) {
     switch (item.kind()) {
         // Drop variadic templates - they are replaced by their monomorphized instances.
         case TopLevelKind::Pack: {
-            if (cast<TopLevelPack>(item).variadicParam) return TopLevel{};
+            // The library's `Tuple<...T>` names the compiler's own type, which needs no specialization.
+            if (cast<TopLevelPack>(item).variadicParam && !cast<TopLevelPack>(item).isBridge) return TopLevel{};
             return edit<TopLevelPack>(arena, item, [&](TopLevelPack& c) {
                 for (PackField& f : c.fields) {
                     f.type = rewriteType(f.type);
@@ -75,6 +84,7 @@ TopLevel MonoContext::rewriteTopLevel(const TopLevel& item) {
                 std::vector<FuncDecl> methods;
                 for (const FuncDecl& m : c.methods) methods.push_back(rewriteFuncDecl(m, owner));
                 c.methods = std::move(methods);
+                rekeyCast(c);
             });
         }
         // `typealias Vec2i = Vec<Int, 2>` names a specialization.
@@ -153,11 +163,21 @@ std::vector<Stmt> MonoContext::rewriteBody(const std::vector<Stmt>& body) {
         std::vector<TypeRef> types = *pack;
         TypeMap saved = typeBindings;
         Finally restore{[&] { typeBindings = saved; }};
-        for (const TypeRef& type : types) {
+        for (size_t index = 0; index < types.size(); index++) {
             TypeMap each = saved;
-            each.set(loop->name, type);
+            each.set(loop->name, types[index]);
             typeBindings = std::move(each);
-            for (const Stmt& s : rewriteBody(loop->body)) out.push_back(s);
+            std::vector<Stmt> iteration = rewriteBody(loop->body);
+            if (!loop->indexName) {
+                // A turn that declares locals is a scope of its own, as a runtime loop's body is.
+                bool declares = std::any_of(iteration.begin(), iteration.end(), [](const Stmt& each) {
+                    return each.kind() == StmtKind::FinDecl || each.kind() == StmtKind::VarDecl || each.kind() == StmtKind::LetDecl;
+                });
+                if (declares) iteration = {make(arena, StmtScope{.body = iteration, .line = loop->line, .column = loop->column})};
+                out.insert(out.end(), iteration.begin(), iteration.end());
+                continue;
+            }
+            for (Stmt& turn : withTurnIndex(arena, *loop, index, std::move(iteration))) out.push_back(turn);
         }
     }
     return out;
@@ -188,12 +208,19 @@ TypeRef MonoContext::rewriteType(const TypeRef& ref) {
         if (n->args.empty()) {
             if (const TypeRef* bound = typeBindings.get(n->name)) {
                 TypeRef value = *bound;
+                // A parameter bound to one of its own name is still open: there is nothing more to read.
+                const TypeRefNamed* open = as<TypeRefNamed>(value);
+                if (open && open->args.empty() && open->name == n->name) return value;
                 return rewriteType(value);
             }
         }
         if (NamedTypeMacroCall::isCall(*n)) return expandNamedTypeMacro(*n);
+        if (TypeRef aliased = throughGenericAlias(n->name, n->args)) return rewriteType(aliased);
         if (packTemplates.contains(n->name) && !n->args.empty()) {
-            return named(arena, instantiatePack(n->name, spreadPacks(n->args)));
+            // Inside a member of `Mat<Float, 3, 3>`, the `T` and `R` of `Vec<T, R>` are `Float` and 3.
+            std::vector<TypeRef> args;
+            for (const TypeRef& arg : spreadPacks(n->args)) args.push_back(substituteParams(arg, typeBindings));
+            return named(arena, instantiatePack(n->name, args));
         }
         if (!n->args.empty()) {
             std::vector<TypeRef> args;
@@ -205,10 +232,44 @@ TypeRef MonoContext::rewriteType(const TypeRef& ref) {
         }
         return ref;
     }
+    if (const TypeRefFailable* failable = as<TypeRefFailable>(ref); failable && failable->condition) {
+        std::optional<bool> fails = decided(failable->condition);
+        if (fails == false) return rewriteType(failable->ok);
+        TypeRefFailable* specialized = makeFailable(arena, rewriteType(failable->ok), failable->errSets);
+        if (!fails) specialized->condition = failable->condition;
+        return specialized;
+    }
     // `...T` among a callable's parameters stands for every type the pack holds.
     return mapChildren(
         arena, ref, [&](const TypeRef& t) { return rewriteType(t); },
         [&](const std::vector<TypeRef>& ts) { return spreadPacks(ts); }, true);
+}
+
+std::optional<bool> MonoContext::decided(const Expr& condition) {
+    ConstraintEvaluator::Bindings bound;
+    for (const auto& [name, type] : typeBindings) {
+        std::optional<ConstraintEvaluator::Binding> binding = ConstraintEvaluator::bindingOf(arena, type);
+        if (!binding) continue;
+        if (const std::string* from = specializedFrom.get(binding->name)) binding->name = *from;
+        bound.set(name, *binding);
+    }
+    // `Int is Integer`, as a declaration written once per listed type asks it.
+    AstRewriter subjects(arena);
+    subjects.onExpr = [&](AstRewriter& self, const Expr& e) -> Expr {
+        const ExprIsCheck* check = as<ExprIsCheck>(e);
+        const ExprIdentifier* subject = check ? as<ExprIdentifier>(check->expr) : nullptr;
+        if (subject && !bound.contains(subject->name) && !unresolvedTypeParams.count(subject->name)) {
+            bound.set(subject->name, ConstraintEvaluator::Binding::type(subject->name));
+        }
+        return self.baseExpr(e);
+    };
+    subjects.expr(condition);
+    switch (ConstraintEvaluator::evaluate(arena, condition, bound, conformances).kind) {
+        case ConstraintEvaluator::Outcome::Kind::Satisfied: return true;
+        case ConstraintEvaluator::Outcome::Kind::Violated: return false;
+        case ConstraintEvaluator::Outcome::Kind::Unknown: return std::nullopt;
+    }
+    AZORA_UNREACHABLE();
 }
 
 std::vector<TypeRef> MonoContext::spreadPacks(const std::vector<TypeRef>& args) {
@@ -331,7 +392,156 @@ TypeRef MonoContext::substituteTypeMacroTemplate(const TypeRef& type, const Orde
         arena, type, [&](const TypeRef& t) { return substituteTypeMacroTemplate(t, bound); }, asWritten, true);
 }
 
+/** Gives every `inline` member with type parameters of its own a function taking the receiver first. */
+void MonoContext::liftInlineMembers(const std::vector<TopLevel>& items) {
+    std::unordered_map<std::string, TopLevelFunc*> functions;
+    for (const TopLevel& item : items) {
+        TopLevelFunc* func = as<TopLevelFunc>(item);
+        if (!func) continue;
+        functions.emplace(func->decl.name, func);
+        if (expandsWithItsTypes(func->decl)) inlineFunctions.emplace(func->decl.name, &func->decl);
+    }
+    for (const TopLevel& item : items) {
+        const TopLevelImpl* impl = as<TopLevelImpl>(item);
+        if (!impl || impl->traitName || impl->isBridge) continue;
+        for (const FuncDecl& method : impl->methods) {
+            if (!expandsWithItsTypes(method)) continue;
+            const std::vector<std::string>* ownerParams = constructibleTypes.get(impl->typeName);
+            FuncDecl lifted = method;
+            lifted.name = impl->typeName + "__" + method.name;
+            if (ownerParams) lifted.typeParams.insert(lifted.typeParams.begin(), ownerParams->begin(), ownerParams->end());
+            std::vector<TypeRef> ownerArgs;
+            for (const std::string& p : ownerParams ? *ownerParams : std::vector<std::string>{}) ownerArgs.push_back(named(arena, p));
+            Param self;
+            self.name = method.receiverName;
+            self.type = named(arena, impl->typeName, ownerArgs);
+            self.modifier = method.receiverModifier;
+            lifted.params.insert(lifted.params.begin(), std::move(self));
+            // Lifted already when the program was first specialized.
+            if (auto known = functions.find(lifted.name); known != functions.end()) {
+                inlineMembers[{impl->typeName, method.name}] = known->second;
+                continue;
+            }
+            if (method.returnType.isExplicit()) functionReturns.set(lifted.name, CallableReturn{lifted.typeParams, method.returnType.ref});
+            liftedMembers.push_back(make(arena, TopLevelFunc{std::move(lifted)}));
+            inlineMembers[{impl->typeName, method.name}] = liftedMembers.back();
+        }
+    }
+}
+
+/** Binds those of [params] that [declared], a parameter's type, is written in, to what [given], its argument's, has there. */
+bool MonoContext::bindParameters(const TypeRef& declared, const TypeRef& given, const std::vector<std::string>& params, TypeMap& bound) {
+    if (!declared || !given) return false;
+    if (const TypeRefReference* r = as<TypeRefReference>(declared)) return bindParameters(r->inner, given, params, bound);
+    if (const TypeRefReference* r = as<TypeRefReference>(given)) return bindParameters(declared, r->inner, params, bound);
+    const TypeRefNamed* n = as<TypeRefNamed>(declared);
+    if (n && n->args.empty() && contains(params, n->name)) {
+        if (!bound.contains(n->name)) bound.set(n->name, given);
+        return true;
+    }
+    const TypeRefNamed* actual = as<TypeRefNamed>(given);
+    if (n && actual && n->name == actual->name && n->args.size() == actual->args.size()) {
+        for (size_t i = 0; i < n->args.size(); i++) bindParameters(n->args[i], actual->args[i], params, bound);
+        return true;
+    }
+    if (is<TypeRefArray>(declared) && is<TypeRefArray>(given)) {
+        return bindParameters(cast<TypeRefArray>(declared).element, cast<TypeRefArray>(given).element, params, bound);
+    }
+    if (is<TypeRefNullable>(declared) && is<TypeRefNullable>(given)) {
+        return bindParameters(cast<TypeRefNullable>(declared).inner, cast<TypeRefNullable>(given).inner, params, bound);
+    }
+    return false;
+}
+
+/** [bound] with the types [args] state for [decl]'s type parameters; they are its parameters from [offset] on. */
+TypeMap MonoContext::typesGiven(const FuncDecl& decl, const std::vector<Expr>& args, size_t offset, TypeMap bound) {
+    for (size_t i = 0; i < args.size(); i++) {
+        size_t at = i + offset;
+        Expr given = args[i];
+        if (const ExprNamedArg* written = as<ExprNamedArg>(given)) {
+            given = written->value;
+            for (size_t p = offset; p < decl.params.size(); p++) {
+                if (decl.params[p].name == written->name) at = p;
+            }
+        }
+        if (at < decl.params.size()) bindParameters(decl.params[at].type, inferExprType(given), decl.typeParams, bound);
+    }
+    return bound;
+}
+
+/** The type arguments of [call], which wrote none, where it is of an `inline` function and its arguments state them all. */
+std::vector<TypeRef> MonoContext::typeArgsGiven(const ExprCall& call) {
+    auto found = inlineFunctions.find(call.callee);
+    if (found == inlineFunctions.end()) return {};
+    TypeMap bound = typesGiven(*found->second, call.args, 0, {});
+    std::vector<TypeRef> given;
+    for (const std::string& parameter : found->second->typeParams) {
+        const TypeRef* type = bound.get(parameter);
+        if (!type) return {};
+        given.push_back(*type);
+    }
+    return given;
+}
+
+/** The call [call] is of the function an `inline` member was lifted to, or nothing where it is no such member. */
+Expr MonoContext::throughInlineMember(const ExprMethodCall& call) {
+    if (inlineMembers.empty()) return Expr{};
+    TypeRef target = inferExprType(call.target);
+    while (const TypeRefReference* r = as<TypeRefReference>(target)) target = r->inner;
+    const TypeRefNamed* receiver = as<TypeRefNamed>(target);
+    if (!receiver) return Expr{};
+    auto found = inlineMembers.find({receiver->name, call.name});
+    if (found == inlineMembers.end()) return Expr{};
+    const FuncDecl& member = found->second->decl;
+    ExprCall lifted;
+    lifted.callee = member.name;
+    lifted.args = {call.target};
+    lifted.args.insert(lifted.args.end(), call.args.begin(), call.args.end());
+    lifted.line = call.line;
+    lifted.column = call.column;
+    lifted.length = call.length;
+    if (receiver->args.size() + call.typeArgs.size() == member.typeParams.size()) {
+        lifted.typeArgs = receiver->args;
+        lifted.typeArgs.insert(lifted.typeArgs.end(), call.typeArgs.begin(), call.typeArgs.end());
+        return make(arena, std::move(lifted));
+    }
+    TypeMap bound;
+    for (size_t i = 0; i < receiver->args.size() && i < member.typeParams.size(); i++) bound.set(member.typeParams[i], receiver->args[i]);
+    bound = typesGiven(member, call.args, 1, std::move(bound));
+    for (const std::string& parameter : member.typeParams) {
+        const TypeRef* type = bound.get(parameter);
+        if (!type) {
+            fail("line " + str(call.line) + ": '" + call.name + "' works on a type its arguments do not state here: write it, as '" + call.name +
+                 "<…>(…)'");
+        }
+        lifted.typeArgs.push_back(*type);
+    }
+    return make(arena, std::move(lifted));
+}
+
+/** What `Query<A, B>` stands for where [name] is an alias with parameters of its own, or nothing. */
+TypeRef MonoContext::throughGenericAlias(const std::string& name, const std::vector<TypeRef>& args) {
+    const TopLevelTypeAlias* const* found = args.empty() ? nullptr : genericAliases.get(name);
+    if (!found) return TypeRef{};
+    const TopLevelTypeAlias& alias = **found;
+    std::vector<TypeRef> given = spreadPacks(args);
+    size_t fixed = alias.typeParams.size() - (alias.variadicParam ? 1 : 0);
+    if (given.size() < fixed || (given.size() > fixed && !alias.variadicParam)) return TypeRef{};
+    OrderedMap<std::string, std::vector<TypeRef>> bound;
+    for (size_t i = 0; i < alias.typeParams.size(); i++) {
+        bool rest = alias.typeParams[i] == alias.variadicParam;
+        bound.set(alias.typeParams[i],
+                  std::vector<TypeRef>(given.begin() + (std::ptrdiff_t)i, rest ? given.end() : given.begin() + (std::ptrdiff_t)i + 1));
+    }
+    return substituteTypeMacroTemplate(alias.type, bound);
+}
+
 void MonoContext::resolveStaticAliases(const std::vector<TopLevel>& items) {
+    for (const TopLevel& item : items) {
+        const TopLevelTypeAlias* generic = as<TopLevelTypeAlias>(item);
+        const TypeRefNamed* target = generic && !generic->typeParams.empty() ? as<TypeRefNamed>(generic->type) : nullptr;
+        if (target && packTemplates.contains(target->name)) genericAliases.set(generic->name, generic);
+    }
     for (const TopLevel& item : items) {
         const TopLevelTypeAlias* alias = as<TopLevelTypeAlias>(item);
         if (!alias || !alias->typeParams.empty()) continue;
@@ -340,7 +550,7 @@ void MonoContext::resolveStaticAliases(const std::vector<TopLevel>& items) {
         // On a later pass the alias already names the specialization.
         bool specialized = false;
         for (const auto& [name, _] : packTemplates) {
-            if (startsWith(target->name, "__" + name + "_")) {
+            if (MonoNames::madeFrom(target->name, name)) {
                 specialized = true;
                 break;
             }
@@ -358,17 +568,24 @@ void MonoContext::resolveStaticAliases(const std::vector<TopLevel>& items) {
 
 std::optional<std::string> MonoContext::throughGenericOwner(const std::string& callee, const std::vector<TypeRef>& typeArgs) {
     if (typeArgs.empty()) return std::nullopt;
-    std::optional<size_t> separator = separatorOf(callee);
+    std::optional<size_t> separator =
+        separatorOf(callee, [&](const std::string& owner) { return packTemplates.contains(owner) || genericAliases.contains(owner); });
     if (!separator) return std::nullopt;
     std::string owner = callee.substr(0, *separator);
+    std::vector<TypeRef> written = typeArgs;
+    if (TypeRef aliased = throughGenericAlias(owner, typeArgs)) {
+        const TypeRefNamed& named = cast<TypeRefNamed>(aliased);
+        owner = named.name;
+        written = named.args;
+    }
     if (!packTemplates.contains(owner)) return std::nullopt;
     std::vector<TypeRef> args;
-    for (const TypeRef& t : typeArgs) args.push_back(rewriteType(t));
+    for (const TypeRef& t : written) args.push_back(rewriteType(t));
     return instantiatePack(owner, args) + callee.substr(*separator);
 }
 
 std::optional<std::string> MonoContext::throughBoundTypeParam(const std::string& callee) {
-    std::optional<size_t> separator = separatorOf(callee);
+    std::optional<size_t> separator = separatorOf(callee, [&](const std::string& owner) { return typeBindings.get(owner) != nullptr; });
     if (!separator) return std::nullopt;
     std::string owner = callee.substr(0, *separator);
     const TypeRef* binding = typeBindings.get(owner);
@@ -381,11 +598,9 @@ std::optional<std::string> MonoContext::throughBoundTypeParam(const std::string&
 
 std::string MonoContext::throughStaticAlias(const std::string& name) {
     if (const std::string* direct = staticAliases.get(name)) return *direct;
-    std::optional<size_t> separator = separatorOf(name);
+    std::optional<size_t> separator = separatorOf(name, [&](const std::string& owner) { return staticAliases.get(owner) != nullptr; });
     if (!separator) return name;
-    const std::string* mangled = staticAliases.get(name.substr(0, *separator));
-    if (!mangled) return name;
-    return *mangled + name.substr(*separator);
+    return *staticAliases.get(name.substr(0, *separator)) + name.substr(*separator);
 }
 
 Expr MonoContext::rewriteExpr(const Expr& e) {
@@ -393,6 +608,15 @@ Expr MonoContext::rewriteExpr(const Expr& e) {
         std::vector<Expr> out;
         out.reserve(values.size());
         for (const Expr& v : values) out.push_back(rewriteExpr(v));
+        return out;
+    };
+    // Arguments and elements, where an `inline for` over a type pack stands for one per type.
+    auto arguments = [&](const std::vector<Expr>& written) {
+        std::vector<Expr> out;
+        out.reserve(written.size());
+        for (const Expr& arg : written) {
+            for (const Expr& each : expandTypePackArgument(arg)) out.push_back(each);
+        }
         return out;
     };
     switch (e.kind()) {
@@ -404,6 +628,17 @@ Expr MonoContext::rewriteExpr(const Expr& e) {
                     if (const TypeRef* bound = typeBindings.get(id->name)) {
                         return make(arena, ExprStringLiteral{displayName(*bound), member.line, member.column});
                     }
+                }
+            }
+            // `reflect<T>.mutability` - how the bound type was written: `A`, `A&` or `A!`.
+            if (const ExprCall* reflected = member.name == "mutability" ? as<ExprCall>(member.target) : nullptr;
+                reflected && reflected->callee == "__reflect" && reflected->args.size() == 1) {
+                const ExprIdentifier* id = as<ExprIdentifier>(reflected->args[0]);
+                if (const TypeRef* bound = id ? typeBindings.get(id->name) : nullptr) {
+                    const TypeRefReference* borrow = as<TypeRefReference>(*bound);
+                    const char* variant = !borrow ? "Value" : borrow->kind == RefKind::MUTABLE ? "Exclusive" : "Shared";
+                    Expr owner = make(arena, ExprIdentifier{"ParamMutability", member.line, member.column, 15});
+                    return make(arena, ExprMember{owner, variant, member.line, member.column, member.length});
                 }
             }
             return edit<ExprMember>(arena, e, [&](auto& c) { c.target = rewriteExpr(c.target); });
@@ -419,8 +654,12 @@ Expr MonoContext::rewriteExpr(const Expr& e) {
                     return edit<ExprIdentifier>(arena, e, [&](auto& c) { c.name = name; });
                 }
             }
-            std::string name = throughStaticAlias(id.name);
-            return edit<ExprIdentifier>(arena, e, [&](auto& c) { c.name = name; });
+            // `Owner<A, B>::member` - the arguments choose the specialization the member is on.
+            std::string name = throughGenericOwner(id.name, id.ownerArgs).value_or(throughStaticAlias(id.name));
+            return edit<ExprIdentifier>(arena, e, [&](auto& c) {
+                c.name = name;
+                c.ownerArgs = {};
+            });
         }
         case ExprKind::Call: {
             // `Owner::member<A, B>(…)` - the arguments choose the specialization the member is on.
@@ -428,9 +667,14 @@ Expr MonoContext::rewriteExpr(const Expr& e) {
             if (std::optional<std::string> callee = throughGenericOwner(call.callee, call.typeArgs)) {
                 return edit<ExprCall>(arena, e, [&](auto& c) {
                     c.callee = *callee;
-                    c.args = all(c.args);
+                    c.args = arguments(c.args);
                     c.typeArgs = {};
                 });
+            }
+            if (call.typeArgs.empty()) {
+                if (std::vector<TypeRef> given = typeArgsGiven(call); !given.empty()) {
+                    return rewriteCall(*edit<ExprCall>(arena, e, [&](ExprCall& c) { c.typeArgs = std::move(given); }));
+                }
             }
             return rewriteCall(call);
         }
@@ -457,17 +701,18 @@ Expr MonoContext::rewriteExpr(const Expr& e) {
                 c.from = rewriteExpr(c.from);
                 c.to = rewriteExpr(c.to);
             });
-        case ExprKind::ArrayLiteral: return edit<ExprArrayLiteral>(arena, e, [&](auto& c) { c.elements = all(c.elements); });
-        case ExprKind::SetLiteral: return edit<ExprSetLiteral>(arena, e, [&](auto& c) { c.elements = all(c.elements); });
+        case ExprKind::ArrayLiteral: return edit<ExprArrayLiteral>(arena, e, [&](auto& c) { c.elements = arguments(c.elements); });
+        case ExprKind::SetLiteral: return edit<ExprSetLiteral>(arena, e, [&](auto& c) { c.elements = arguments(c.elements); });
         case ExprKind::Index:
             return edit<ExprIndex>(arena, e, [&](auto& c) {
                 c.target = rewriteExpr(c.target);
                 c.index = rewriteExpr(c.index);
             });
         case ExprKind::MethodCall:
+            if (Expr lifted = throughInlineMember(cast<ExprMethodCall>(e))) return rewriteExpr(lifted);
             return edit<ExprMethodCall>(arena, e, [&](auto& c) {
                 c.target = rewriteExpr(c.target);
-                c.args = all(c.args);
+                c.args = arguments(c.args);
             });
         case ExprKind::StringTemplate:
             return edit<ExprStringTemplate>(arena, e, [&](auto& c) {
@@ -492,12 +737,13 @@ Expr MonoContext::rewriteExpr(const Expr& e) {
             });
         case ExprKind::Lambda:
             return edit<ExprLambda>(arena, e, [&](auto& c) {
+                // Each specialization's lambda and `.(…)` has types of its own.
+                c.site = ExprLambda::nextSite();
                 std::vector<Param> params;
                 for (const Param& p : c.params) params.push_back(rewriteParam(p));
                 std::vector<Param> receivers;
                 for (const Param& p : c.receivers) receivers.push_back(rewriteParam(p));
-                std::vector<Stmt> body;
-                for (const Stmt& s : c.body) body.push_back(rewriteStmt(s));
+                std::vector<Stmt> body = rewriteBody(c.body);
                 c.params = std::move(params);
                 c.receivers = std::move(receivers);
                 c.body = std::move(body);
@@ -514,7 +760,23 @@ Expr MonoContext::rewriteExpr(const Expr& e) {
                 c.expr = rewriteExpr(c.expr);
                 c.targetType = rewriteType(c.targetType);
             });
-        case ExprKind::IsCheck: return edit<ExprIsCheck>(arena, e, [&](auto& c) { c.expr = rewriteExpr(c.expr); });
+        case ExprKind::IsCheck: {
+            // `T is Filter` of a type with arguments, which no name left in the body could say.
+            const ExprIdentifier* subject = as<ExprIdentifier>(cast<ExprIsCheck>(e).expr);
+            const TypeRef* bound = subject ? typeBindings.get(subject->name) : nullptr;
+            const TypeRefNamed* type = bound ? as<TypeRefNamed>(*bound) : nullptr;
+            // `Query is Spec` of a generic pack or an alias of one: only here is there one declaration to ask.
+            const TopLevelTypeAlias* const* alias = subject && !bound ? genericAliases.get(subject->name) : nullptr;
+            const TypeRefNamed* aliased = alias ? as<TypeRefNamed>((*alias)->type) : nullptr;
+            bool generic = subject && !bound && packTemplates.contains(subject->name);
+            if (aliased) {
+                Expr named = edit<ExprIsCheck>(arena, e, [&](auto& c) { c.expr = make(arena, ExprIdentifier{aliased->name, c.line, c.column}); });
+                return rewriteExpr(named);
+            }
+            std::optional<bool> known = generic || (type && !type->args.empty()) ? decided(e) : std::nullopt;
+            if (known) return make(arena, ExprBoolLiteral{*known, subject->line, subject->column});
+            return edit<ExprIsCheck>(arena, e, [&](auto& c) { c.expr = rewriteExpr(c.expr); });
+        }
         case ExprKind::MapLit:
             return edit<ExprMapLit>(arena, e, [&](auto& c) {
                 for (auto& entry : c.entries) {
@@ -531,9 +793,10 @@ Expr MonoContext::rewriteExpr(const Expr& e) {
         // `.(t, Vec3(…))` - the arguments of an inferred construction or case.
         case ExprKind::InferredMember:
             return edit<ExprInferredMember>(arena, e, [&](auto& c) {
-                if (c.ctorArgs) c.ctorArgs = all(*c.ctorArgs);
+                c.site = InferredSites::next();
+                if (c.ctorArgs) c.ctorArgs = arguments(*c.ctorArgs);
                 if (c.scopeCall) {
-                    std::vector<Expr> args = all(c.scopeCall->args);
+                    std::vector<Expr> args = arguments(c.scopeCall->args);
                     c.scopeCall = edit<ExprCall>(arena, Expr(c.scopeCall), [&](ExprCall& call) { call.args = std::move(args); });
                 }
             });
@@ -553,11 +816,12 @@ std::vector<Expr> MonoContext::expandTypePackArgument(const Expr& arg) {
     TypeMap saved = typeBindings;
     Finally restore{[&] { typeBindings = saved; }};
     std::vector<Expr> out;
-    for (const TypeRef& type : types) {
+    for (size_t index = 0; index < types.size(); index++) {
         TypeMap each = saved;
-        each.set(loop->name, type);
+        each.set(loop->name, types[index]);
         typeBindings = std::move(each);
-        out.push_back(rewriteExpr(loop->body));
+        // The body may be such a loop itself.
+        for (const Expr& argument : expandTypePackArgument(loop->body)) out.push_back(withArgumentIndex(arena, *loop, index, argument));
     }
     return out;
 }
@@ -569,6 +833,12 @@ Expr MonoContext::rewriteCall(const ExprCall& original) {
     }
     ExprCall e = original;
     e.args = std::move(expandedArgs);
+    // `Query<A, B>(…)` through an alias with parameters builds what it stands for.
+    if (TypeRef aliased = throughGenericAlias(e.callee, e.typeArgs)) {
+        const TypeRefNamed& named = cast<TypeRefNamed>(aliased);
+        e.callee = named.name;
+        e.typeArgs = named.args;
+    }
     std::optional<std::vector<TypeRef>> elementTypes = resolveElementTypes(e);
     std::optional<std::string> mangled;
     if (funcTemplates.contains(e.callee) && elementTypes &&
@@ -592,10 +862,18 @@ Expr MonoContext::rewriteCall(const ExprCall& original) {
         const TypeRefNamed* n = as<TypeRefNamed>(*bound);
         if (n && n->args.empty()) callee = n->name;
     }
-    if (!callee) callee = throughBoundTypeParam(e.callee);
+    std::vector<TypeRef> typeArgs;
+    if (!callee) {
+        callee = throughBoundTypeParam(e.callee);
+        // `T::member(…)` where `T` is a `Box<Int>` that has one body for every type: the call says which it is.
+        std::optional<size_t> separator =
+            separatorOf(e.callee, [&](const std::string& owner) { return typeBindings.get(owner) != nullptr; });
+        const TypeRef* binding = callee ? typeBindings.get(e.callee.substr(0, *separator)) : nullptr;
+        const TypeRefNamed* owner = binding ? as<TypeRefNamed>(*binding) : nullptr;
+        if (owner && startsWith(*callee, owner->name + "__")) typeArgs = owner->args;
+    }
     if (!callee) callee = throughStaticAlias(e.callee);
     e.callee = *callee;
-    std::vector<TypeRef> typeArgs;
     for (const TypeRef& t : e.typeArgs) typeArgs.push_back(rewriteType(t));
     e.typeArgs = std::move(typeArgs);
     return make(arena, std::move(e));
@@ -718,11 +996,16 @@ TypeRef MonoContext::inferExprType(const Expr& e) {
         case ExprKind::MethodCall: {
             const ExprMethodCall& call = cast<ExprMethodCall>(e);
             TypeRef target = inferExprType(call.target);
+            while (const TypeRefReference* lent = as<TypeRefReference>(target)) target = lent->inner;
             const TypeRefNamed* receiver = as<TypeRefNamed>(target);
             if (!receiver) return TypeRef{};
             auto callable = methodReturns.find({substringBefore(receiver->name, "<"), call.name});
-            if (callable == methodReturns.end()) return TypeRef{};
-            return resolveCallableReturn(callable->second, receiver->args);
+            // A derived `clone` is written nowhere, and answers what it is called on.
+            if (callable == methodReturns.end()) return call.name == "clone" && call.args.empty() ? target : TypeRef{};
+            // The type's own parameters come first, then the member's.
+            std::vector<TypeRef> typeArgs = receiver->args;
+            typeArgs.insert(typeArgs.end(), call.typeArgs.begin(), call.typeArgs.end());
+            return resolveCallableReturn(callable->second, typeArgs);
         }
         case ExprKind::StringTemplate: return named(arena, "String");
         default: return TypeRef{};
@@ -798,12 +1081,8 @@ void MonoContext::recordBinding(const std::string& name, const TypeAnnotation& t
 
 Stmt MonoContext::rewriteStmt(const Stmt& s) {
     auto exprOpt = [&](const Expr& e) { return e ? rewriteExpr(e) : e; };
-    auto stmts = [&](const std::vector<Stmt>& body) {
-        std::vector<Stmt> out;
-        out.reserve(body.size());
-        for (const Stmt& each : body) out.push_back(rewriteStmt(each));
-        return out;
-    };
+    // A loop over types may stand in any body, not only in a function's own.
+    auto stmts = [&](const std::vector<Stmt>& body) { return rewriteBody(body); };
     auto stmtsOpt = [&](const std::optional<std::vector<Stmt>>& body) {
         return body ? std::optional<std::vector<Stmt>>(stmts(*body)) : std::nullopt;
     };

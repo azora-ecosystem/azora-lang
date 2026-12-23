@@ -1,4 +1,0 @@
-digest ast 4e47d4a0bf227c6b035acddf275c6b09426e75002a9793efecfbb56bbc992134
-digest analyzed 4e47d4a0bf227c6b035acddf275c6b09426e75002a9793efecfbb56bbc992134
-semantic:
-- line 2: decorator '@Name' requires field 'value'

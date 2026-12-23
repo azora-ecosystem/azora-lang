@@ -1,7 +1,0 @@
-Program
-    Deco(name=Serializable, fields=[], bindings=[Serializer])
-    Spec(name=Serializer<T>, methods=[])
-    Pack(name=UserId, fields=[value: Long])
-    Impl(type=UserId for Serializable, methods=[])
-    FuncDecl(name=main, returnType=inferred)
-        body:

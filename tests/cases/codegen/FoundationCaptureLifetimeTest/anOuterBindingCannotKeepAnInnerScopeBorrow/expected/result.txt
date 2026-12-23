@@ -1,6 +1,0 @@
-failure
-errors:
-- line 5: this closure is stored in a binding that outlives its captured scope while borrowing 'value' through '&', which does not outlive it; write '[value.clone()]' or '[take value]'
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:105-110
-  this closure is stored in a binding that outlives its captured scope while borrowing 'value' through '&', which does not outlive it; write '[value.clone()]' or '[take value]'

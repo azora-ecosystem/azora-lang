@@ -1,7 +1,0 @@
-Program
-    FuncDecl(name=f, returnType=inferred)
-        body:
-            VarDecl(name=p, type=Explicit(ref=Int*))
-                init:
-                    Alloc
-                        Call(name=Int)

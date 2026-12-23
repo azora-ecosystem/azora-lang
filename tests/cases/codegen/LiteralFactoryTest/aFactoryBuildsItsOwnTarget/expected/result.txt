@@ -1,6 +1,0 @@
-failure
-errors:
-- line 4: the variadic constructor of 'Digits' builds Other, not Digits
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:165-171
-  the variadic constructor of 'Digits' builds Other, not Digits

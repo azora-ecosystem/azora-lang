@@ -1,8 +1,0 @@
-Program
-    Test(name="plain", method=This)
-        body:
-            Assert
-                condition:
-                    BoolLiteral(true)
-                message:
-                    StringLiteral("ok")

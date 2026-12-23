@@ -1,6 +1,0 @@
-failure
-errors:
-- Expected parameter name, got the keyword 'out', which cannot be used as a name at line 2
-diagnostics:
-- AZ-CMP-9000 ERROR PARSER memory-main:27-30
-  Expected parameter name, got the keyword 'out', which cannot be used as a name at line 2

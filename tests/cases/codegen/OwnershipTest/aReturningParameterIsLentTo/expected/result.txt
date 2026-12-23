@@ -1,6 +1,0 @@
-failure
-errors:
-- line 4: parameter 'a' of 'f' gives ownership back, so its argument is lent; write 'lend' before it
-diagnostics:
-- AZ-CMP-9000 ERROR OWNERSHIP memory-main:66-67
-  parameter 'a' of 'f' gives ownership back, so its argument is lent; write 'lend' before it

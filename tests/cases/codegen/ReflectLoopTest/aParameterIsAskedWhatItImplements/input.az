@@ -1,0 +1,65 @@
+module sample
+
+import std.io
+import std.reflection
+import std.traits::{Copy, Clone}
+
+annot @Job for .Func {
+    fin rank: Int = 0
+}
+annot @Part for (.Pack, .Enum)
+
+pack Notes {
+    var lines: Array<String> = []
+}
+spec Telling {
+    func tell(notes: Notes!)
+}
+pack World {
+    var n: Int
+}
+impl Telling for World {
+    func tell(notes: Notes!) scope notes.lines.add("world")
+}
+pack Look<...T> {
+    var n: Int = 0
+}
+impl Telling for Look<...T> {
+    func tell(notes: Notes!) {
+        inline for Ty in ...T {
+            inline if reflect<Ty>.mutability == ParamMutability.Exclusive {
+                notes.lines.add("writes ${Ty.typeName}")
+            } else {
+                notes.lines.add("reads ${Ty.typeName}")
+            }
+        }
+    }
+}
+pack Quiet {
+    var n: Int = 0
+}
+
+@Part pack Spot derives (Copy, Clone) {
+    var x: Int = 0
+}
+@Part pack Label {
+    var text: String = ""
+}
+@Part enum Mood { Calm, Angry }
+
+@Job func one(world: World!, look: Look<Spot!, Label&>) {}
+@Job func two(quiet: Quiet, world: World!) {}
+
+func main() {
+    var notes: Notes = .()
+    inline for S in reflect<*>.withAnnot<Job> with job {
+        notes.lines.add("${job} ${reflect<S>.declName}")
+        inline for P in reflect<S>.params with at {
+            inline if P is Telling { P::tell(notes) } else { notes.lines.add("? ${at} ${P.typeName}") }
+        }
+    }
+    inline for C in reflect<*>.withAnnot<Part> {
+        inline if C is Clone { notes.lines.add("part ${C.typeName} clone") } else { notes.lines.add("part ${C.typeName}") }
+    }
+    for line in notes.lines then println(line)
+}

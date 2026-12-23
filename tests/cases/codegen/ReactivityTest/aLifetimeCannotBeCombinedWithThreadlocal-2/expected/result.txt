@@ -1,6 +1,0 @@
-failure
-errors:
-- 'preserve' cannot be combined with 'threadlocal' at line 2 - a reactive lifetime and thread-local storage are different answers to where a value lives
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:40-48
-  'preserve' cannot be combined with 'threadlocal' at line 2 - a reactive lifetime and thread-local storage are different answers to where a value lives

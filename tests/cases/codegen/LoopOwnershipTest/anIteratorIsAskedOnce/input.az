@@ -1,0 +1,36 @@
+module sample
+
+import std.io
+pack Count { var from: Int, var to: Int, var at: Int = 0, var notes: Array<Int> = [] }
+impl Count {
+    func !.reset() { self.at = self.from }
+    func &.hasNext(): Bool = self.at < self.to
+    func !.next(): Int {
+        self.at++
+        return self.at - 1
+    }
+}
+func upTo(n: Int): Count {
+    println("made")
+    return .(0, n, 0, [n])
+}
+pack Holder { var one: Count }
+impl Holder {
+    func !.lent(): Count! {
+        println("lent")
+        return self.one
+    }
+}
+func main() {
+    var sum = 0
+    for i in upTo(4) then sum += i
+    for i in Count(2, 5) with at then sum += i * at
+    var kept = upTo(3)
+    for i in kept {
+        if i == 1 then continue
+        sum += i
+    }
+    var holder: Holder = .(upTo(2))
+    for i in holder.lent() then sum += i
+    println("${sum} ${kept.at} ${holder.one.at}")
+}

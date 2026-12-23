@@ -1,0 +1,50 @@
+module sample
+
+import std.io
+
+pack Box {
+    var items: Array<Int> = []
+    var other: Array<Int> = []
+}
+
+impl Box {
+    func !.drop(what: Int): Bool {
+        for x in self.items with i {
+            if x == what {
+                self.items.removeAt(i)
+                return true
+            }
+        }
+        return false
+    }
+    func !.copy() {
+        for x in self.items then self.other.add(x)
+    }
+}
+
+func main() {
+    var xs: Array<Int> = [1, 2, 3]
+    for x in xs with i {
+        if x != 2 then continue
+        xs.removeAt(i)
+        break
+    }
+    println("${xs}")
+    var box: Box = .(items: [4, 5, 6])
+    box.copy()
+    println("${box.drop(5)} ${box.items} ${box.other}")
+    var grid: Array<Array<Int>> = [[1], [2, 3]]
+    fin from = 1
+    fin to = 0
+    for x in grid[from] then grid[to].add(x)
+    println("${grid[0]}")
+    for x in xs {
+        var xs: Array<Int> = []
+        xs.add(x)
+        println("${xs}")
+    }
+    for x in xs.clone() then xs.add(x)
+    println("${xs.size}")
+    for x in xs then xs[0] += x
+    println("${xs[0]}")
+}

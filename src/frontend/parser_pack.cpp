@@ -8,6 +8,7 @@
 #include "base/text.h"
 #include "frontend/ast_util.h"
 #include "frontend/lexer.h"
+#include "ir/mangling.h"
 
 namespace azora {
 
@@ -23,6 +24,22 @@ std::vector<Token> lexWithoutEof(const std::string& text) {
 std::string removeSurroundingQuotes(const std::string& s) {
     if (s.size() >= 2 && s.front() == '"' && s.back() == '"') return s.substr(1, s.size() - 2);
     return s;
+}
+
+/** Whether [item] declares a name written where a type is. */
+bool declaresType(const TopLevel& item) {
+    switch (item.kind()) {
+        case TopLevelKind::Pack:
+        case TopLevelKind::Enum:
+        case TopLevelKind::Slot:
+        case TopLevelKind::Fail:
+        case TopLevelKind::Solo:
+        case TopLevelKind::Spec:
+        case TopLevelKind::TypeAlias:
+            return true;
+        default:
+            return false;
+    }
 }
 
 }  // namespace
@@ -55,7 +72,7 @@ std::vector<TopLevel> Parser::parseTestScope() {
     } else {
         visibility = Visibility{Reach::CONFINED};
     }
-    consume(TokenType::TEST, "Expected 'test'");
+    int32_t firstLine = consume(TokenType::TEST, "Expected 'test'").line;
     consume(TokenType::SCOPE, "Expected 'scope' after 'test'");
     consume(TokenType::L_BRACE, "Expected '{' to open a test scope");
     skipNewlines();
@@ -77,14 +94,23 @@ std::vector<TopLevel> Parser::parseTestScope() {
         } else {
             body.push_back(parseTopLevel());
         }
+        // The receiver-free members of an `impl` are declared beside it.
+        body.insert(body.end(), pendingTopLevels.begin(), pendingTopLevels.end());
+        pendingTopLevels.clear();
         skipNewlines();
     }
-    consume(TokenType::R_BRACE, "Expected '}' to close a test scope");
+    int32_t lastLine = consume(TokenType::R_BRACE, "Expected '}' to close a test scope").line;
     consumeNewline();
+    testScopes.push_back({firstLine, lastLine, visibility});
     for (const TopLevel& item : body) {
+        // A method written here is for tests whichever type it is given to.
+        if (const TopLevelImpl* impl = as<TopLevelImpl>(item)) {
+            for (const FuncDecl& method : impl->methods) testScopeMembers.set(memberSymbol(impl->typeName, method, false), visibility);
+        }
         std::optional<std::string> name = declaredTopLevelName(item);
         if (!name) continue;
         testScopeMembers.set(*name, visibility);
+        if (declaresType(item)) testScopeTypes.add(*name);
     }
     return body;
 }
@@ -223,8 +249,8 @@ TopLevelPack* Parser::parsePack(const std::vector<Annotation>& annotations /*= {
     }
     consume(TokenType::L_BRACE, "Expected '{' after " + keyword + " name");
     skipNewlines();
-    // A variadic pack may mix fixed fields with one generated field template.
-    std::optional<VariadicFieldTemplate> fieldTemplate;
+    // A variadic pack may mix fixed fields with generated ones.
+    std::vector<VariadicFieldTemplate> fieldTemplates;
     std::vector<PackField> fields;
     while (!check(TokenType::R_BRACE) && !isAtEnd()) {
         skipNewlines();
@@ -235,10 +261,7 @@ TopLevelPack* Parser::parsePack(const std::vector<Annotation>& annotations /*= {
             std::vector<PackField> more = parseInlineFieldForm(enforceNumFields);
             fields.insert(fields.end(), more.begin(), more.end());
         } else if (tp.variadic && check(TokenType::INLINE)) {
-            if (fieldTemplate) {
-                fail("A variadic pack may declare only one inline field template at line " + str(peek().line));
-            }
-            fieldTemplate = parseVariadicFieldTemplate();
+            fieldTemplates.push_back(parseVariadicFieldTemplate());
         } else {
             TokenType t = peek().type;
             if (isUnion && (t == TokenType::VAR || t == TokenType::VAL || t == TokenType::LET || t == TokenType::FIN)) {
@@ -256,7 +279,7 @@ TopLevelPack* Parser::parsePack(const std::vector<Annotation>& annotations /*= {
     consumeNewline();
     if (isUnion) {
         if (fields.empty()) fail("union '" + name + "' must declare at least one member at line " + str(start.line));
-        if (fieldTemplate) {
+        if (!fieldTemplates.empty()) {
             fail("union '" + name + "' cannot generate its members from a variadic template at line " + str(start.line));
         }
         // Every member addresses the same storage; members are always writable.
@@ -276,7 +299,7 @@ TopLevelPack* Parser::parsePack(const std::vector<Annotation>& annotations /*= {
     pack.constParams = tp.constParams;
     pack.constDefaults = tp.constDefaults;
     pack.constEnums = tp.constEnums;
-    pack.fieldTemplate = fieldTemplate;
+    pack.fieldTemplates = std::move(fieldTemplates);
     pack.isBridge = isBridge;
     pack.isUnion = isUnion;
     pack.foreignName = foreignName;
@@ -543,7 +566,7 @@ std::vector<PackField> Parser::parseInlineFieldForm(bool enforceNumFields) {
                     fail("Expected '=>' in 'inline when' arm at line " + str(peek().line));
                 }
                 skipNewlines();
-                std::vector<PackField> armFields = fieldBlock(enforceNumFields);
+                std::vector<PackField> armFields = check(TokenType::L_BRACE) ? fieldBlock(enforceNumFields) : fieldOrForm(enforceNumFields);
                 for (PackField field : armFields) {
                     field.condition = conjoin(field.condition, guard);
                     result.push_back(field);
@@ -577,21 +600,27 @@ std::vector<PackField> Parser::parseInlineFieldForm(bool enforceNumFields) {
     return result;
 }
 
-/** The fields of a `{ … }` block, with no guard applied. */
+/** One field, or the fields of one compile-time form. */
+std::vector<PackField> Parser::fieldOrForm(bool enforceNumFields) {
+    if (isInlineFieldFormAhead()) return parseInlineFieldForm(enforceNumFields);
+    return {parsePackField({.enforceNumFields = enforceNumFields})};
+}
+
+/** The fields of a `{ … }` block, or the one field or form after `then`, with no guard applied. */
 std::vector<PackField> Parser::fieldBlock(bool enforceNumFields) {
-    consume(TokenType::L_BRACE, "Expected '{' to open inline field block");
+    if (match(TokenType::THEN)) {
+        skipNewlines();
+        return fieldOrForm(enforceNumFields);
+    }
+    consume(TokenType::L_BRACE, "Expected '{' or 'then' before the fields of an inline form");
     skipNewlines();
     std::vector<PackField> fields;
     while (!check(TokenType::R_BRACE) && !isAtEnd()) {
         skipNewlines();
         if (check(TokenType::R_BRACE)) break;
         // A block may hold further compile-time control flow.
-        if (isInlineFieldFormAhead()) {
-            std::vector<PackField> more = parseInlineFieldForm(enforceNumFields);
-            fields.insert(fields.end(), more.begin(), more.end());
-        } else {
-            fields.push_back(parsePackField({.enforceNumFields = enforceNumFields}));
-        }
+        std::vector<PackField> more = fieldOrForm(enforceNumFields);
+        fields.insert(fields.end(), more.begin(), more.end());
         skipNewlines();
     }
     consume(TokenType::R_BRACE, "Expected '}' after inline field block");
@@ -673,9 +702,13 @@ std::vector<FuncDecl> Parser::parseInlineMemberFor(const std::string& typeName) 
         wrapper.push_back(Token{TokenType::R_BRACE, "}", start.line, start.column, {}});
         wrapper.push_back(Token{TokenType::EOF_, "", start.line, start.column, {}});
         Parser sub(arena, wrapper, typeListEnv, declaredEnums, false, typeListScope);
+        sub.generatesMembers = true;
         Program parsed = sub.parse();
+        typeFunctions.insert(typeFunctions.end(), parsed.typeFunctions.begin(), parsed.typeFunctions.end());
         for (const TopLevel& item : parsed.items) {
             if (TopLevelImpl* impl = as<TopLevelImpl>(item)) generated.insert(generated.end(), impl->methods.begin(), impl->methods.end());
+            // `fin $name = …` left the synthetic body already named after the type.
+            else if (is<TopLevelFinDecl>(item) || is<TopLevelVarDecl>(item) || is<TopLevelLetDecl>(item)) pendingTopLevels.push_back(item);
         }
     }
     return generated;
@@ -746,10 +779,11 @@ std::vector<Token> Parser::substituteTokenSequence(const std::vector<Token>& tok
 }
 
 /**
- * `inline if <cond> { inline "<fragment>" }` between a signature and its body.
- * Returns the tokens to splice, or null when nothing applies.
+ * `inline if <cond> { inline "<fragment>" }`, or `inline if <cond> then inline
+ * "<fragment>"`, between a signature and its body.
+ * Returns what to splice, or null when nothing applies.
  */
-std::optional<std::vector<Token>> Parser::parseSignatureFragment() {
+std::optional<Parser::SignatureFragment> Parser::parseSignatureFragment() {
     int32_t meaningful = nextMeaningfulIndex();
     if (!typeIs(meaningful, TokenType::INLINE)) return std::nullopt;
     if (!typeIs(meaningful + 1, TokenType::IF)) return std::nullopt;
@@ -757,22 +791,25 @@ std::optional<std::vector<Token>> Parser::parseSignatureFragment() {
     advance();  // 'inline'
     advance();  // 'if'
     Expr condition = withoutTrailingLambda([&] { return parseExpr(); });
-    consume(TokenType::L_BRACE, "Expected '{' after 'inline if' signature condition");
+    bool braced = !match(TokenType::THEN);
+    if (braced) consume(TokenType::L_BRACE, "Expected '{' or 'then' after 'inline if' signature condition");
     skipNewlines();
     consume(TokenType::INLINE, "Expected 'inline \"…\"' inside a signature fragment");
     Token text = consume(TokenType::STRING_LITERAL, "Expected a quoted fragment after 'inline'");
-    skipNewlines();
-    consume(TokenType::R_BRACE, "Expected '}' after signature fragment");
+    if (braced) {
+        skipNewlines();
+        consume(TokenType::R_BRACE, "Expected '}' after signature fragment");
+    }
     std::string body;
     if (const std::string* s = std::get_if<std::string>(&text.literal)) body = *s;
     else body = removeSurroundingQuotes(text.lexeme);
     std::vector<Token> fragment = lexWithoutEof(body);
     fragmentFailSets = failSetsOf(fragment, text);
-    // A condition that is already decidable folds now; anything mentioning a type
-    // parameter cannot be, and conservatively does not apply the fragment.
+    // A condition that is already decidable folds now; one mentioning a type
+    // parameter goes with the type, to be decided where that is specialized.
     std::optional<bool> holds = staticTruth(condition);
-    if (!holds || !*holds) return std::nullopt;
-    return fragment;
+    if (holds == false) return std::nullopt;
+    return SignatureFragment{fragment, holds ? Expr{} : condition};
 }
 
 /**
@@ -837,16 +874,25 @@ std::optional<std::string> Parser::literalText(const Expr& expr) {
 
 /**
  * Re-reads [ret] with [fragment] appended, so a spliced `?! E` becomes a real
- * failable return type rather than a special case.
+ * failable return type rather than a special case. A condition still open stays
+ * on that type, which only a `?! E` can carry.
  */
-TypeAnnotation Parser::applySignatureFragment(const TypeAnnotation& ret, const std::vector<Token>& fragment,
-                                              const Token& at) {
-    if (ret.isInferred()) return ret;
-    std::vector<Token> rendered = lexWithoutEof(toString(ret.ref));
-    rendered.insert(rendered.end(), fragment.begin(), fragment.end());
+TypeAnnotation Parser::applySignatureFragment(const TypeAnnotation& ret, const SignatureFragment& fragment, const Token& at) {
+    if (ret.isInferred() && !fragment.condition) return ret;
+    std::vector<Token> rendered = lexWithoutEof(ret.isInferred() ? "Unit" : toString(ret.ref));
+    rendered.insert(rendered.end(), fragment.tokens.begin(), fragment.tokens.end());
     rendered.push_back(Token{TokenType::EOF_, "", at.line, at.column, {}});
     Parser sub(arena, rendered, typeListEnv, declaredEnums, false, typeListScope);
-    return explicitType(sub.parseTypeNameForFragment());
+    TypeRef applied = sub.parseTypeNameForFragment();
+    if (fragment.condition) {
+        TypeRefFailable* failable = as<TypeRefFailable>(applied);
+        if (!failable || (ret.isExplicit() && is<TypeRefFailable>(ret.ref))) {
+            fail("a signature whose 'inline if' depends on a type parameter can only add '?! E' to a type that does not fail already, at line " +
+                 str(at.line));
+        }
+        failable->condition = fragment.condition;
+    }
+    return explicitType(applied);
 }
 
 /** Entry point for re-parsing a type built from a signature fragment. */

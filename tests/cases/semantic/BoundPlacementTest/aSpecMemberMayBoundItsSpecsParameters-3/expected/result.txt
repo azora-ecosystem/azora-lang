@@ -1,6 +1,0 @@
-failure
-errors:
-- line 20: 'E' of 'firstArea' must be Shape, and 'U' is not declared to be; add 'where U: Shape'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:709-710
-  'E' of 'firstArea' must be Shape, and 'U' is not declared to be; add 'where U: Shape'

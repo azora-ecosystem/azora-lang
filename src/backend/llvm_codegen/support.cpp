@@ -48,11 +48,7 @@ std::string LlvmCodegen::abiReturnType(const IrType& type) {
 // -----------------------------------------------------------------------
 
 /** What a nullable holds when it holds something; `T??` is `T?`. */
-IrType LlvmCodegen::nullableInner(const IrTypeNullable& type) {
-    IrType inner = type.inner;
-    while (const IrTypeNullable* nested = irAs<IrTypeNullable>(inner)) inner = nested->inner;
-    return inner;
-}
+IrType LlvmCodegen::nullableInner(const IrTypeNullable& type) { return IrTypes::optionalInner(type); }
 
 /** True for a nullable that carries a presence flag beside its value's bits. */
 bool LlvmCodegen::isFlagged(const IrType& type) {
@@ -62,12 +58,12 @@ bool LlvmCodegen::isFlagged(const IrType& type) {
 
 /**
  * True when storage declared [stored] holds a [concrete] value in a heap cell:
- * a 16-byte value or a vector where a type parameter's eight-byte slot is. The cell is the
- * slot's own, so whatever owns the slot frees it.
+ * a 16-byte value, a vector or an optional that carries a flag where a type
+ * parameter's eight-byte slot is. The cell is the slot's own, so whatever owns
+ * the slot frees it; an absent optional's slot is null and has none.
  */
 bool LlvmCodegen::heldInCell(const IrType& concrete, const IrType& stored) {
-    const IrTypeInteger* integer = irAs<IrTypeInteger>(concrete);
-    return ((integer && integer->bits > 64) || irIs<IrTypeQuad>(concrete) || irIs<IrTypeVector>(concrete)) && irIs<IrTypeAny>(stored);
+    return IrTypes::crossesInCell(concrete) && irIs<IrTypeAny>(stored);
 }
 
 /** True when the slots of a buffer or array declared [stored] hold [element] values in cells. */
@@ -78,23 +74,7 @@ bool LlvmCodegen::cellSlots(const IrType& element, const IrType& stored) {
 }
 
 /** True when no present value of [type] is the null address. */
-bool LlvmCodegen::hasNullNiche(const IrType& type) {
-    switch (type.kind()) {
-    case IrTypeKind::String:
-    case IrTypeKind::Array:
-    case IrTypeKind::Map:
-    case IrTypeKind::Set:
-    case IrTypeKind::Tuple:
-    case IrTypeKind::Function:
-    case IrTypeKind::Task:
-    case IrTypeKind::Variant:
-    case IrTypeKind::Pointer:
-    case IrTypeKind::Named:
-        return true;
-    default:
-        return false;
-    }
-}
+bool LlvmCodegen::hasNullNiche(const IrType& type) { return IrTypes::hasNullNiche(type); }
 
 /** True when a value of [type] can be null: a nullable, an erased value or an address. */
 bool LlvmCodegen::mayBeNull(const IrType& type) { return irIs<IrTypeNullable>(type) || irIs<IrTypeAny>(type) || hasNullNiche(type); }
@@ -133,6 +113,71 @@ std::string LlvmCodegen::heldValue(const std::string& value, const IrTypeNullabl
     return fitsErasedSlot(inner) ? fromErasedBits(bits, inner) : bits;
 }
 
+/**
+ * The function that reads the flagged nullable [type] out of the cell an erased
+ * slot holds it in - null when the slot is - or, with [make] set, that makes the
+ * cell: a new one for each value present, null for none. The cell holds the
+ * nullable's bits, as wide as they are.
+ */
+std::string LlvmCodegen::optionalCell(const IrTypeNullable& type, bool make) {
+    std::string bits = nullableBits(type);
+    std::string pair = "{ " + bits + ", i1 }";
+    std::string suffix = bits == "i8*" ? "" : "_" + sanitizeName(bits);
+    std::string read = "__azora_optional_read" + suffix;
+    std::string made = "__azora_optional_cell" + suffix;
+    if (optionalCells.add(bits)) {
+        usesAllocatorRuntime = true;
+        std::string size = str(std::max(8, sizeOfScalar(nullableInner(type))));
+        deferredFunctions.push_back(trimIndent(R"LL(
+define )LL" + pair + " @" + read + R"LL((i8* %cell) {
+entry:
+  %absent = icmp eq i8* %cell, null
+  br i1 %absent, label %none, label %some
+some:
+  %typed = bitcast i8* %cell to )LL" + bits + R"LL(*
+  %bits = load )LL" + bits + ", " + bits + R"LL(* %typed, align 8
+  %held = insertvalue )LL" + pair + " undef, " + bits + R"LL( %bits, 0
+  %value = insertvalue )LL" + pair + R"LL( %held, i1 true, 1
+  ret )LL" + pair + R"LL( %value
+none:
+  ret )LL" + pair + R"LL( zeroinitializer
+}
+define i8* @)LL" + made + "(" + pair + R"LL( %value) {
+entry:
+  %present = extractvalue )LL" + pair + R"LL( %value, 1
+  br i1 %present, label %some, label %none
+some:
+  %bits = extractvalue )LL" + pair + R"LL( %value, 0
+  %cell = call i8* @__azora_alloc(i64 )LL" + size + R"LL()
+  %typed = bitcast i8* %cell to )LL" + bits + R"LL(*
+  store )LL" + bits + " %bits, " + bits + R"LL(* %typed, align 8
+  ret i8* %cell
+none:
+  ret i8* null
+}
+)LL"));
+    }
+    return make ? made : read;
+}
+
+/** The flagged nullable [type] an erased slot's [cell] holds, null when the slot is. */
+std::string LlvmCodegen::readOptionalCell(const std::string& cell, const IrTypeNullable& type) {
+    if (cell == "null") return "zeroinitializer";
+    std::string function = optionalCell(type, false);
+    std::string value = nextTmp();
+    emit("  " + value + " = call " + mapType(IrType(const_cast<IrTypeNullable*>(&type))) + " @" + function + "(i8* " + cell + ")");
+    return value;
+}
+
+/** The flagged nullable [value] as an erased slot holds it: null, or the address of a new cell. */
+std::string LlvmCodegen::makeOptionalCell(const std::string& value, const IrTypeNullable& type) {
+    if (value == "zeroinitializer") return "null";
+    std::string function = optionalCell(type, true);
+    std::string cell = nextTmp();
+    emit("  " + cell + " = call i8* @" + function + "(" + mapType(IrType(const_cast<IrTypeNullable*>(&type))) + " " + value + ")");
+    return cell;
+}
+
 /** True for the `null` literal, which the IR spells as the erased name `__null`. */
 bool LlvmCodegen::isNullLiteral(const IrExpr& expr) {
     const IrExprVar* var = as<IrExprVar>(expr);
@@ -149,9 +194,14 @@ bool LlvmCodegen::isNullableText(const IrType& type) {
  * An array or a buffer is shared in place, so whoever reads it must agree on
  * how far apart its elements are. Erased code reads `Array<T>` in eight-byte
  * slots; a concrete array laid out at another width is rejected here rather
- * than miscompiled, until generic code is specialized (GENERICS_DIP §21.2).
+ * than miscompiled, until generic code is specialized (GENERICS_DIP §21.2). So
+ * is a tuple whose parts such code would look for elsewhere.
  */
 void LlvmCodegen::checkSharedElements(const IrType& from, const IrType& to) {
+    if (!lengthOnlyArgument && !IrTypes::sameTupleSlots(from, to)) {
+        fail("LLVM cannot share " + shown(from) + " as " + shown(to) + " yet: one keeps a flag beside an optional part " +
+             "where the other has none; generic code is not specialized for " + shown(from) + " (GENERICS_DIP §21.2)");
+    }
     const IrTypeArray* fromArray = irAs<IrTypeArray>(from);
     const IrTypeArray* toArray = irAs<IrTypeArray>(to);
     if (!fromArray || !toArray || lengthOnlyArgument) return;
@@ -179,6 +229,11 @@ std::optional<std::string> LlvmCodegen::coerceNullable(const std::string& value,
             const IrTypeNullable& fromNullable = irCast<IrTypeNullable>(from);
             IrType a = nullableInner(fromNullable);
             IrType b = nullableInner(toNullable);
+            // An erased `T?` whose `T` is itself an optional (`Int?`): what it holds is that optional's cell.
+            if (irIs<IrTypeAny>(a) != irIs<IrTypeAny>(b)) {
+                const IrTypeNullable& concrete = irIs<IrTypeAny>(a) ? toNullable : fromNullable;
+                if (IrTypes::optionalInCell(concrete.inner)) return coerceCellOptional(value, fromNullable, toNullable);
+            }
             // Erased and concrete code agree on the bits; only a change of number converts what is held.
             if (mapType(from) == mapType(to) && (irEquals(a, b) || irIs<IrTypeAny>(a) || irIs<IrTypeAny>(b))) return value;
             std::string present = presentFlag(value, fromNullable);
@@ -219,6 +274,7 @@ std::optional<std::string> LlvmCodegen::coerceNullable(const std::string& value,
         }
         // The null literal, and the null an erased slot is given for "no value".
         if (irIs<IrTypeAny>(from) && value == "null") return std::string("zeroinitializer");
+        if (heldInCell(to, from)) return readOptionalCell(value, toNullable);
         std::string inner = coerceNumeric(value, from, nullableInner(toNullable));
         return wrapPresent(inner, toNullable);
     }
@@ -232,11 +288,29 @@ std::optional<std::string> LlvmCodegen::coerceNullable(const std::string& value,
         emit("  " + chosen + " = select i1 " + present + ", i8* " + pointer + ", i8* null");
         return coerceNumeric(chosen, IrTypes::any(), to);
     }
+    if (heldInCell(from, to)) return makeOptionalCell(value, fromNullable);
     if (irIs<IrTypeAny>(to)) {
         fail("LLVM cannot pass " + toString(from) + " through an erased slot yet: its null needs a flag the eight-byte slot has no room for");
     }
     // Proven present by the checker (a narrowed `x`): what it holds.
     return coerceNumeric(held, nullableInner(fromNullable), to);
+}
+
+/**
+ * [value] between an erased `T?` and what it is where `T` is an optional held in
+ * a cell (`Int??`, which is `Int?`): a value present is one whose cell the
+ * erased side holds, and an absent one is null on either side.
+ */
+std::string LlvmCodegen::coerceCellOptional(const std::string& value, const IrTypeNullable& from, const IrTypeNullable& to) {
+    if (value == "zeroinitializer") return value;
+    if (irIs<IrTypeAny>(nullableInner(from))) return readOptionalCell(heldValue(value, from), to);
+    std::string cell = makeOptionalCell(value, from);
+    std::string first = nextTmp();
+    emit("  " + first + " = insertvalue " + mapType(IrType(const_cast<IrTypeNullable*>(&to))) + " undef, i8* " + cell + ", 0");
+    std::string pair = nextTmp();
+    emit("  " + pair + " = insertvalue " + mapType(IrType(const_cast<IrTypeNullable*>(&to))) + " " + first + ", i1 " +
+         presentFlag(value, from) + ", 1");
+    return pair;
 }
 
 std::string LlvmCodegen::mapType(const IrType& type) {

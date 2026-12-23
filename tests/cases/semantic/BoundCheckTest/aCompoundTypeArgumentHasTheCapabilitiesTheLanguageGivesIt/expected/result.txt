@@ -1,6 +1,0 @@
-failure
-errors:
-- line 8: 'Box<Sq?>' does not satisfy its 'where' clause: 'T is Shape': Sq? does not implement Shape
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:222-227
-  'Box<Sq?>' does not satisfy its 'where' clause: 'T is Shape': Sq? does not implement Shape

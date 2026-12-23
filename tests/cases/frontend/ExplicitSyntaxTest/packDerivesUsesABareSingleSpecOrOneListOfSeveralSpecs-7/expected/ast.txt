@@ -1,6 +1,0 @@
-Program
-    Pack(name=NavOwnerId, fields=[])
-    Impl(type=NavOwnerId for Copy, methods=[])
-    Impl(type=NavOwnerId for Clone, methods=[])
-    Impl(type=NavOwnerId for Equal, methods=[])
-    Impl(type=NavOwnerId for Hash, methods=[])

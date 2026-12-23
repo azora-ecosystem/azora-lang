@@ -1080,6 +1080,7 @@ struct Walker {
             const ExprMethodCall& m = cast<ExprMethodCall>(p);
             expr(m.target);
             qualified(m.target, m.name, m.line, m.column);
+            for (const TypeRef& t : m.typeArgs) type(t);
             payload(m.args);
             break;
         }
@@ -1202,6 +1203,7 @@ struct Walker {
             const ExprMethodCall& m = cast<ExprMethodCall>(e);
             expr(m.target);
             qualified(m.target, m.name, m.line, m.column);
+            for (const TypeRef& t : m.typeArgs) type(t);
             for (const Expr& a : m.args) expr(a);
             break;
         }
@@ -1234,6 +1236,7 @@ struct Walker {
             expr(f.iterable);
             scoped([&] {
                 define(f.name);
+                if (f.indexName) define(*f.indexName);
                 expr(f.body);
             });
             break;

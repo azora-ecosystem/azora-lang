@@ -180,7 +180,10 @@ struct ImportingBlockWalker {
                 return;
             case TypeRefKind::Tuple: typeRefs(cast<TypeRefTuple>(ref).elements); return;
             case TypeRefKind::Nullable: typeRef(cast<TypeRefNullable>(ref).inner); return;
-            case TypeRefKind::Failable: typeRef(cast<TypeRefFailable>(ref).ok); return;
+            case TypeRefKind::Failable:
+                typeRef(cast<TypeRefFailable>(ref).ok);
+                if (cast<TypeRefFailable>(ref).condition) expr(cast<TypeRefFailable>(ref).condition);
+                return;
             case TypeRefKind::Pointer: typeRef(cast<TypeRefPointer>(ref).inner); return;
             case TypeRefKind::Reference: typeRef(cast<TypeRefReference>(ref).inner); return;
             default: return;
@@ -312,6 +315,7 @@ struct ImportingBlockWalker {
 
     void expr(const Expr& e) {
         switch (e.kind()) {
+            case ExprKind::Identifier: typeRefs(cast<ExprIdentifier>(e).ownerArgs); return;
             case ExprKind::Call: {
                 const ExprCall& c = cast<ExprCall>(e);
                 exprs(c.args);
@@ -341,7 +345,11 @@ struct ImportingBlockWalker {
                 expr(cast<ExprMember>(e).target);
                 if (cast<ExprMember>(e).nameExpr) expr(cast<ExprMember>(e).nameExpr);
                 return;
-            case ExprKind::MethodCall: expr(cast<ExprMethodCall>(e).target); exprs(cast<ExprMethodCall>(e).args); return;
+            case ExprKind::MethodCall:
+                expr(cast<ExprMethodCall>(e).target);
+                exprs(cast<ExprMethodCall>(e).args);
+                typeRefs(cast<ExprMethodCall>(e).typeArgs);
+                return;
             case ExprKind::StringTemplate:
                 for (const StringTemplatePart& part : cast<ExprStringTemplate>(e).parts) {
                     if (!part.isLiteral) expr(part.expr);
@@ -704,6 +712,7 @@ TypeRef DeclarationRenamer::typeRef(const TypeRef& ref, const Scope& scope) {
         case TypeRefKind::Failable: {
             TypeRefFailable c = cast<TypeRefFailable>(ref);
             c.ok = typeRef(c.ok, scope);
+            if (c.condition) c.condition = expr(c.condition, scope);
             return make(arena, std::move(c));
         }
         case TypeRefKind::Pointer: {
@@ -1008,6 +1017,7 @@ Expr DeclarationRenamer::expr(const Expr& e, const Scope& scope) {
         case ExprKind::Identifier: {
             ExprIdentifier c = cast<ExprIdentifier>(e);
             c.name = value(c.name, scope);
+            c.ownerArgs = typeRefs(c.ownerArgs, scope);
             return make(arena, std::move(c));
         }
         case ExprKind::Call: {
@@ -1090,6 +1100,7 @@ Expr DeclarationRenamer::expr(const Expr& e, const Scope& scope) {
             ExprMethodCall c = cast<ExprMethodCall>(e);
             c.target = ex(c.target);
             c.args = exprs(c.args, scope);
+            c.typeArgs = typeRefs(c.typeArgs, scope);
             return make(arena, std::move(c));
         }
         case ExprKind::StringTemplate: {

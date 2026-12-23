@@ -1,0 +1,47 @@
+module sample
+
+import std.io
+import std.container.array
+pack Name { var text: String = "" }
+func told(what: Int): Int {
+    println("told ${what}")
+    return what
+}
+func both(way: Int, xs: Array<Int>&): Int {
+    fin found = if way == 0 then for x in xs { if x > 3 then break x } else -1
+    else if told(way) == 1 then for x in xs { if x > 1 then break x * 10 } else -2
+    else way
+    return found
+}
+func acting(way: Bool, xs: Array<Int>&): Int {
+    var found = if way then told(1) else for x in xs { if x > 90 then break x } else told(2)
+    found += if way then for x in xs { if x > 90 then break x } else told(3) else 100
+    return found
+}
+func longest(limit: Int?, xs: Array<Int>&): Int {
+    fin n: Int = if limit != null then limit + 1 else for i: Int in 0..<3 { if i == 2 then break i } else 0
+    fin has = limit != null && for x in xs { if x == limit then break true } else false
+    return if has then n else -n
+}
+func over(limit: Int, xs: Array<Int>&): Bool = limit > 9 || (xs.size > 2 && for x in xs { if x > limit then break true } else false)
+func names(few: Bool, all: Array<Name>&): String {
+    fin found: Name = if few then .("few") else for i: Int in 0..<all.size { if all[i].text.length > 2 then break .("${all[i].text}!") } else .("none")
+    return found.text
+}
+func each(work: (Int) -> Int): Int = work(1) + work(2)
+func main() {
+    fin xs: Array<Int> = [1, 2, 5]
+    println("${both(0, xs)} ${both(1, xs)} ${both(2, xs)}")
+    println("${acting(true, xs)}")
+    println("${acting(false, xs)}")
+    println("${longest(null, xs)} ${longest(5, xs)} ${longest(4, xs)}")
+    println("${over(10, xs)} ${over(4, xs)} ${over(6, xs)} ${over(0, [1])}")
+    fin all: Array<Name> = [.("ab"), .("abc")]
+    println("${names(true, all)} ${names(false, all)} ${names(false, [])}")
+    // A loop in the arguments of a call that is given a lambda belongs to the statement, not to the lambda.
+    fin sum = each [&] { n -> n + for x in xs { if x > n then break x } else 0 } + for x in xs { if x > 2 then break x } else 0
+    println("${sum}")
+    if (for x in xs { if x == 2 then break true } else false) { println("found 2") }
+    if xs.size == 1 then println("one") else if (for x in xs { if told(x) == 2 then break true } else false) { println("else found") }
+    if xs.size == 3 then println("three") else if (for x in xs { if told(x) == 2 then break true } else false) { println("no") }
+}

@@ -1,6 +1,0 @@
-failure
-errors:
-- line 3: cases 'A' and 'B' of enum 'Planet' have the same value 1, "x" - each case's value must be distinct
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:43-44
-  cases 'A' and 'B' of enum 'Planet' have the same value 1, "x" - each case's value must be distinct

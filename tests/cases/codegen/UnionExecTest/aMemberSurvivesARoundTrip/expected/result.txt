@@ -1,4 +1,0 @@
-success
-wasm error:
-- owned union destruction requires an active-member tag on the WebAssembly target
-digest ast 12bab2630f11df0df9b90e406f0d1bcf245cfd07d2ef1769982ec148fc375264

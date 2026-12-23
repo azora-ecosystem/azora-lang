@@ -1,6 +1,0 @@
-failure
-errors:
-- line 5: duplicate function 'foo'
-diagnostics:
-- AZ-CMP-9000 ERROR SYMBOLS memory-main:51-54
-  duplicate function 'foo'

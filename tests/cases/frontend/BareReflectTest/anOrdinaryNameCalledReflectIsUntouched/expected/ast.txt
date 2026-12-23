@@ -1,6 +1,0 @@
-Program
-    FuncDecl(name=probe, returnType=Explicit(ref=Int))
-        body:
-            Return
-                Call(name=reflect)
-                    IntLiteral(1)

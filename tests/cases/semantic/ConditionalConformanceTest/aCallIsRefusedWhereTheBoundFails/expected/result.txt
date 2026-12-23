@@ -1,6 +1,0 @@
-failure
-errors:
-- line 9: 'describe' does not satisfy its 'where' clause here: 'S is Show': Box implements Show only where 'T is Shape': NoShape does not implement Shape
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:310-318
-  'describe' does not satisfy its 'where' clause here: 'S is Show': Box implements Show only where 'T is Shape': NoShape does not implement Shape

@@ -1,6 +1,0 @@
-failure
-errors:
-- line 8: cannot take 'self.db' - 'self' is a shared borrow, which may not be changed; take an exclusive borrow of 'self' to move a field out of it
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:250-254
-  cannot take 'self.db' - 'self' is a shared borrow, which may not be changed; take an exclusive borrow of 'self' to move a field out of it

@@ -209,6 +209,42 @@ std::vector<IrStmt> IrGenerator::variantEqualBody(const IrTypeNamed& type, const
     return {make(arena, IrStmtWhen{a, std::move(branches), std::nullopt}), make(arena, IrStmtReturn{make(arena, IrExprBoolLiteral{false})})};
 }
 
+/** What the values of [slot] are made of, for the passes after this one. */
+IrVariantShape IrGenerator::variantShape(const TopLevelSlot& slot) {
+    OrderedSet<std::string> params;
+    for (const std::string& p : slot.typeParams) params.add(p);
+    const SlotVariants* resolved = table.lookupSlot(slot.name);
+    IrVariantShape shape{slot.name, slot.typeParams, {}};
+    for (size_t c = 0; resolved && c < resolved->size(); c++) {
+        const auto& [name, payloads] = (*resolved)[c];
+        IrVariantCase known{name, {}};
+        for (size_t i = 0; i < payloads.size(); i++) {
+            const TypeRef& written = slot.variants[c].payloadTypes[i];
+            const TypeRefNullable* optional = as<TypeRefNullable>(written);
+            const TypeRefNamed* param = as<TypeRefNamed>(optional ? optional->inner : written);
+            bool erased = param && param->args.empty() && params.contains(param->name);
+            IrType type = params.empty() ? payloads[i] : IrTypes::resolve(arena, written);
+            known.payloads.push_back(IrVariantPayload{type, erased ? resolveType(written, params) : payloads[i], is<TypeRefReference>(written)});
+        }
+        shape.cases.push_back(std::move(known));
+    }
+    return shape;
+}
+
+/**
+ * [pattern] of a `when` over a value of [type], a number read as `==` reads it
+ * beside such a value: `0.1` over a `Double` is the `Double` nearest 0.1, `2`
+ * over a `Float` is 2.0.
+ */
+IrExpr IrGenerator::patternAt(const Expr& pattern, const IrType& type) {
+    const IrTypeNullable* optional = irAs<IrTypeNullable>(type);
+    const IrType& held = optional ? optional->inner : type;
+    if (!IrTypes::isNumeric(held)) return lowerExpr(pattern);
+    if (IrExpr literal = literalAtDeclaredType(pattern, held)) return literal;
+    IrExpr value = lowerExpr(pattern);
+    return IrTypes::isNumeric(typeOf(value)) ? coerceToFloat(value, held) : value;
+}
+
 /**
  * [pattern] of a `when` over a value of [type]: a case without a payload, named
  * in place, matches any value that is that case.

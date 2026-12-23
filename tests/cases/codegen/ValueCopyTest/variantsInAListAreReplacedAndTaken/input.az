@@ -1,0 +1,38 @@
+module sample
+
+import std.io
+import std.container.array
+import std.container.list
+import std.container.map
+variant enum Shape {
+    Dot
+    Named(corners: Array<Int>)
+}
+func size(shape: Shape&): Int {
+    when shape {
+        .Named(corners) -> return corners.size
+        else -> return 0
+    }
+}
+func pick(list: ArrayList<Shape>&, at: Int): Shape = list[at].clone()
+func main() {
+    var list: ArrayList<Shape> = .()
+    list.add(Shape.Named([1, 2]))
+    list.add(.Dot)
+    list.add(Shape.Named([1, 2, 3]))
+    list[1] = Shape.Named([7])
+    println("${size(list[0])} ${size(list[1])} ${size(list[2])}")
+    var taken = list.removeAt(0)
+    println("${size(taken)} ${list.size}")
+    var picked = pick(list, 1)
+    println("${size(picked)}")
+    var map: HashMap<String, Shape> = .()
+    map.put("a", Shape.Named([1]))
+    map.put("a", Shape.Named([1, 2, 3, 4]))
+    println("${map.size}")
+    var twin = map.clone()
+    map.remove("a")
+    println("${map.size} ${twin.size}")
+    for shape in list then println("${size(shape)}")
+    list.clear()
+}

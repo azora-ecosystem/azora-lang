@@ -57,7 +57,7 @@ same arms:
 ```azora
 fin a = @vec[1, 2, 3]       // List
 fin b = @vec![1, 2, 3]      // MutableList
-fin c = @arr[1, 2, 3]       // Array
+fin c = [1, 2, 3]           // Array: a literal, no macro
 fin m = @map["a": 1]        // Map
 fin t = @tup(1, "two")      // Tuple
 ```
@@ -193,14 +193,10 @@ is written.
 implementation - `# set@[…]` for a hash set, `!# set@[…]` for a linked-hash set,
 `^ map@[…]` for a tree map - and those macros are gone with it.
 
-The remaining container macros are the plain and mutable pair:
-
-```azora
-@set[1, 2, 3]     @set![1, 2, 3]
-@map["k": v]      @map!["k": v]
-@vec[1, 2, 3]     @vec![1, 2, 3]
-@arr[1, 2, 3]
-```
+The standard library declares no container macros any more either: `[1, 2, 3]`
+and `["k": v]` build the list, set or map their place asks for (BASE_SYNTAX_DIP,
+collection literals). The `@vec` of this document's examples is a macro a program
+declares for itself.
 
 A specific implementation is reached by naming it, which is clearer than a
 sigil anyway:

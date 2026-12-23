@@ -1,6 +1,0 @@
-Program
-    Spec(name=Codec<T, Format>, methods=[])
-    Deco(name=Serializable, fields=[], bindings=[Codec])
-    Pack(name=UserId, fields=[value: Long])
-    FuncDecl(name=main, returnType=inferred)
-        body:

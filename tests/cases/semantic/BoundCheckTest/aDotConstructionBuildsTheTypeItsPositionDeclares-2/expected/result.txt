@@ -1,6 +1,0 @@
-failure
-errors:
-- line 10: 'T' of 'Tally' must be Shape, and 'U' is not declared to be; add 'where U: Shape'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:300-301
-  'T' of 'Tally' must be Shape, and 'U' is not declared to be; add 'where U: Shape'

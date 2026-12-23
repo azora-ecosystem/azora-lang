@@ -1,9 +1,0 @@
-failure
-errors:
-- line 2: 'remember' requires a 'react func' or 'react async func'
-- line 3: 'effect' requires a 'react func' or 'react async func'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:18-26
-  'remember' requires a 'react func' or 'react async func'
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:45-51
-  'effect' requires a 'react func' or 'react async func'

@@ -1,2 +1,0 @@
-Program
-    Solo(name=Config, fields=[url, retries], methods=[])

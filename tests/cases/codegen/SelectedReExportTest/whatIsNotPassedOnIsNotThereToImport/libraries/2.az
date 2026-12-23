@@ -1,0 +1,3 @@
+module m.mid
+exposed import m.deep
+exposed import m.other::only

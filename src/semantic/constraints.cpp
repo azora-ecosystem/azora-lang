@@ -383,6 +383,7 @@ struct Evaluation {
     Arena& arena;
     const SymbolTable* table;
     const Assumed& assumed;
+    const DeclaredConformances* declared = nullptr;
 
     Outcome eval(const Expr& expr, const Bindings& env) {
         if (ExprGrouping* g = as<ExprGrouping>(expr)) return eval(g->expr, env);
@@ -492,7 +493,11 @@ struct Evaluation {
             return Outcome::violated("'" + name + "' is not declared to be " + Bounds::shown(wanted) + "; add 'where " + name + ": " +
                                      Bounds::shown(wanted) + "'");
         }
-        if (table == nullptr) return Outcome::unknown("'" + name + " is " + spec + "' without a symbol table");
+        if (table == nullptr) {
+            std::optional<bool> known = declared && wanted.args.empty() ? declared->answer(name, spec) : std::nullopt;
+            if (!known) return Outcome::unknown("'" + name + " is " + spec + "' without a symbol table");
+            return *known ? Outcome::satisfied() : Outcome::violated(name + " does not implement " + Bounds::shown(spec));
+        }
         // A width answers with its family's conformances, unless the spec is implemented width by width.
         std::optional<std::string> family = integerFamily(name);
         std::string owner;
@@ -500,6 +505,9 @@ struct Evaluation {
             owner = name;
         } else if (family && table->conformsTo(*family, spec) && !perWidth(*family, spec)) {
             owner = *family;
+        } else if (Bounds::shown(spec) == "Clone" && table->extendsClone(name)) {
+            // A value of `spec Shape: Clone` is a pack that is: it is copied as itself.
+            return Outcome::satisfied();
         } else {
             return Outcome::violated(name + " does not implement " + Bounds::shown(spec));
         }
@@ -811,6 +819,57 @@ Outcome evaluate(Arena& arena, const Expr& clause, const Bindings& bindings, con
     if (!clause) return Outcome::satisfied();
     Evaluation evaluation{arena, table, assumed};
     return evaluation.eval(clause, bindings);
+}
+
+Outcome evaluate(Arena& arena, const Expr& clause, const Bindings& bindings, const DeclaredConformances& declared) {
+    if (!clause) return Outcome::satisfied();
+    Evaluation evaluation{arena, nullptr, {}, &declared};
+    return evaluation.eval(clause, bindings);
+}
+
+DeclaredConformances::DeclaredConformances(const Program& program) {
+    for (const TopLevel& item : program.items) {
+        if (const TopLevelPack* pack = as<TopLevelPack>(item)) {
+            types.insert(pack->name);
+        } else if (const TopLevelEnum* e = as<TopLevelEnum>(item)) {
+            types.insert(e->name);
+        } else if (const TopLevelSpec* spec = as<TopLevelSpec>(item)) {
+            std::vector<std::string>& parents = specs[spec->name];
+            for (const TypeRef& parent : spec->parents) {
+                if (const TypeRefNamed* n = as<TypeRefNamed>(parent)) parents.push_back(n->name);
+            }
+        }
+    }
+    for (const TopLevel& item : program.items) {
+        const TopLevelImpl* impl = as<TopLevelImpl>(item);
+        if (!impl || !impl->traitName) continue;
+        if (impl->whereClause) {
+            conditional.insert(impl->typeName);
+        } else {
+            implemented[impl->typeName].push_back(*impl->traitName);
+        }
+    }
+}
+
+std::optional<bool> DeclaredConformances::answer(const std::string& type, const std::string& spec) const {
+    std::optional<std::string> family = integerFamily(type);
+    // Every type may be one of these without saying so.
+    static const std::unordered_set<std::string> unwritten{"Copy", "Clone", "PartialOrder"};
+    if (unwritten.count(spec) || !specs.count(spec)) return std::nullopt;
+    if (!types.count(type) && !(family && types.count(*family))) return std::nullopt;
+    std::unordered_set<std::string> seen;
+    std::function<bool(const std::string&)> reaches = [&](const std::string& from) {
+        if (from == spec) return true;
+        if (!seen.insert(from).second) return false;
+        for (const auto* edges : {&implemented, &specs}) {
+            auto found = edges->find(from);
+            if (found != edges->end() && std::any_of(found->second.begin(), found->second.end(), reaches)) return true;
+        }
+        return false;
+    };
+    if (reaches(type) || (family && reaches(*family))) return true;
+    if (conditional.count(type)) return std::nullopt;
+    return false;
 }
 
 std::optional<std::vector<int64_t>> rangeOf(const Expr& range, const Bindings& bindings, const OrderedMap<std::string, int64_t>& extra) {

@@ -1,6 +1,0 @@
-failure
-errors:
-- no matching arm in macro 'needsArgs' for 0 argument(s) at line 8
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:104-113
-  no matching arm in macro 'needsArgs' for 0 argument(s) at line 8

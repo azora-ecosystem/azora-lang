@@ -1,6 +1,0 @@
-Program
-    FinDecl(name=Host, type=inferred)
-        init:
-            Member(name=WebAssembly)
-                Identifier(Target)
-    Bridge(target=WebAssembly, funcs=[hostTick], values=[])

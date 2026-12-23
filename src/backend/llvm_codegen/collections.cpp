@@ -8,7 +8,15 @@
 
 namespace azora {
 
+/** What [expr] reads, freeing the value it was read from when that was made only for this. */
 std::string LlvmCodegen::emitMemberRead(const IrExprMember& expr) {
+    size_t mark = pendingTemporaries.size();
+    std::string value = emitMemberValue(expr);
+    releaseTemporaries(mark);
+    return value;
+}
+
+std::string LlvmCodegen::emitMemberValue(const IrExprMember& expr) {
     IrType targetType = typeOf(expr.target);
     // `Hash`'s member on a value that carries no user-written one.
     if (expr.name == "hash" && !irIs<IrTypeNamed>(targetType)) {
@@ -112,7 +120,9 @@ std::string LlvmCodegen::specDispatcherName(const std::string& spec, const std::
 std::string LlvmCodegen::renderSpecDispatcher(const IrSpecTable& t, const IrSpecMethod& m) {
     std::string ret = abiReturnType(m.returnType);
     std::string sigParams = "i8* %box";
-    for (size_t i = 0; i < m.paramTypes.size(); i++) sigParams += ", " + mapType(m.paramTypes[i]) + " %a" + str((int)i);
+    for (size_t i = 0; i < m.paramTypes.size(); i++) {
+        sigParams += ", " + mapType(m.paramTypes[i]) + (m.placeParams.contains((int32_t)i) ? "*" : "") + " %a" + str((int)i);
+    }
     struct Case {
         int32_t id;
         std::string typeName;
@@ -162,20 +172,52 @@ std::string LlvmCodegen::renderSpecDispatcher(const IrSpecTable& t, const IrSpec
         std::string saved = std::move(out);
         out = std::string();
         std::string callArgs = st + " %self_" + id;
+        OrderedSet<int32_t> ownSlots = target ? slotsOf(*target) : OrderedSet<int32_t>{};
+        // What the implementer writes in storage of its own type goes back to the caller's as the spec's.
+        std::vector<std::function<void()>> writeBacks;
         for (size_t i = 0; i < m.paramTypes.size(); i++) {
             const IrType& specType = m.paramTypes[i];
             IrType ownType = target && i + 1 < target->params.size() ? target->params[i + 1].second : specType;
             std::string mapped = mapType(ownType);
-            std::string argument = converted("%a" + str((int)i), specType, ownType);
-            callArgs += ", " + mapped + " " + argument;
+            std::string given = "%a" + str((int)i);
+            bool lent = m.placeParams.contains((int32_t)i);
+            bool taken = ownSlots.contains((int32_t)i + 1);
+            if (lent && taken && mapped == mapType(specType)) {
+                callArgs += ", " + mapped + "* " + given;
+                continue;
+            }
+            std::string value = given;
+            if (lent) {
+                value = nextTmp();
+                out += "  " + value + " = load " + mapType(specType) + ", " + mapType(specType) + "* " + given + "\n";
+            }
+            std::string argument = converted(value, specType, ownType);
+            if (!taken) {
+                callArgs += ", " + mapped + " " + argument;
+                continue;
+            }
+            std::string slot = nextTmp();
+            out += "  " + slot + " = alloca " + mapped + "\n";
+            out += "  store " + mapped + " " + argument + ", " + mapped + "* " + slot + "\n";
+            callArgs += ", " + mapped + "* " + slot;
+            if (lent) {
+                writeBacks.push_back([this, &converted, specType, ownType, mapped, slot, given] {
+                    std::string written = nextTmp();
+                    out += "  " + written + " = load " + mapped + ", " + mapped + "* " + slot + "\n";
+                    std::string stored = converted(written, ownType, specType);
+                    out += "  store " + mapType(specType) + " " + stored + ", " + mapType(specType) + "* " + given + "\n";
+                });
+            }
         }
         if (irIs<IrTypeUnit>(m.returnType) || irIs<IrTypeNothing>(m.returnType)) {
             out += "  call void @" + c.fn + "(" + callArgs + ")\n";
+            for (const auto& writeBack : writeBacks) writeBack();
             out += irIs<IrTypeNothing>(m.returnType) ? "  unreachable\n" : "  ret void\n";
         } else {
             IrType ownReturn = target ? target->returnType : m.returnType;
             std::string result = nextTmp();
             out += "  " + result + " = call " + abiReturnType(ownReturn) + " @" + c.fn + "(" + callArgs + ")\n";
+            for (const auto& writeBack : writeBacks) writeBack();
             std::string back = converted(result, ownReturn, m.returnType);
             out += "  ret " + ret + " " + back + "\n";
         }
@@ -224,20 +266,27 @@ std::string LlvmCodegen::emitMethodCallValue(const IrExprMethodCall& expr) {
         if (method) {
             std::string box = emitExpr(expr.target);
             std::string argList = "i8* " + box;
+            std::vector<std::function<void()>> writeBacks;
             for (size_t i = 0; i < expr.args.size(); i++) {
                 const IrExpr& a = expr.args[i];
                 IrType pt = i < method->paramTypes.size() ? method->paramTypes[i] : typeOf(a);
                 std::string mapped = mapType(pt);
+                if (method->placeParams.contains((int32_t)i)) {
+                    argList += ", " + mapped + "* " + emitArgumentSlot(a, pt, writeBacks);
+                    continue;
+                }
                 std::string coerced = emitArgumentOf(a, pt, specViews.memberLooksOnly(named->name, expr.name, (int32_t)i));
                 argList += ", " + mapped + " " + coerced;
             }
             std::string disp = specDispatcherName(named->name, expr.name);
             if (irIs<IrTypeUnit>(method->returnType) || irIs<IrTypeNothing>(method->returnType)) {
                 emit("  call void @" + disp + "(" + argList + ")");
+                for (size_t k = writeBacks.size(); k-- > 0;) writeBacks[k]();
                 return "void";
             }
             std::string r = nextTmp();
             emit("  " + r + " = call " + mapType(method->returnType) + " @" + disp + "(" + argList + ")");
+            for (size_t k = writeBacks.size(); k-- > 0;) writeBacks[k]();
             // The dispatcher returns the spec's erased slot; the call site may know the type argument.
             return coerceNumeric(r, method->returnType, expr.type);
         }
@@ -467,13 +516,11 @@ std::string LlvmCodegen::emitSetLiteral(const IrExprSetLit& expr) {
 }
 
 std::string LlvmCodegen::emitSetAdd(const IrExpr& target, const IrExpr& valueExpr, const IrType& elementType) {
-    std::string raw = emitExpr(target);
+    GrowingPlace place = growingPlace(target, "a set");
     std::string valueRaw = emitExpr(valueExpr);
     std::string value = coerceNumeric(valueRaw, typeOf(valueExpr), elementType);
-    auto [updated, added] = emitSetInsertRaw(raw, value, elementType);
-    std::optional<std::pair<std::string, std::string>> storage = variableStorage(target);
-    if (!storage) fail("LLVM cannot grow a set that is not held in a variable or a field yet");
-    emit("  store " + storage->second + " " + updated + ", " + storage->second + "* " + storage->first);
+    auto [updated, added] = emitSetInsertRaw(heldAt(place), value, elementType);
+    emitHold(place, updated);
     return added;
 }
 
@@ -888,12 +935,13 @@ void LlvmCodegen::emitMapIndexAssign(const IrStmtIndexAssign& stmt, const IrType
     usesMapGrow = true;
     std::string kt = mapType(map.key);
     std::string vt = mapType(map.value);
-    std::string raw = emitExpr(stmt.target);
-    std::string length = emitArrayLengthI64(raw);
+    GrowingPlace place = growingPlace(stmt.target, "a map");
     std::string keyRaw = emitExpr(stmt.index);
     std::string key = coerceNumeric(keyRaw, typeOf(stmt.index), map.key);
     std::string valueRaw = emitExpr(stmt.value);
     std::string value = coerceNumeric(valueRaw, typeOf(stmt.value), map.value);
+    std::string raw = heldAt(place);
+    std::string length = emitArrayLengthI64(raw);
     auto [keys, values] = emitMapPointers(raw, length, map.key, map.value);
 
     std::string condLabel = nextLabel("map_set_cond");
@@ -943,9 +991,7 @@ void LlvmCodegen::emitMapIndexAssign(const IrStmtIndexAssign& stmt, const IrType
     std::string newValue = nextTmp();
     emit("  " + newValue + " = getelementptr " + vt + ", " + vt + "* " + newValues + ", i64 " + length);
     emit("  store " + vt + " " + value + ", " + vt + "* " + newValue + ", align 1");
-    std::optional<std::pair<std::string, std::string>> storage = variableStorage(stmt.target);
-    if (!storage) fail("LLVM cannot grow a map that is not held in a variable or a field yet");
-    emit("  store " + storage->second + " " + grown + ", " + storage->second + "* " + storage->first);
+    emitHold(place, grown);
     emitTerminator("  br label %" + endLabel);
 
     startBlock(endLabel);
@@ -1122,13 +1168,57 @@ std::optional<std::pair<std::string, std::string>> LlvmCodegen::variableStorage(
     return std::nullopt;
 }
 
+/**
+ * Where [target], a collection about to grow, is held. The place is worked out once, before the new value is, and read
+ * by [heldAt] after: a call in the place runs once, and one in the value that grows the same collection is seen.
+ */
+LlvmCodegen::GrowingPlace LlvmCodegen::growingPlace(const IrExpr& target, const std::string& what) {
+    if (std::optional<std::pair<std::string, std::string>> storage = variableStorage(target)) {
+        return GrowingPlace{storage->first, storage->second, "", nullptr, ""};
+    }
+    const IrExprIndex* element = as<IrExprIndex>(target);
+    // Growing reallocates: storing the new buffer nowhere would leave a dangling holder.
+    if (!element || !irIs<IrTypeArray>(typeOf(element->target))) fail("LLVM cannot grow " + what + " that is not held in a variable, a field or an array yet");
+    GrowingPlace place;
+    place.type = mapType(element->type);
+    bool held = variableStorage(element->target).has_value() || is<IrExprIndex>(element->target);
+    if (held) place.around = std::make_shared<GrowingPlace>(growingPlace(element->target, what));
+    else place.array = emitExpr(element->target);
+    std::string index = emitExpr(element->index);
+    place.index = indexToI64(index, typeOf(element->index));
+    return place;
+}
+
+/** What [place] holds now. An element is looked for again: what ran since may have moved the array it is in. */
+std::string LlvmCodegen::heldAt(GrowingPlace& place) {
+    if (!place.index.empty()) {
+        std::string array = place.around ? heldAt(*place.around) : place.array;
+        emitBoundsCheck(array, place.index);
+        std::string dataRaw = nextTmp();
+        emit("  " + dataRaw + " = getelementptr i8, i8* " + array + ", i64 8");
+        std::string data = nextTmp();
+        emit("  " + data + " = bitcast i8* " + dataRaw + " to " + place.type + "*");
+        place.address = nextTmp();
+        emit("  " + place.address + " = getelementptr " + place.type + ", " + place.type + "* " + data + ", i64 " + place.index);
+    }
+    std::string held = nextTmp();
+    emit("  " + held + " = load " + place.type + ", " + place.type + "* " + place.address + (place.index.empty() ? "" : ", align 1"));
+    return held;
+}
+
+/** Has [place], as [heldAt] last found it, hold [grown]. */
+void LlvmCodegen::emitHold(const GrowingPlace& place, const std::string& grown) {
+    emit("  store " + place.type + " " + grown + ", " + place.type + "* " + place.address + (place.index.empty() ? "" : ", align 1"));
+}
+
 void LlvmCodegen::emitArrayAdd(const IrExpr& target, const IrExpr& valueExpr, const IrType& elemType) {
     usesArrayGrow = true;
     std::string et = mapType(elemType);
-    std::string raw = emitExpr(target);
-    std::string oldLen = emitArrayLengthI64(raw);
+    GrowingPlace place = growingPlace(target, "an array");
     std::string rawValue = emitExpr(valueExpr);
     std::string value = coerceNumeric(rawValue, typeOf(valueExpr), elemType);
+    std::string raw = heldAt(place);
+    std::string oldLen = emitArrayLengthI64(raw);
     std::string grown = nextTmp();
     emit("  " + grown + " = call i8* @__azora_array_grow(i8* " + raw + ", i64 " + str(sizeOfScalar(elemType)) + ")");
     registerArrayDrop(grown, elemType);
@@ -1139,24 +1229,18 @@ void LlvmCodegen::emitArrayAdd(const IrExpr& target, const IrExpr& valueExpr, co
     std::string ep = nextTmp();
     emit("  " + ep + " = getelementptr " + et + ", " + et + "* " + data + ", i64 " + oldLen);
     emit("  store " + et + " " + value + ", " + et + "* " + ep + ", align 1");
-
-    std::optional<std::pair<std::string, std::string>> storage = variableStorage(target);
-    if (storage) {
-        emit("  store " + storage->second + " " + grown + ", " + storage->second + "* " + storage->first);
-    } else {
-        // Growing reallocates: storing the new buffer nowhere would leave a dangling holder.
-        fail("LLVM cannot grow an array that is not held in a variable or a field yet");
-    }
+    emitHold(place, grown);
 }
 
 /** `array.insert(index, value)`: grows by one, moves the tail along, and stores the value in the gap. */
 void LlvmCodegen::emitArrayInsert(const IrExpr& target, const IrExpr& indexExpr, const IrExpr& valueExpr, const IrType& elemType) {
     usesArrayGrow = true;
     std::string et = mapType(elemType);
-    std::string raw = emitExpr(target);
-    std::string oldLen = emitArrayLengthI64(raw);
+    GrowingPlace place = growingPlace(target, "an array");
     std::string indexValue = emitExpr(indexExpr);
     std::string index = indexToI64(indexValue, typeOf(indexExpr));
+    std::string raw = heldAt(place);
+    std::string oldLen = emitArrayLengthI64(raw);
     std::string nonNegative = nextTmp();
     emit("  " + nonNegative + " = icmp sge i64 " + index + ", 0");
     std::string notPast = nextTmp();
@@ -1173,6 +1257,8 @@ void LlvmCodegen::emitArrayInsert(const IrExpr& target, const IrExpr& indexExpr,
     startBlock(okLabel);
     std::string rawValue = emitExpr(valueExpr);
     std::string value = coerceNumeric(rawValue, typeOf(valueExpr), elemType);
+    raw = heldAt(place);
+    oldLen = emitArrayLengthI64(raw);
     std::string grown = nextTmp();
     emit("  " + grown + " = call i8* @__azora_array_grow(i8* " + raw + ", i64 " + str(sizeOfScalar(elemType)) + ")");
     registerArrayDrop(grown, elemType);
@@ -1209,12 +1295,7 @@ void LlvmCodegen::emitArrayInsert(const IrExpr& target, const IrExpr& indexExpr,
     emit("  " + gap + " = getelementptr " + et + ", " + et + "* " + data + ", i64 " + index);
     emit("  store " + et + " " + value + ", " + et + "* " + gap + ", align 1");
 
-    std::optional<std::pair<std::string, std::string>> storage = variableStorage(target);
-    if (storage) {
-        emit("  store " + storage->second + " " + grown + ", " + storage->second + "* " + storage->first);
-    } else {
-        fail("LLVM cannot grow an array that is not held in a variable or a field yet");
-    }
+    emitHold(place, grown);
 }
 
 std::string LlvmCodegen::emitArrayContains(const IrExpr& target, const IrExpr& needleExpr, const IrType& elemType) {

@@ -1,6 +1,0 @@
-failure
-errors:
-- line 5: cannot walk a 'Range<T>': 'T' is not bounded by 'Step'; write 'where T: Step'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:93-94
-  cannot walk a 'Range<T>': 'T' is not bounded by 'Step'; write 'where T: Step'

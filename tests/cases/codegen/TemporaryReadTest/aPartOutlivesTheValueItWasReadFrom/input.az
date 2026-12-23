@@ -1,0 +1,25 @@
+module sample
+
+import std.io
+import std.traits
+
+pack Point derives Clone { var x: Double = 0.0
+    var y: Double = 0.0 }
+pack Sky derives Clone {
+    var sun: Point = .(1.0, 2.0)
+    var name: String = "sky"
+}
+
+func skyAt(hour: Double): Sky = .(.(hour, hour * 2.0), "at ${hour}")
+func turned(p: Point&): Point = .(p.y, p.x)
+
+func main() {
+    fin sun = skyAt(3.0).sun.clone()
+    println("${sun.x} ${sun.y}")
+    fin x = skyAt(4.0).sun.x
+    println("${x}")
+    println("${skyAt(5.0).sun.x == 5.0}")
+    fin t = turned(skyAt(6.0).sun)
+    println("${t.x}")
+    println(skyAt(7.0).name)
+}

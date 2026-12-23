@@ -1,1 +1,0 @@
-(Failure IllegalStateException "an in-brace receiver is not a declaration at line 1; declare the ctor with its receiver before the parameter list, as 'ctor .(…) { … }'")

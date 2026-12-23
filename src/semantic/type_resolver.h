@@ -128,6 +128,8 @@ struct TypeResolver {
     std::vector<std::string> errors;
     /** Literal arithmetic and the integer width the place it lands in asked for, by node identity. */
     std::unordered_map<const void*, IrType> literalWidths;
+    /** Arithmetic on whole numbers in which only literals are real, by node identity: `count * 0.5`. */
+    std::unordered_set<const void*> realOverWholes;
     /**
      * Member calls whose declared result is a borrow, by node identity, and that
      * borrow as the member instantiated for its receiver declares it.
@@ -140,6 +142,8 @@ struct TypeResolver {
      */
     std::unordered_map<const void*, std::vector<Expr>> lenders;
     std::vector<SemanticUnresolvedSymbol> unresolved;
+    /** What [makeTypedCopies] made: functions the program does not write, for lowering alone. */
+    std::vector<TopLevel> typedCopies;
     /** Keyed by line, column, length and variant. */
     OrderedMap<std::string, SemanticRedundantVariantQualifier> redundantQualifiers;
     const Program* program = nullptr;
@@ -174,6 +178,8 @@ struct TypeResolver {
 
     /** Type parameters of the function being resolved (erased to `Any` in types). */
     OrderedSet<std::string> currentFuncTypeParams;
+    /** Whether the function being resolved is an `inline func`, whose body is worked out per call. */
+    bool inInlineFunction = false;
     /** The specs each type parameter in scope is declared to conform to, with what they imply. */
     OrderedMap<std::string, Bounds::BoundSet> currentTypeParamBounds;
     /** The optional bindings a test has proven non-null here, each with the binding it was proven for. */
@@ -200,6 +206,35 @@ struct TypeResolver {
     std::optional<std::vector<IrType>> lambdaReturnTypes;
     /** The capture default a lambda passed to an `inline` callable parameter gets. */
     std::optional<CaptureMode> inlineCallableDefault;
+    /** The lambda whose body is being resolved, and the loops open inside it: what `break` and `continue` can reach. */
+    struct OpenLambda {
+        uint64_t site = 0;
+        /** Whether it is given to an `inline` parameter, so it may leave the call it is given to. */
+        bool isInlineBlock = false;
+        int32_t loops = 0;
+        std::vector<std::string> labels;
+    };
+    std::vector<OpenLambda> openLambdas;
+    /** An array an open `for` walks: where it is, whose variable that is, and what was open where the loop began. */
+    struct WalkedArray {
+        std::vector<std::string> place;
+        const VariableSymbol* root = nullptr;
+        int32_t line = 0;
+        size_t lambdas = 0;
+        int32_t leaving = 0;
+        /** The loop itself takes out what it gives away, and leaves: `kept = take x`, `xs.removeAt(i)`, `break`. */
+        bool mended = false;
+        /** The variable of the loop, and the line it is given away at, or 0. */
+        const VariableSymbol* row = nullptr;
+        int32_t taken = 0;
+        /** Whether the function may be left from inside the loop. */
+        bool returns = false;
+    };
+    std::vector<WalkedArray> walkedArrays;
+    /** The arrays, among [movedBindings], that are still there but whose elements a loop took. */
+    OrderedSet<std::string> emptiedArrays;
+    /** How many of the open blocks go on to `break`, `return` or fail after the statement being resolved. */
+    int32_t leavingBlocks = 0;
     std::deque<ContextFrame> contextualValues;
     /**
      * Borrows held by the bindings of the body being resolved, keyed by the
@@ -273,8 +308,48 @@ struct TypeResolver {
     bool refusedAsAPendingBorrow(const Expr& earlier, const Expr& later);
     void checkCallBorrowsApart(const std::vector<CallBorrow>& borrows, const std::string& callee, int32_t line, const std::vector<ActiveBorrow>& before);
     void checkImplicitBorrowsFree(const std::vector<CallBorrow>& borrows, const std::vector<std::vector<std::vector<std::string>>>& places, const std::string& callee, int32_t line, const std::vector<ActiveBorrow>& before);
-    OrderedMap<std::string, int32_t> inBranch(const std::function<void()>& body);
-    void inLoop(const std::function<void()>& body);
+    // -- What is given away, and where that is known (moves.cpp) --------------------------------------
+    /** What one of several ways through the code moved, and whether that way goes on after them. */
+    struct Branch {
+        OrderedMap<std::string, int32_t> moved;
+        bool ends = false;
+    };
+    /** A loop whose body is being resolved: what is moved where it goes on to its next turn, and where it is left. */
+    struct OpenLoop {
+        std::optional<std::string> label;
+        OrderedMap<std::string, int32_t> again;
+        OrderedMap<std::string, int32_t> left;
+    };
+    std::vector<OpenLoop> openLoops;
+    /** Whether nothing after the statement just resolved runs: it left the block. */
+    bool pathEnds = false;
+    /** The scope the name of each entry of [movedBindings] was found in. */
+    OrderedMap<std::string, int32_t> movedScopes;
+    /** Runs [body], one of several ways; [movedBindings] is left as it was. Names of scopes from [outer] on end with it. */
+    Branch inBranch(const std::function<void()>& body, std::optional<int32_t> outer = std::nullopt);
+    /** After [branches], all the ways there are where [all] says so: what any that goes on moved may be gone. */
+    void goOnFrom(const std::vector<Branch>& branches, bool all);
+    /** `break` or `continue` of the loop [label]: what is moved here is moved there. */
+    void jumps(bool leaves, const std::optional<std::string>& label);
+    /** Answers what [body], the turns of a loop, moved: names of its own too. */
+    OrderedMap<std::string, int32_t> inLoop(const std::optional<std::string>& label, const std::function<void()>& body);
+    /** Runs [body], the turns of a loop over the array [walked], by its variable [row] of an [element] each. */
+    void walking(const Expr& walked, const std::string& row, const IrType& element, int32_t line,
+                 const std::function<OrderedMap<std::string, int32_t>()>& body);
+    /** Runs [body], the turns of a loop by its variable [row]; answers the line [row] is given away at, or 0. */
+    int32_t takenOf(const std::string& row, const std::function<void()>& body);
+    /** Whether giving away a [type] leaves its place empty: a number or a text is still there. */
+    static bool leavesItsPlace(const IrType& type);
+    void markMoved(const std::string& place, const std::string& root, int32_t line);
+    /** [name], a place taken from, is whole again. */
+    void placeRestored(const std::string& name);
+    /** Refuses to give back, at the end of a body, an array of the caller's whose elements a loop took. */
+    void checkBorrowedArraysWhole();
+    /** Refuses a change ([verb]: "add to") of how many elements the array [changed] has, while a loop around it walks it. */
+    void checkNotWalked(const Expr& changed, const std::string& verb, int32_t line);
+    void checkNotWalked(const std::vector<std::string>& place, const std::string& verb, int32_t line);
+    /** Checks that the loop a `break` or `continue` ([word]) leaves is one it can reach from a lambda. */
+    void checkLeavesLoop(const std::string& word, const std::optional<std::string>& label, int32_t line);
     void checkNotGivenToBorrow(const Expr& arg, int32_t index, const FunctionSymbol& func, const std::string& callee, int32_t line);
     bool isLend(const Expr& arg);
     void checkLend(const Expr& arg, int32_t index, const FunctionSymbol& func, const std::string& callee, int32_t line);
@@ -310,7 +385,8 @@ struct TypeResolver {
     IrType resolveStringMethod(const std::string& name, const std::vector<Expr>& args, int32_t line);
     IrType resolveArrayMethod(const std::string& name, const std::vector<Expr>& args, const IrTypeArray& arrType, int32_t line);
     IrType resolveBuiltinMethod(const IrType& receiverType, const std::string& name, const std::vector<Expr>& args, int32_t line);
-    IrType resolveSetMethod(const std::string& name, const std::vector<Expr>& args, int32_t line);
+    IrType resolveElement(const Expr& value, const IrType& element, const char* verb, const char* into, int32_t line);
+    IrType resolveSetMethod(const std::string& name, const std::vector<Expr>& args, const IrTypeSet& set, int32_t line);
     IrType resolveMapMethod(const std::string& name, const std::vector<Expr>& args, const IrTypeMap& map, int32_t line);
     void checkOperatorBound(const std::string& name, const std::string& mangled, const IrType& operand, int32_t line, const Expr& operandExpr = Expr{}, const IrType& receiver = IrType{}, const Expr& receiverExpr = Expr{});
     void checkSpecOwnerBound(const std::string& name, const IrTypeNamed& receiver, const Expr& clause, const Expr& receiverExpr, int32_t line);
@@ -320,6 +396,25 @@ struct TypeResolver {
     IrType resolveConstruction(ExprCall& expr, const StructType& structType, const std::string& calleeName);
     IrType resolveFunctionCall(ExprCall& expr);
     std::optional<IrType> resolveGenericCall(ExprCall& expr, const FunctionSymbol& func, const FuncDecl& funcDecl, const std::vector<Expr>& effectiveArgs, const std::vector<IrType>& argTypes, const OrderedMap<int32_t, std::optional<int64_t>>& spreadSizes, const OrderedMap<std::string, TypeRef>& fromResult);
+    bool takesItsTypeFromContext(const Expr& arg);
+    // typed_copies.cpp
+    /** A call of generic [callee] whose types are known. */
+    struct GenericCall {
+        ExprCall* call = nullptr;
+        std::string callee;
+        std::vector<TypeRef> arguments;
+    };
+    std::vector<GenericCall> genericCalls;
+    /** The function being checked, or empty in a member. */
+    std::string checkedFunction;
+    /** The functions whose bodies compute with a value of a type parameter of theirs. */
+    OrderedSet<std::string> computingFunctions;
+    /** Each generic function and the generic functions that call it at types of their own parameters. */
+    OrderedMap<std::string, OrderedSet<std::string>> genericCallers;
+    void noteComputed();
+    void rememberGenericCall(ExprCall& call, const FuncDecl& callee, const std::vector<TypeRef>& arguments);
+    std::vector<std::string> makeTypedCopies();
+    TypeRef parameterTypeAfter(const FunctionSymbol& func, const FuncDecl* decl, size_t index, const std::vector<IrType>& earlier);
     OrderedMap<std::string, TypeRef> literalBindingsFromResult(const ExprCall& expr, const FunctionSymbol& func, const FuncDecl& decl, const std::vector<Expr>& args);
     // checks.cpp
     void checkIntegerLiteral(const Expr& expr, const IrType& type);
@@ -331,6 +426,8 @@ struct TypeResolver {
     bool isLiteralOperand(const Expr& expr);
     bool isRealLiteralArithmetic(const Expr& expr);
     bool isRealOperand(const Expr& expr);
+    bool isUntypedReal(const Expr& expr);
+    void noteRealOverWholes(const Expr& whole, const IrType& left, const IrType& right);
     bool isLiteralValue(const Expr& expr);
     bool isUntypedLiteral(const Expr& expr);
     bool isLiteralBoundCall(const Expr& expr);
@@ -366,6 +463,7 @@ struct TypeResolver {
     IrType unwrapNullableNumeric(const IrType& t);
     IrType promote(const IrType& a, const IrType& b);
     std::optional<std::string> operandKeyOf(const IrType& type);
+    void checkReplacedParameter(const StmtAssignment& stmt, const IrType& type);
     bool resolvesInPlace(const std::optional<TokenType>& compoundOp, const Expr& desugared, const IrType& targetType);
     std::optional<std::string> compoundAssignMemberName(TokenType op);
     bool comparesEqual(const std::string& typeName);
@@ -391,6 +489,7 @@ struct TypeResolver {
     TypeRef constructionTypeOf(const IrType& type);
     bool requireReactiveCaller(const FunctionSymbol& function, int32_t line);
     IrType substituteFieldType(const StructType& structType, const std::string& fieldName, const IrTypeNamed& referring, const IrType& declared);
+    IrType fieldTypeIn(const StructType& structType, const IrTypeNamed& owner, const StructField& field);
     bool canAccessMember(const std::string& ownerType, const std::string& name, const Visibility& visibility);
     bool inOwningModule(const std::string& ownerType);
     void reportInaccessible(int32_t line, const std::string& kind, const std::string& ownerType, const std::string& name, const Visibility& /*visibility*/);
@@ -401,6 +500,9 @@ struct TypeResolver {
     std::optional<std::vector<Expr>> bindCtorArguments(const ExprCall& expr, const FunctionSymbol& factory);
     TypeRef withStatedTypeArgs(const TypeRef& ref, const OrderedMap<std::string, TypeRef>& stated);
     IrType resolveContextualArgument(const Expr& argument, const IrType& expected);
+    /** Records the callee a block is given to, where [expected] is an `inline` parameter. */
+    void recordInlineTarget(const Expr& argument, const IrType& expected, const std::string& owner, const std::string& name,
+                            const std::string& function);
     bool isUnboundTypeParam(const IrType& type);
     std::optional<std::string> failSetOf(const Expr& expr);
     /** The function's `?!` sets as a diagnostic writes them: `!E` or `![A, B]`. */
@@ -411,6 +513,8 @@ struct TypeResolver {
     IrType resolveArrayLiteral(ExprArrayLiteral& expr);
     bool integerLiteralFits(int64_t value, const IrTypeInteger& type);
     IrType resolveFactoryLiteral(ExprArrayLiteral& expr, const IrType& target);
+    /** Asks an [element] of a literal that builds a collection to be given away: the collection owns it. */
+    void checkHeldByLiteral(const Expr& element, const IrType& type);
     IrType standardMapTarget(const IrType& key, const IrType& value);
     bool takesEntries(const FunctionSymbol& factory);
     IrType resolveEntriesFactoryLiteral(ExprMapLit& expr, const IrType& target);
@@ -453,6 +557,10 @@ struct TypeResolver {
     /** The type parameter a place holds, read off its declared type, through raw storage (`K^`) too. */
     std::optional<std::string> placeTypeParam(const Expr& value);
     IrType resolveDefaultClone(const ExprMethodCall& expr);
+    /** Whether a [type] is a tuple, or an optional one, with a part that is not `Copy`: it has one owner. */
+    bool ownedTuple(const IrType& type);
+    /** Whether a by-value use of a [type] copies it: a tuple is copied where each of its parts is. */
+    bool copiedByValue(const IrType& type);
     std::optional<std::string> conformanceName(const IrType& type);
     bool declaredAggregateProperty(const IrType& type, const std::string& name);
     bool aggregateFieldIsUnsafe(const IrType& type, const std::string& name);
@@ -476,6 +584,7 @@ struct TypeResolver {
     std::optional<std::string> enumValueKey(const Expr& value, const IrType& type);
     Expr unsignedNumber(const Expr& value);
     int32_t numberSign(const Expr& value);
+    bool packCastAllowed(const ExprCast& expr, const IrType& source, const IrType& target);
     bool enumCastAllowed(const ExprCast& expr, const IrType& source, const IrType& target);
     // resolve.cpp
     const FuncDecl* declaredFunction(const std::string& name);
@@ -487,15 +596,16 @@ struct TypeResolver {
     void reportUndefined(const std::string& internalName, SemanticSymbolNamespace namespace_, int32_t line, int32_t column, int32_t length);
     OrderedMap<std::string, std::vector<std::string>> collectScopeMembers(const Program& source);
     std::vector<std::string> resolve(const Program& source);
-    void resolveMethod(const TopLevelImpl& item, const FuncDecl& method);
-    std::optional<std::string> throughTypeAlias(const std::string& name);
+    void resolveMethod(const TopLevelImpl& item, const FuncDecl& method, bool overloadedCtors);
+    const FunctionSymbol* staticPropertyRead(const std::string& name);
     std::string selfToReceiver(const std::string& name);
     IrType inferredTargetType(const Expr& expr);
     std::optional<std::string> unionNameOf(const IrType& type);
     bool isTypeProperty(const TypeRefNamed& type);
     bool validateSignatureType(const TypeRef& ref, int32_t line, const OrderedSet<std::string>& typeParams);
     void resolveFunction(const FuncDecl& func);
-    void checkParameterDefaults(const std::vector<Param>& params, const std::vector<std::pair<std::string, IrType>>& resolved);
+    void checkParameterDefaults(const std::vector<Param>& params, const std::vector<std::pair<std::string, IrType>>& resolved,
+                                const std::vector<std::string>& settled = {});
     std::optional<std::vector<std::string>> returnedBorrowOrigins(const TypeRef& ref);
     /** Whether a declared result is a borrow (`T&`, `T&|self|?`, a failable one). */
     bool borrowedResult(const TypeRef& ref);
@@ -522,19 +632,26 @@ struct TypeResolver {
     bool isNonNullGenericPosition(const TypeRef& ref);
     IrType typeMetaMember(const std::string& name);
     IrType typeMetaMemberFallback(const std::string& name);
+    const ExprCall* parameterQuery(const Expr& expr, const char* query);
+    IrType decoratorFieldType(const ExprCall& query, const std::string& field);
     std::optional<CaptureMode> checkCapture(const std::string& name, int32_t line);
     /** Binds [capture] of [outer] in the innermost scope, with the borrow [outer] holds unless the closure gets a value of its own. */
     void defineCapture(const Capture& capture, const VariableSymbol& outer);
     /** Whether [capture] makes a value of its own rather than sharing or taking over what [outer] holds. */
     bool captureOwnsItsValue(const Capture& capture, const VariableSymbol& outer);
     VariableSymbol capturedSymbol(const Capture& capture, const VariableSymbol& outer);
-    bool requireTestCaller(const std::string& name, int32_t line);
+    /** Refuses the use at [line] of [name], [written] there, when a `test scope` declares it and no test uses it. */
+    bool requireTestCaller(const std::string& name, int32_t line, const std::string& written = {});
+    /** Runs [resolve] on the declaration [name]: one written in a `test scope`, or for a use of generic code, may use what tests may. */
+    void asDeclared(const std::string& name, const std::function<void()>& resolve);
     std::vector<Expr> bindTrailingLambda(const std::vector<Expr>& args, const std::vector<std::pair<std::string, IrType>>& params, int32_t offset);
     std::optional<std::vector<Expr>> positionMethodArguments(const ExprMethodCall& expr, const FunctionSymbol& func, int32_t declared);
     const TopLevelPack* genericDeclaration(const std::string& name);
     const TopLevelSlot* slotDeclaration(const std::string& name);
     // statements.cpp
     void resolveBody(const std::vector<Stmt>& stmts, const IrType& returnType);
+    /** Resolves [stmts] one after another, knowing which of them run only on the way out of the block. */
+    void resolveInOrder(const std::vector<Stmt>& stmts, const IrType& returnType);
     void resolveStmt(const Stmt& stmt, const IrType& returnType);
     OrderedMap<std::string, const VariableSymbol*> narrowedAfter(const StmtIf& stmt);
     void resolveStmtInner(const Stmt& stmt, const IrType& returnType);

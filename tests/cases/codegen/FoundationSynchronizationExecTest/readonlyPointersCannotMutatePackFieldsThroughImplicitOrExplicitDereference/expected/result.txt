@@ -1,6 +1,0 @@
-failure
-errors:
-- line 4: cannot write through 'Box*' - use a mutable '^' pointer
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:73-88
-  cannot write through 'Box*' - use a mutable '^' pointer

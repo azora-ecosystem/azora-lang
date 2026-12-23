@@ -287,12 +287,12 @@ func twice(n: Int): Int ?! MathError {
 ### 1.6 Visibility
 
 ```azora
-expose func api() { … }    // default; importable everywhere
-confine func helper() { … } // private to this compilation unit
-protect func internal() { … } // importable within the declaring folder
+exposed func api() { … }        // default; importable everywhere
+confined func helper() { … }    // private to this compilation unit
+protected func internal() { … } // importable within the declaring folder
 ```
 
-`expose` is the default and may be omitted. (`intern`/`shared`/`weak` keywords
+`exposed` is the default and may be omitted. (`intern`/`shared`/`weak` keywords
 were removed.)
 
 ### 1.7 Modifiers
@@ -301,6 +301,24 @@ were removed.)
 inline func fastPath(x: Int): Int { … }   // inlined at each call site (CTCE)
 unsafe func raw(p: Int*): Int { … }        // requires an unsafe calling context
 ```
+
+`inline` changes where a function's code stands and never what a call of it
+means. Its arguments are evaluated first, in order, each of them once, its
+`return` leaves the function and not the caller, and the names it reads are those
+of the module it was written in. It may lend: `inline func !.at(i: Int): T! =
+self.items[i]` gives the element itself, to be read or written through.
+
+```azora
+inline func double(x: Int): Int = x + x
+
+double(tap.next())      // asks for one number
+double(size)            // `size + size`: naming a value twice does nothing twice
+```
+
+So a body stands in the call's place where that is the same thing, and a call
+where it is not is a call. A generic one is then a function of its own for the
+types of the call: `T.typeName`, `reflect<T>` and `inline if T is …` answer in it
+as they do in place, whatever the body is made of.
 
 ---
 
@@ -789,9 +807,12 @@ greet("Ann", punctuation: ".")  // named argument
 sumAll(1, ...more)              // spread a variadic
 value.method(x)                 // method / extension call
 Type::path(x)                   // scope-qualified free function
-@vec[1, 2, 3]                   // macro invocation (immutable)
-@vec![1, 2, 3]                  // macro invocation (mutable variant)
+@table[1, 2, 3]                 // macro invocation
+Vec(inline for i in 0..<3 then values[i])   // an argument for each turn of a loop
 ```
+
+An `inline for` among the arguments writes one argument per turn, and may count
+them `with index`, stand beside ordinary arguments, and hold an `inline if`.
 
 ### 9.1 Call-site borrows
 
@@ -822,7 +843,7 @@ delimiter).
 | `T!E` / `T![A, B]` | `T ?! E` / `T ?! [A, B]` |
 | `fail return .X` | `return .X` |
 | `name![…]` (macro) | `@name[…]`, mutable `@name![…]` |
-| `@vec[…]` | `@vec![…]` |
+| `@vec[…]`, `@set[…]`, `@map[…]` | `[…]` where a list, a set or a map is expected |
 | `intern` / `shared` / `weak` keywords | removed (memory kinds via `std.memory`, planned) |
 | omitted return type → inferred | omitted return type → **`Unit`** (§1.4); lambdas and operators still infer |
 | `ctor(args)` / `dtor { … }` (old instance forms) | `ctor .(args)` / `dtor .() { … }` |

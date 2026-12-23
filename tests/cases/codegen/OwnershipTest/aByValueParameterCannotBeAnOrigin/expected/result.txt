@@ -1,9 +1,0 @@
-failure
-errors:
-- line 1: 'first' cannot borrow from 'a' - it is passed by value, so it does not outlive the call; declare it as a borrow to return one
-- line 1: returns a borrow of 'b', but the signature says the result is borrowed from 'a'
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:5-10
-  'first' cannot borrow from 'a' - it is passed by value, so it does not outlive the call; declare it as a borrow to return one
-- AZ-CMP-9000 ERROR BORROWING memory-main:22-23
-  returns a borrow of 'b', but the signature says the result is borrowed from 'a'

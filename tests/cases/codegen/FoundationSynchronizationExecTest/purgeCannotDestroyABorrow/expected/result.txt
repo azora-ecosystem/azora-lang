@@ -1,6 +1,0 @@
-failure
-errors:
-- line 3: cannot take 'owner' - 'owner' is borrowed, so this function does not own it; take the owner instead, or declare 'owner' by ownership so there is something to give away
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:88-93
-  cannot take 'owner' - 'owner' is borrowed, so this function does not own it; take the owner instead, or declare 'owner' by ownership so there is something to give away

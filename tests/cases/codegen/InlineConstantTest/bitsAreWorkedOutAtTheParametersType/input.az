@@ -1,0 +1,16 @@
+module sample
+
+import std.io
+
+inline func mix(x: Int): Int = (x ^ (x >>> 16)) * 7
+inline func low(x: Byte): Byte = x >>> 1
+inline func high(x: Long, count: Int): Long = x >>> count
+
+func main() {
+    inline fin m = mix(-12345)
+    inline fin flag = 1 << 5 | 3
+    inline fin wide: Long = 1 << 40
+    println("$m $flag $wide ${low(-2)}")
+    var n = 60
+    println(high(-1, n))
+}

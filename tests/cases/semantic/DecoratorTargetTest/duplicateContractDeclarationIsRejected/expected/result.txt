@@ -1,4 +1,0 @@
-digest ast f0f2b8b2b87cb41ae078db56cd1247deae9d2863ddd5e9e5e4124ff6075e6f6f
-digest analyzed f0f2b8b2b87cb41ae078db56cd1247deae9d2863ddd5e9e5e4124ff6075e6f6f
-semantic:
-- line 2: duplicate spec or decorator 'A'

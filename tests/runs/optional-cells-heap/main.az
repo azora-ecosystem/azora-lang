@@ -1,0 +1,37 @@
+import std.io::println
+
+// The cells of optional-cells/, under WebAssembly: a hundred thousand rounds
+// later the heap is still the size it started at.
+
+bridge .C {
+    func heapPages(): Int
+}
+
+pack Slot<T> { var value: T }
+
+func<T> same(x: T): T = x
+
+func<T> hold(x: T): Slot<T> = Slot<T>(take x)
+
+func<A, B: Copy> second(pair: (A, B)): B = pair.1
+
+func round(n: Int): Int {
+    fin some: Int? = n
+    fin none: Int? = null
+    fin held = hold(some)
+    var total = (same(some) ?? 0) + (same(none) ?? 1) + (held.value ?? 0)
+    var slot = Slot<Int?>(n)
+    slot.value = null
+    slot.value = 2
+    total += slot.value ?? 0
+    return total
+}
+
+func main() {
+    var total = 0
+    for n in 0..<1000 { total += round(n) % 7 }
+    fin pages = heapPages()
+    for n in 0..<100000 { total += round(n) % 7 }
+    println(heapPages() == pages)
+    println(total)
+}

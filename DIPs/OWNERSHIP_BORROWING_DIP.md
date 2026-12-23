@@ -654,6 +654,57 @@ var job: Job = take jobs[index]
 
 This must also remove or replace the collection element so that the collection never retains an invalid value.
 
+A loop over an array may take its elements, one at a time:
+
+```azora
+for crate in crates then kept.add(take crate)
+```
+
+The array is then as long as it was, with nothing where they stood, so it cannot
+be used before `crates.clear()` or a new value; a function that only borrows it
+has to do one of the two, for its caller goes on using it. A loop that takes one
+out and leaves may do both itself:
+
+```azora
+for crate in self.crates with i {
+    if crate.label != wanted then continue
+    fin found = take crate
+    self.crates.removeAt(i)
+    return take found
+}
+```
+
+A list, a set or a map lends its elements to a loop and keeps them: they are
+removed from it, or copied with `.clone()`, not taken.
+
+### Ways through the code
+
+After an `if`, a `when` or a loop a value is gone when any way that leads there
+took it, since nobody knows which one ran. A way that returns or fails leads
+nowhere, `break` leads behind its loop, and `continue` to its next turn, where a
+value taken would be used again:
+
+```azora
+if now then show(take crate)
+println(crate.label)        // error: taken on the line above, or not
+
+if now {
+    show(take crate)
+    return
+}
+println(crate.label)        // fine: whoever took it is gone
+```
+
+Giving the name a new value makes it usable again.
+
+A tuple is taken apart the same way: `fin (left, right) = both()` names its parts,
+each to be taken once.
+
+### Writing a whole value through a borrow
+
+`name = .("renamed")` for a `name: Name!` replaces what the caller owns: the old
+value is destroyed and the new one takes its place.
+
 ---
 
 ## 11. Returning ownership

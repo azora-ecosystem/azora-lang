@@ -1,7 +1,0 @@
-====== ir
-=== output
-box of 9
-box of 9
-4
-
-

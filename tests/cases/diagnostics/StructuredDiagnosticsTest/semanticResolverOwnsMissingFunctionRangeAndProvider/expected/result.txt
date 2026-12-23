@@ -1,7 +1,0 @@
-diagnostics:
-- AZ-SYM-0001 ERROR SYMBOLS missing-function:18-21 "not imported here"
-  undefined function 'abs' - 'abs' is provided by 'std.math': add 'import std.math::abs'
-  symbol abs FUNCTION provider std.math
-  fix import-std.math-abs QUICK_FIX MACHINE_APPLICABLE preferred - Import 'abs' from 'std.math'
-  edit missing-function missing-function:0-0 "import std.math::abs\n\n" expects "" version 4
-program false

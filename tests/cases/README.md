@@ -13,7 +13,12 @@ passes only when every output is byte for byte the recorded one.
                                                  (under BUILD=asan, with no allocation
                                                  stacks: see run-cases.sh)
 
-After an intended change, run with `--update` and review the diff like code.
+`expected/` is generated and not in git, which holds only what we wrote: the sources,
+the options and the libraries. So a fresh clone has nothing to compare with. Run
+`tools/run-cases.sh --update` once **before** changing the compiler, and again after
+pulling a change to it.
+
+After an intended change, read what differs with `--show`, then run with `--update`.
 
 ## Inputs
 
@@ -59,7 +64,8 @@ renamed for what it checks.
 ## Adding a case
 
 Make the directory with `input.az` (and `options.txt` when it needs one), run
-`tools/run-cases.sh --update <directory>`, and read the outputs before committing them.
+`tools/run-cases.sh --update <directory>`, and read the outputs: they are what the case
+checks from then on. Commit the case without them.
 
 The files of `std/` are not cases, since a copy of one would go stale: `azora test std
 --strict` compiles each and runs its tests. Whole programs that are assembled, linked and

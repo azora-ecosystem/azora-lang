@@ -1,6 +1,0 @@
-failure
-errors:
-- line 2: arg 3 of 'ArrayList': expected Int, got String
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:63-72
-  arg 3 of 'ArrayList': expected Int, got String

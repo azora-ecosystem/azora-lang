@@ -1,6 +1,0 @@
-failure
-errors:
-- Expected 'func', 'fin', 'var', 'let', 'test', 'typealias', 'pack', 'enum', 'spec', 'impl', 'inline', or 'deepinline' at top level, got 'using' at line 1
-diagnostics:
-- AZ-CMP-9000 ERROR PARSER memory-main:0-4
-  Expected 'func', 'fin', 'var', 'let', 'test', 'typealias', 'pack', 'enum', 'spec', 'impl', 'inline', or 'deepinline' at top level, got 'using' at line 1

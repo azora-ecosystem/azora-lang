@@ -1,6 +1,0 @@
-failure
-errors:
-- line 3: the value of case 'W' of enum 'Key' must be a 'Int' literal
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:34-35
-  the value of case 'W' of enum 'Key' must be a 'Int' literal

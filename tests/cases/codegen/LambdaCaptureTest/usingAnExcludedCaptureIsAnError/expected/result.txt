@@ -1,6 +1,0 @@
-failure
-errors:
-- line 3: 'secret' is excluded from this lambda's captures by 'without secret' at line 3; remove that fence, pass the value, or supply it as a receiver
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:60-66
-  'secret' is excluded from this lambda's captures by 'without secret' at line 3; remove that fence, pass the value, or supply it as a receiver

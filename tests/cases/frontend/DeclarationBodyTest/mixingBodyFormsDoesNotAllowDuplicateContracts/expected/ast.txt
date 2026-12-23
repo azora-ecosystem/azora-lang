@@ -1,1 +1,0 @@
-(Failure IllegalStateException "A function may have one 'in' contract at line 3 - put every precondition in the same clause")

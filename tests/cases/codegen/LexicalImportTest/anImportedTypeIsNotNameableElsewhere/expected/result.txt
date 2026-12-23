@@ -1,7 +1,0 @@
-failure
-errors:
-- line 7: undefined type 'Point' - 'Point' is provided by 'lib.one': add 'import lib.one::Point'
-diagnostics:
-- AZ-SYM-0001 ERROR SYMBOLS memory-main:108-113 "not imported here"
-  undefined type 'Point' - 'Point' is provided by 'lib.one': add 'import lib.one::Point'
-  symbol Point TYPE provider lib.one

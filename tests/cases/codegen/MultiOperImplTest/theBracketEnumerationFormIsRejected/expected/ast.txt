@@ -1,1 +1,0 @@
-(Failure IllegalStateException "'impl oper… for Type' was removed at line 1; declare the operator beside its type, as 'oper[] Type&.(index: Int): T { … }'")

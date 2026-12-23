@@ -1,6 +1,0 @@
-failure
-errors:
-- line 12: 'bump' is a member of Counter - write 'self.bump(…)'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:258-262
-  'bump' is a member of Counter - write 'self.bump(…)'

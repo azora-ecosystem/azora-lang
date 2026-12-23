@@ -1,6 +1,0 @@
-failure
-errors:
-- line 2: type mismatch in 'x': declared Short but initializer is String
-diagnostics:
-- AZ-TYP-0001 ERROR TYPES memory-main:32-33
-  expected Short, found String

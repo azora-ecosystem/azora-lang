@@ -1,0 +1,18 @@
+module sample
+
+import std.io
+spec Change { func &.change(n: Int!, more: Int) }
+pack Twice
+impl Change for Twice { func &.change(n: Int!, more: Int) { n = n * 2 + more } }
+pack Plus { var k: Int = 5 }
+impl Change for Plus { func &.change(n: Int!, more: Int) { n = n + self.k + more } }
+func<M> apply(n: Int, m: M&): Int where M: Change {
+    var x = n
+    for i: Int in 0..<2 then m.change(x, i)
+    return x
+}
+func<M> outer(n: Int, m: M&): Int where M: Change = apply(n, m)
+func main() {
+    println(apply(3, Twice()))
+    println(outer(3, Plus(4)))
+}

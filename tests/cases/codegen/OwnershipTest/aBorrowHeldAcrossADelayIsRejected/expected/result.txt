@@ -1,6 +1,0 @@
-failure
-errors:
-- line 5: 'data' is borrowed across a suspension point - the caller's value may not outlive it; transfer ownership with 'take data', create an independent value with 'data.clone()', or end the borrow before the suspension
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:99-103
-  'data' is borrowed across a suspension point - the caller's value may not outlive it; transfer ownership with 'take data', create an independent value with 'data.clone()', or end the borrow before the suspension

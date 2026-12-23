@@ -1229,8 +1229,18 @@ struct Expander {
     Expr substitute(const Expr& tpl, const Bindings& bindings, int32_t invokeLine) {
         auto sx = [&](const Expr& e) { return substitute(e, bindings, invokeLine); };
         switch (tpl.kind()) {
-            case ExprKind::InferredMember:
-                return tpl;
+            // `.(…)` and `.Case(…)`: each expansion means what the place it lands in expects.
+            case ExprKind::InferredMember: {
+                ExprInferredMember c = cast<ExprInferredMember>(tpl);
+                c.site = InferredSites::next();
+                if (c.ctorArgs) c.ctorArgs = substituteSeq(*c.ctorArgs, bindings, invokeLine);
+                if (c.scopeCall) {
+                    ExprCall call = *c.scopeCall;
+                    call.args = substituteSeq(call.args, bindings, invokeLine);
+                    c.scopeCall = make(arena, std::move(call));
+                }
+                return make(arena, std::move(c));
+            }
             case ExprKind::MapEntryArg: {
                 ExprMapEntryArg c = cast<ExprMapEntryArg>(tpl);
                 c.key = sx(c.key);
@@ -1450,6 +1460,7 @@ struct Expander {
             }
             case ExprKind::Lambda: {
                 ExprLambda c = cast<ExprLambda>(tpl);
+                c.site = ExprLambda::nextSite();
                 for (Param& p : c.params) {
                     if (p.defaultValue) p.defaultValue = sx(p.defaultValue);
                 }

@@ -1,7 +1,0 @@
-====== ir
-=== output
-apple
-banana
-cherry
-
-

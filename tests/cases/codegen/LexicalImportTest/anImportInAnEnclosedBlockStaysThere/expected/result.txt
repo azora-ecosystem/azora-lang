@@ -1,7 +1,0 @@
-failure
-errors:
-- line 7: undefined function 'answer' - 'answer' is provided by 'lib.one': add 'import lib.one::answer'
-diagnostics:
-- AZ-SYM-0001 ERROR SYMBOLS memory-main:109-115 "not imported here"
-  undefined function 'answer' - 'answer' is provided by 'lib.one': add 'import lib.one::answer'
-  symbol answer FUNCTION provider lib.one

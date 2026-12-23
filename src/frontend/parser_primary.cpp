@@ -29,6 +29,7 @@ Expr Parser::parseIfExpr() {
     // The branch's `{` must not be mistaken for a trailing lambda.
     Expr condition = withoutTrailingLambda([&] { return parseExpr(); });
     skipNewlines();
+    size_t mark = pendingPrelude.size();
     Expr thenExpr;
     if (match(TokenType::THEN)) {
         skipNewlines();
@@ -40,6 +41,7 @@ Expr Parser::parseIfExpr() {
         skipNewlines();
         consume(TokenType::R_BRACE, "Expected '}' after if-expression value");
     }
+    std::vector<Stmt> inThen = takePreludeFrom(mark);
     skipNewlines();
     consume(TokenType::ELSE, "Expected 'else' - an if-expression needs both branches");
     skipNewlines();
@@ -58,117 +60,9 @@ Expr Parser::parseIfExpr() {
     } else {
         elseExpr = parseExpr();
     }
-    return make(arena, ExprIfExpr{condition, thenExpr, elseExpr, start.line, start.column});
-}
-
-/**
- * `for x in xs { … } else { value }` in expression position, lowered into a
- * binding the loop writes, placed in front of the statement that reads it.
- */
-Expr Parser::parseForExpr() {
-    Token start = peek();
-    Stmt loop = parseFor(std::nullopt, false);
-    StmtFor* forLoop = as<StmtFor>(loop);
-    if (forLoop == nullptr) fail("a 'for' used as a value has one loop and one 'else' at line " + str(start.line));
-    skipNewlines();
-    consume(TokenType::ELSE, "Expected 'else' - a 'for' used as a value needs one for when nothing is produced");
-    Expr fallback;
-    if (match(TokenType::L_BRACE)) {
-        skipNewlines();
-        fallback = parseExpr();
-        skipNewlines();
-        consume(TokenType::R_BRACE, "Expected '}' after the else value");
-    } else {
-        // `... else -1` is equivalent to `... else { -1 }`.
-        fallback = parseExpr();
-    }
-    std::string temp = "__for_value_" + str(forExprCounter++);
-    std::pair<std::vector<Stmt>, bool> rewritten = rewriteForYields(forLoop->body, temp);
-    if (!rewritten.second) {
-        fail("a 'for' used as a value must produce one: no iteration of the loop at line " + str(start.line) +
-             " ends in a value, so the answer could only ever be the 'else'");
-    }
-    StmtVarDecl binding;
-    binding.name = temp;
-    binding.initializer = fallback;
-    binding.line = start.line;
-    binding.column = start.column;
-    pendingPrelude.push_back(make(arena, binding));
-    StmtFor copy = *forLoop;
-    copy.body = rewritten.first;
-    pendingPrelude.push_back(make(arena, copy));
-    return make(arena, ExprIdentifier{temp, start.line, start.column, u16len(temp)});
-}
-
-/**
- * Rewrites each value an iteration ends in into a write of [temp]; only a
- * *tail* expression is a value.
- */
-std::pair<std::vector<Stmt>, bool> Parser::rewriteForYields(const std::vector<Stmt>& stmts, const std::string& temp) {
-    if (stmts.empty()) return {stmts, false};
-    std::pair<Stmt, bool> tail = rewriteForYield(stmts.back(), temp);
-    std::vector<Stmt> out(stmts.begin(), stmts.end() - 1);
-    out.push_back(tail.first);
-    return {out, tail.second};
-}
-
-std::pair<Stmt, bool> Parser::rewriteForYield(const Stmt& stmt, const std::string& temp) {
-    switch (stmt.kind()) {
-        case StmtKind::ExprStmt: {
-            const StmtExprStmt& s = cast<StmtExprStmt>(stmt);
-            StmtAssignment assignment;
-            assignment.name = temp;
-            assignment.value = s.expr;
-            assignment.line = s.line;
-            assignment.column = s.column;
-            StmtBreak stop;
-            stop.line = s.line;
-            stop.column = s.column;
-            return {make(arena, StmtScope{.body = {make(arena, assignment), make(arena, stop)}, .line = s.line,
-                                          .column = s.column, .length = s.length}),
-                    true};
-        }
-        case StmtKind::If: {
-            const StmtIf& s = cast<StmtIf>(stmt);
-            std::pair<std::vector<Stmt>, bool> thenBranch = rewriteForYields(s.thenBranch, temp);
-            std::optional<std::vector<Stmt>> elseBranch;
-            bool elseProduces = false;
-            if (s.elseBranch) {
-                std::pair<std::vector<Stmt>, bool> r = rewriteForYields(*s.elseBranch, temp);
-                elseBranch = r.first;
-                elseProduces = r.second;
-            }
-            StmtIf copy = s;
-            copy.thenBranch = thenBranch.first;
-            copy.elseBranch = elseBranch;
-            return {make(arena, copy), thenBranch.second || elseProduces};
-        }
-        case StmtKind::Scope: {
-            StmtScope copy = cast<StmtScope>(stmt);
-            std::pair<std::vector<Stmt>, bool> r = rewriteForYields(copy.body, temp);
-            copy.body = r.first;
-            return {make(arena, copy), r.second};
-        }
-        case StmtKind::Break: {
-            const StmtBreak& s = cast<StmtBreak>(stmt);
-            if (!s.value) return {stmt, false};
-            StmtAssignment assignment;
-            assignment.name = temp;
-            assignment.value = s.value;
-            assignment.line = s.line;
-            assignment.column = s.column;
-            StmtBreak stop;
-            stop.label = s.label;
-            stop.line = s.line;
-            stop.column = s.column;
-            stop.length = s.length;
-            return {make(arena, StmtScope{.body = {make(arena, assignment), make(arena, stop)}, .line = s.line,
-                                          .column = s.column, .length = s.length}),
-                    true};
-        }
-        default:
-            return {stmt, false};
-    }
+    std::vector<Stmt> inElse = takePreludeFrom(mark);
+    ExprIfExpr choice{condition, thenExpr, elseExpr, start.line, start.column};
+    return inThen.empty() && inElse.empty() ? make(arena, choice) : branchesWithLoops(choice, inThen, inElse);
 }
 
 Expr Parser::parsePrimary() {
@@ -229,7 +123,7 @@ Expr Parser::parsePrimary() {
             std::vector<StringTemplatePart> templateParts;
             for (const StringPart& p : parts) {
                 if (p.kind == StringPart::Kind::Literal) templateParts.push_back(literalPart(p.text));
-                else templateParts.push_back(exprPart(parseSubExpr(p.text)));
+                else templateParts.push_back(exprPart(parseSubExpr(p)));
             }
             return make(arena, ExprStringTemplate{templateParts, tok.line, tok.column, u16len(tok.lexeme)});
         }
@@ -293,6 +187,10 @@ Expr Parser::parsePrimary() {
     if (tok.type == TokenType::L_PAREN) {
         advance();
         if (check(TokenType::R_PAREN)) fail("empty tuple literal '()' is not a value; use Unit at line " + str(tok.line));
+        // One expression, over as many lines as it takes.
+        bool saved = lineBreaksSeparate;
+        lineBreaksSeparate = false;
+        Finally restore{[&] { lineBreaksSeparate = saved; }};
         Expr firstElement = withinExpressionDelimiterExpr([&] { return parseExpr(); });
         if (match(TokenType::COMMA)) {
             std::vector<Expr> elements{firstElement};
@@ -325,18 +223,18 @@ Expr Parser::parsePrimary() {
             return make(arena, ExprMapLit{{}, tok.line, tok.column});
         }
         rejectLiteralSpread();
-        Expr firstElement = withinExpressionDelimiterExpr([&] { return parseExpr(); });
+        Expr firstElement = parseListElement();
         if (match(TokenType::COLON)) {
             // Associative collection literal: [key: value, ...]
-            Expr firstValue = withinExpressionDelimiterExpr([&] { return parseExpr(); });
+            Expr firstValue = parseListElement();
             std::vector<std::pair<Expr, Expr>> entries{{firstElement, firstValue}};
             skipNewlines();
             while (match(TokenType::COMMA) || startsNextElementLine()) {
                 skipNewlines();
                 if (check(TokenType::R_BRACKET)) break;
-                Expr k = withinExpressionDelimiterExpr([&] { return parseExpr(); });
+                Expr k = parseListElement();
                 consume(TokenType::COLON, "Expected ':' in associative collection literal");
-                Expr v = withinExpressionDelimiterExpr([&] { return parseExpr(); });
+                Expr v = parseListElement();
                 entries.emplace_back(k, v);
                 skipNewlines();
             }
@@ -350,7 +248,7 @@ Expr Parser::parsePrimary() {
             skipNewlines();
             if (check(TokenType::R_BRACKET)) break;
             rejectLiteralSpread();
-            elements.push_back(withinExpressionDelimiterExpr([&] { return parseExpr(); }));
+            elements.push_back(parseListElement());
             skipNewlines();
         }
         consume(TokenType::R_BRACKET, "Expected ']' after collection literal");
@@ -366,6 +264,26 @@ Expr Parser::withinExpressionDelimiterExpr(const std::function<Expr()>& parse) {
     allowTrailingLambda = true;
     Finally restore{[&] { allowTrailingLambda = saved; }};
     return parse();
+}
+
+/** An element of a list - arguments, a collection literal - whose elements a line break may separate. */
+Expr Parser::parseListElement() {
+    bool saved = lineBreaksSeparate;
+    lineBreaksSeparate = true;
+    Finally restore{[&] { lineBreaksSeparate = saved; }};
+    return withinExpressionDelimiterExpr([&] { return parseExpr(); });
+}
+
+/**
+ * Whether the `-` or `+` here is a sign that opens the next element of a list. Written against its
+ * operand at the start of a line, `-x` is a value of its own; `- x` goes on with the line above.
+ */
+bool Parser::signOpensElement() {
+    if (!lineBreaksSeparate) return false;
+    const Token* previous = tokenOrNull(current - 1);
+    const Token* operand = tokenOrNull(current + 1);
+    Token sign = peek();
+    return previous && operand && sign.line > previous->line && operand->line == sign.line && operand->column == sign.column + 1;
 }
 
 /** True when the next element of a collection literal opens a line of its own. */
@@ -410,8 +328,8 @@ bool Parser::isReceiverLambdaAhead(int32_t startIndex) {
                             TokenType tj = tokens[(size_t)j].type;
                             if (tj == TokenType::L_PAREN || tj == TokenType::LESS) {
                                 nested++;
-                            } else if (tj == TokenType::R_PAREN || tj == TokenType::GREATER) {
-                                if (nested > 0) nested--;
+                            } else if (tj == TokenType::R_PAREN || closingLevels(tj) > 0) {
+                                nested = std::max(nested - std::max(closingLevels(tj), 1), 0);
                             } else if (tj == TokenType::L_BRACE) {
                                 if (nested == 0) return true;
                             } else if (tj == TokenType::NEWLINE || tj == TokenType::EOF_) {

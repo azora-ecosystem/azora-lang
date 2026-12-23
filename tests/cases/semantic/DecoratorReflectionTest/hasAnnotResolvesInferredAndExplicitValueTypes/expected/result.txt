@@ -1,4 +1,0 @@
-digest ast 0b1de12c332ff2654a6b1d8fe21ddf1d161721d52ae2e1f59abcea6883d57979
-digest analyzed 4b8b3540796b855f09dba85295a3c76a5bfff3f76cfaad41731fb5c687438277
-semantic:
-- warning: line 5: variable 'value' in function 'inferred' is never used

@@ -1,6 +1,0 @@
-failure
-errors:
-- A 'test scope' cannot nest inside another at line 2 - its declarations are already test-only
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:13-29
-  A 'test scope' cannot nest inside another at line 2 - its declarations are already test-only

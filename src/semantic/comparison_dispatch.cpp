@@ -55,6 +55,7 @@ std::optional<ComparisonPlan> comparisonPlan(TokenType op, const std::string& ty
 
 std::optional<std::string> unaryOverloadName(TokenType op) {
     switch (op) {
+        case TokenType::PLUS: return "oper+";
         case TokenType::MINUS: return "oper-";
         case TokenType::BANG: return "oper!";
         case TokenType::TILDE: return "oper~";
@@ -82,6 +83,7 @@ std::optional<std::string> operOverloadMemberName(TokenType op) {
         case TokenType::CARET: return "oper^";
         case TokenType::SHIFT_LEFT: return "oper<<";
         case TokenType::SHIFT_RIGHT: return "oper>>";
+        case TokenType::SHIFT_RIGHT_UNSIGNED: return "oper>>>";
         default: return std::nullopt;
     }
 }

@@ -1,0 +1,10 @@
+module sample
+
+import std.io
+
+func main() {
+    var b: Byte = -7
+    var i: Int = 1
+    var count: Long = 3
+    println("${b >> count} ${b >>> count} ${b << count} ${i << count}")
+}

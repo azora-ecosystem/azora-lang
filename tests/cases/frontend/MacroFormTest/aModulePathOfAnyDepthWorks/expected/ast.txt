@@ -1,2 +1,0 @@
-Program
-    Meta(name=d, arms=1)

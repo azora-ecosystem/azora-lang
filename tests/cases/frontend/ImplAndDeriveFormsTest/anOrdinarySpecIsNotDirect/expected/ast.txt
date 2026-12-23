@@ -1,2 +1,0 @@
-Program
-    Spec(name=Number, methods=[rank])

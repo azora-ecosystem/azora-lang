@@ -1,6 +1,0 @@
-failure
-errors:
-- line 4: 'P' cannot implement 'Derived' until it also implements 'Base'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:76-77
-  'P' cannot implement 'Derived' until it also implements 'Base'

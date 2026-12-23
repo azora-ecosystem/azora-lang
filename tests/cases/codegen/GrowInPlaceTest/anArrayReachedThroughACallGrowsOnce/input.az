@@ -1,0 +1,22 @@
+module sample
+
+import std.io
+
+pack Bag { var items: Array<Int> = [] }
+pack Room {
+    var bag: Bag
+    var asked: Int = 0
+}
+
+func bagOf(room: Room!): Bag! {
+    room.asked += 1
+    return room.bag
+}
+
+func main() {
+    var room = Room(Bag())
+    bagOf(room).items.add(7)
+    bagOf(room).items.add(9)
+    bagOf(room).items.insert(1, 8)
+    println("${room.asked}: ${room.bag.items[0]} ${room.bag.items[1]} ${room.bag.items[2]}")
+}

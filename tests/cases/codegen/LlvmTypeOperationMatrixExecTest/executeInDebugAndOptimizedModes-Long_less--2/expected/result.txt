@@ -1,4 +1,0 @@
-success
-digest ast 19efdb5206bfe2654d074e79fcb6bb3537879a677a38ee98f1e90b0bcd23cc3f
-digest wasm-host 5ba5c0cea6fdf7faf74fe39d014141d8b304cde2ddbf25e24529569ef0e6a37a
-digest wasm-binary 76664da3eea69bf50470259cb80b152a5c661b69daf67ecb319889a5877afa2e

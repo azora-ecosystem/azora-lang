@@ -33,6 +33,14 @@ bool isForeign(const TopLevelBridge& bridge);
 /** The one variadic parameter of [decl], or none. */
 std::optional<std::string> variadicParamOf(const TypeFunctionDecl& decl);
 
+/**
+ * Whether [method] is an `inline` member with type parameters of its own: `world.insert(entity, value)` is expanded where
+ * it is written, for the types it is given there.
+ */
+inline bool expandsWithItsTypes(const FuncDecl& method) {
+    return method.isInline && !method.typeParams.empty() && !method.variadicParam && method.memberCallStyle == MemberCallStyle::NORMAL;
+}
+
 /** TypeRef.Failable's constructor, with its `require` checks. */
 TypeRefFailable* makeFailable(Arena& arena, const TypeRef& ok, const std::vector<std::string>& errSets);
 
@@ -102,6 +110,13 @@ bool isQualified(const std::string& name);
 std::string module(const std::string& name);
 std::string symbol(const std::string& name);
 }  // namespace ModuleQualifiedSymbol
+
+/** The range holding [number] alone: a loop over it binds its variable to that one constant. */
+Expr onlyNumber(Arena& arena, int64_t number, int32_t line);
+/** One [turn] of [loop] with the index it asks for: a loop over the one number binds it. */
+std::vector<Stmt> withTurnIndex(Arena& arena, const StmtInlineFor& loop, size_t index, std::vector<Stmt> turn);
+/** [argument], made by iteration [index] of [loop], with the index the loop binds (as it is where it binds none). */
+Expr withArgumentIndex(Arena& arena, const ExprInlineForArgs& loop, size_t index, const Expr& argument);
 
 /** The two literals the language writes numbers as. */
 namespace Literals {

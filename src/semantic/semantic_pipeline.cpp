@@ -139,6 +139,11 @@ SemanticResult analyze(Arena& arena, const Program& program, const OrderedMap<st
         return result;
     }
 
+    if (std::vector<std::string> copyErrors = typeResolver.makeTypedCopies(); !copyErrors.empty()) {
+        allErrors.insert(allErrors.end(), copyErrors.begin(), copyErrors.end());
+        return result;
+    }
+
     if (iteration >= MAX_CTFE_ITERATIONS) {
         allErrors.push_back("CTCE stabilization did not converge after " + std::to_string(MAX_CTFE_ITERATIONS) + " iterations");
         return result;
@@ -154,6 +159,7 @@ SemanticResult analyze(Arena& arena, const Program& program, const OrderedMap<st
     EffectChecker::EffectResult effectResult = EffectChecker::check(currentProgram);
     allErrors.insert(allErrors.end(), effectResult.errors.begin(), effectResult.errors.end());
     result.effects = std::move(effectResult.effects);
+    result.program.items.insert(result.program.items.end(), typeResolver.typedCopies.begin(), typeResolver.typedCopies.end());
     return result;
 }
 

@@ -1,9 +1,0 @@
-Program
-    FuncDecl(name=f, returnType=Explicit(ref=Int))
-        body:
-            FinDecl(name=result, type=Explicit(ref=Int))
-                init:
-                    IfExpr
-                        Identifier(ready)
-                        IntLiteral(1)
-                        IntLiteral(2)

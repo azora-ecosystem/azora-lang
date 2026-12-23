@@ -8,6 +8,7 @@
 #include "base/text.h"
 #include "frontend/ast_util.h"
 #include "frontend/scope_access_rewriter.h"
+#include "frontend/test_scopes.h"
 #include "ir/mangling.h"
 #include "semantic/optional_narrowing.h"
 #include "semantic/type_function_evaluator.h"
@@ -216,6 +217,7 @@ void TypeResolver::checkEscapingValue(const Expr& value, const std::string& what
 
 void TypeResolver::reportUndefined(const std::string& internalName, SemanticSymbolNamespace namespace_, int32_t line, int32_t column,
                                    int32_t length) {
+    if (!requireTestCaller(internalName, line)) return;
     std::string sourceName = sourceSymbol(internalName);
     std::string kind = namespace_ == SemanticSymbolNamespace::FUNCTION ? "function" : "variable";
     std::string message = "line " + str(line) + ": undefined " + kind + " '" + sourceName + "'";
@@ -309,7 +311,8 @@ std::vector<std::string> TypeResolver::resolve(const Program& source) {
                 expectedLambdaCallable = declared;
             }
         }
-        IrType actual = resolveExpr(initializer);
+        IrType actual;
+        asDeclared(name, [&] { actual = resolveExpr(initializer); });
         rememberClosureBorrows(table.lookupVariable(name), initializer);
         checkEscapingValue(initializer, "is stored in global storage");
         if (actual) checkIntegerLiteral(initializer, declared ? declared : actual);
@@ -344,7 +347,7 @@ std::vector<std::string> TypeResolver::resolve(const Program& source) {
     for (const TopLevel& item : source.items) {
         if (const TopLevelFunc* f = as<TopLevelFunc>(item)) {
             StabilityRecorder::Owner stabilityOwner = table.stability.enterFunction(f->decl);
-            resolveFunction(f->decl);
+            asDeclared(f->decl.name, [&] { resolveFunction(f->decl); });
             table.stability.leave(std::move(stabilityOwner));
         }
     }
@@ -393,7 +396,8 @@ std::vector<std::string> TypeResolver::resolve(const Program& source) {
                 }
             }
             seedExpectedValue(initializer, declared);
-            IrType actual = resolveExpr(initializer);
+            IrType actual;
+            asDeclared(pack->name, [&] { actual = resolveExpr(initializer); });
             expectedLambdaParamTypes = savedParams;
             expectedLambdaReceiverTypes = savedReceivers;
             expectedLambdaCallable = savedCallable;
@@ -438,14 +442,20 @@ std::vector<std::string> TypeResolver::resolve(const Program& source) {
         bool unchecked = std::any_of(impl->annotations.begin(), impl->annotations.end(),
                                      [](const Annotation& a) { return a.name == "UncheckedCast"; });
         if (unchecked) continue;
-        for (const FuncDecl& method : impl->methods) resolveMethod(*impl, method);
+        std::vector<std::string> names;
+        for (const FuncDecl& method : impl->methods) names.push_back(method.name);
+        bool overloadedCtors = ctorCount(names) > 1;
+        for (const FuncDecl& method : impl->methods) {
+            // Checked as the function it was lifted to, which is what its calls are.
+            if (expandsWithItsTypes(method) && table.lookupFunction(impl->typeName + "__" + method.name)) continue;
+            asDeclared(memberSymbol(impl->typeName, method, false), [&] { resolveMethod(*impl, method, overloadedCtors); });
+        }
     }
     return errors;
 }
 
-void TypeResolver::resolveMethod(const TopLevelImpl& item, const FuncDecl& method) {
-    std::string mangled = item.typeName + "_" + method.name;
-    const FunctionSymbol* func = table.lookupFunction(mangled);
+void TypeResolver::resolveMethod(const TopLevelImpl& item, const FuncDecl& method, bool overloadedCtors) {
+    const FunctionSymbol* func = table.lookupFunction(memberSymbol(item.typeName, method, overloadedCtors));
     if (!func) return;
     std::optional<SemanticOwner> previousFactOwner = table.semanticFacts.enterOwner(func->name, method.line);
     StabilityRecorder::Owner stabilityOwner = table.stability.enterMethod(item, method);
@@ -578,11 +588,13 @@ void TypeResolver::resolveMethod(const TopLevelImpl& item, const FuncDecl& metho
     nonNullGenericReturn = method.returnType.isExplicit() && isNonNullGenericPosition(method.returnType.ref);
     bool savedReturnsBorrow = returnsBorrow;
     returnsBorrow = borrowedResult(method.returnType.ref);
+    pathEnds = false;
     resolveBody(method.body, func->returnType);
     returnsBorrow = savedReturnsBorrow;
     nonNullGenericReturn = savedGenericReturn;
     currentFuncTypeParams = savedMethodTypeParams;
     currentTypeParamBounds = savedMethodBounds;
+    checkBorrowedArraysWhole();
     movedBindings = savedMethodMoves;
     activeBorrows = std::move(savedBorrows);
     borrowedNames = savedBorrowed;
@@ -600,16 +612,6 @@ void TypeResolver::resolveMethod(const TopLevelImpl& item, const FuncDecl& metho
     table.popScope();
     table.semanticFacts.leaveOwner(std::move(previousFactOwner));
     table.stability.leave(std::move(stabilityOwner));
-}
-
-std::optional<std::string> TypeResolver::throughTypeAlias(const std::string& name) {
-    size_t separator = name.find("__");
-    if (separator == std::string::npos || separator == 0) return std::nullopt;
-    std::string owner = name.substr(0, separator);
-    const TypeRef* alias = table.lookupAlias(owner);
-    const TypeRefNamed* target = alias ? as<TypeRefNamed>(*alias) : nullptr;
-    if (!target || target->name == owner) return std::nullopt;
-    return target->name + name.substr(separator);
 }
 
 std::string TypeResolver::selfToReceiver(const std::string& name) {
@@ -706,7 +708,7 @@ void TypeResolver::resolveFunction(const FuncDecl& func) {
         symbolOf.mutable_ = false;
         table.defineVariable(std::move(symbolOf));
     }
-    checkParameterDefaults(func.params, symbol->params);
+    checkParameterDefaults(func.params, symbol->params, func.isInline ? func.typeParams : std::vector<std::string>{});
     // Its body was checked when its package was compiled.
     if (func.precompiled) {
         table.popScope();
@@ -747,13 +749,13 @@ void TypeResolver::resolveFunction(const FuncDecl& func) {
     unsafeContext = func.isUnsafe;
     currentReceiverType = std::nullopt;
     currentFuncTypeParams = typeParams;
+    std::string savedFunction = std::exchange(checkedFunction, func.name);
+    bool savedInline = inInlineFunction;
+    inInlineFunction = func.isInline;
     OrderedMap<std::string, Bounds::BoundSet> savedTypeParamBounds = currentTypeParamBounds;
     currentTypeParamBounds = declaredBounds(func.typeParams, func.whereClause);
     reactiveContext = func.isReactive;
     asyncContext = func.isTask;
-    bool savedTestContext = testContext;
-    // A test-scope declaration may use its siblings: it is already test-only.
-    if (program && program->testScopeMembers.contains(func.name)) testContext = true;
     std::optional<std::string> savedUndeclaredReturn = undeclaredReturnOf;
     std::optional<std::vector<std::string>> savedOrigins = declaredOrigins;
     OrderedMap<std::string, int32_t> savedMoves = movedBindings;
@@ -772,9 +774,11 @@ void TypeResolver::resolveFunction(const FuncDecl& func) {
     nonNullGenericReturn = func.returnType.isExplicit() && isNonNullGenericPosition(func.returnType.ref);
     bool savedReturnsBorrow = returnsBorrow;
     returnsBorrow = borrowedResult(func.returnType.ref);
+    pathEnds = false;
     resolveBody(func.body, symbol->returnType);
     returnsBorrow = savedReturnsBorrow;
     nonNullGenericReturn = savedGenericReturn;
+    checkBorrowedArraysWhole();
     borrowedNames = savedBorrowed;
     sharedBorrowedNames = savedShared;
     lentNames = savedLent;
@@ -785,16 +789,19 @@ void TypeResolver::resolveFunction(const FuncDecl& func) {
     activeBorrows = std::move(savedBorrows);
     currentReceiverType = savedReceiver;
     currentFuncTypeParams = savedFuncTypeParams;
+    checkedFunction = std::move(savedFunction);
+    inInlineFunction = savedInline;
     currentTypeParamBounds = savedTypeParamBounds;
     unsafeContext = savedUnsafe;
     reactiveContext = savedReactive;
-    testContext = savedTestContext;
     declaredFailSets = savedFailSets;
     table.popScope();
     table.semanticFacts.leaveOwner(std::move(previousFactOwner));
 }
 
-void TypeResolver::checkParameterDefaults(const std::vector<Param>& params, const std::vector<std::pair<std::string, IrType>>& resolved) {
+/** [settled]: the type parameters each call settles, where `value: T = .()` is whatever type that is. */
+void TypeResolver::checkParameterDefaults(const std::vector<Param>& params, const std::vector<std::pair<std::string, IrType>>& resolved,
+                                          const std::vector<std::string>& settled) {
     // By name: a receiver, a contextual parameter or `self` may stand before the written ones.
     OrderedMap<std::string, IrType> types;
     for (const auto& [name, type] : resolved) types.set(name, type);
@@ -803,6 +810,8 @@ void TypeResolver::checkParameterDefaults(const std::vector<Param>& params, cons
         if (!defaultValue) continue;
         const IrType* declared = types.get(param.name);
         if (!declared) continue;
+        const TypeRefNamed* written = as<TypeRefNamed>(param.type);
+        if (is<ExprInferredMember>(defaultValue) && written && contains(settled, written->name)) continue;
         seedExpectedValue(defaultValue, *declared);
         seedLiteralWidth(defaultValue, *declared);
         IrType actual = resolveExpr(defaultValue);
@@ -1070,6 +1079,28 @@ IrType TypeResolver::typeMetaMemberFallback(const std::string& name) {
     return IrType{};
 }
 
+/** The `reflect<T>` query [expr] makes of a type parameter where an `inline func` may make it, or null. */
+const ExprCall* TypeResolver::parameterQuery(const Expr& expr, const char* query) {
+    const ExprCall* call = inInlineFunction ? as<ExprCall>(expr) : nullptr;
+    if (!call || call->callee != query || call->args.size() != 1 || call->typeArgs.size() != 1) return nullptr;
+    const ExprIdentifier* asked = as<ExprIdentifier>(call->args[0]);
+    return asked && currentFuncTypeParams.contains(asked->name) ? call : nullptr;
+}
+
+/** What `reflect<T>.annotMeta<D>.field` is: the type decorator `D` declares [field] with. */
+IrType TypeResolver::decoratorFieldType(const ExprCall& query, const std::string& field) {
+    const TypeRefNamed* asked = as<TypeRefNamed>(query.typeArgs[0]);
+    if (!asked || !program) return IrType{};
+    for (const TopLevel& item : program->items) {
+        const TopLevelDeco* decorator = as<TopLevelDeco>(item);
+        if (!decorator || decorator->name != asked->name) continue;
+        for (const PackField& declared : decorator->fields) {
+            if (declared.name == field) return tryResolveType(declared.type, query.line);
+        }
+    }
+    return IrType{};
+}
+
 std::optional<CaptureMode> TypeResolver::checkCapture(const std::string& name, int32_t line) {
     if (lambdaFrames.empty()) return std::nullopt;
     std::optional<int32_t> index = table.variableScopeIndex(name);
@@ -1147,19 +1178,20 @@ VariableSymbol TypeResolver::capturedSymbol(const Capture& capture, const Variab
     return symbol;
 }
 
-bool TypeResolver::requireTestCaller(const std::string& name, int32_t line) {
+void TypeResolver::asDeclared(const std::string& name, const std::function<void()>& resolve) {
+    bool saved = testContext;
+    // A specialization is written for a use, and a test may use anything with a type of its own.
+    if (startsWith(name, "__") || (program && program->testScopeMembers.contains(name))) testContext = true;
+    resolve();
+    testContext = saved;
+}
+
+bool TypeResolver::requireTestCaller(const std::string& name, int32_t line, const std::string& written /*= {}*/) {
     if (testContext) return true;
     if (!program) return true;
     const Visibility* visibility = program->testScopeMembers.get(name);
     if (!visibility) return true;
-    const char* reach = "any file";
-    switch (visibility->reach) {
-        case Reach::CONFINED: reach = "this file"; break;
-        case Reach::PROTECTED: reach = "this folder"; break;
-        case Reach::PUBLIC: reach = "any file"; break;
-    }
-    errors.push_back("line " + str(line) + ": '" + substringAfterLast(name, "__") + "' is declared in a 'test scope' and can only be used from a test in " +
-                     reach);
+    errors.push_back("line " + str(line) + ": " + onlyForTests(written.empty() ? name : written, visibility->reach));
     return false;
 }
 

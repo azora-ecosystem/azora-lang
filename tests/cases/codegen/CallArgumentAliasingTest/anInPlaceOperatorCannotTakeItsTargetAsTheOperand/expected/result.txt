@@ -1,6 +1,0 @@
-failure
-errors:
-- line 10: cannot pass 'box' as the receiver and 'box' to 'rhs' of 'oper+=' in one call - the receiver borrows 'box' mutably, and a mutable borrow must be exclusive for its lifetime; pass one of them a value of its own
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:191-194
-  cannot pass 'box' as the receiver and 'box' to 'rhs' of 'oper+=' in one call - the receiver borrows 'box' mutably, and a mutable borrow must be exclusive for its lifetime; pass one of them a value of its own

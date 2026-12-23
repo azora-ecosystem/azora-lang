@@ -1,6 +1,0 @@
-failure
-errors:
-- line 4: 'count' does not satisfy its 'where' clause here: 'Types.size > 0': 0 vs 0
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:170-175
-  'count' does not satisfy its 'where' clause here: 'Types.size > 0': 0 vs 0

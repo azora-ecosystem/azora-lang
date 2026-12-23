@@ -1,9 +1,0 @@
-failure
-errors:
-- line 4: 'value' is the loop's variable, bound afresh on every iteration - writing it would not change what the loop visits; step a 'while' loop by hand, or copy it into a 'var'
-- line 5: 'value' is the loop's variable, bound afresh on every iteration - writing it would not change what the loop visits; step a 'while' loop by hand, or copy it into a 'var'
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:65-70
-  'value' is the loop's variable, bound afresh on every iteration - writing it would not change what the loop visits; step a 'while' loop by hand, or copy it into a 'var'
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:92-97
-  'value' is the loop's variable, bound afresh on every iteration - writing it would not change what the loop visits; step a 'while' loop by hand, or copy it into a 'var'

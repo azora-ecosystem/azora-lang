@@ -1,6 +1,0 @@
-failure
-errors:
-- Expected '(', got 'use' (IDENTIFIER) at line 1
-diagnostics:
-- AZ-CMP-9000 ERROR PARSER memory-main:23-26
-  Expected '(', got 'use' (IDENTIFIER) at line 1

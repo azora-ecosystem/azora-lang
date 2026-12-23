@@ -1,0 +1,21 @@
+module sample
+
+import std.io
+import std.error
+func f(x: Int): Float ?! MathError {
+    if x == 0 then return .DivisionByZero
+    return 2.5
+}
+func g(x: Int): Int ?! MathError {
+    if x == 0 then return .DivisionByZero
+    return 2
+}
+func main() {
+    println(f(0) catch -1)
+    fin a = f(0) catch 3
+    println(a / 2)
+    fin b = if a > 1 { a } else { 3 }
+    println(b)
+    fin c = g(0) catch 1
+    println(c)
+}

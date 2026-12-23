@@ -1,0 +1,10 @@
+module m.mat
+
+pack Mat<T, R: Int, C: Int> {
+    inline for r in 0..<R then inline for c in 0..<C then var m$r$c: T = 0
+}
+impl Mat<T, R, C> {
+    prop identity: Self
+    where R == C = .(inline for r in 0..<R then inline for c in 0..<C then m$r$c: if r == c then 1 as T else 0 as T)
+}
+typealias Mat4 = Mat<Double, 2, 2>

@@ -1,0 +1,35 @@
+module sample
+
+import std.io
+import std.container.array
+import std.reflection
+pack Crate { var label: String }
+func word(n: Long): String = when n {
+    0 -> "zero"
+    1, 2 -> "few"
+    else -> "many"
+}
+func real(n: Double): String = when n {
+    0 -> "zero"
+    else -> "other"
+}
+func tiny(n: UByte): String = when n {
+    255 -> "top"
+    else -> "other"
+}
+inline fin top: UByte = 255
+spec Shape { func name(): String }
+pack Disc { var r: Int = 1 }
+pack Box { var side: Int = 1 }
+impl Shape for Disc { func name(): String = "disc" }
+impl Shape for Box { func name(): String = "box" }
+func takeAll(crates: Array<Crate>): Int {
+    var kept: Array<Crate> = []
+    for crate in crates {
+        if crate.label != "b" then kept.add(take crate)
+    }
+    return kept.size
+}
+func main() {
+    println("${word(0)} ${word(2)} ${word(9)} ${real(0)} ${real(0.5)} ${tiny(top)} ${tiny(3)}")
+}

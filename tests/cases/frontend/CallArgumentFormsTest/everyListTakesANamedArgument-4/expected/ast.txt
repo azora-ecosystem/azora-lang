@@ -1,9 +1,0 @@
-Program
-    FuncDecl(name=f, returnType=inferred)
-        body:
-            VarDecl(name=p, type=Explicit(ref=T*))
-                init:
-                    Alloc
-                        Call(name=Point)
-                            NamedArg(width)
-                                IntLiteral(3)

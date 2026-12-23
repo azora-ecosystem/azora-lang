@@ -1,1 +1,0 @@
-(Failure IllegalStateException "A graph's per-scope lifetime is written 'scoped' at line 2; 'scope' declares a namespace")

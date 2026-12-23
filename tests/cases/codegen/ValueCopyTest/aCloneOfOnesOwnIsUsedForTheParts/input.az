@@ -1,0 +1,20 @@
+module sample
+
+import std.io
+import std.traits::Clone
+import std.container.array
+pack Token { var id: Int = 0 }
+impl Clone for Token {
+    func &.clone(): Token = Token(self.id + 100)
+}
+pack Pair {
+    var one: Token
+    var more: Array<Token> = []
+}
+func main() {
+    var a: Pair = .(.(1), [.(2)])
+    var b = a.clone()
+    println("${b.one.id} ${b.more[0].id}")
+    var c = a.more.clone()
+    println("${c[0].id}")
+}

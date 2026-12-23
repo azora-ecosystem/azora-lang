@@ -1,6 +1,0 @@
-failure
-errors:
-- line 3: integer literal 300 does not fit Byte
-diagnostics:
-- AZ-CMP-9000 ERROR SEMANTIC memory-main:28-46
-  integer literal 300 does not fit Byte

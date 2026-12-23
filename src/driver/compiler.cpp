@@ -19,6 +19,7 @@
 #include "frontend/lexer.h"
 #include "frontend/macro_expander.h"
 #include "frontend/parser.h"
+#include "frontend/test_scopes.h"
 #include "gpu/gpu_module.h"
 #include "ir/ir_type.h"
 #include "semantic/comparison_deriver.h"
@@ -223,7 +224,7 @@ FrontendResult Compiler::frontend(Arena& arena, const SourceUnit& unit, bool deb
 
     std::shared_ptr<StdlibInjector> libraries;
     try {
-        libraries = StdlibInjector::create(librarySources, defines);
+        libraries = StdlibInjector::create(librarySources, defines, tests);
     } catch (const CompileFailure& error) {
         // An unusable standard library is something the user can fix: a Failure, not a crash.
         if (!caught(error, true)) throw;
@@ -263,6 +264,7 @@ FrontendResult Compiler::frontend(Arena& arena, const SourceUnit& unit, bool deb
         if (!caught(error, true)) throw;
         return failed({error.message});
     }
+    if (!tests) rawAst = withoutTests(rawAst);
     // Compiling the packages for a program keeps only the program's imports of
     // them: the names they make nameable are what the packages' declarations
     // are called by (see StdlibInjector).
@@ -477,11 +479,13 @@ IrResult Compiler::lower(Arena& arena, const std::string& source, bool release, 
 
     // Phase 3 - IR generation and optimization. A block passed to an `inline` callable is substituted
     // where it was written; done after analysis, so what is spliced has already been checked.
-    Program inlined = InlineCallables::apply(arena, semantic.program);
+    Program inlined = InlineCallables::apply(arena, semantic.program, *semantic.table, out.errors);
+    if (!out.errors.empty()) return out;
     const PackageInterface* use = context ? context->use : nullptr;
     IrGenerator generator(arena, *semantic.table, use ? use->witnesses : std::vector<std::pair<IrType, OrderedSet<std::string>>>{},
                           use ? use->witnessDispatchers : OrderedSet<std::string>{}, use ? use->ownership : OwnershipCleanup::Facts{},
                           use ? use->lookedAt : OrderedMap<std::string, OrderedSet<int32_t>>{}, context && context->packages);
+    if (use) generator.interfaceCopiedSpecs = use->copiedSpecs();
     IrProgram generated;
     try {
         generated = generator.generate(inlined);

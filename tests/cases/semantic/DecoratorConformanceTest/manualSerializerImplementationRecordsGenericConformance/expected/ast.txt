@@ -1,7 +1,0 @@
-Program
-    Spec(name=Serializer<T>, methods=[encode, decode])
-    Pack(name=User, fields=[name: String])
-    Pack(name=UserSerializer, fields=[])
-    Impl(type=UserSerializer for Serializer<User>, methods=[encode, decode])
-    FuncDecl(name=main, returnType=inferred)
-        body:

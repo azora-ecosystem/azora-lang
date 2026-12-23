@@ -1,7 +1,0 @@
-func main(): Unit {
-    var values: Array<Int, 2> = [5, 5]
-    defer {
-        __purge(values)
-    }
-    values[0] <> values[2]
-}

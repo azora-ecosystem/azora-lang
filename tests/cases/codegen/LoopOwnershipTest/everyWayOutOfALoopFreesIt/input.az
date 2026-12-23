@@ -1,0 +1,52 @@
+module sample
+
+import std.io
+import std.container.array
+import std.container.list
+import std.container.map
+pack Box { var parts: Array<Int> = [] }
+func boxes(n: Int): Array<Box> {
+    var made: Array<Box> = []
+    for i: Int in 0..<n then made.add(Box([i, i]))
+    return made
+}
+func listed(n: Int): ArrayList<Box> {
+    var made: ArrayList<Box> = .()
+    for i: Int in 0..<n then made.add(Box([i, i]))
+    return made
+}
+func words(): Array<String> = ["a", "b"]
+func pairs(): Array<(Int, Int)> = [(1, 2), (3, 4)]
+func find(n: Int): Int {
+    for each in boxes(5) {
+        if each.parts[0] == n then return each.parts[1] * 10
+    }
+    return -1
+}
+func fails(n: Int): Int ?! ArithmeticError {
+    for each in boxes(3) {
+        if each.parts[0] == n then return .DivisionByZero
+    }
+    return 7
+}
+func main() {
+    var sum = 0
+    var kept: Array<Box> = []
+    for each in boxes(3) then kept.add(each.clone())
+    for each in listed(3) then sum += each.parts.size
+    for word in words() then print(word)
+    for (a, b) in pairs() then sum += a * b
+    outer: for a in boxes(3) {
+        for b in boxes(3) {
+            if b.parts[0] == 1 then continue:outer
+            if a.parts[0] == 2 then break:outer
+            sum++
+        }
+    }
+    println(" ${sum} ${kept.size} ${kept[2].parts[1]} ${find(3)} ${find(9)} ${fails(1) catch -5} ${fails(8) catch -5}")
+    fin hit: Int = for each in boxes(4) { if each.parts[0] == 2 then break each.parts[1] } else 0
+    var lines: HashMap<String, Int> = .()
+    lines.put("x", 1)
+    for key in lines.keys() then sum += lines[key]
+    println("${hit} ${sum}")
+}

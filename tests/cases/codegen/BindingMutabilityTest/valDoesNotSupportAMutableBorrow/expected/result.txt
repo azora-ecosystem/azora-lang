@@ -1,9 +1,0 @@
-failure
-errors:
-- line 5: cannot borrow mutably through 'c' - its value is immutable; declare it 'var' (or 'let' to fix only the name)
-- line 5: cannot borrow mutably for parameter 'n' through 'c' - its value is immutable; declare it 'var' (or 'let' to fix only the name)
-diagnostics:
-- AZ-CMP-9000 ERROR BORROWING memory-main:139-140
-  cannot borrow mutably through 'c' - its value is immutable; declare it 'var' (or 'let' to fix only the name)
-- AZ-CMP-9000 ERROR BORROWING memory-main:122-123
-  cannot borrow mutably for parameter 'n' through 'c' - its value is immutable; declare it 'var' (or 'let' to fix only the name)

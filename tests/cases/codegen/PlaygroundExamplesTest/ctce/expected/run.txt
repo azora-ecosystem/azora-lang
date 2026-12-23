@@ -1,6 +1,0 @@
-====== ir
-=== output
-size: 8
-squared: 25
-
-
