@@ -9,7 +9,7 @@
 | §1 capability specs (`Clone`, `Copy requires Clone`) | **done** - specs in `std/traits/traits.az`, with implementations generated in `std/traits/core.az`. There is no third capability for moving: every value can be given away, so `take` asks nothing of its operand |
 | §2–§6, §24 the four binding modes | **done** |
 | §7 binding mutability vs ownership capability | **done** |
-| §8 implicit copying | **done** - a non-`Copy` value that a binding, field or element owns is rejected without `take` or `.clone()` when it is passed by value (to a function, a method, a constructor, a collection's `add`/`insert`/`put`), stored by assignment in a field, an element or an owning local, or used to initialise a new binding (D-7, 2026-11-07; a borrow `x.&` is the third answer there); arrays are never `Copy`. A pack that writes a `dtor`, or holds an exclusive borrow (`T!`), is never `Copy` (2026-11-06, decision D-6) |
+| §8 implicit copying | **done** - a non-`Copy` value that a binding, field or element owns is rejected without `take` or `.clone()` when it is passed by value (to a function, a method, a constructor, a collection's `add`/`insert`/`put`), stored by assignment in a field, an element or an owning local, or used to initialise a new binding (D-7, 2026-11-07; a borrow `x.&` is the third answer there); arrays are never `Copy`. An optional is given away as what it holds is, and each side of an `if`, a `??` or a `catch` is judged as if it stood there alone (2026-12-23, §17). A pack that writes a `dtor`, or holds an exclusive borrow (`T!`), is never `Copy` (2026-11-06, decision D-6) |
 | §9 `.clone()` | **done** - a `bridge spec Clone` member; the compiler supplies a field-wise clone, and a written `impl` overrides it |
 | §10 `take` | **done** - move recorded, use-after-take reported, including across control flow: a move inside a loop is rejected (the next iteration would use it), and a move every branch makes outlives the branch |
 | §11 moving a field out | **done** - a field is spent on its own (`take a.db` leaves the rest of `a` usable and only `a.db` unreadable), and moving one out asks the same access a write does, so a shared borrow of the owner is rejected |
@@ -1301,6 +1301,19 @@ let owned: File = file.take()
 ```
 
 The keyword form remains the primitive ownership operation.
+
+An optional owns what it holds, so storing, passing or returning one gives that
+value away, as doing so with the value itself would. A `T?` of a `Copy` type is
+copied; any other is taken, or cloned where it is known to be there:
+
+```azora
+var best: Mesh? = null
+for each in meshes() then best = take each
+for each in shared then best = if each != null then each.clone() else null
+```
+
+A name bound to an optional (`fin mesh = holder.mesh`) views it where it is, and
+a parameter `mesh: Mesh&?` borrows what it holds, so neither asks for either.
 
 ---
 

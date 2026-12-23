@@ -215,6 +215,9 @@ void TypeResolver::resolveStmtInner(const Stmt& stmt, const IrType& returnType) 
             if (!walkedArrays.empty() && !s.compoundOp) checkNotWalked(std::vector<std::string>{s.name}, "replace", s.line);
             if (!s.compoundOp && !borrowBinding) checkByValueTransfer(s.value, valueType, s.line, false, s.name);
             rememberClosureBorrows(varSym, s.value, true);
+            // A borrow binding borrows something else from here on; any other place is given another value.
+            if (!borrowBinding) variableReplaced(s.name, varSym->type, s.line);
+            holdBorrow(s.name, placesHeldBy(s.value, borrowBinding));
             if (table.variableScopeIndex(s.name) == 0) checkEscapingValue(s.value, "is stored in global storage");
             if ((varSym->nonNullGeneric && irIs<IrTypeNullable>(valueType)) ||
                 !isCompatible(varSym->type, adoptLiteralType(s.value, valueType, varSym->type))) {
@@ -392,7 +395,7 @@ void TypeResolver::resolveStmtInner(const Stmt& stmt, const IrType& returnType) 
                 errors.push_back("line " + str(s.line) + ": while condition must be Bool, got " + toString(condType));
             }
             table.pushScope();
-            narrowing(s.condition, true, [&] { inLoop(s.label, [&] { resolveBody(s.body, returnType); }); });
+            narrowing(s.condition, true, [&] { inLoop(s.label, [&] { resolveBody(s.body, returnType); }, s.condition); });
             table.popScope();
             break;
         }
@@ -493,7 +496,10 @@ void TypeResolver::resolveStmtInner(const Stmt& stmt, const IrType& returnType) 
         }
         case StmtKind::Defer: {
             table.pushScope();
+            held.uses.emplace_back();
             resolveBody(cast<StmtDefer>(stmt).body, returnType);
+            for (const auto& [symbol, line] : held.uses.back().lines) held.deferred.set(symbol, line);
+            held.uses.pop_back();
             table.popScope();
             break;
         }
@@ -528,6 +534,12 @@ void TypeResolver::resolveFor(const StmtFor& stmt, const IrType& returnType) {
     }
     IrType iterType = resolveExpr(stmt.iterable);
     if (!iterType) return;
+    // The row of an array, or of what lends its elements by position, is one of them.
+    std::vector<HeldPlace> rows = placesOf(stmt.iterable);
+    for (HeldPlace& row : rows) {
+        if (!row.inside) row.steps.push_back("[]");
+        row.inside = row.inside || irIs<IrTypeNamed>(iterType);
+    }
     // A range value walks as its literal would (RANGE_DIP §6).
     IrType rangeBound;
     if (const IrTypeNamed* named = irAs<IrTypeNamed>(iterType)) {
@@ -567,6 +579,7 @@ void TypeResolver::resolveFor(const StmtFor& stmt, const IrType& returnType) {
     if (positional) {
         table.pushScope();
         table.defineVariable(loopSymbol(stmt.name, loopRowType(stmt, positional), true));
+        holdBorrow(stmt.name, std::move(rows));
         defineIndex();
         // Such a collection lends an element at a time, and goes on owning it.
         int32_t taken = takenOf(stmt.name, [&] { inLoop(stmt.label, [&] { resolveBody(stmt.body, returnType); }); });
@@ -585,6 +598,7 @@ void TypeResolver::resolveFor(const StmtFor& stmt, const IrType& returnType) {
     table.pushScope();
     IrType elementType = irIs<IrTypeArray>(iterType) ? irCast<IrTypeArray>(iterType).element : irCast<IrTypeSet>(iterType).element;
     table.defineVariable(loopSymbol(stmt.name, loopRowType(stmt, elementType), true));
+    holdBorrow(stmt.name, std::move(rows));
     defineIndex();
     walking(stmt.iterable, stmt.name, elementType, stmt.line,
             [&] { return inLoop(stmt.label, [&] { resolveBody(stmt.body, returnType); }); });
@@ -646,6 +660,7 @@ void TypeResolver::resolveIndexAssign(const StmtIndexAssign& stmt) {
         std::string into = (place ? *place : std::string("the container")) + "[…]";
         if (!lent.contains(0)) checkByValueTransfer(stmt.index, indexType, stmt.line, false, into);
         if (!lent.contains(1)) checkByValueTransfer(stmt.value, valueType, stmt.line, false, into);
+        placeChanged(ChangeKind::PASSED, stmt.target, targetType, "stores into '" + borrowSpelling(stmt.target) + "'", stmt.line);
         return;
     }
     // Map index-assign: `map[key] = value`.
@@ -654,6 +669,7 @@ void TypeResolver::resolveIndexAssign(const StmtIndexAssign& stmt) {
         seedExpectedValue(stmt.value, map->value);
         if (!resolveExpr(stmt.index)) return;
         if (!resolveExpr(stmt.value)) return;
+        elementReplaced(stmt, map->value);
         return;
     }
     // Pointer index-assign: `ptr[i] = value` (C++-style *(ptr+i) = value).
@@ -698,6 +714,7 @@ void TypeResolver::resolveIndexAssign(const StmtIndexAssign& stmt) {
     // The array owns its elements: storing one gives it away.
     std::optional<std::string> place = ownedPlaceSpelling(stmt.target);
     checkByValueTransfer(stmt.value, valueType, stmt.line, false, (place ? *place : std::string("the array")) + "[…]");
+    elementReplaced(stmt, array->element);
     std::optional<std::string> root = borrowRoot(stmt.target);
     rememberClosureBorrows(root ? table.lookupVariable(*root) : nullptr, stmt.value, true);
 }
@@ -740,8 +757,11 @@ void TypeResolver::resolveMemberAssign(const StmtMemberAssign& stmt) {
             if (const StructField* field = structType->field(stmt.name)) seedExpectedValue(stmt.value, fieldTypeIn(*structType, *named, *field));
         }
     }
+    size_t changesBefore = held.changes.size();
     IrType valueType = resolveExpr(stmt.value);
     if (!valueType) return;
+    // `p.x = grown(xs)`: the value is worked out before it is stored through `p`.
+    if (std::optional<std::string> root = borrowRoot(stmt.target); root && held.changes.size() > changesBefore) checkHeldBorrow(*root, stmt.line);
     const IrTypeNamed* named = irAs<IrTypeNamed>(targetType);
     if (!named) {
         errors.push_back("line " + str(stmt.line) + ": cannot assign member '" + stmt.name + "' on " + toString(targetType) + " (not a struct)");
@@ -787,6 +807,7 @@ void TypeResolver::resolveMemberAssign(const StmtMemberAssign& stmt) {
     }
     // A field that owns its value takes it over (§10 "moving into an existing mutable field").
     if (!is<TypeRefReference>(field->typeRef)) {
+        fieldReplaced(stmt.target, stmt.name, declared, stmt.line);
         std::optional<std::string> owner = ownedPlaceSpelling(stmt.target);
         checkByValueTransfer(stmt.value, valueType, stmt.line, false, (owner ? *owner : std::string("the value")) + "." + stmt.name);
     }

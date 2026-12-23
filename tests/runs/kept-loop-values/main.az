@@ -1,0 +1,156 @@
+import std.io
+import std.traits::{Copy, Clone}
+import std.container.array
+import std.container.list
+
+// A value of a list nobody else keeps goes with the list when its loop ends. A
+// place that outlives the loop has a copy of its own: a variable, one that
+// started as a type's constant or as `null` too, a field and an array slot,
+// whatever form the value was chosen by. The lists made after each loop take
+// the memory the first one gave back, so a place that only named an element
+// would show one of theirs. The constant a place started from stays as declared.
+
+pack Point derives (Copy, Clone) { var x: Int = 0 }
+impl Point { fin none: Point = .(-1) }
+pack Boxed derives (Copy, Clone) { var inner: Point = .(0) }
+pack Holder {
+    var at: Point = ::none
+    var maybe: Point? = null
+}
+error Fault { Bad }
+
+func made(): Array<Point> = [.(0), .(1), .(2), .(3), .(4), .(5)]
+func listed(): ArrayList<Point> {
+    var points: ArrayList<Point> = .()
+    for i: Int in 0..<6 then points.add(.(i))
+    return points
+}
+func boxes(): Array<Boxed> = [.(Point(3)), .(Point(4)), .(Point(5))]
+func maybes(): Array<Point?> = [Point(3), Point(4), Point(5)]
+func pairs(): Array<(Point, Int)> = [(Point(3), 0), (Point(4), 1), (Point(5), 2)]
+func risky(): Point ?! Fault = Fault.Bad
+func last(points: Array<Point>&): Point& = points[5]
+
+func show(name: String, x: Int) {
+    for i: Int in 0..<9 {
+        fin more = made()
+        if more.size != 6 then println("impossible")
+    }
+    println("${name}: ${x}")
+}
+func xOf(point: Point?): Int {
+    if point == null then return -9
+    return point.require().x
+}
+
+func variables() {
+    var each5: Point = ::none
+    for each in made() then each5 = each
+    show("a loop value", each5.x)
+    var fromList: Point = ::none
+    for each in listed() then fromList = each
+    show("of a list", fromList.x)
+    var started: Point = .(0)
+    for each in made() then started = each
+    show("in a place that owned another", started.x)
+    var part: Point = ::none
+    for each in boxes() then part = each.inner
+    show("a field of it", part.x)
+    var first: Point = ::none
+    for (point, i) in pairs() then first = point
+    show("a part of a pair", first.x)
+    var lent: Point = ::none
+    if first.x == 5 {
+        fin points = made()
+        lent = last(points)
+    }
+    show("what a call lends", lent.x)
+    var pair: (Point, Int) = (.(0), 0)
+    if lent.x == 5 {
+        fin points = made()
+        pair = (last(points), 1)
+    }
+    show("what a call lends, in a pair", pair.0.x)
+}
+
+func choices() {
+    fin nothing: Point? = null
+    var branch: Point = ::none
+    for each in made() then branch = if each.x > 2 then each else ::none
+    show("an if", branch.x)
+    var cased: Point = ::none
+    for each in made() {
+        cased = when each.x {
+            5 -> each
+            else -> ::none
+        }
+    }
+    show("a when", cased.x)
+    var other: Point = ::none
+    for each in made() then other = nothing ?? each
+    show("the other of ??", other.x)
+    var given: Point = ::none
+    for each in maybes() then given = each ?? Point(3)
+    show("the first of ??", given.x)
+    var caught: Point = ::none
+    for each in made() then caught = risky() catch each
+    show("a catch", caught.x)
+    var found: Point = ::none
+    found = for each in made() {
+        if each.x == 5 then break each
+    } else Point::none
+    show("a loop's value", found.x)
+}
+
+func optionals() {
+    var kept: Point? = null
+    for each in made() then kept = each
+    show("in an optional", xOf(kept))
+    var same: Point? = null
+    for each in maybes() then same = each
+    show("an optional in an optional", xOf(same))
+    var some: Point? = Point(0)
+    for each in made() then some = if each.x > 2 then each else null
+    show("an if in an optional", xOf(some))
+    some = null
+    show("set back", xOf(some))
+}
+
+func fieldsAndSlots() {
+    var holder: Holder = .()
+    for each in made() then holder.at = each
+    show("a field", holder.at.x)
+    for each in made() then holder.at = if each.x < 5 then each else ::none
+    show("a field left at the constant", holder.at.x)
+    for each in made() then holder.maybe = each
+    show("an optional field", xOf(holder.maybe))
+    for each in maybes() then holder.maybe = each
+    show("an optional field from an optional", xOf(holder.maybe))
+    var slots: Array<Point> = [::none]
+    for each in made() then slots[0] = each
+    show("a slot", slots[0].x)
+    var free: Array<Point?> = [null]
+    for each in maybes() then free[0] = each
+    show("an optional slot", xOf(free[0]))
+}
+
+func constants() {
+    var changed: Point = ::none
+    changed.x = 7
+    show("a variable that started as the constant", changed.x)
+    var holder: Holder = .()
+    holder.at.x = 8
+    show("a field that started as it", holder.at.x)
+    var points: Array<Point> = [::none]
+    points[0].x = 9
+    show("an element that started as it", points[0].x)
+    show("the constant", Point::none.x)
+}
+
+func main() {
+    variables()
+    choices()
+    optionals()
+    fieldsAndSlots()
+    constants()
+}

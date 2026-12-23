@@ -444,10 +444,20 @@ IrType TypeResolver::resolveMethodCall(const ExprMethodCall& expr) {
         if (expr.name == "insert") checkNotWalked(expr.target, "insert into", expr.line);
         if (startsWith(expr.name, "remove") || expr.name == "pop") checkNotWalked(expr.target, "remove from", expr.line);
         if (expr.name == "clear") checkNotWalked(expr.target, "clear", expr.line);
-        return resolveArrayMethod(expr.name, expr.args, *array, expr.line);
+        IrType result = resolveArrayMethod(expr.name, expr.args, *array, expr.line);
+        collectionChanged(expr, array->element);
+        return result;
     }
-    if (const IrTypeSet* set = irAs<IrTypeSet>(targetType)) return resolveSetMethod(expr.name, expr.args, *set, expr.line);
-    if (const IrTypeMap* map = irAs<IrTypeMap>(targetType)) return resolveMapMethod(expr.name, expr.args, *map, expr.line);
+    if (const IrTypeSet* set = irAs<IrTypeSet>(targetType)) {
+        IrType result = resolveSetMethod(expr.name, expr.args, *set, expr.line);
+        collectionChanged(expr, set->element);
+        return result;
+    }
+    if (const IrTypeMap* map = irAs<IrTypeMap>(targetType)) {
+        IrType result = resolveMapMethod(expr.name, expr.args, *map, expr.line);
+        collectionChanged(expr, map->value);
+        return result;
+    }
     if (IrType bound = boundMemberType(expr)) return bound;
     return resolveBuiltinMethod(targetType, expr.name, expr.args, expr.line);
 }
@@ -547,11 +557,12 @@ std::optional<IrType> TypeResolver::resolveNamedMethodCall(const ExprMethodCall&
             } else if (!func.sharedParams.contains(parameter)) {
                 // By value, a method's parameter owns what it gets, as a function's does.
                 checkLend(argument, parameter, func, expr.name, expr.line);
-                if (!isLend(argument)) checkByValueTransfer(argument, argType, expr.line);
+                if (!isLend(argument)) checkArgumentTransfer(argument, argType, func, parameter, expr.line);
             }
             if (std::optional<CallBorrow> borrow = callBorrow(argument, parameter, func)) borrows.push_back(*borrow);
         }
         checkCallBorrowsApart(borrows, expr.name, expr.line, borrowedBefore);
+        callChanges(borrows, expr.name, expr.line);
         if (methodIsGeneric) {
             // What the receiver binds - `Box<Int>`'s `T` - as `instantiateMember`
             // reads it. An erased or unbound one stays unbound and is not compared.

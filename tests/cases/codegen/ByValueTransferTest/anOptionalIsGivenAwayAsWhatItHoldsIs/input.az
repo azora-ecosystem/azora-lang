@@ -1,0 +1,32 @@
+import std.io
+import std.traits
+pack Res { var items: Array<Int> }
+pack Holder {
+    var maybe: Res? = null
+    var res: Res = .([])
+}
+error Fault { Bad }
+func made(): Array<Res?> = [Res([1]), Res([2])]
+func risky(): Res ?! Fault = Fault.Bad
+func consume(r: Res?): Bool = r == null
+func peek(r: Res&?): Bool = r == null
+func field(h: Holder&): Res? = h.maybe
+func back(r: Res&?): Res? { return r }
+func main() {
+    var kept: Res? = null
+    for each in made() then kept = each
+    var h: Holder = .()
+    var o: Res? = Res([3])
+    fin r: Res = .([4])
+    h.maybe = o
+    h.res = o ?? r
+    h.res = risky() catch r
+    var slots: Array<Res?> = [o]
+    slots[0] = o
+    slots.add(o)
+    fin whole = Holder(o)
+    fin first = o ?? Res([5])
+    consume(o)
+    fin view = o
+    peek(view)
+}

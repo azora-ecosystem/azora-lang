@@ -1,0 +1,47 @@
+import std.io
+pack Point { var x: Int }
+pack Shape { var points: Array<Point> }
+
+func adding(xs: Array<Point>!) {
+    let p = xs[0].&
+    xs.add(Point(2))
+    print(p.x)
+}
+func inserting(xs: Array<Point>!) {
+    let p = xs[0].!
+    xs.insert(0, Point(2))
+    p.x = 3
+}
+func removing(xs: Array<Point>!) {
+    let p = xs[0].&
+    xs.removeAt(1)
+    print(p.x)
+}
+func clearing(shape: Shape!) {
+    let p = shape.points[0].&
+    shape.points.clear()
+    print(p.x)
+}
+func replacingTheElement(xs: Array<Point>!, i: Int) {
+    let p = xs[0].&
+    xs[i] = Point(5)
+    print(p.x)
+}
+func replacingTheArray(shape: Shape!) {
+    let p = shape.points[0].&
+    shape.points = [Point(1)]
+    print(p.x)
+}
+func replacingTheOwner() {
+    var shape = Shape([Point(1)])
+    let points = shape.points.&
+    shape = Shape([Point(2)])
+    print(points.size)
+}
+func throughABorrowOfTheArray(shape: Shape!) {
+    let points = shape.points.!
+    let p = points[0].&
+    points.add(Point(2))
+    print(p.x)
+}
+func main() {}

@@ -1,0 +1,53 @@
+import std.io
+pack Point { var x: Int }
+
+func inAFor(xs: Array<Point>!) {
+    let p = xs[0].&
+    for i: Int in 0..<3 {
+        print(p.x)
+        xs.add(Point(i))
+    }
+}
+func inAWhile(xs: Array<Point>!) {
+    let p = xs[0].&
+    while p.x < 3 { xs.add(Point(1)) }
+}
+func beforeAContinue(xs: Array<Point>!, skip: Bool) {
+    let p = xs[0].&
+    for i: Int in 0..<3 {
+        print(p.x)
+        if skip {
+            xs.add(Point(i))
+            continue
+        }
+    }
+}
+func behindABreak(xs: Array<Point>!) {
+    let p = xs[0].&
+    for i: Int in 0..<3 {
+        if i == 1 {
+            xs.add(Point(i))
+            break
+        }
+        print(p.x)
+    }
+    print(p.x)
+}
+func borrowedInside(xs: Array<Point>!) {
+    for i: Int in 0..<3 {
+        let p = xs[0].&
+        print(p.x)
+        xs.add(Point(i))
+    }
+}
+func leavingAtOnce(xs: Array<Point>!) {
+    let p = xs[0].&
+    for i: Int in 0..<3 {
+        print(p.x)
+        if i == 1 {
+            xs.add(Point(i))
+            return
+        }
+    }
+}
+func main() {}

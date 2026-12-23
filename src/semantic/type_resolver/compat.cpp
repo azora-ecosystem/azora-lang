@@ -528,6 +528,7 @@ bool TypeResolver::resolvesInPlace(const std::optional<TokenType>& compoundOp, c
         if (std::optional<CallBorrow> borrow = callBorrow(binary->left, 0, *operation, true)) borrows.push_back(*borrow);
         if (std::optional<CallBorrow> borrow = callBorrow(binary->right, 1, *operation)) borrows.push_back(*borrow);
         checkCallBorrowsApart(borrows, *member, binary->line, borrowedBefore);
+        callChanges(borrows, *member, binary->line);
     }
     return true;
 }

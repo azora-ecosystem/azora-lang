@@ -21,6 +21,7 @@
 #include "base/text.h"
 #include "ir/ir_optimizer.h"
 #include "ir/ir_rewriter.h"
+#include "ir/mangling.h"
 
 #include <memory>
 
@@ -48,6 +49,18 @@ bool allocates(const IrType& type, const Fields& fields) {
     if (irIs<IrTypeTuple>(type)) return fields.tuples;
     const IrTypeNamed* named = irAs<IrTypeNamed>(type);
     return named && fields.contains(named->name);
+}
+
+/** What a value of [type] is when it is there. */
+const IrType& presentType(const IrType& type) {
+    const IrTypeNullable* optional = irAs<IrTypeNullable>(type);
+    return optional ? optional->inner : type;
+}
+
+/** The two values `a ?? b` chooses between; null for any other expression. */
+const IrExprCall* coalescing(const IrExpr& value) {
+    const IrExprCall* c = as<IrExprCall>(value);
+    return c && c->name == Intrinsics::NULL_COALESCE && c->args.size() == 2 ? c : nullptr;
 }
 
 /** A type parameter's erased slot: its value's real type is known only at the call site. */
@@ -124,10 +137,10 @@ IrFunction returningTakenParts(Arena& arena, const IrFunction& function) {
     return rewriter.refused || readLater ? function : out;
 }
 
-/** A by-value parameter's type whose argument the call site lends: a `Copy` pack or tuple ([copied]) at no erased type. */
+/** A by-value parameter's type whose argument the call site lends: a `Copy` pack, there or not, or a tuple ([copied]) at no erased type. */
 bool lentByValue(const IrType& type, const std::function<bool(const IrType&)>& copied) {
     if (irIs<IrTypeTuple>(type)) return copied(type);
-    const IrTypeNamed* named = irAs<IrTypeNamed>(type);
+    const IrTypeNamed* named = irAs<IrTypeNamed>(presentType(type));
     if (!named || !copied(type)) return false;
     for (const IrType& a : named->args) {
         if (erased(a)) return false;
@@ -183,6 +196,11 @@ struct Context {
     OrderedSet<std::string> ownedSlots;
     /** The enums: values that own nothing. */
     OrderedSet<std::string> choices;
+
+    /** Whether a value of [type] nobody owns is a block to free: one that [allocates], or a `Copy` pack that may be missing. */
+    bool loose(const IrType& type) const {
+        return allocates(type, fields) || (irIs<IrTypeNullable>(type) && copied(type) && allocates(presentType(type), fields));
+    }
 
     /** Whether a value of [type] is a block of its own: a pack, one seen as its spec, an array, or a variant enum's case with what it holds. */
     bool holdsBlock(const IrType& type) const {
@@ -359,7 +377,8 @@ OrderedSet<std::string> freshResults(const Functions& functions, const Fields& f
                                      const std::function<bool(const IrType&)>& copied, const Facts& given) {
     std::vector<const IrFunction*> candidates;
     for (const auto& [name, f] : functions) {
-        if ((allocates(f->returnType, fields) || irIs<IrTypeTuple>(f->returnType)) && !returnsBorrow(f->name) && !given.kept.contains(f->name)) {
+        const IrType& result = copied(f->returnType) ? presentType(f->returnType) : f->returnType;
+        if ((allocates(result, fields) || irIs<IrTypeTuple>(f->returnType)) && !returnsBorrow(f->name) && !given.kept.contains(f->name)) {
             candidates.push_back(f);
         }
     }
@@ -384,9 +403,18 @@ OrderedSet<std::string> freshResults(const Functions& functions, const Fields& f
                         return true;
                     case IrExprKind::Call: {
                         const std::string& n = cast<IrExprCall>(value).name;
+                        if (const IrExprCall* either = coalescing(value)) return freshValue(either->args[0]) && freshValue(either->args[1]);
                         return n == "__take" || n == "__isolated" || fresh.contains(n);
                     }
-                    case IrExprKind::Var: return owned.contains(cast<IrExprVar>(value).name) || copied(cast<IrExprVar>(value).type);
+                    case IrExprKind::NumCast: {
+                        const IrExprNumCast& seen = cast<IrExprNumCast>(value);
+                        return irEquals(presentType(seen.type), presentType(typeOf(seen.value))) && freshValue(seen.value);
+                    }
+                    case IrExprKind::CatchExpr: return freshValue(cast<IrExprCatchExpr>(value).expr) && freshValue(cast<IrExprCatchExpr>(value).fallback);
+                    case IrExprKind::Var: {
+                        const IrExprVar& place = cast<IrExprVar>(value);
+                        return place.name == "__null" || owned.contains(place.name) || copied(place.type);
+                    }
                     case IrExprKind::Member:
                     case IrExprKind::Index:
                         return copied(typeOf(value));
@@ -1468,16 +1496,19 @@ struct Body {
             case IrStmtKind::VarDecl: {
                 IrStmtVarDecl c = cast<IrStmtVarDecl>(stmt);
                 c.initializer = expression(c.initializer);
+                if (c.ownsValue) c.initializer = ownStart(c.initializer);
                 return make(arena, std::move(c));
             }
             case IrStmtKind::FinDecl: {
                 IrStmtFinDecl c = cast<IrStmtFinDecl>(stmt);
                 c.initializer = expression(c.initializer);
+                if (c.ownsValue) c.initializer = ownStart(c.initializer);
                 return make(arena, std::move(c));
             }
             case IrStmtKind::LetDecl: {
                 IrStmtLetDecl c = cast<IrStmtLetDecl>(stmt);
                 c.initializer = expression(c.initializer);
+                if (c.ownsValue) c.initializer = ownStart(c.initializer);
                 return make(arena, std::move(c));
             }
             case IrStmtKind::Assignment: {
@@ -1723,13 +1754,14 @@ struct Body {
                 for (IrExpr& e : c.elements) e = isolatedPlace(expression(e));
                 return make(arena, std::move(c));
             }
-            // A tuple of borrow parameters is a view of them; anything else a tuple holds, it owns.
+            // A tuple of borrow parameters is a view of them, and a part a call lends may be declared
+            // one (`Tuple<Id, Box!>`); anything else a tuple holds, it owns.
             case IrExprKind::TupleLit: {
                 IrExprTupleLit c = cast<IrExprTupleLit>(expr);
                 for (IrExpr& e : c.elements) {
                     IrExpr value = expression(e);
                     const IrExprVar* var = as<IrExprVar>(value);
-                    e = var && borrowParameters.contains(var->name) ? value : isolatedPlace(value);
+                    e = var && borrowParameters.contains(var->name) ? value : isolatedPlace(value, true);
                 }
                 if (context.fields.tuples) {
                     for (size_t i = 0; i < c.elements.size(); i++) {
@@ -1742,6 +1774,9 @@ struct Body {
                 IrExprBinary c = cast<IrExprBinary>(expr);
                 c.left = expression(c.left);
                 c.right = expression(c.right);
+                // `if world.selected() == null`: a pack made only to be looked for goes once it was.
+                if (isNull(c.right) && irIs<IrTypeNullable>(typeOf(c.left)) && freshArgument(c.left)) c.left = call("__temporary", {c.left}, typeOf(c.left));
+                if (isNull(c.left) && irIs<IrTypeNullable>(typeOf(c.right)) && freshArgument(c.right)) c.right = call("__temporary", {c.right}, typeOf(c.right));
                 return make(arena, std::move(c));
             }
             case IrExprKind::Unary: {
@@ -1964,15 +1999,60 @@ struct Body {
         return isolatedPlace(value);
     }
 
-    /** [value] as an independent copy when it names a `Copy` value something else already owns. */
-    IrExpr isolatedPlace(const IrExpr& value) {
-        // A pack seen through a spec is seen through one of its own.
-        if (const IrExprNumCast* view = as<IrExprNumCast>(value); view && context.seenThroughView(typeOf(view->value), view->type)) {
-            IrExpr pack = isolatedPlace(view->value);
+    /**
+     * [value], about to be stored, as one its new place alone owns: a copy where
+     * it is a `Copy` value something else goes on holding, whichever way it is
+     * reached: named, lent by a call, or chosen by an `if`, a `??` or a `catch`.
+     * With [viewed], what a call lends is stored as the view it is, unless it is
+     * chosen beside a value made for the place.
+     */
+    IrExpr isolatedPlace(const IrExpr& value, bool viewed = false) {
+        // A pack seen through a spec is seen through one of its own; so is one seen as an optional, or known to be there.
+        if (const IrExprNumCast* view = as<IrExprNumCast>(value);
+            view && (context.seenThroughView(typeOf(view->value), view->type) || irEquals(presentType(typeOf(view->value)), presentType(view->type)))) {
+            IrExpr pack = isolatedPlace(view->value, viewed);
             return same(pack, view->value) ? value : make(arena, IrExprNumCast{pack, view->type});
         }
-        if (isPlace(value) && context.copied(typeOf(value))) return call("__isolated", {value}, typeOf(value));
-        return value;
+        if (const IrExprIfExpr* e = as<IrExprIfExpr>(value)) {
+            viewed = viewed && someoneElses(e->thenExpr) && someoneElses(e->elseExpr);
+            IrExpr thenExpr = isolatedPlace(e->thenExpr, viewed);
+            IrExpr elseExpr = isolatedPlace(e->elseExpr, viewed);
+            if (same(thenExpr, e->thenExpr) && same(elseExpr, e->elseExpr)) return value;
+            IrExprIfExpr c = *e;
+            c.thenExpr = thenExpr;
+            c.elseExpr = elseExpr;
+            return make(arena, std::move(c));
+        }
+        if (const IrExprCatchExpr* e = as<IrExprCatchExpr>(value)) {
+            viewed = viewed && someoneElses(e->expr) && someoneElses(e->fallback);
+            IrExpr tried = isolatedPlace(e->expr, viewed);
+            IrExpr fallback = isolatedPlace(e->fallback, viewed);
+            if (same(tried, e->expr) && same(fallback, e->fallback)) return value;
+            IrExprCatchExpr c = *e;
+            c.expr = tried;
+            c.fallback = fallback;
+            return make(arena, std::move(c));
+        }
+        if (const IrExprCall* e = coalescing(value)) {
+            viewed = viewed && someoneElses(e->args[0]) && someoneElses(e->args[1]);
+            IrExpr first = isolatedPlace(e->args[0], viewed);
+            IrExpr second = isolatedPlace(e->args[1], viewed);
+            if (same(first, e->args[0]) && same(second, e->args[1])) return value;
+            return call(e->name, {first, second}, e->type);
+        }
+        if (isNull(value) || !context.copied(typeOf(value))) return value;
+        return isPlace(value) || (!viewed && lentByCall(value)) ? call("__isolated", {value}, typeOf(value)) : value;
+    }
+
+    /** What a local that owns its value starts with. A place it is given as it is was moved there: nobody else frees it. */
+    IrExpr ownStart(const IrExpr& initializer) { return isPlace(initializer) ? initializer : isolatedPlace(initializer); }
+
+    /** Whether [value] is what a call lends: a borrow of something that goes on holding it. */
+    bool lentByCall(const IrExpr& value) {
+        if (const IrExprCall* c = as<IrExprCall>(value)) return !c->receiver && context.functions.contains(c->name) && context.returnsBorrow(c->name);
+        const IrExprMethodCall* m = as<IrExprMethodCall>(value);
+        const IrFunction* function = m ? context.implementer(typeOf(m->target), m->name) : nullptr;
+        return function && context.returnsBorrow(function->name);
     }
 
     /** A local, a field, an element or a part of a tuple: what holds a value goes on holding it when it is read. */
@@ -2017,6 +2097,7 @@ struct Body {
             case IrExprKind::NumCast: return someoneElses(cast<IrExprNumCast>(value).value);
             case IrExprKind::Call: {
                 const IrExprCall& c = cast<IrExprCall>(value);
+                if (coalescing(value)) return someoneElses(c.args[0]) || someoneElses(c.args[1]);
                 // What a function returns is its caller's, unless it returns a borrow.
                 if (c.receiver || c.name == "__take" || c.name == "__isolated") return false;
                 return !context.functions.contains(c.name) || context.returnsBorrow(c.name);
@@ -2051,6 +2132,7 @@ struct Body {
             c.fallback = ownPack(e->fallback);
             return make(arena, std::move(c));
         }
+        if (coalescing(value)) return isolatedPlace(value);
         return someoneElses(value) ? call("__isolated", {value}, typeOf(value)) : value;
     }
 
@@ -2095,7 +2177,7 @@ struct Body {
     bool givenAway(const IrExpr& value) {
         if (freshArgument(value)) return true;
         const IrExprCall* c = as<IrExprCall>(value);
-        return c && (c->name == "__take" || c->name == "__isolated") && allocates(typeOf(value), context.fields);
+        return c && (c->name == "__take" || c->name == "__isolated") && context.loose(typeOf(value));
     }
 
     /** A receiver that names storage - a local, or a field of one. */
@@ -2103,12 +2185,6 @@ struct Body {
         if (is<IrExprVar>(expr)) return true;
         if (const IrExprMember* m = as<IrExprMember>(expr)) return purePlace(m->target);
         return false;
-    }
-
-    /** What a value of [type] is when it is there. */
-    static const IrType& presentType(const IrType& type) {
-        const IrTypeNullable* optional = irAs<IrTypeNullable>(type);
-        return optional ? optional->inner : type;
     }
 
     static bool isNull(const IrExpr& value) {
@@ -2126,6 +2202,8 @@ struct Body {
         if (const IrExprNumCast* seen = as<IrExprNumCast>(value)) return newValue(seen->value);
         // Either branch, neither of them a place: that one would have to be copied where it is read.
         if (const IrExprIfExpr* e = as<IrExprIfExpr>(value)) return newBranch(e->thenExpr) && newBranch(e->elseExpr);
+        if (const IrExprCatchExpr* e = as<IrExprCatchExpr>(value)) return newBranch(e->expr) && newBranch(e->fallback);
+        if (const IrExprCall* e = coalescing(value)) return newBranch(e->args[0]) && newBranch(e->args[1]);
         if ((is<IrExprCall>(value) || is<IrExprMethodCall>(value)) && !someoneElses(value)) return true;
         if (const IrExprCall* c = as<IrExprCall>(value); c && (c->name == "__take" || c->name == "__isolated")) return true;
         return isPlace(value) && context.copied(typeOf(value));
@@ -2223,7 +2301,7 @@ struct Body {
      */
     bool movedOut(const IrExpr& value, const IrType& parameter) {
         const IrExprCall* c = as<IrExprCall>(value);
-        if (!c || !parameter || !allocates(typeOf(value), context.fields)) return false;
+        if (!c || !parameter || !context.loose(typeOf(value))) return false;
         // Taking a lent `Copy` pack makes a copy of it, which is as loose.
         if (lentByValue(parameter, context.copied)) return c->name == "__take" || c->name == "__isolated";
         return c->name == "__take" && (erased(parameter) || erasedTuple(parameter));
@@ -2232,13 +2310,15 @@ struct Body {
     /** A value nothing owns yet: constructed, or returned new by a call. */
     bool freshArgument(const IrExpr& value) {
         IrType type = typeOf(value);
-        if (!allocates(type, context.fields)) return false;
+        if (!context.loose(type)) return false;
         const IrExprArrayLiteral* literal = as<IrExprArrayLiteral>(value);
         if (const IrTypeArray* a = irAs<IrTypeArray>(type); a && erased(a->element)) {
             // Its block goes; what its slots hold is the callee's.
             return literal != nullptr;
         }
         if (is<IrExprStructCtor>(value) || is<IrExprArrayLiteral>(value) || is<IrExprTupleLit>(value) || takenOut(value)) return true;
+        // `Point(3)` given as a `Point?`.
+        if (const IrExprNumCast* seen = as<IrExprNumCast>(value)) return irEquals(presentType(typeOf(seen->value)), presentType(type)) && freshArgument(seen->value);
         if (const IrExprCall* c = as<IrExprCall>(value)) return context.fresh.contains(c->name);
         return false;
     }

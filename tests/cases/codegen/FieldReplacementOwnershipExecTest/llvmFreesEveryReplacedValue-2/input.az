@@ -42,8 +42,8 @@ func main() {
         push(m, kick)
         if tree.parentOf(.(i % 5, 1)) == Ent(0, 1) then parented++
     }
-    // A local that shares the field keeps it alive through the replacement.
-    fin seen = m.trail.&
+    // A copy of the field outlives what the field held.
+    fin seen = m.trail.clone()
     m.trail = []
     println(seen.size == 2 && m.trail.size == 0)
     println(m.velocity.x == 500.0 && m.velocity.y == 1000.0)

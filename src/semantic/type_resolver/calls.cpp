@@ -279,7 +279,7 @@ IrType TypeResolver::resolveConstruction(ExprCall& expr, const StructType& struc
                 }
                 int32_t index = (int32_t)parameterIndex;
                 if (!typed.sharedParams.contains(index) && !typed.exclusiveParams.contains(index) && !typed.returnedParams.contains(index)) {
-                    checkByValueTransfer(value, actual, expr.line, true);
+                    checkArgumentTransfer(value, actual, typed, index, expr.line, true);
                 }
                 if (std::optional<CallBorrow> borrow = callBorrow(argument, index, typed)) borrows.push_back(*borrow);
                 if (expected && !isCompatible(expected, adoptLiteralType(value, actual, expected))) {
@@ -288,6 +288,7 @@ IrType TypeResolver::resolveConstruction(ExprCall& expr, const StructType& struc
                 }
             }
             checkCallBorrowsApart(borrows, expr.callee, expr.line, borrowedBefore);
+            callChanges(borrows, expr.callee, expr.line);
             if (infers) {
                 Bindings bindings;
                 for (bool literalsToo : {false, true}) {
@@ -461,6 +462,9 @@ IrType TypeResolver::resolveConstruction(ExprCall& expr, const StructType& struc
         }
     }
     checkCallBorrowsApart(borrows, expr.callee, expr.line, borrowedBefore);
+    for (const CallBorrow& borrow : borrows) {
+        if (!borrow.gives) borrowingFields[&expr].push_back({*borrow.parameter, borrow.value});
+    }
     if (structType.typeParams.empty()) return make(arena, IrTypeNamed{structType.name});
     for (bool literalsToo : {false, true}) {
         for (size_t i = 0; i < effectiveArgs.size(); i++) {
@@ -561,7 +565,12 @@ IrType TypeResolver::resolveFunctionCall(ExprCall& expr) {
         // block's environment.
         const VariableSymbol* v = table.lookupVariable(expr.callee);
         if (v && (irIs<IrTypeFunction>(v->type) || irEquals(v->type, IrTypes::any()))) checkCapture(expr.callee, expr.line);
-        if (v && irIs<IrTypeFunction>(v->type)) return resolveCallableArguments(expr.callee, irCast<IrTypeFunction>(v->type), expr.args, expr.line);
+        if (v) checkHeldBorrow(expr.callee, expr.line);
+        if (v && irIs<IrTypeFunction>(v->type)) {
+            IrType result = resolveCallableArguments(expr.callee, irCast<IrTypeFunction>(v->type), expr.args, expr.line);
+            closureChanges(v, expr.callee, expr.args, expr.line);
+            return result;
+        }
         // A function value whose concrete type was erased to `Any` (e.g. a loop
         // variable over `Array<(Int) -> Int>`, whose element type erases).
         // Trust it is callable; the result type is unknown.
@@ -788,7 +797,7 @@ IrType TypeResolver::resolveFunctionCall(ExprCall& expr) {
             checkValueMutable(arg, expr.line, "borrow mutably for parameter '" + name + "'");
         } else if (!func->sharedParams.contains(index)) {
             checkLend(arg, index, *func, expr.callee, expr.line);
-            if (!isLend(arg)) checkByValueTransfer(arg, argType, expr.line);
+            if (!isLend(arg)) checkArgumentTransfer(arg, argType, *func, index, expr.line);
         }
         if (std::optional<CallBorrow> borrow = callBorrow(arg, index, *func)) borrows.push_back(*borrow);
         if (!isGeneric && !isCompatible(paramType, adoptLiteralType(effectiveArgs[i], argType, paramType))) {
@@ -797,6 +806,7 @@ IrType TypeResolver::resolveFunctionCall(ExprCall& expr) {
         }
     }
     checkCallBorrowsApart(borrows, expr.callee, expr.line, borrowedBefore);
+    callChanges(borrows, expr.callee, expr.line);
     // A variadic parameter takes every argument past the others.
     std::vector<std::pair<int32_t, Expr>> passed;
     for (size_t i = 0; i < effectiveArgs.size(); i++) {

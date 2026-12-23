@@ -296,12 +296,32 @@ Each lets a program be silently wrong. This list must be empty to ship.
 - ⬜ **A closure given to generic code with a real, narrow or optional
   parameter is called wrongly** (found 2026-12-23): wrong values natively, a
   trap on WebAssembly.
-- ⬜ **An untaken pack or array beside `??` or `catch` is freed twice natively**
-  (found 2026-12-23): `fin r = absent ?? box`, `return absent ?? box` and
-  `fin r = made() catch empty` leave the value with two owners when it is the
-  one chosen. The checker asks for `take` there for a tuple only; asking for
-  packs and arrays too refuses a program that is accepted today
-  (`directoryListingsAreFullPathsAndSorted`).
+- ✅ *(2026-12-23)* **A place kept another's value: a loop variable of a list
+  nobody keeps, or an optional.** `var kept: Entity = ::invalid`, then
+  `for each in query.entities() then kept = each`, read freed memory natively:
+  a place started from a type's constant (`::invalid`) only named it, so did
+  what it was given later, and changing it changed the constant. It has a copy
+  of its own now. So has what holds a `T?` of a `Copy` pack, which nothing
+  copied (a field, a slot, an element, a result or a parameter shared it, and
+  it was freed twice), and what is given either side of an `if`, a `??` or a
+  `catch`, or what a call lends (`pair = (last(points), 1)` too). For a type that is not `Copy` the checker asks
+  for `take` or a clone in the same places: for an optional, for packs and
+  arrays beside `??` and `catch`, and for the elements of an array literal.
+  That refuses programs accepted before, which had two owners for one value
+  (`listDirectory(dir) catch empty`; `catch []` is the answer there).
+  `tests/runs/{kept-loop-values,optional-copies,optional-moves}`,
+  `codegen/ByValueTransferTest/anOptionalIsGivenAwayAsWhatItHoldsIs`.
+- ⬜ **An optional of a type that is not `Copy`, started as `null`, is never
+  destroyed** (found 2026-12-23): `var best: Mesh? = null` does not own what it
+  is given, so each value it held leaks natively. `var best: Mesh = ::none`
+  still names the constant, and changing it changes the constant.
+- ⬜ **A closure that assigns to a pack it captured with `.!` does not compile
+  natively** (found 2026-12-23): "Assignment target 'a' has no local or global
+  storage". The interpreter runs it.
+- ⬜ **Taking a row apart depends on how its type is written** (found
+  2026-12-23): in `let (id, box) = walk.next()`, where `box` is a `Copy` pack,
+  changing `box` changes the element if the result is a `Tuple<Id, Box!>`, and
+  a copy of it if it is an `(Id, Box!)`.
 - ⬜ **WebAssembly: `Cent? == Cent?`, `Cent? == null` and an `async func`
   returning `Int?` do not assemble** (found 2026-12-23).
 - ✅ *(2026-12-07)* **A `T` generic code lets go of is never destroyed**, for

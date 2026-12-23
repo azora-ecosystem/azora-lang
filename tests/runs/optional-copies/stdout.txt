@@ -1,0 +1,25 @@
+a field returned: 1
+a pack returned as an optional: 5
+the first of ??: 1
+the other of ??: 2
+a result read at once: 4
+a parameter returned: 1
+a parameter kept: 1
+a result kept: 2
+nothing kept: -9
+a binding: 3
+a binding of a binding: 1
+a chosen one: 1
+the field: 2
+the field after its copy changed: 2
+one moved: 3
+a new pack's field: 1
+an element: 1
+an empty element: -9
+a tuple's part: 1
+a list's element: 1
+a map's value: 4
+the map's value now: 5
+a copy of what was lent: 1
+changed where it is: 2
+lent, or another: 2

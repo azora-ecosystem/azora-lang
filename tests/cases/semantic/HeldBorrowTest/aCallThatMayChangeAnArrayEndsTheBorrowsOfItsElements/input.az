@@ -1,0 +1,32 @@
+import std.io
+pack Point { var x: Int }
+pack Shape { var points: Array<Point> }
+impl Shape {
+    func !.grow() { self.points.add(Point(9)) }
+    func !.both() {
+        let p = self.points[0].&
+        self.grow()
+        print(p.x)
+    }
+}
+func grow(xs: Array<Point>!) { xs.add(Point(9)) }
+func growAndCount(xs: Array<Point>!): Int {
+    xs.add(Point(9))
+    return xs.size
+}
+func see(p: Point&, count: Int) { print(p.x + count) }
+
+func given(xs: Array<Point>!) {
+    let p = xs[0].&
+    grow(xs)
+    print(p.x)
+}
+func calledOn(shape: Shape!) {
+    let p = shape.points[0].!
+    shape.grow()
+    p.x = 2
+}
+func givenBesideIt(xs: Array<Point>!) {
+    see(xs[0], growAndCount(xs))
+}
+func main() {}

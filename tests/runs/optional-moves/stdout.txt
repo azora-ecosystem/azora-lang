@@ -1,0 +1,9 @@
+taken from a loop: 3
+copied in a loop: 3
+taken into a field: 3
+named: 3, lent on: 3
+the first of ??: 3
+the other of ??: 2
+a catch that was not needed: 4
+a catch: 1
+taken into an array: 2, -1

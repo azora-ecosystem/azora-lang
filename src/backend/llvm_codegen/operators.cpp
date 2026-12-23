@@ -140,6 +140,15 @@ std::string LlvmCodegen::emitBinary(const IrExprBinary& expr) {
     if (equality && isNullLiteral(expr.left) != isNullLiteral(expr.right)) {
         const IrExpr& side = isNullLiteral(expr.right) ? expr.left : expr.right;
         IrType sideType = typeOf(side);
+        // A value made only to be looked for goes once its address was compared.
+        if (const IrExprCall* made = as<IrExprCall>(side); made && made->name == "__temporary") {
+            size_t mark = pendingTemporaries.size();
+            std::string value = emitExpr(side);
+            std::string answer = nextTmp();
+            emit("  " + answer + " = icmp " + (expr.op == IrBinaryOp::EQ ? "eq" : "ne") + " " + mapType(sideType) + " " + value + ", null");
+            releaseTemporaries(mark);
+            return answer;
+        }
         // A constant an optional was given is read at its own type, which has no null; only an address can be one.
         if (!mayBeNull(sideType) || irIs<IrTypeString>(sideType)) {
             std::string value = emitExpr(side);

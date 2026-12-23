@@ -1,0 +1,66 @@
+import std.io
+import std.traits
+pack Point derives Clone { var x: Int }
+pack Size derives (Copy, Clone) { var width: Int }
+pack Shape {
+    var points: Array<Point> = [Point(1), Point(2)]
+    var sizes: Array<Size> = [Size(3)]
+    var name: String = "shape"
+    var center: Point = .(4)
+}
+impl Shape {
+    func !.rename(name: String) { self.name = name }
+    func &.count(): Int = self.points.size
+}
+func move(p: Point!) { p.x += 10 }
+func grow(xs: Array<Size>!) { xs.add(Size(9)) }
+
+func main() {
+    var shape: Shape = .()
+
+    // Before the change, and borrowed again after it.
+    let p = shape.points[0].!
+    p.x = 5
+    shape.points.add(Point(3))
+    let q = shape.points[0].!
+    q.x++
+    println(shape.points[0].x)
+
+    // Another field, and another element by a number.
+    let first = shape.points[0].&
+    grow(shape.sizes)
+    shape.name = "other"
+    shape.points[1] = Point(7)
+    println("${first.x} ${shape.sizes.size} ${shape.name}")
+
+    // A call given the element itself changes what it holds, not where it is.
+    let second = shape.points[1].!
+    move(second)
+    second.x++
+    println(second.x)
+
+    // A field that is no element stays where it is through a call.
+    let center = shape.center.&
+    shape.rename("third")
+    println("${center.x} ${shape.count()}")
+
+    // A `Copy` value and a clone are values of their own.
+    let size = shape.sizes[0]
+    let copy = shape.points[0].clone()
+    shape.sizes.clear()
+    shape.points.clear()
+    println("${size.width} ${copy.x}")
+
+    // A number is read when it is borrowed.
+    var numbers = [1, 2]
+    let number = numbers[0].&
+    numbers.add(3)
+    println(number)
+
+    // One name, borrowed anew each turn.
+    for i: Int in 0..<2 {
+        shape.points.add(Point(i))
+        let last = shape.points[i].&
+        println(last.x)
+    }
+}

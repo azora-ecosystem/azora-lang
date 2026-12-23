@@ -8,8 +8,7 @@ func main() {
     writeText(dir.join("a.txt"), "a") catch { }
     createDirectory(dir.join("sub")) catch { }
 
-    fin empty: Array<Path> = .() * 0
-    fin entries: Array<Path> = listDirectory(dir) catch empty
+    fin entries: Array<Path> = listDirectory(dir) catch []
     println(entries.size)
     var names = ""
     for i in 0..<entries.size {

@@ -331,8 +331,10 @@ bool IrGenerator::ownsBinding(const TypeAnnotation& annotation, const Expr& sour
     if (loweredCall && loweredCall->name == "__deref") return false;
     // `inject T` answers the program's one instance; a binding only names it.
     if (loweredCall && loweredCall->name == "__inject") return false;
-    // A conditional owns its value only when every branch does.
-    if (const IrExprIfExpr* e = as<IrExprIfExpr>(lowered); e && (leavesPlace(e->thenExpr) || leavesPlace(e->elseExpr))) return false;
+    // `if c then held else made()` and `held ?? made()` own their value only
+    // when each side does, or when what a place holds is copied for them.
+    bool chosen = is<IrExprIfExpr>(lowered) || (loweredCall && loweredCall->name == Intrinsics::NULL_COALESCE);
+    if (chosen && leavesPlace(lowered) && !copiedByValue(typeOf(lowered))) return false;
     if (borrowsResult(lowered)) return false;
     if (const IrExprMethodCall* m = as<IrExprMethodCall>(lowered)) {
         if (const IrTypeNamed* n = irAs<IrTypeNamed>(typeOf(m->target))) {
@@ -443,7 +445,11 @@ bool IrGenerator::leavesPlace(const IrExpr& expr) {
         case IrExprKind::TupleAccess:
             return true;
         case IrExprKind::IfExpr: return leavesPlace(cast<IrExprIfExpr>(expr).thenExpr) || leavesPlace(cast<IrExprIfExpr>(expr).elseExpr);
-        case IrExprKind::Call: return cast<IrExprCall>(expr).name == "__deref" || borrowsResult(expr);
+        case IrExprKind::Call: {
+            const IrExprCall& c = cast<IrExprCall>(expr);
+            if (c.name == Intrinsics::NULL_COALESCE) return leavesPlace(c.args[0]) || leavesPlace(c.args[1]);
+            return c.name == "__deref" || borrowsResult(expr);
+        }
         default: return false;
     }
 }
@@ -455,7 +461,9 @@ IrExpr IrGenerator::withBindingCopy(const TypeAnnotation& annotation, const Expr
     // lends; only a binding of its own value copies it.
     const TypeRefReference* lent = annotation.isExplicit() ? nullptr : lentResult(lowered);
     if (!lent && !annotation.isExplicit()) lent = lendsResult(source);
-    if (lent && (lent->kind == RefKind::MUTABLE ? holdsMutable : holdsShared)) return lowered;
+    // One that may be missing (`T!?`) is looked at through a `fin` too.
+    bool exclusive = lent && lent->kind == RefKind::MUTABLE && !irIs<IrTypeNullable>(typeOf(lowered));
+    if (lent && (exclusive ? holdsMutable : holdsShared)) return lowered;
     if (const ExprIsolated* iso = as<ExprIsolated>(source); iso && isBorrow(iso->op)) return lowered;
     return withImplicitCopy(source, lowered);
 }
@@ -472,11 +480,17 @@ bool IrGenerator::borrowsResult(const IrExpr& expr) {
     }
 }
 
-/** The borrow a call to a function declared to return `T&` or `T!` lends, or null. */
+/** The borrow in a declared result: `T&`, or the one an optional `T&?` holds; null where it is a value. */
+const TypeRefReference* IrGenerator::lentRef(const TypeRef& ref) {
+    if (const TypeRefNullable* optional = as<TypeRefNullable>(ref)) return as<TypeRefReference>(optional->inner);
+    return as<TypeRefReference>(ref);
+}
+
+/** The borrow a call to a function declared to return `T&`, `T!` or an optional one lends, or null. */
 const TypeRefReference* IrGenerator::lentResult(const IrExpr& expr) {
     const IrExprCall* lowered = as<IrExprCall>(expr);
     const FunctionSymbol* f = lowered ? table.lookupFunction(lowered->name) : nullptr;
-    return f ? as<TypeRefReference>(f->returnTypeRef) : nullptr;
+    return f ? lentRef(f->returnTypeRef) : nullptr;
 }
 
 /**
@@ -487,9 +501,9 @@ const TypeRefReference* IrGenerator::lentResult(const IrExpr& expr) {
 const TypeRefReference* IrGenerator::lendsResult(const Expr& source) {
     if (const ExprCall* call = as<ExprCall>(source)) {
         const FunctionSymbol* f = table.lookupFunction(call->callee);
-        return f ? as<TypeRefReference>(f->returnTypeRef) : nullptr;
+        return f ? lentRef(f->returnTypeRef) : nullptr;
     }
-    if (const ExprMethodCall* call = as<ExprMethodCall>(source)) return as<TypeRefReference>(memberRefOf(call->target, call->name));
+    if (const ExprMethodCall* call = as<ExprMethodCall>(source)) return lentRef(memberRefOf(call->target, call->name));
     return nullptr;
 }
 
@@ -518,8 +532,10 @@ IrExpr IrGenerator::withImplicitCopy(const Expr& source, const IrExpr& lowered) 
         return make(arena, std::move(c));
     }
     // A place is someone else's value, and so is what a call lends (`view()`
-    // of `func view(): Box&`): a new owner gets a copy of either.
-    bool place = is<ExprIdentifier>(source) || is<ExprMember>(source) || is<ExprIndex>(source) || is<ExprDeref>(source) || is<ExprTupleAccess>(source);
+    // of `func view(): Box&`): a new owner gets a copy of either. `::none` is
+    // the place `Entity::none` is.
+    bool place = is<ExprIdentifier>(source) || is<ExprMember>(source) || is<ExprIndex>(source) || is<ExprDeref>(source) ||
+                 is<ExprTupleAccess>(source) || (is<ExprInferredMember>(source) && is<IrExprVar>(lowered));
     if (!place && !lentResult(lowered) && !lendsResult(source)) return lowered;
     // `Shape.Dot` reads as a member, and builds the value; a part a pattern moved out is already its own.
     if (is<IrExprStructCtor>(lowered) || (is<IrExprCall>(lowered) && cast<IrExprCall>(lowered).name == "__take")) return lowered;

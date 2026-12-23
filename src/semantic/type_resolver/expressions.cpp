@@ -45,6 +45,7 @@ bool isIntegerOrChar(const IrType& type) { return IrTypes::isInteger(type) || ir
 
 IrType TypeResolver::resolveExpr(const Expr& expr) {
     IrType type = resolveExprInner(expr);
+    if (type && (is<ExprIndex>(expr) || lenders.contains(nodeId(expr)))) lentTypes[nodeId(expr)] = type;
     if (table.semanticFacts.enabled) {
         OrderedMap<std::string, std::shared_ptr<VariableSymbol>> visible = table.visibleVariables();
         // A call evaluated at compile time is still the call that was written.
@@ -379,6 +380,7 @@ IrType TypeResolver::resolveExprInner(const Expr& expr) {
 
 IrType TypeResolver::resolveIdentifier(const ExprIdentifier& expr) {
     checkNotMoved(expr.name, expr.line);
+    checkHeldBorrow(expr.name, expr.line);
     checkNotMutablyBorrowed(expr.name, expr.line);
     checkBorrowAcrossSuspension(expr.name, expr.line);
     checkCapture(expr.name, expr.line);

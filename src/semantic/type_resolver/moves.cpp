@@ -27,8 +27,8 @@ TypeResolver::Branch TypeResolver::inBranch(const std::function<void()>& body, s
     OrderedMap<std::string, int32_t> before = movedBindings;
     OrderedSet<std::string> emptiedBefore = emptiedArrays;
     bool endsBefore = std::exchange(pathEnds, false);
-    body();
     Branch branch;
+    branch.ended = endedIn(body);
     branch.ends = std::exchange(pathEnds, endsBefore);
     for (const auto& [name, line] : movedBindings) {
         const int32_t* scope = movedScopes.get(name);
@@ -46,6 +46,7 @@ void TypeResolver::goOnFrom(const std::vector<Branch>& branches, bool all) {
     for (const Branch& branch : branches) {
         if (branch.ends) continue;
         for (const auto& [name, line] : branch.moved) addEarlier(movedBindings, name, line);
+        endBorrows(branch.ended, held.ended);
     }
     if (all && std::all_of(branches.begin(), branches.end(), [](const Branch& b) { return b.ends; })) pathEnds = true;
 }
@@ -56,22 +57,32 @@ void TypeResolver::jumps(bool leaves, const std::optional<std::string>& label) {
         OpenLoop& loop = openLoops[i];
         if (label && loop.label != label) continue;
         for (const auto& [name, line] : movedBindings) addEarlier(leaves ? loop.left : loop.again, name, line);
+        endBorrows(held.ended, leaves ? loop.endedLeft : loop.endedAgain);
         return;
     }
 }
 
-OrderedMap<std::string, int32_t> TypeResolver::inLoop(const std::optional<std::string>& label, const std::function<void()>& body) {
+OrderedMap<std::string, int32_t> TypeResolver::inLoop(const std::optional<std::string>& label, const std::function<void()>& body,
+                                                      const Expr& condition /*= Expr{}*/) {
     int32_t outer = table.scopeDepth() - 1;
     size_t lambda = openLambdas.size();
     if (lambda > 0) {
         openLambdas.back().loops++;
         if (label) openLambdas.back().labels.push_back(*label);
     }
-    openLoops.push_back({label, {}, {}});
+    openLoops.push_back({label, {}, {}, {}, {}});
+    held.uses.emplace_back();
+    noteHeldUses(condition);
     // The scope of the loop's own variable is part of the body: what is moved of it is asked for by name.
     Branch turn = inBranch(body, outer + 1);
     OpenLoop loop = std::move(openLoops.back());
     openLoops.pop_back();
+    HeldUses uses = std::move(held.uses.back());
+    held.uses.pop_back();
+    if (!turn.ends) endBorrows(turn.ended, loop.endedAgain);
+    checkNextTurn(loop.endedAgain, uses, outer);
+    endBorrows(loop.endedAgain, held.ended);
+    endBorrows(loop.endedLeft, held.ended);
     if (lambda > 0) {
         openLambdas[lambda - 1].loops--;
         if (label) openLambdas[lambda - 1].labels.pop_back();

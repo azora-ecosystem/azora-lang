@@ -1,0 +1,44 @@
+import std.io
+pack Point { var x: Int }
+enum Kind { Small, Large }
+
+func inOneBranch(xs: Array<Point>!, more: Bool) {
+    let p = xs[0].&
+    if more { xs.add(Point(2)) }
+    print(p.x)
+}
+func inTheOther(xs: Array<Point>!, more: Bool) {
+    let p = xs[0].&
+    if more { print(p.x) } else { xs.clear() }
+    print(p.x)
+}
+func inAWhen(xs: Array<Point>!, kind: Kind) {
+    let p = xs[0].&
+    when kind {
+        .Small -> print(p.x)
+        .Large -> { xs.add(Point(2)) }
+    }
+    print(p.x)
+}
+func inADefer(xs: Array<Point>!) {
+    let p = xs[0].&
+    defer { print(p.x) }
+    xs.add(Point(2))
+}
+func aWayThatLeaves(xs: Array<Point>!, more: Bool) {
+    let p = xs[0].&
+    if more {
+        xs.add(Point(2))
+        return
+    }
+    print(p.x)
+}
+func borrowedAgain(xs: Array<Point>!, more: Bool) {
+    var p = xs[0].&
+    if more {
+        xs.add(Point(2))
+        p = xs[0].&
+    }
+    print(p.x)
+}
+func main() {}

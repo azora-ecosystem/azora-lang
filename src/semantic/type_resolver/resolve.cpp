@@ -361,6 +361,7 @@ std::vector<std::string> TypeResolver::resolve(const Program& source) {
         testContext = true;
         for (const Stmt& stmt : test->body) resolveStmt(stmt, IrTypes::unit());
         activeBorrows.clear();
+        held = {};
         testContext = savedTestContext;
         table.popScope();
         table.stability.leave(std::move(stabilityOwner));
@@ -557,6 +558,7 @@ void TypeResolver::resolveMethod(const TopLevelImpl& item, const FuncDecl& metho
     OrderedMap<std::string, int32_t> savedMethodMoves = movedBindings;
     movedBindings.clear();
     OrderedMap<const VariableSymbol*, ActiveBorrow> savedBorrows = std::exchange(activeBorrows, {});
+    HeldState savedHeld = std::exchange(held, {});
     OrderedSet<std::string> savedMethodTypeParams = currentFuncTypeParams;
     std::vector<std::string> ownerParams;
     if (const StructType* s = table.lookupStruct(item.typeName)) ownerParams = s->typeParams;
@@ -597,6 +599,7 @@ void TypeResolver::resolveMethod(const TopLevelImpl& item, const FuncDecl& metho
     checkBorrowedArraysWhole();
     movedBindings = savedMethodMoves;
     activeBorrows = std::move(savedBorrows);
+    held = std::move(savedHeld);
     borrowedNames = savedBorrowed;
     sharedBorrowedNames = savedShared;
     lentNames = savedLent;
@@ -761,6 +764,7 @@ void TypeResolver::resolveFunction(const FuncDecl& func) {
     OrderedMap<std::string, int32_t> savedMoves = movedBindings;
     movedBindings.clear();
     OrderedMap<const VariableSymbol*, ActiveBorrow> savedBorrows = std::exchange(activeBorrows, {});
+    HeldState savedHeld = std::exchange(held, {});
     undeclaredReturnOf = undeclaredReturnName(func);
     checkBorrowOrigins(func, std::nullopt);
     declaredOrigins = returnedBorrowOrigins(func.returnType.ref);
@@ -787,6 +791,7 @@ void TypeResolver::resolveFunction(const FuncDecl& func) {
     undeclaredReturnOf = savedUndeclaredReturn;
     movedBindings = savedMoves;
     activeBorrows = std::move(savedBorrows);
+    held = std::move(savedHeld);
     currentReceiverType = savedReceiver;
     currentFuncTypeParams = savedFuncTypeParams;
     checkedFunction = std::move(savedFunction);
@@ -1139,6 +1144,7 @@ std::optional<CaptureMode> TypeResolver::checkCapture(const std::string& name, i
 
 void TypeResolver::defineCapture(const Capture& capture, const VariableSymbol& outer) {
     table.defineVariable(capturedSymbol(capture, outer));
+    if (!captureOwnsItsValue(capture, outer)) held.capturedFrom[table.lookupVariable(capture.name)] = &outer;
     // `[x.&]`, `[x.!]` and `[take x]` of a borrow reach the same owner's value
     // through the closure's own binding, which owns it no more than `x` does.
     const ActiveBorrow* held = activeBorrows.get(&outer);

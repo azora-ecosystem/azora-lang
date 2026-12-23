@@ -1,0 +1,52 @@
+import std.io
+pack Point { var x: Int }
+pack Color { var red: Int }
+pack Bag<T> {
+    var items: Array<T> = []
+    var opened: Int = 0
+}
+impl Bag<T> {
+    func !.put(item: T) { self.items.add(take item) }
+    func &.at(i: Int): T& = self.items[i]
+    func &.find(i: Int): T&? = if i < self.items.size then self.items[i] else null
+    func !.putAndSee(item: T) {
+        let first = self.at(0)
+        self.put(take item)
+        see(first)
+    }
+}
+func<T> see(value: T&) {}
+pack Two {
+    var points: Bag<Point> = .()
+    var colors: Bag<Color> = .()
+}
+impl Two {
+    func !.open() { self.points.opened++ }
+}
+
+func lent(bag: Bag<Point>!) {
+    let p = bag.at(0)
+    bag.put(Point(2))
+    print(p.x)
+}
+func lentOrNone(bag: Bag<Point>!) {
+    let p = bag.find(0)
+    bag.put(Point(2))
+    if p != null then print(p.x)
+}
+func inPlaceOfNull(bag: Bag<Point>!) {
+    let p = bag.find(0) ?? Point(9)
+    bag.put(Point(2))
+    print(p.x)
+}
+func fromAHolder(two: Two!) {
+    let p = two.points.at(0)
+    two.open()
+    print(p.x)
+}
+func fromAnotherField(two: Two!) {
+    let p = two.points.at(0)
+    two.colors.put(Color(2))
+    print(p.x)
+}
+func main() {}

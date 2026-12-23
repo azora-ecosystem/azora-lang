@@ -1,0 +1,131 @@
+import std.io
+import std.traits::{Copy, Clone}
+import std.container.array
+import std.container.list
+import std.container.map
+
+// An optional of a `Copy` pack is copied as the pack is: a result, a parameter,
+// a binding, a field, a slot, an element, a tuple's part and a map's value each
+// have their own, so none sees another change and each is destroyed once. A
+// `T&?` lends what an optional holds and copies nothing.
+
+pack Point derives (Copy, Clone) { var x: Int = 0 }
+pack Case {
+    var maybe: Point? = null
+    var at: Point = .(5)
+}
+impl Case {
+    func &.asked(): Point? = self.maybe
+    func &.known(): Point? { return self.at }
+    func &.or(other: Point): Point = self.maybe ?? other
+    func !.keep(point: Point?) { self.maybe = point }
+    func &.shown(): Point&? = self.maybe
+    func !.changed(): Point!? = self.maybe
+}
+
+func same(point: Point?): Point? { return point }
+func built(x: Int): Point? {
+    if x < 0 then return null
+    return Point(x)
+}
+func xOf(point: Point?): Int {
+    if point == null then return -9
+    return point.require().x
+}
+func show(name: String, x: Int) {
+    for i: Int in 0..<9 {
+        fin more = [Point(70), Point(71), Point(72)]
+        if more.size != 3 then println("impossible")
+    }
+    println("${name}: ${x}")
+}
+
+func results() {
+    var case: Case = .(Point(1))
+    fin asked = case.asked()
+    fin known = case.known()
+    fin first = case.or(Point(9))
+    case.maybe = null
+    case.at = .(6)
+    show("a field returned", xOf(asked))
+    show("a pack returned as an optional", xOf(known))
+    show("the first of ??", first.x)
+    var other: Point = .(2)
+    fin second = case.or(other)
+    other.x = 9
+    show("the other of ??", second.x)
+    if built(3) == null then println("impossible")
+    show("a result read at once", xOf(built(4)))
+}
+
+func parameters() {
+    var case: Case = .()
+    var point: Point? = Point(1)
+    fin back = same(point)
+    case.keep(point)
+    point = null
+    show("a parameter returned", xOf(back))
+    show("a parameter kept", xOf(case.maybe))
+    case.keep(built(2))
+    show("a result kept", xOf(case.maybe))
+    case.keep(null)
+    show("nothing kept", xOf(case.maybe))
+}
+
+func bindings() {
+    var case: Case = .(Point(1))
+    var point = case.maybe
+    var again: Point? = point
+    fin chosen = if case.at.x == 5 then case.maybe else null
+    case.maybe = Point(2)
+    point = Point(3)
+    show("a binding", xOf(point))
+    show("a binding of a binding", xOf(again))
+    show("a chosen one", xOf(chosen))
+    show("the field", xOf(case.maybe))
+    let own = case.maybe
+    if own != null then own.x = 8
+    show("the field after its copy changed", xOf(case.maybe))
+    again = take point
+    show("one moved", xOf(again))
+}
+
+func held() {
+    var case: Case = .(Point(1))
+    fin copy: Case = .(case.maybe)
+    fin elements: Array<Point?> = [case.maybe, null]
+    fin pair: (Point?, Int) = (case.maybe, 1)
+    var list: ArrayList<Point?> = .()
+    list.add(case.maybe)
+    var map: HashMap<Int, Point> = .()
+    map.put(1, Point(4))
+    var found: Point? = null
+    if map.size == 1 then found = map.get(1)
+    map.put(1, Point(5))
+    case.maybe = null
+    show("a new pack's field", xOf(copy.maybe))
+    show("an element", xOf(elements[0]))
+    show("an empty element", xOf(elements[1]))
+    show("a tuple's part", xOf(pair.0))
+    show("a list's element", xOf(list.get(0)))
+    show("a map's value", xOf(found))
+    show("the map's value now", xOf(map.get(1)))
+}
+
+func lent() {
+    var case: Case = .(Point(1))
+    fin copy: Point? = case.shown()
+    let changed = case.changed()
+    if changed != null then changed.x = 2
+    show("a copy of what was lent", xOf(copy))
+    show("changed where it is", xOf(case.maybe))
+    show("lent, or another", (case.shown() ?? Point(9)).x)
+}
+
+func main() {
+    results()
+    parameters()
+    bindings()
+    held()
+    lent()
+}

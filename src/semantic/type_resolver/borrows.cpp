@@ -52,12 +52,15 @@ std::optional<TypeResolver::CallBorrow> TypeResolver::callBorrow(const Expr& arg
     if (!receiver) parameter = index >= 0 && (size_t)index < func.paramNames.size() ? func.paramNames[(size_t)index] : str(index + 1);
     bool exclusiveParameter = func.exclusiveParams.contains(index);
     if (const ExprIsolated* isolated = as<ExprIsolated>(arg)) {
-        if (isolated->op == OwnershipOp::TAKE || isolated->op == OwnershipOp::LEND) return CallBorrow{arg, parameter, false, isolated->op};
+        if (isolated->op == OwnershipOp::TAKE || isolated->op == OwnershipOp::LEND) {
+            return CallBorrow{arg, parameter, false, isolated->op, held.changes.size()};
+        }
         if (!isBorrow(isolated->op)) return std::nullopt;
-        return CallBorrow{arg, parameter, isolated->op == OwnershipOp::BORROW || exclusiveParameter || lendsMutably(isolated->value)};
+        bool exclusive = isolated->op == OwnershipOp::BORROW || exclusiveParameter || lendsMutably(isolated->value);
+        return CallBorrow{arg, parameter, exclusive, std::nullopt, held.changes.size()};
     }
-    if (exclusiveParameter) return CallBorrow{arg, parameter, true};
-    if (func.sharedParams.contains(index)) return CallBorrow{arg, parameter, lendsMutably(arg)};
+    if (exclusiveParameter) return CallBorrow{arg, parameter, true, std::nullopt, held.changes.size()};
+    if (func.sharedParams.contains(index)) return CallBorrow{arg, parameter, lendsMutably(arg), std::nullopt, held.changes.size()};
     return std::nullopt;
 }
 
@@ -70,7 +73,7 @@ bool TypeResolver::lendsMutably(const Expr& value) {
 }
 
 void TypeResolver::rememberLenders(const void* call, const FunctionSymbol& func, const std::vector<std::pair<int32_t, Expr>>& passed) {
-    const TypeRefReference* lent = as<TypeRefReference>(func.returnTypeRef);
+    const TypeRefReference* lent = lentOrNone(func.returnTypeRef);
     if (!lent) return;
     // `T&|a|`, `T&|...rest|` and `T&|self.0|` name the parameter the borrow
     // comes from; with no fence it may come from any borrowed one.
@@ -168,6 +171,7 @@ void TypeResolver::checkCallBorrowsApart(const std::vector<CallBorrow>& borrows,
     // mutable one must reach nothing another argument reaches - the callee
     // could change what the other one reads, or both could write it - and one
     // the callee is given must reach nothing another one borrows or is given.
+    size_t told = errors.size();
     std::vector<std::vector<std::vector<std::string>>> places;
     std::vector<bool> lent;
     for (const CallBorrow& borrow : borrows) {
@@ -222,6 +226,7 @@ void TypeResolver::checkCallBorrowsApart(const std::vector<CallBorrow>& borrows,
         }
     }
     checkImplicitBorrowsFree(borrows, places, callee, line, before);
+    if (errors.size() == told) checkArgumentsStillThere(borrows, line);
 }
 
 void TypeResolver::checkImplicitBorrowsFree(const std::vector<CallBorrow>& borrows, const std::vector<std::vector<std::vector<std::string>>>& places,
@@ -581,13 +586,20 @@ IrType TypeResolver::storedPlaceType(const Expr& value) {
             const StructType* structType = named ? table.lookupStruct(named->name) : nullptr;
             if (!structType) return IrType{};
             for (const StructField& field : structType->fields) {
-                if (field.name == member.name) return field.type;
+                if (field.name == member.name) return fieldTypeIn(*structType, *named, field);
             }
             return IrType{};
         }
         case ExprKind::Index: {
             const IrTypeArray* array = irAs<IrTypeArray>(storedPlaceType(cast<ExprIndex>(value).target));
-            return array ? array->element : IrType{};
+            if (array) return array->element;
+            [[fallthrough]];
+        }
+        // A place inside what the call was given.
+        case ExprKind::Call:
+        case ExprKind::MethodCall: {
+            auto found = lentTypes.find(nodeId(value));
+            return found == lentTypes.end() ? IrType{} : found->second;
         }
         case ExprKind::Grouping: return storedPlaceType(cast<ExprGrouping>(value).expr);
         default: return IrType{};
@@ -632,6 +644,9 @@ bool TypeResolver::rootIsBorrowed(const std::string& spelling) {
     std::string root = substringBefore(substringBefore(spelling, "."), "[");
     const VariableSymbol* variable = table.lookupVariable(root);
     if (!variable) return false;
+    // `p: T&?` holds a borrow or nothing.
+    const TypeRefNullable* optional = as<TypeRefNullable>(variable->declaredRef);
+    if (optional && is<TypeRefReference>(optional->inner)) return true;
     return borrowedNames.contains(root) || variable->sharedBorrow;
 }
 

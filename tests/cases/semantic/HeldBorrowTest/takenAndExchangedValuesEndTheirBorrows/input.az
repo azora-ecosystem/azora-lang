@@ -1,0 +1,17 @@
+import std.io
+pack Point { var x: Int }
+pack Shape { var points: Array<Point> }
+func use(points: Array<Point>) { print(points.size) }
+
+func aTakenField(shape: Shape!) {
+    let p = shape.points[0].&
+    use(take shape.points)
+    shape.points = []
+    print(p.x)
+}
+func anExchange(xs: Array<Point>!, ys: Array<Point>!) {
+    let p = xs[0].&
+    xs[0] <> ys[0]
+    print(p.x)
+}
+func main() {}

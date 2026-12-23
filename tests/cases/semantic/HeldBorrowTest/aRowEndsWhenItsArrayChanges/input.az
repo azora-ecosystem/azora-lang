@@ -1,0 +1,27 @@
+import std.io
+pack Point { var x: Int }
+pack Shape { var points: Array<Point> }
+impl Shape {
+    func !.grow() { self.points.add(Point(9)) }
+}
+func grow(xs: Array<Point>!) { xs.add(Point(9)) }
+
+func afterACall(shape: Shape!) {
+    for p in shape.points {
+        shape.grow()
+        print(p.x)
+    }
+}
+func afterAReplacement(xs: Array<Point>!) {
+    for p in xs {
+        xs[0] = Point(1)
+        print(p.x)
+    }
+}
+func beforeIt(shape: Shape!) {
+    for i: Int in 0..<shape.points.size {
+        print(shape.points[i].x)
+        shape.grow()
+    }
+}
+func main() {}

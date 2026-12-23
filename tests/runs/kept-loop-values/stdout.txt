@@ -1,0 +1,27 @@
+a loop value: 5
+of a list: 5
+in a place that owned another: 5
+a field of it: 5
+a part of a pair: 5
+what a call lends: 5
+what a call lends, in a pair: 5
+an if: 5
+a when: 5
+the other of ??: 5
+the first of ??: 5
+a catch: 5
+a loop's value: 5
+in an optional: 5
+an optional in an optional: 5
+an if in an optional: 5
+set back: -9
+a field: 5
+a field left at the constant: -1
+an optional field: 5
+an optional field from an optional: 5
+a slot: 5
+an optional slot: 5
+a variable that started as the constant: 7
+a field that started as it: 8
+an element that started as it: 9
+the constant: -1

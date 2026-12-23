@@ -1084,10 +1084,11 @@ IrProgram IrGenerator::generate(const Program& program) {
 
 /**
  * Whether a by-value use of a [type] makes a copy of it, which its new owner
- * frees: a `Copy` pack or variant enum, and a tuple of such and plain data.
+ * frees: a `Copy` pack or variant enum, a tuple of such and plain data, and
+ * any of these that may be missing.
  */
 bool IrGenerator::copiedByValue(const IrType& type) {
-    if (const IrTypeNullable* optional = irAs<IrTypeNullable>(type)) return irIs<IrTypeTuple>(optional->inner) && copiedByValue(optional->inner);
+    if (const IrTypeNullable* optional = irAs<IrTypeNullable>(type)) return copiedByValue(optional->inner);
     if (const IrTypeTuple* tuple = irAs<IrTypeTuple>(type)) {
         return table.conformsTo("Int", "Copy") &&
                std::all_of(tuple->elements.begin(), tuple->elements.end(), [&](const IrType& part) { return copiedPart(part); });

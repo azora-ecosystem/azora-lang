@@ -254,7 +254,13 @@ IrType TypeResolver::resolveLambda(const ExprLambda& expr) {
     openLambdas.push_back(OpenLambda{expr.site, expectedFunction && expectedFunction->isInline, 0, {}});
     // What the lambda returns from is itself, and the loops around it are not its own.
     bool endsBefore = std::exchange(pathEnds, false);
-    unnarrowed([&] { resolveBody(resolvedBody, IrTypes::unit()); });
+    // It may run any number of times, as the body of a loop does.
+    held.uses.emplace_back();
+    EndedBorrows ended = endedIn([&] { unnarrowed([&] { resolveBody(resolvedBody, IrTypes::unit()); }); });
+    HeldUses uses = std::move(held.uses.back());
+    held.uses.pop_back();
+    checkNextTurn(ended, uses, captureFloor);
+    endBorrows(ended, held.ended);
     pathEnds = endsBefore;
     openLambdas.pop_back();
     reactiveContext = savedReactive;

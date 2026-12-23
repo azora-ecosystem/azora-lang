@@ -426,6 +426,7 @@ struct IrGenerator {
     IrExpr withBindingCopy(const TypeAnnotation& annotation, const Expr& source, const IrExpr& lowered, bool holdsShared = false,
                            bool holdsMutable = false);
     bool borrowsResult(const IrExpr& expr);
+    static const TypeRefReference* lentRef(const TypeRef& ref);
     /** Whether [expr] is a call whose declared result is a shared borrow (`T&`): a value someone else owns, to read. */
     const TypeRefReference* lentResult(const IrExpr& expr);
     /** The borrow [source] lends when it is a call declared to (`view()`, `list.get(i)`), or null. */

@@ -389,6 +389,8 @@ void TypeResolver::resolveExchange(const StmtExchange& stmt) {
             errors.push_back("line " + str(stmt.line) + ": exchange locations partially overlap an owner and its projection");
         }
     }
+    if (left) placeChanged(ChangeKind::REPLACED, stmt.left, left, "exchanges '" + borrowSpelling(stmt.left) + "'", stmt.line);
+    if (right) placeChanged(ChangeKind::REPLACED, stmt.right, right, "exchanges '" + borrowSpelling(stmt.right) + "'", stmt.line);
 }
 
 std::string TypeResolver::loopVariableWrite(const std::string& name, int32_t line) {

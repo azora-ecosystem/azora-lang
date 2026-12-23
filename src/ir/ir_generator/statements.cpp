@@ -41,7 +41,9 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
             if (IrExprEnumLiteral* e = as<IrExprEnumLiteral>(init)) knownEnumValues.set(mangled, e);
             else knownEnumValues.remove(mangled);
             if (!s.lazy) stampDrops(mangled, type, s.initializer);
-            return make(arena, IrStmtVarDecl{mangled, type, init, std::nullopt, s.valueMutable, s.lazy, ownsBinding(s.type, s.initializer, init)});
+            // `var best: Entity? = null` owns what it is given later, a copy where the type is `Copy`.
+            bool owns = is<ExprNullLiteral>(s.initializer) ? copiedByValue(type) : ownsBinding(s.type, s.initializer, init);
+            return make(arena, IrStmtVarDecl{mangled, type, init, std::nullopt, s.valueMutable, s.lazy, owns});
         }
         case StmtKind::FinDecl: {
             const StmtFinDecl& s = cast<StmtFinDecl>(stmt);
@@ -187,7 +189,7 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
             IrExpr lowered = numberLiteralAs(s.value, currentReturnRef);
             if (!lowered) lowered = expecting(currentReturnRef, [&] { return coerceToFloat(lowerExpr(s.value), currentReturnType()); });
             // A returned value belongs to the caller: a place the function does not own is handed over as a copy.
-            if (returnsUnownedPlace(s.value) && !is<TypeRefReference>(currentReturnRef)) lowered = withImplicitCopy(s.value, lowered);
+            if (returnsUnownedPlace(s.value) && !borrowedRef(currentReturnRef)) lowered = withImplicitCopy(s.value, lowered);
             return make(arena, IrStmtReturn{lowered});
         }
         case StmtKind::ExprStmt: return make(arena, IrStmtExprStmt{lowerExpr(cast<StmtExprStmt>(stmt).expr)});

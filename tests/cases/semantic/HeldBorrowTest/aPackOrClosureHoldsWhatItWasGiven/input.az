@@ -1,0 +1,38 @@
+import std.io
+pack Point { var x: Int }
+pack View {
+    var point: Point&
+    var name: String
+}
+pack Counter { var total: Int! }
+
+func inAPack(xs: Array<Point>!) {
+    let view = View(xs[0], "first")
+    xs.add(Point(2))
+    print(view.point.x)
+}
+func inAClosure(xs: Array<Point>!) {
+    let p = xs[0].&
+    let show = [p.&] { print(p.x) }
+    xs.add(Point(2))
+    show()
+}
+func whatAClosureChanges() {
+    var xs = [Point(1)]
+    let more = [xs.!] { xs.add(Point(2)) }
+    let p = xs[0].&
+    more()
+    print(p.x)
+}
+func givenToAClosure(xs: Array<Point>!, more: (Array<Point>) -> Unit) {
+    let p = xs[0].&
+    more(xs.!)
+    print(p.x)
+}
+func theNameStays(xs: Array<Point>!) {
+    let view = View(xs[0], "first")
+    let name = view.name
+    xs.add(Point(2))
+    print(name)
+}
+func main() {}

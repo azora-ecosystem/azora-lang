@@ -268,7 +268,10 @@ struct Copier {
         }
         IrExpr typed = cast_(value, spoken(type));
         if (const IrTypeNullable* nullable = irAs<IrTypeNullable>(type)) {
-            body.push_back(answer(cast_(copy(cast_(typed, spoken(nullable->inner)), nullable->inner, cloning), typeOf(typed)), stored));
+            IrExpr present = cast_(typed, spoken(nullable->inner));
+            bool plain = irIs<IrTypeNamed>(nullable->inner) && owns(nullable->inner) && !needs(nullable->inner, cloning);
+            IrExpr made = plain ? call("__isolated", {present}, typeOf(present)) : copy(present, nullable->inner, cloning);
+            body.push_back(answer(cast_(made, typeOf(typed)), stored));
             return;
         }
         if (!needs(type, cloning)) {
@@ -426,7 +429,9 @@ struct Copier {
             if (c->name != "__isolated" || c->args.size() != 1) return {};
             IrType type = typeOf(c->args[0]);
             bool cloning = !copied(type);
-            if (!needs(type, cloning)) return {};
+            // Nor do the backends copy a pack that may be missing.
+            const IrTypeNullable* optional = irAs<IrTypeNullable>(type);
+            if (!needs(type, cloning) && !(optional && irIs<IrTypeNamed>(optional->inner) && owns(type))) return {};
             return copy(all.expr(c->args[0]), type, cloning);
         }
         if (const IrExprLambda* l = as<IrExprLambda>(expr)) {

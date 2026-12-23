@@ -142,9 +142,21 @@ IrExpr IrGenerator::lowerExprInner(const Expr& expr) {
             const ExprTupleLit& e = cast<ExprTupleLit>(expr);
             const IrTypeTuple* expected = e.contextualType ? irAs<IrTypeTuple>(resolveType(e.contextualType)) : nullptr;
             if (expected && expected->elements.size() != e.elements.size()) expected = nullptr;
+            TypeRef declared = stripRef(builtRef);
+            if (const TypeRefFailable* failable = as<TypeRefFailable>(declared)) declared = failable->ok;
+            if (const TypeRefNullable* optional = as<TypeRefNullable>(declared)) declared = optional->inner;
+            // `(A, B)` and `Tuple<A, B>` name the same type.
+            if (const TypeRefNamed* named = as<TypeRefNamed>(declared); named && named->name == "Tuple") {
+                declared = make(arena, TypeRefTuple{named->args});
+            }
             std::vector<IrExpr> elems;
             for (size_t i = 0; i < e.elements.size(); i++) {
                 IrExpr lowered = lowerExpr(e.elements[i]);
+                // What a call lends is seen through the tuple where that part is declared a borrow
+                // (`(Int, Box&)`), and changed through one nothing declares; any other part is the tuple's own.
+                const TypeRefReference* lent = lendsResult(e.elements[i]);
+                bool viewed = is<TypeRefTuple>(declared) ? lendsTuplePart(declared, i) : lent && lent->kind == RefKind::MUTABLE;
+                if (!viewed && (lent || is<ExprIfExpr>(e.elements[i]))) lowered = withImplicitCopy(e.elements[i], lowered);
                 elems.push_back(expected ? coerceToFloat(lowered, expected->elements[i]) : lowered);
             }
             IrTypeTuple type;

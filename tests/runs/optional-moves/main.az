@@ -1,0 +1,53 @@
+import std.io
+import std.traits::Clone
+import std.container.array
+
+// An optional of a pack that is not `Copy` has one owner, as the pack has: it
+// is taken, copied where it is known to be there, lent as a `T&?`, or named
+// where it is. Each value is destroyed once, by the place that has it last.
+
+pack Bag derives Clone { var items: Array<Int> }
+pack Holder {
+    var maybe: Bag? = null
+    var bag: Bag = .([])
+}
+error Fault { Bad }
+
+func bags(): Array<Bag?> = [Bag([1]), Bag([2, 2]), Bag([3, 3, 3])]
+func risky(fails: Bool): Bag ?! Fault {
+    if fails then return Fault.Bad
+    return Bag([4, 4, 4, 4])
+}
+func sizeOf(bag: Bag&?): Int {
+    if bag == null then return -1
+    return bag.require().items.size
+}
+func lent(bag: Bag&?): Bag&? { return bag }
+
+func main() {
+    var kept: Bag? = Bag([])
+    for each in bags() then kept = take each
+    println("taken from a loop: ${sizeOf(kept)}")
+    for each in bags() then kept = if each != null then each.clone() else null
+    println("copied in a loop: ${sizeOf(kept)}")
+
+    var holder: Holder = .()
+    holder.maybe = take kept
+    println("taken into a field: ${sizeOf(holder.maybe)}")
+    fin named = holder.maybe
+    println("named: ${sizeOf(named)}, lent on: ${sizeOf(lent(named))}")
+    holder.bag = (take holder.maybe) ?? Bag([])
+    println("the first of ??: ${holder.bag.items.size}")
+    holder.maybe = null
+    holder.bag = (take holder.maybe) ?? Bag([1, 1])
+    println("the other of ??: ${holder.bag.items.size}")
+    holder.bag = risky(false) catch Bag([])
+    println("a catch that was not needed: ${holder.bag.items.size}")
+    fin spare: Bag = .([5])
+    holder.bag = risky(true) catch take spare
+    println("a catch: ${holder.bag.items.size}")
+
+    var one: Bag? = Bag([6, 6])
+    var slots: Array<Bag?> = [take one, null]
+    println("taken into an array: ${sizeOf(slots[0])}, ${sizeOf(slots[1])}")
+}
