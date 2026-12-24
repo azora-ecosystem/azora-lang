@@ -817,6 +817,10 @@ IrType TypeResolver::resolveFunctionCall(ExprCall& expr) {
         passed.emplace_back((int32_t)parameter, effectiveArgs[i]);
     }
     rememberLenders(&expr, *func, passed);
+    if (func->isTask && !func->exclusiveParams.empty() && &expr != awaitedCall) {
+        errors.push_back("line " + str(expr.line) + ": await '" + expr.callee +
+                         "' directly so its exclusive borrow ends before the caller continues");
+    }
     // Generic function: infer type params from args for a precise return type.
     if (isGeneric) {
         if (const FuncDecl* funcDecl = declaredFunction(expr.callee)) {

@@ -127,6 +127,16 @@ IrExpr IrGenerator::lowerExprInner(const Expr& expr) {
             IrType resultType = IrTypes::any();
             if (const IrTypeTask* t = irAs<IrTypeTask>(type)) resultType = t->result;
             else if (const IrTypeFunction* f = irAs<IrTypeFunction>(type)) resultType = f->ret;
+            // The checker requires a direct await for an exclusive borrow.
+            // Its inline call already returns the result, including Unit.
+            if (const IrExprCall* call = as<IrExprCall>(task)) {
+                const FunctionSymbol* func = table.lookupFunction(call->name);
+                if (func && func->isTask && !func->exclusiveParams.empty()) {
+                    IrExprCall direct = *call;
+                    direct.type = resultType;
+                    return make(arena, std::move(direct));
+                }
+            }
             return make(arena, IrExprAwait{task, resultType});
         }
         case ExprKind::Inject: {

@@ -1389,7 +1389,9 @@ IrFunction IrGenerator::lowerFunction(const FuncDecl& func) {
     out.returnType = symbol->returnType;
     out.body = std::move(body);
     out.refParams = refParams;
-    out.isTask = func.isTask;
+    // A task borrowing a writable place must be awaited at the call. Run
+    // it inline with the ordinary place ABI so no task keeps a caller slot.
+    out.isTask = func.isTask && symbol->exclusiveParams.empty();
     out.isUnsafe = func.isUnsafe;
     out.isFailable = declaredFailable(func);
     out.isReactive = func.isReactive;

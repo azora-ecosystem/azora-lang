@@ -1,0 +1,20 @@
+import std.io
+
+async func add(n: Int!) {
+    n = n + 4
+}
+
+async func twice(n: Int!): Int {
+    n *= 2
+    return n + 1
+}
+
+func main() {
+    var n = 1
+    await add(n)
+    println(n)
+    var values = [3]
+    fin result = await (twice(values[0]))
+    println(values[0])
+    println(result)
+}

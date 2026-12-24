@@ -1729,10 +1729,10 @@ generation. Every form the parser accepts:
   lent to.** A task that captures a borrowed parameter by reference must be
   awaited directly. A capture by value can outlive the call.
   `language_test.aTaskCannotKeepAParameterPastItsCall`, `tests/runs/tasks-share`.
-- ⬜ **An `async func` does not write to its `!` parameter** (found
-  2026-12-24): after `await add(n)` for `async func add(n: Int!) { n = n + 4 }`
-  the caller's `n` is as it was, under `azora run` and natively. On WebAssembly
-  the same program is not valid: `await` drops a result that is not there.
+- ✅ *(2026-12-24)* **An `async func` writes to its `!` parameter** on all
+  three targets. A call borrowing a writable place must be awaited directly.
+  It runs inline, with the same write-back as an ordinary call.
+  `tests/runs/async-writes`.
 - ⬜ **WebAssembly: `async { }` does not assemble** (found 2026-12-24):
   `unknown function '$async'` instead of a target error, or of running inline
   as a call of an `async func` does.

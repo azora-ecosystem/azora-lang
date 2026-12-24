@@ -300,3 +300,17 @@ func main() {}
     EXPECT_IN("a task cannot keep a borrow of parameter 'count'", errors);
     EXPECT_EQ((size_t)3, result.errors.size());
 }
+
+TEST(anAsyncCallCannotKeepAnExclusiveArgument) {
+    Arena own;
+    CompileResult result = Compiler().compile(own, R"(
+async func add(n: Int!) { n += 4 }
+func main() {
+    var n = 1
+    fin later = add(n)
+    await later
+}
+)", false);
+    EXPECT_EQ((size_t)1, result.errors.size());
+    EXPECT_IN("directly so its exclusive borrow ends", result.errors.front());
+}
