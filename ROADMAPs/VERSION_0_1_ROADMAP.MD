@@ -429,7 +429,9 @@ Each lets a program be silently wrong. This list must be empty to ship.
     The checker should refuse these: nobody can ever own the value;
   - the same for `func f(): Mesh& = first(shelf())`;
   - what is left of a pack with a `dtor` whose part was given away
-    (`eat(loud(1).mesh)`): the `dtor` has no whole pack to run on.
+    (`eat(loud(1).mesh)`): the `dtor` has no whole pack to run on;
+  - the array, and its other elements, when one is taken out of an array a call
+    made (`eat(take row()[0])`): one block a round, and what the others hold.
 - ⬜ **A closure may `take` what it was only lent** (found 2026-12-24): given to
   a `Place&.() -> Unit`, `{ kept.add(take self) }` is accepted, and the place
   is then destroyed by its owner and by `kept`.
