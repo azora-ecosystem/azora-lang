@@ -159,6 +159,11 @@ pack SerialField {
     fin value: SerialValue
 }
 
+@Experimental(since: "0.1")
+oper== SerialField&.(rhs: SerialField&): Bool {
+    return self.name == rhs.name && self.value == rhs.value
+}
+
 /**
  * Lossless format-independent serialized data.
  *

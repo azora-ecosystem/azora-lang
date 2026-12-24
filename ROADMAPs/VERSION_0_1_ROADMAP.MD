@@ -709,9 +709,11 @@ Each lets a program be silently wrong. This list must be empty to ship.
   an erased `T?` is a pointer (found 2026-12-19).
 - ⬜ **`Unit` is not `Copy`**: a `variant enum` with a `Unit` payload is "not
   Copy", so `fin b = a` is refused (found 2026-12-19).
-- ⬜ **Two `List<T>` values compare by identity**, natively and in `azora run`,
-  though the `ArrayList` each holds has an `==`; so do the payloads of
-  `SerialValue.Array` and `.Object` (found 2026-12-16).
+- ✅ *(2026-12-24)* **Two `List<T>` values compare by their elements in
+  order.** The list implementation compares each pair using the element
+  type's equality. This also compares `SerialValue.Array` and `.Object`
+  recursively, including each field's name and value.
+  `tests/runs/{list-equality,serial-value-equality}`.
 - ⬜ **A pack with no `==` compared through a `T` answers two ways**: `azora
   run` compares its fields, compiled code its address. Concrete code refuses
   that `==`; whether generic code should too is undecided (found 2026-12-16).

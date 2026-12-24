@@ -1,0 +1,39 @@
+import std.io
+import std.container.list
+
+func text(i: Int): String = "value${i}"
+
+func<T> same(left: List<T>&, right: List<T>&): Bool = left == right
+
+func main() {
+    fin a: List<Int> = [1, 2]
+    fin b: List<Int> = [1, 2]
+    fin c: List<Int> = [2, 1]
+    fin d: List<Int> = [1]
+    println(a == b)
+    println(a != b)
+    println(a == c)
+    println(a != d)
+    fin empty: List<Int> = []
+    fin other: List<Int> = []
+    println(empty == other)
+    fin words: List<String> = [text(1), text(2)]
+    fin copy: List<String> = [text(1), text(2)]
+    fin different: List<String> = [text(1), text(3)]
+    println(same(words, copy))
+    println(words == different)
+    println(words[0])
+    fin left: List<List<Int>> = [[1, 2]]
+    fin right: List<List<Int>> = [[1, 2]]
+    println(left == right)
+    fin xs: MutableList<Int> = [1, 2]
+    fin ys: MutableList<Int> = [1, 2]
+    println(xs == ys)
+    fin concrete: ArrayList<Int> = [1, 2]
+    println(concrete == a)
+    println(a == concrete)
+    // The factory also gives a List when no type is written.
+    fin first = listOf(1, 2)
+    fin second = listOf(1, 2)
+    println(first == second)
+}

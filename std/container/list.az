@@ -49,6 +49,15 @@ import std.traits::Clone
  */
 @Experimental(since: "0.1")
 spec List<T> : Indexed<T> {
+    /** Whether both lists have equal elements in the same order. */
+    func &.elementsEqual(other: List<T>&): Bool {
+        if self.size != other.size { return false }
+        for i in 0..<self.size {
+            if !(self.get(i) == other.get(i)) { return false }
+        }
+        return true
+    }
+
     /** Number of elements. */
     prop &.size: Int
 
@@ -515,20 +524,18 @@ impl Into<String> for ArrayList<T> {
     }
 }
 
+/** Lists are equal when they have the same elements in the same order. */
 @Experimental(since: "0.1")
-oper== ArrayList<T>&.(rhs: List<T>): Bool {
-    if self._size != rhs.size {
-        return false
-    }
-    return for i in 0..<self._size {
-        if !(self.get(i) == rhs.get(i)) {
-            false
-        }
-    } else { true }
-}
+oper== List<T>&.(rhs: List<T>&): Bool = self.elementsEqual(rhs)
 
 @Experimental(since: "0.1")
-oper!= ArrayList<T>&.(rhs: List<T>): Bool {
+oper== MutableList<T>&.(rhs: List<T>&): Bool = self.elementsEqual(rhs)
+
+@Experimental(since: "0.1")
+oper== ArrayList<T>&.(rhs: List<T>&): Bool = self.elementsEqual(rhs)
+
+@Experimental(since: "0.1")
+oper!= ArrayList<T>&.(rhs: List<T>&): Bool {
     return !(self == rhs)
 }
 

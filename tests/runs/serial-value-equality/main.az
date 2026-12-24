@@ -1,0 +1,21 @@
+import std.io
+import std.container.list
+import std.serializer
+
+func items(i: Int): SerialValue {
+    fin elements: List<SerialValue> = [SerialValue.Text("item${i}")]
+    return SerialValue.Array(take elements)
+}
+
+func tree(name: String, i: Int): SerialValue {
+    fin fields: List<SerialField> = [SerialField(name, items(i))]
+    return SerialValue.Object(take fields)
+}
+
+func main() {
+    println(items(1) == items(1))
+    println(items(1) == items(2))
+    println(tree("items", 1) == tree("items", 1))
+    println(tree("items", 1) != tree("items", 2))
+    println(tree("items", 1) == tree("others", 1))
+}
