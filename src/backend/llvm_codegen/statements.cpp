@@ -189,6 +189,14 @@ const LlvmCodegen::LoopTarget* LlvmCodegen::findLoopTarget(const std::optional<s
 }
 
 void LlvmCodegen::emitReactiveEffect(const IrStmtEffect& effect) {
+    // A closure may write just one dependency. The other remembered
+    // variables still live in the enclosing function's reactive storage.
+    for (const std::string& name : effect.dependencies) {
+        if (localVar(name)) continue;
+        if (const ReactiveStorage* slot = reactiveStorage.get(slotKey(currentFunctionName, name))) {
+            localVars[name] = LocalVar{"@" + slot->valueGlobal, mapType(slot->type)};
+        }
+    }
     bool previous = emittingReactiveEffect;
     emittingReactiveEffect = true;
     try {

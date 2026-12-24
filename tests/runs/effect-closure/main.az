@@ -1,0 +1,14 @@
+import std.io
+
+react func main() {
+    remember var a = 0
+    remember var b = 0
+    effect [a, b] {
+        println(a + b)
+    }
+    fin add = [a.!] { a = a + 1 }
+    add()
+    println(a)
+    b = 10
+    add()
+}

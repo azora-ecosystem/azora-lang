@@ -1805,9 +1805,9 @@ generation. Every form the parser accepts:
 - ⬜ **A `lazy` value a closure captures does not compile** natively or on
   WebAssembly (found 2026-12-24): `lazy fin value = work()`, `[value.&] { value
   + 1 }`.
-- ⬜ **An effect on two remembered variables, one of which a closure captures
-  with `.!`, gives invalid LLVM code** (found 2026-12-24): `effect [a, b]` and
-  `[a.!] { a = a + 1 }`: `use of undefined value '@b'`.
+- ✅ *(2026-12-24)* **An effect that runs inside a closure can read the other
+  remembered variables.** LLVM looks up their current values in the enclosing
+  function's reactive storage. `tests/runs/effect-closure`.
 
 ### 3.5 Dependency injection
 
