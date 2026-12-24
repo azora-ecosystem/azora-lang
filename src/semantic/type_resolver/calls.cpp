@@ -825,6 +825,19 @@ IrType TypeResolver::resolveFunctionCall(ExprCall& expr) {
             }
         }
     }
+    // A task can outlive the call that lent a parameter, even when its
+    // handle is discarded. Check the captures after resolving the body so
+    // inferred captures and borrows held by copied closures are visible too.
+    if ((expr.callee == "async" || expr.callee == "__launch") && &expr != awaitedCall && !effectiveArgs.empty()) {
+        for (const ClosureBorrow& borrow : escapingBorrows(effectiveArgs.front())) {
+            if (!borrow.mode) continue;
+            const ActiveBorrow* alias = borrowHeldBy(borrow.source);
+            std::string source = alias ? alias->owner : borrow.source;
+            if (!borrowedNames.contains(source)) continue;
+            errors.push_back("line " + str(borrow.line) + ": a task cannot keep a borrow of parameter '" + source +
+                             "' after the call ends; await the task directly or capture an independent value");
+        }
+    }
     if (expr.callee == "async") {
         const IrTypeFunction* thunk = argTypes.empty() ? nullptr : irAs<IrTypeFunction>(argTypes.front());
         return make(arena, IrTypeTask{thunk ? thunk->ret : IrTypes::any()});

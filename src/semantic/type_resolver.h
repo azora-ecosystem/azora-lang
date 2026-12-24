@@ -125,6 +125,8 @@ struct TypeResolver {
     bool reactiveContext = false;
     /** True while resolving an `async func` body. */
     bool asyncContext = false;
+    /** Only the call immediately under `await` finishes before the enclosing expression continues. */
+    const ExprCall* awaitedCall = nullptr;
     /** True while resolving an `annot` field's default. */
     bool inDecoratorFieldDefault = false;
 

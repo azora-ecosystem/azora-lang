@@ -294,7 +294,12 @@ IrType TypeResolver::resolveExprInner(const Expr& expr) {
         case ExprKind::Isolated: return resolveOwnershipOp(cast<ExprIsolated>(expr));
         case ExprKind::Await: {
             const ExprAwait& await = cast<ExprAwait>(expr);
+            Expr operand = await.value;
+            while (const ExprGrouping* grouping = as<ExprGrouping>(operand)) operand = grouping->expr;
+            const ExprCall* outer = awaitedCall;
+            awaitedCall = as<ExprCall>(operand);
             IrType t = resolveExpr(await.value);
+            awaitedCall = outer;
             noteSuspension();
             if (!t) return IrType{};
             if (const IrTypeTask* task = irAs<IrTypeTask>(t)) return task->result;

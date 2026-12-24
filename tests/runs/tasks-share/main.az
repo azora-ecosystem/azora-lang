@@ -76,9 +76,9 @@ func showBoth(): Int {
     return sum + await worker
 }
 
-// A task writes to the variable its starter was lent, and outlives the call.
-func later(n: Int!) {
-    async [n.!] {
+// A task writes to the variable its starter was lent before the call ends.
+func joined(n: Int!) {
+    await async [n.!] {
         delay 2
         n = n + 1
     }
@@ -107,11 +107,7 @@ func main() {
     println(wrong)
 
     var late = 1
-    later(late)
-    for i in 0..<5000 {
-        if late != 1 { break }
-        delay 1
-    }
+    joined(late)
     println(late)
 
     var kept = 2

@@ -1725,10 +1725,10 @@ generation. Every form the parser accepts:
 - ⬜ **Two tasks that change what one array or pack holds** (found 2026-12-24):
   two tasks may both capture `words` with `.!`, one writing `words[0]` and the
   other reading it. The checker accepts it and the interpreter can crash.
-- ⬜ **A task may keep a `!` parameter after the call it was lent to** (found
-  2026-12-24): `func later(n: Int!) { async [n.!] { delay 5; n = n + 1 } }` is
-  accepted, and natively the task writes into a frame that is gone. A closure
-  that is returned with such a capture is refused already.
+- ✅ *(2026-12-24)* **A task could keep a parameter after the call it was
+  lent to.** A task that captures a borrowed parameter by reference must be
+  awaited directly. A capture by value can outlive the call.
+  `language_test.aTaskCannotKeepAParameterPastItsCall`, `tests/runs/tasks-share`.
 - ⬜ **An `async func` does not write to its `!` parameter** (found
   2026-12-24): after `await add(n)` for `async func add(n: Int!) { n = n + 4 }`
   the caller's `n` is as it was, under `azora run` and natively. On WebAssembly

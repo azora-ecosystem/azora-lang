@@ -270,3 +270,33 @@ func main() {
     EXPECT_IN("'p' is a shared borrow", errors);
     EXPECT_IN("declared (Place) -> Unit but initializer is (Place&) -> Unit", errors);
 }
+
+TEST(aTaskCannotKeepAParameterPastItsCall) {
+    Arena own;
+    CompileResult result = Compiler().compile(own, R"(
+func later(n: Int!) {
+    async [n.!] {
+        delay 5
+        n += 1
+    }
+}
+func stored(value: Int&) {
+    fin handle = async [value.&] { value }
+}
+func indirect(count: Int!) {
+    fin bump = [count.!] { count += 1 }
+    async [bump] { bump() }
+}
+func joined(x: Int!) {
+    await async [x.!] { x += 1 }
+    async [x] { x + 1 }
+}
+func main() {}
+)", false);
+    std::string errors;
+    for (const std::string& error : result.errors) errors += error + "\n";
+    EXPECT_IN("a task cannot keep a borrow of parameter 'n'", errors);
+    EXPECT_IN("a task cannot keep a borrow of parameter 'value'", errors);
+    EXPECT_IN("a task cannot keep a borrow of parameter 'count'", errors);
+    EXPECT_EQ((size_t)3, result.errors.size());
+}
