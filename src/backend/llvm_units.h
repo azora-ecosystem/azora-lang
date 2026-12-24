@@ -12,7 +12,9 @@
 // into each part that uses them, private to it and numbered again by where
 // the part first uses them. None of them is ever compared by address, so the
 // copies behave as the one did. The compiler's runtime functions are given to
-// every part that calls them as `linkonce_odr`.
+// every part that calls them as `linkonce_odr`, and so are the names of enum
+// variants (`@__azora_variant.<name>`), whose addresses are compared: the
+// linker keeps one of each.
 #pragma once
 
 #include "base/ordered.h"

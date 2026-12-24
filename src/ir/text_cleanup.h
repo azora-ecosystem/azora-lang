@@ -1,20 +1,23 @@
-// Frees the text a program builds once nothing can look at it any more.
+// Gives every text a program keeps its owners, and frees it when the last one
+// lets it go.
 //
-// A `String` is `Copy`, so its pointer may be shared by every name, field and
-// element it was copied to, and nothing says which of them owns it. Text no one
-// else can hold needs no owner, and this pass finds where that is so:
+// A `String` is `Copy`, and a copy of one is the same text: its pointer. So a
+// text counts who has it, and this pass writes where the count changes:
 //
-// - text built for a call that only reads it goes when the call returns, and
-//   text built to be compared or measured once it was;
-// - a function whose every result is built for its caller, or a constant, gives
-//   its text away: the caller treats a call to it as text it built itself;
-// - a local that alone holds the text built for it frees it at every way out of
-//   its block, and when it is given other text. Where such a local is changed,
-//   a place that keeps what it held is given a copy.
+// - a place that keeps a text - a field, an element, a part of a tuple, a
+//   closure's capture, a global - is given an owner of its own: text built for
+//   it as it is, and any other with one owner more (`__keepText`). What the
+//   place held before goes when it is given another, and with what it is in;
+// - what a function answers with is its caller's. Only one that returns a
+//   borrow (`String&`) shows a text that stays someone else's;
+// - an argument is lent. The caller has the text until the call returns, and
+//   frees one built for it then;
+// - a local has an owner where it was given built text, is given another later,
+//   or shows a place something may write to while the local is still looked at.
+//   Any other local is one more name for a text that outlives it.
 //
-// A constant is text nobody may free. Where one can stand beside built text -
-// `if n == 0 then "none" else "${n}"` - it is told apart when the program runs,
-// by its address (see the code generators), so nothing is copied to tell.
+// A constant is text nobody frees: its address says so when the program runs
+// (see the code generators), and it is given and let go like any other.
 //
 // The code generators run this over the program they are given: only there is
 // it settled which expressions still build text, the optimizer having folded
@@ -30,21 +33,19 @@
 namespace azora {
 namespace TextCleanup {
 
-/** The call, taking a value, that frees its text; a constant, or none, stays. */
+/** The call, taking a value, that takes one owner from its text and frees it with the last; a constant, or none, stays. */
 inline const char* const FREE_TEXT = "__freeText";
-/** The call that answers text of its own like the one it is given: a copy, or that very text when it is a constant. */
-inline const char* const COPY_TEXT = "__copyText";
-/** The mark around text built for the operation it is an operand of, which frees it once done. */
+/** The call that answers the text it is given with one owner more, for a place that keeps it. */
+inline const char* const KEEP_TEXT = "__keepText";
+/** The mark around text made for the operation it is an operand of, which frees it once done. */
 inline const char* const LENT_TEXT = "__lentText";
+/** `__copyText(text)`: a new text of the same characters, for one whose memory is a foreign host's. */
+inline const char* const COPY_TEXT = "__copyText";
 
-/** What a function's code tells its callers about text, by function. A package interface's functions are given these. */
+/** What a function's code tells its callers about text. A package interface's functions are given these. */
 struct Facts {
-    /** The parameters, a `String`'s or a type parameter's, whose text it only reads. */
-    OrderedMap<std::string, OrderedSet<int32_t>> reads;
-    /** The functions whose every result is text built for the caller, or a constant. */
-    OrderedSet<std::string> gives;
-    /** Those of them that build any. */
-    OrderedSet<std::string> makes;
+    /** The functions that let go of no text but their own: one read from a place is still there when they return. */
+    OrderedSet<std::string> quiet;
 };
 
 struct Lowered {
@@ -53,18 +54,23 @@ struct Lowered {
 };
 
 /**
- * [program] freeing the text it builds. What cannot be shown to be nobody
- * else's is left as it is: text may then leak, and is never freed too early. A
- * `throw`, and a failing call, leave a block without the free. [given]: what is
- * known of the functions compiled before. [open]: the program is packages
- * alone, and more implementers of its specs may come.
+ * [program] counting the owners of its text. [given]: what is known of the
+ * functions compiled before. [open]: the program is packages alone, and more
+ * implementers of its specs may come.
  */
 Lowered lower(Arena& arena, const IrProgram& program, const Facts& given = {}, bool open = false);
+
+/** Whether a value of [type] is a text's address, or none: a `String` or a `String?`. */
+bool isText(const IrType& type);
+bool isText(const IrExpr& expr);
+
+/** Whether [expr] is a text, seen as the value of a type parameter or not. */
+bool holdsText(const IrExpr& expr);
 
 /** Whether [expr] always evaluates to a string built there and then, which no one else holds. */
 bool buildsText(const IrExpr& expr);
 
-/** Whether [expr], in a program lowered here, is text no one else holds: built there and then, or a constant. */
+/** Whether [expr], in a program lowered here, is text made for whoever asks: built there and then, a call's answer, or a constant beside one. */
 bool looseText(const IrExpr& expr);
 
 }  // namespace TextCleanup

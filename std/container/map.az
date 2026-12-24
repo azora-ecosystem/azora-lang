@@ -341,13 +341,13 @@ impl HashMap<K, V> {
         while self.occupied[index] {
             if self.hashes[index] == hash && self.keys[index] == key {
                 fin previous = take self.values[index]
-                self.values[index] = value
+                self.values[index] = take value
                 return previous
             }
             index = (index + 1) % self.capacity
         }
-        self.keys[index] = key
-        self.values[index] = value
+        self.keys[index] = take key
+        self.values[index] = take value
         self.hashes[index] = hash
         self.occupied[index] = true
         self._size++
@@ -617,7 +617,7 @@ impl LinkedHashMap<K, V> {
         fin found = self._findIndex(key)
         if found >= 0 {
             fin previous = take self.values[found]
-            self.values[found] = value
+            self.values[found] = take value
             return previous
         }
         if self._size >= self.capacity {
@@ -627,8 +627,8 @@ impl LinkedHashMap<K, V> {
             self._rebuildBuckets(self.bucketCapacity * 2)
         }
         fin hash = key.hash
-        self.keys[self._size] = key
-        self.values[self._size] = value
+        self.keys[self._size] = take key
+        self.values[self._size] = take value
         self.hashes[self._size] = hash
         self._insertBucket(self._size)
         self._size++
@@ -798,8 +798,8 @@ impl TreeMap<K, V> {
             elem = self.elemCount
             self.elemCount++
         }
-        self.keys[elem] = key
-        self.values[elem] = value
+        self.keys[elem] = take key
+        self.values[elem] = take value
         self.left[elem] = -1
         self.right[elem] = -1
         self.parent[elem] = parent
@@ -911,7 +911,7 @@ impl TreeMap<K, V> {
                 elem = self.right[elem]
             } else {
                 fin previous = take self.values[elem]
-                self.values[elem] = value
+                self.values[elem] = take value
                 return previous
             }
         }

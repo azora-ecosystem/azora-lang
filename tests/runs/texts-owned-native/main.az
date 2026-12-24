@@ -1,0 +1,68 @@
+import std.io::println
+import std.container.list::*
+
+// As texts-owned/, for what WebAssembly cannot lower yet: the payload of a
+// variant enum, an array that grows, and a closure given to generic code.
+
+variant enum Kind { Word(String)  Pair(String, String)  None }
+
+func text(i: Int): String = "text ${i}"
+
+func kind(i: Int): Kind = if i % 3 == 0 then Kind.Word(text(i)) else if i % 3 == 1 then Kind.Pair(text(i), "k") else Kind.None
+func enums(i: Int): Int {
+    var k = kind(i)
+    fin other = k
+    k = kind(i + 1)
+    var n = 0
+    when other {
+        .Word(w) -> n += w.length
+        .Pair(a, b) -> n += a.length + b.length
+        .None -> n += 1
+    }
+    when k {
+        .Word(w) -> n += w.length
+        .Pair(a, b) -> n += a.length + b.length
+        .None -> n += 1
+    }
+    return n + (if other == k then 1 else 0)
+}
+func arrays(i: Int): Int {
+    var xs: Array<String> = [text(i), "c", text(i + 1)]
+    xs.add(text(i))
+    xs[0] = xs[1]
+    xs[1] = xs[2]
+    xs[2] = xs[2]
+    fin ys = xs.clone()
+    fin zs: Array<String> = [text(1), text(1)]
+    var n = 0
+    for x: String in ys { n += x.length }
+    for z: String in zs { n += z.length }
+    fin top = xs.removeAt(0)
+    xs.insert(0, text(3))
+    return n + top.length + xs[0].length + xs.length
+}
+func<T> mapped(xs: ArrayList<T>&, f: (T) -> T): ArrayList<T> {
+    var made = ArrayList<T>()
+    for x: T in xs { made.add(f(x)) }
+    return made
+}
+func<T> chosen(a: T, b: T, first: Bool): T { return if first then take a else take b }
+func erased(i: Int): Int {
+    var names = ArrayList<String>()
+    var seen = ArrayList<String>()
+    names.add(text(i))
+    names.add("fixed")
+    fin same: ArrayList<String> = mapped<String>(names, { x -> x })
+    fin long: ArrayList<String> = mapped<String>(names, { x -> "${x}!" })
+    names.clear()
+    fin a = chosen(text(1), text(22), i % 2 == 0)
+    fin b = chosen(a, "b", i % 3 == 0)
+    fin filtered = same.filter({ x -> x.length > 5 })
+    return same[0].length + same[1].length + long[0].length + a.length + b.length + filtered.size + seen.size
+}
+
+func main() {
+    var all = 0
+    for i: Int in 0..<12 { all += enums(i) + arrays(i) + erased(i) }
+    println(all)
+}

@@ -29,6 +29,11 @@ IrExpr IrGenerator::lowerCall(const ExprCall& expr) {
         typed.inferredTypeArgs = std::nullopt;
         return lowerCall(typed);
     }
+    if (std::optional<std::vector<Expr>> marked = copiedArguments(expr.args)) {
+        ExprCall copying = expr;
+        copying.args = std::move(*marked);
+        return lowerCall(copying);
+    }
     if (expr.callee == "__step_stuck_text" && !expr.receiver) {
         if (expr.args.size() != 1) failArgument(expr.args.empty() ? "List is empty." : "List has more than one element.");
         return stepStuckText(expr.args[0]);

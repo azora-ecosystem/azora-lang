@@ -1,0 +1,81 @@
+text number 0 text number 1 text number 0 text number 0 text number 0 text number 1 text number 0 text number 7 text number 1 text number 0
+text number 0 text number 1 text number 0 text number 0 text number 0 text number 0 13 text number 0
+text number 0 text number 1 true text number 0text number 1
+text number 0 text number 1
+text number 1 text number 2 text number 1 text number 1 text number 1 text number 2 text number 1 text number 8 text number 2 text number 1
+text number 1 text number 2 text number 1 text number 1 text number 1 text number 1 13 text number 1
+text number 1 text number 2 true text number 1text number 2
+text number 1 text number 2
+text number 2 text number 3 text number 2 text number 2 text number 2 text number 3 text number 2 text number 9 text number 3 text number 2
+text number 2 text number 3 text number 2 text number 2 text number 2 text number 2 13 text number 2
+text number 2 text number 3 true text number 2text number 3
+text number 2 text number 3
+text number 3 text number 4 text number 3 text number 3 text number 3 text number 4 text number 3 text number 10 text number 4 text number 3
+text number 3 text number 4 text number 3 text number 3 text number 3 text number 3 13 text number 3
+text number 3 text number 4 true text number 3text number 4
+text number 3 text number 4
+text number 4 text number 5 text number 4 text number 4 text number 4 text number 5 text number 4 text number 11 text number 5 text number 4
+text number 4 text number 5 text number 4 text number 4 text number 4 text number 4 13 text number 4
+text number 4 text number 5 true text number 4text number 5
+text number 4 text number 5
+text number 5 text number 6 text number 5 text number 5 text number 5 text number 6 text number 5 text number 12 text number 6 text number 5
+text number 5 text number 6 text number 5 text number 5 text number 5 text number 5 13 text number 5
+text number 5 text number 6 true text number 5text number 6
+text number 5 text number 6
+text number 6 text number 7 text number 6 text number 6 text number 6 text number 7 text number 6 text number 13 text number 7 text number 6
+text number 6 text number 7 text number 6 text number 6 text number 6 text number 6 13 text number 6
+text number 6 text number 7 true text number 6text number 7
+text number 6 text number 7
+text number 7 text number 8 text number 7 text number 7 text number 7 text number 8 text number 7 text number 14 text number 8 text number 7
+text number 7 text number 8 text number 7 text number 7 text number 7 text number 7 13 text number 7
+text number 7 text number 8 true text number 7text number 8
+text number 7 text number 8
+text number 8 text number 9 text number 8 text number 8 text number 8 text number 9 text number 8 text number 15 text number 9 text number 8
+text number 8 text number 9 text number 8 text number 8 text number 8 text number 8 13 text number 8
+text number 8 text number 9 true text number 8text number 9
+text number 8 text number 9
+text number 9 text number 10 text number 9 text number 9 text number 9 text number 10 text number 9 text number 16 text number 10 text number 9
+text number 9 text number 10 text number 9 text number 9 text number 9 text number 9 13 text number 9
+text number 9 text number 10 true text number 9text number 10
+text number 9 text number 10
+text number 10 text number 11 text number 10 text number 10 text number 10 text number 11 text number 10 text number 17 text number 11 text number 10
+text number 10 text number 11 text number 10 text number 10 text number 10 text number 10 14 text number 10
+text number 10 text number 11 true text number 10text number 11
+text number 10 text number 11
+text number 11 text number 12 text number 11 text number 11 text number 11 text number 12 text number 11 text number 18 text number 12 text number 11
+text number 11 text number 12 text number 11 text number 11 text number 11 text number 11 14 text number 11
+text number 11 text number 12 true text number 11text number 12
+text number 11 text number 12
+text number 12 text number 13 text number 12 text number 12 text number 12 text number 13 text number 12 text number 19 text number 13 text number 12
+text number 12 text number 13 text number 12 text number 12 text number 12 text number 12 14 text number 12
+text number 12 text number 13 true text number 12text number 13
+text number 12 text number 13
+text number 13 text number 14 text number 13 text number 13 text number 13 text number 14 text number 13 text number 20 text number 14 text number 13
+text number 13 text number 14 text number 13 text number 13 text number 13 text number 13 14 text number 13
+text number 13 text number 14 true text number 13text number 14
+text number 13 text number 14
+text number 14 text number 15 text number 14 text number 14 text number 14 text number 15 text number 14 text number 21 text number 15 text number 14
+text number 14 text number 15 text number 14 text number 14 text number 14 text number 14 14 text number 14
+text number 14 text number 15 true text number 14text number 15
+text number 14 text number 15
+text number 15 text number 16 text number 15 text number 15 text number 15 text number 16 text number 15 text number 22 text number 16 text number 15
+text number 15 text number 16 text number 15 text number 15 text number 15 text number 15 14 text number 15
+text number 15 text number 16 true text number 15text number 16
+text number 15 text number 16
+text number 16 text number 17 text number 16 text number 16 text number 16 text number 17 text number 16 text number 23 text number 17 text number 16
+text number 16 text number 17 text number 16 text number 16 text number 16 text number 16 14 text number 16
+text number 16 text number 17 true text number 16text number 17
+text number 16 text number 17
+text number 17 text number 18 text number 17 text number 17 text number 17 text number 18 text number 17 text number 24 text number 18 text number 17
+text number 17 text number 18 text number 17 text number 17 text number 17 text number 17 14 text number 17
+text number 17 text number 18 true text number 17text number 18
+text number 17 text number 18
+text number 18 text number 19 text number 18 text number 18 text number 18 text number 19 text number 18 text number 25 text number 19 text number 18
+text number 18 text number 19 text number 18 text number 18 text number 18 text number 18 14 text number 18
+text number 18 text number 19 true text number 18text number 19
+text number 18 text number 19
+text number 19 text number 20 text number 19 text number 19 text number 19 text number 20 text number 19 text number 26 text number 20 text number 19
+text number 19 text number 20 text number 19 text number 19 text number 19 text number 19 14 text number 19
+text number 19 text number 20 true text number 19text number 20
+text number 19 text number 20
+60 text number 0 text number 20

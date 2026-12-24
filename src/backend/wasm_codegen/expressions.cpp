@@ -117,35 +117,19 @@ std::string WasmCodegen::emitRawExpr(const IrExpr& expr) {
         if (irIs<IrTypeString>(typeOf(e.target))) {
             // Code point `i`, as `charAt` reads it.
             useUtf8();
-            size_t mark = lentTexts.size();
+            size_t mark = lentValues.size();
             std::string text = emitExpr(e.target);
-            return freeLentTexts(cat({"(call $__char_at ", text, " ", emitAs(e.index, IrTypes::intType()), ")"}), e.type, mark);
+            return freeLentValues(cat({"(call $__char_at ", text, " ", emitAs(e.index, IrTypes::intType()), ")"}), e.type, mark);
         }
-        IrType element = elementType(e.target);
-        return coerceWasm(cat({"(", wasmLoad(element), " ", elemAddr(e.target, e.index), ")"}), element, e.type);
+        size_t mark = lentValues.size();
+        std::string element = emitRead(expr);
+        return freeLentValues(element, e.type, mark);
     }
     case IrExprKind::Member: {
         const IrExprMember& e = cast<IrExprMember>(expr);
-        IrType targetType = typeOf(e.target);
-        if (isPackTarget(e.target)) {
-            FieldSlot field = fieldSlot(e.target, e.name);
-            return coerceWasm(cat({"(", wasmLoad(field.type), " ", fieldAddr(e.target, e.name), ")"}), field.type, e.type);
-        }
-        if (specMember(targetType, e.name)) return emitDispatch(e.target, e.name, {}, e.type);
-        if ((e.name == "length" || e.name == "size") && irIs<IrTypeString>(targetType)) {
-            useUtf8();
-            size_t mark = lentTexts.size();
-            std::string length = "(call $__str_length " + emitExpr(e.target) + ")";
-            return freeLentTexts(length, e.type, mark);
-        }
-        if (e.name == "length" || e.name == "size") return "(i32.load " + emitExpr(e.target) + ")";
-        if (e.name == "data") return "(i32.add " + emitExpr(e.target) + " (i32.const 4))";
-        if (e.name == "hash" && !irIs<IrTypeNamed>(targetType)) {
-            size_t mark = lentTexts.size();
-            std::string hash = emitBuiltinHash(e.target);
-            return freeLentTexts(hash, e.type, mark);
-        }
-        fail("no WebAssembly storage for member '" + e.name + "' of " + toString(targetType));
+        size_t mark = lentValues.size();
+        std::string value = emitRead(expr);
+        return freeLentValues(value, e.type, mark);
     }
     case IrExprKind::MethodCall: return emitMethodCall(cast<IrExprMethodCall>(expr));
     case IrExprKind::StructCtor: return emitStructCtor(cast<IrExprStructCtor>(expr));
@@ -162,14 +146,9 @@ std::string WasmCodegen::emitRawExpr(const IrExpr& expr) {
     case IrExprKind::Lambda: return emitClosure(cast<IrExprLambda>(expr));
     case IrExprKind::TupleLit: return emitTupleLit(cast<IrExprTupleLit>(expr));
     case IrExprKind::TupleAccess: {
-        const IrExprTupleAccess& e = cast<IrExprTupleAccess>(expr);
-        IrType targetType = typeOf(e.target);
-        const IrTypeTuple* tuple = irAs<IrTypeTuple>(targetType);
-        if (tuple == nullptr) {
-            fail("tuple component ." + str(e.index) + " of " + toString(targetType) + " has no tuple layout");
-        }
-        std::string target = emitExpr(e.target);
-        return emitTupleComponent(target, tuple->elements, e.index, e.type);
+        size_t mark = lentValues.size();
+        std::string part = emitRead(expr);
+        return freeLentValues(part, cast<IrExprTupleAccess>(expr).type, mark);
     }
     case IrExprKind::SetLit:
     case IrExprKind::MapLit: fail("WebAssembly cannot lower a built-in " + shown(typeOf(expr)) + " literal yet");
@@ -236,11 +215,42 @@ std::string WasmCodegen::emitFlaggedEquality(const IrExprBinary& expr) {
     return "(block (result i32) " + l.set + " " + r.set + " " + (eq ? equal : "(i32.eqz " + equal + ")") + ")";
 }
 
-/** What [expr] computes, freeing the text built only to be an operand of it. */
+/** What [expr] - an element, a member, a part of a tuple - reads. What was made only to be read from is still there (freeLentValues). */
+std::string WasmCodegen::emitRead(const IrExpr& expr) {
+    if (const IrExprIndex* e = as<IrExprIndex>(expr)) {
+        IrType element = elementType(e->target);
+        return coerceWasm(cat({"(", wasmLoad(element), " ", elemAddr(e->target, e->index), ")"}), element, e->type);
+    }
+    if (const IrExprTupleAccess* e = as<IrExprTupleAccess>(expr)) {
+        IrType targetType = typeOf(e->target);
+        const IrTypeTuple* tuple = irAs<IrTypeTuple>(targetType);
+        if (tuple == nullptr) {
+            fail("tuple component ." + str(e->index) + " of " + toString(targetType) + " has no tuple layout");
+        }
+        return emitTupleComponent(emitExpr(e->target), tuple->elements, e->index, e->type);
+    }
+    const IrExprMember& e = cast<IrExprMember>(expr);
+    IrType targetType = typeOf(e.target);
+    if (isPackTarget(e.target)) {
+        FieldSlot field = fieldSlot(e.target, e.name);
+        return coerceWasm(cat({"(", wasmLoad(field.type), " ", fieldAddr(e.target, e.name), ")"}), field.type, e.type);
+    }
+    if (specMember(targetType, e.name)) return emitDispatch(e.target, e.name, {}, e.type);
+    if ((e.name == "length" || e.name == "size") && irIs<IrTypeString>(targetType)) {
+        useUtf8();
+        return "(call $__str_length " + emitExpr(e.target) + ")";
+    }
+    if (e.name == "length" || e.name == "size") return "(i32.load " + emitExpr(e.target) + ")";
+    if (e.name == "data") return "(i32.add " + emitExpr(e.target) + " (i32.const 4))";
+    if (e.name == "hash" && !irIs<IrTypeNamed>(targetType)) return emitBuiltinHash(e.target);
+    fail("no WebAssembly storage for member '" + e.name + "' of " + toString(targetType));
+}
+
+/** What [expr] computes, freeing the values made only to be operands of it. */
 std::string WasmCodegen::emitBinary(const IrExprBinary& expr) {
-    size_t mark = lentTexts.size();
+    size_t mark = lentValues.size();
     std::string value = emitBinaryValue(expr);
-    return freeLentTexts(value, expr.type, mark);
+    return freeLentValues(value, expr.type, mark);
 }
 
 std::string WasmCodegen::emitBinaryValue(const IrExprBinary& expr) {
@@ -697,9 +707,9 @@ std::optional<std::pair<const IrSpecTable*, const IrSpecMethod*>> WasmCodegen::s
 }
 
 std::string WasmCodegen::emitMethodCall(const IrExprMethodCall& expr) {
-    size_t mark = lentTexts.size();
+    size_t mark = lentValues.size();
     std::string value = emitMethodCallValue(expr);
-    return freeLentTexts(value, expr.type, mark);
+    return freeLentValues(value, expr.type, mark);
 }
 
 std::string WasmCodegen::emitMethodCallValue(const IrExprMethodCall& expr) {
@@ -719,6 +729,7 @@ std::string WasmCodegen::emitDispatch(const IrExpr& target, const std::string& n
     std::string operands = emitExpr(target);
     std::vector<std::string> lent;
     std::vector<LentPlace> places;
+    size_t returnable = returnableValues.size();
     for (size_t i = 0; i < args.size(); i++) {
         std::string value;
         if (method->placeParams.contains((int32_t)i)) {
@@ -731,7 +742,7 @@ std::string WasmCodegen::emitDispatch(const IrExpr& target, const std::string& n
         operands += " " + value;
     }
     std::string call = takeBack("(call $" + dispatcher + " " + operands + ")", method->returnType, places);
-    return freeLent(wrapCallResult(type, callResult(call, method->returnType, type)), type, lent);
+    return freeLent(wrapCallResult(type, callResult(call, method->returnType, type)), type, lent, returnable);
 }
 
 /**

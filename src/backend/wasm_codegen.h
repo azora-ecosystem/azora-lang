@@ -50,6 +50,8 @@ inline constexpr int32_t WASM_MAX_ALLOC = 1 << WASM_MAX_CLASS;
 /** One free-list head per class, padded to keep the first block 8-aligned. */
 inline constexpr int32_t WASM_FREE_LIST_BYTES = (WASM_MAX_CLASS + 2) * 4;
 /** A block's tag while it is handed out ("AzoA") and while it is free ("AzoF"). */
+/** Set beside a block's size class: the bits above are not how many owners it has, but what the elements it holds are (`$__holds`). */
+inline constexpr int32_t WASM_BLOCK_HOLDS = 128;
 inline constexpr int32_t WASM_BLOCK_LIVE = 0x417A6F41;
 inline constexpr int32_t WASM_BLOCK_FREE = 0x417A6F46;
 
@@ -106,6 +108,13 @@ struct WasmCodegen {
         OrderedMap<std::string, FieldSlot> fields;
         int32_t size = 0;
     };
+    /** What a block of elements holds, for `$__free` to destroy with it: the number its header names it by, and how a slot holds one. */
+    struct ElementKind {
+        int32_t index = 0;
+        IrType element;
+        IrType slot;
+        bool array = false;
+    };
     /** A place `<=>` exchanges: its stored type, how to read it, and how to write a value to it. */
     struct ExchangeLocation {
         IrType type;
@@ -129,8 +138,6 @@ struct WasmCodegen {
         std::string text;
         bool fresh = false;
         std::string built;
-        /** The text is a constant on some path, where nothing is freed (freeText). */
-        bool mayBeConstant = false;
     };
     /** One side of a flagged equality: its set-up, if it needs any, its presence, its value and the value's type. */
     struct EqualitySide {
@@ -176,6 +183,9 @@ struct WasmCodegen {
     std::unordered_map<std::string, const std::vector<IrField>*> structs;
     /** Generated drops, by the shown type: function name and the type it drops. */
     OrderedMap<std::string, std::pair<std::string, IrType>> ownershipDrops;
+    /** Type -> the function that tells a pack's blocks what they hold (knowingElements), and what blocks were told so far. */
+    OrderedMap<std::string, std::pair<std::string, IrType>> elementsTold;
+    OrderedMap<std::string, ElementKind> elementKinds;
     /** Marks, before the shown type, the copy of an array's block alone. */
     static constexpr const char* BLOCK_ONLY = "block of ";
     /** Generated deep copies (`clone`), by the shown type: function name and the type it copies. */
@@ -195,11 +205,14 @@ struct WasmCodegen {
     bool usesConcat = false;
     /** A host import returns a `String`, which `__str_own_foreign` copies. */
     bool usesOwnForeign = false;
-    /** Text that may be a constant is freed, or copied, somewhere. */
-    bool usesTextFree = false;
-    bool usesTextCopy = false;
-    /** What frees each text built for the operation being written, which has yet to read it (TextCleanup's `__lentText`). */
-    std::vector<std::string> lentTexts;
+    /** A text is given one owner more somewhere. */
+    bool usesTextKeep = false;
+    /** A buffer goes by the drop descriptor of the pack it is in. */
+    bool usesDescribedSlots = false;
+    /** What frees each value made for the operation being written, which has yet to read it (`__temporary`, TextCleanup's `__lentText`). */
+    std::vector<std::string> lentValues;
+    /** The values given to the call being written for it to hand back (`__temporaryUnlessReturned`): the address of each, and what frees it. */
+    std::vector<std::pair<std::string, std::string>> returnableValues;
     bool usesStrEq = false;
     /** `__nullable_str_eq`, text equality where a side may be null, is referenced. */
     bool usesNullableStrEq = false;
@@ -230,6 +243,8 @@ struct WasmCodegen {
     std::unordered_map<std::string, std::vector<IrType>> functionParams;
     /** Each function's `x: T!` parameters whose value goes back to the caller's place. */
     std::unordered_map<std::string, OrderedSet<int32_t>> placeParams;
+    /** Function -> its parameters it only looks at. */
+    std::unordered_map<std::string, OrderedSet<int32_t>> sharedParams;
     /** The function being written's own, by position, where they arrive as copies: name and type. */
     std::vector<std::pair<size_t, IrParam>> lentParameters;
     /** The globals such parameters are handed back in (lending.cpp). */
@@ -322,13 +337,16 @@ struct WasmCodegen {
     std::string emitCall(const IrExprCall& expr);
     std::string emitCall(const IrExprCall& expr, bool cellResult);
     std::string emitCallValue(const IrExprCall& expr, bool cellResult);
-    std::string freeText(const std::string& text, bool mayBeConstant);
-    std::string freeText(const TextPiece& piece);
-    std::vector<std::string> takeLentTexts(size_t mark);
-    std::string freeLentTexts(const std::string& value, const IrType& type, size_t mark);
+    std::string freeText(const std::string& text);
+    std::string keptText(const std::string& text);
+    std::string storeText(const IrType& type, const std::string& address, const std::string& value);
+    std::vector<std::string> takeLentValues(size_t mark);
+    std::string freeLentValues(const std::string& value, const IrType& type, size_t mark);
     bool isLentCell(const IrExpr& arg, bool readOut);
-    bool isLentTuple(const IrExpr& arg) const;
-    std::string freeLent(const std::string& value, const IrType& type, const std::vector<std::string>& lent);
+    std::string emitTemporary(const IrExprCall& expr);
+    std::string emitRead(const IrExpr& expr);
+    std::string freeLent(const std::string& value, const IrType& type, const std::vector<std::string>& lent, size_t returnable);
+    std::string freeUnlessReturned(const std::string& result, const IrType& type, size_t returnable);
     std::string emitInject(const IrExprCall& expr);
     std::string emitNullCoalesce(const IrExprCall& expr);
     std::string printValue(const std::string& operation, const std::string& value, const IrType& type);
@@ -346,6 +364,15 @@ struct WasmCodegen {
     std::string renderIsolatedCopy(const std::string& name, const IrType& type, bool blockOnly = false);
     std::string ownershipDropName(const IrType& type);
     std::string renderOwnershipDrop(const std::string& name, const IrType& rawType);
+    IrType withArguments(const IrTopLevelStruct& definition, const IrTypeNamed& type, const IrType& of);
+    std::optional<IrType> ownedElements(const IrTopLevelStruct& definition, size_t index, const IrTypeNamed& type);
+    bool knowsElements(const IrType& type, int32_t depth = 0);
+    std::string knowingElements(const std::string& value, const IrType& type);
+    std::string renderElementsTold(const std::string& name, const IrType& rawType);
+    std::string renderElementsDrop(const ElementKind& kind);
+    std::string elementDrop(const ElementKind& kind);
+    std::string renderElementsDispatch();
+    std::string renderDescribedSlots();
     IrType heldFieldType(const IrTopLevelStruct& definition, size_t index, const IrTypeNamed& type);
     // expressions.cpp
     std::string emitExpr(const IrExpr& expr);
@@ -391,8 +418,7 @@ struct WasmCodegen {
     static bool endsWithTerminator(const std::vector<IrStmt>& body);
     // runtime.cpp
     static const std::string& rtOwnForeign();
-    static const std::string& rtTextFree();
-    static const std::string& rtTextCopy();
+    static const std::string& rtTextKeep();
     static const std::string& rtConcat();
     static const std::string& rtStrHash();
     static const std::string& rtStrCmp();
@@ -408,6 +434,7 @@ struct WasmCodegen {
     static const std::string& rtLongToStr();
     // statements.cpp
     void emitStmt(const IrStmt& stmt);
+    bool keepsText(const IrStmtMemberAssign& stmt, const IrType& type);
     void emitThrow(const IrStmtThrow& stmt);
     std::string failureExit();
     std::string lentGlobal(size_t index, const IrType& type);
@@ -437,6 +464,7 @@ struct WasmCodegen {
     void emitIf(const IrStmtIf& stmt);
     void emitTrace(const IrStmtTrace& stmt);
     std::string whenTest(const std::string& scrutinee, const IrType& scrutineeType, const IrExpr& pattern);
+    std::string matches(const std::string& scrutinee, const IrType& scrutineeType, const IrExpr& pattern);
     static bool isConstantPattern(const IrExpr& pattern);
     std::string emitBranchTest(const std::string& scrutinee, const IrType& scrutineeType, const std::vector<IrExpr>& patterns);
     void emitWhen(const IrStmtWhen& stmt);

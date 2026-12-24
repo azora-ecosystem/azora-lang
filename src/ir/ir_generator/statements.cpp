@@ -177,9 +177,9 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
                     if (!f) failWith(FailureKind::NullPointer, "");
                     FunctionSymbol typed = instantiateMember(arena, table, *n, *f);
                     auto given = [&](const Expr& argument, size_t slot) {
-                        if (slot >= typed.params.size()) return lowerExpr(argument);
+                        if (slot >= typed.params.size()) return lowerKept(argument);
                         const IrType& bound = typed.params[slot].second;
-                        IrExpr value = coerceToFloat(lowerExpr(argument), bound);
+                        IrExpr value = coerceToFloat(lowerKept(argument), bound);
                         return slot < f->params.size() ? seenAsBound(value, f->params[slot].second, bound) : value;
                     };
                     IrExpr index = given(s.index, 1);
@@ -190,8 +190,8 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
                 }
                 if (const SpecMethodSig* sig = table.lookupSpecMethod(n->name, "indexSet")) {
                     SpecMethodSig required = instantiateSpecMember(arena, table, *n, *sig);
-                    IrExpr index = givenToSpec(s.index, *sig, required, 0);
-                    IrExpr value = givenToSpec(s.value, *sig, required, 1);
+                    IrExpr index = givenToSpec(copiedArgument(s.index), *sig, required, 0);
+                    IrExpr value = givenToSpec(copiedArgument(s.value), *sig, required, 1);
                     return make(arena, IrStmtExprStmt{make(arena, IrExprMethodCall{target, "indexSet", {index, value}, IrTypes::unit()})});
                 }
             }
@@ -536,11 +536,7 @@ IrStmt IrGenerator::lowerFor(const StmtFor& stmt) {
             scope.push_back(make(arena, IrStmtVarDecl{walked, iterableType, iterable, std::nullopt, true, false, owned}));
             iterable = var(walked, iterableType);
         }
-        const TypeRef* outerRef = declaredRefs.get(stmt.name);
-        TypeRef savedRowRef = outerRef ? *outerRef : TypeRef{};
-        TypeRef rowRef = memberRefOf(stmt.iterable, "next");
-        if (rowRef) declaredRefs.set(stmt.name, rowRef);
-        else declaredRefs.remove(stmt.name);
+        TypeRef savedRowRef = declareAs(stmt.name, memberRefOf(stmt.iterable, "next"));
         std::string row = registerLocal(stmt.name);
         table.defineVariable(variable(stmt.name, iteratorElement, false));
         std::optional<std::string> index;
@@ -551,8 +547,7 @@ IrStmt IrGenerator::lowerFor(const StmtFor& stmt) {
         IrStmt bind = make(arena, IrStmtVarDecl{row, iteratorElement, iteratorCall(iterable, "next", iteratorElement)});
         std::vector<IrStmt> body = lowerBody(stmt.body);
         if (index) body = rewriteContinuesForIndex(body, *index, stmt.label);
-        if (savedRowRef) declaredRefs.set(stmt.name, savedRowRef);
-        else declaredRefs.remove(stmt.name);
+        declareAs(stmt.name, savedRowRef);
         popNameScope();
         table.popScope();
         IrStmt reset = make(arena, IrStmtExprStmt{iteratorCall(iterable, "reset", IrTypes::unit())});
@@ -576,19 +571,14 @@ IrStmt IrGenerator::lowerFor(const StmtFor& stmt) {
     pushNameScope();
     std::string elem = registerLocal(stmt.name);
     table.defineVariable(variable(stmt.name, elemType, false));
-    const TypeRef* savedRef = declaredRefs.get(stmt.name);
-    TypeRef savedElementRef = savedRef ? *savedRef : TypeRef{};
-    TypeRef elementRef = elementRefOf(declaredRefOf(stmt.iterable));
-    if (!elementRef) declaredRefs.remove(stmt.name);
-    else declaredRefs.set(stmt.name, elementRef);
+    TypeRef savedElementRef = declareAs(stmt.name, elementRefOf(declaredRefOf(stmt.iterable)));
     std::optional<std::string> index;
     if (stmt.indexName) {
         index = registerLocal(*stmt.indexName);
         table.defineVariable(variable(*stmt.indexName, IrTypes::intType(), false));
     }
     std::vector<IrStmt> body = lowerBody(stmt.body);
-    if (!savedElementRef) declaredRefs.remove(stmt.name);
-    else declaredRefs.set(stmt.name, savedElementRef);
+    declareAs(stmt.name, savedElementRef);
     popNameScope();
     table.popScope();
     return make(arena, IrStmtForEach{elem, iterable, std::move(body), index, stmt.label, owned});

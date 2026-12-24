@@ -50,7 +50,8 @@ struct InferredSites {
 // Enums (their names reach dumps through enumName())
 // ---------------------------------------------------------------------------
 
-enum class OwnershipOp : uint8_t { TAKE, LEND, SHARE, BORROW };
+/** COPY is never written: the generator marks with it what generic code gives a call that may keep it. */
+enum class OwnershipOp : uint8_t { TAKE, LEND, SHARE, BORROW, COPY };
 const char* enumName(OwnershipOp value);
 enum class RefKind : uint8_t { BORROWED, MUTABLE, SHARED, WEAK };
 const char* enumName(RefKind value);

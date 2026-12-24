@@ -417,9 +417,16 @@ std::optional<std::vector<TypeRef>> IrGenerator::specArgsAs(const TypeRefNamed& 
 
 /** Records what a local was declared as, or what its initializer says it holds. */
 void IrGenerator::declareRef(const std::string& name, const TypeAnnotation& type, const Expr& initializer) {
-    TypeRef ref = type.ref ? type.ref : declaredRefOf(initializer);
+    declareAs(name, type.ref ? type.ref : declaredRefOf(initializer));
+}
+
+/** Records that local [name] is declared [ref], or that nothing says what it is. Returns what was recorded before. */
+TypeRef IrGenerator::declareAs(const std::string& name, const TypeRef& ref) {
+    const TypeRef* before = declaredRefs.get(name);
+    TypeRef saved = before ? *before : TypeRef{};
     if (ref) declaredRefs.set(name, ref);
     else declaredRefs.remove(name);
+    return saved;
 }
 
 TypeRef IrGenerator::stripRef(const TypeRef& ref) {

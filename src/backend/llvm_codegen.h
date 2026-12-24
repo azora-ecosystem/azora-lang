@@ -66,14 +66,11 @@ struct LlvmCodegen {
     std::string out;
     int32_t tmpCounter = 0;
     int32_t labelCounter = 0;
-    int32_t stringCounter = 0;
-    /** @name -> value, in creation order. */
-    std::vector<std::pair<std::string, std::string>> stringConstants;
-    /** value -> its @name (the first, and only, constant holding it). */
-    std::unordered_map<std::string, std::string> stringConstantNames;
-    /** The program's `String` literals (addTextConstant): each one's global and its value, and by value. */
+    /** The text constants (addTextConstant): each one's global and its value, and by value. */
     std::vector<std::pair<std::string, std::string>> textConstants;
     std::unordered_map<std::string, std::string> textConstantNames;
+    /** The names of enum variants (addVariantName): each one's global and the name. */
+    OrderedMap<std::string, std::string> variantNames;
 
     /** A local's storage: its address, its LLVM element type, and its declared type where known. */
     struct LocalVar {
@@ -220,8 +217,9 @@ struct LlvmCodegen {
     /** A template of one `String` part: it still builds a string of its own. */
     bool usesStrCopy = false;
     /** Text that may be a constant is freed, or copied, somewhere. */
-    bool usesTextFree = false;
-    bool usesTextCopy = false;
+    bool usesTextKeep = false;
+    bool usesTextReplace = false;
+    bool usesMainArguments = false;
     bool usesStrRepeat = false;
     /** `__azora_nullable_str_eq`, text equality where a side may be null, is referenced. */
     bool usesNullableStrEq = false;
@@ -286,12 +284,14 @@ struct LlvmCodegen {
     std::unordered_map<std::string, const IrFunction*> dispatchedSignatures;
     std::vector<std::pair<std::string, IrType>> pendingTemporaries;
     TextCleanup::Facts texts;
-    /** The pendingTemporaries that are text (TextCleanup's `__lentText`), and whether each may be a constant, which stays. */
-    std::unordered_map<std::string, bool> lentTexts;
+    /** The pendingTemporaries that are text (TextCleanup's `__lentText`). */
+    std::unordered_set<std::string> lentTexts;
     /** The pendingTemporaries the call may hand back, freed only when it does not. */
     std::unordered_set<std::string> unlessReturned;
     /** Set by `__cellResult` for the call it wraps: that call hands back a cell the caller frees once it is read. */
     bool cellResultPending = false;
+    /** The next read answers with a text that gets an owner before what it was read from is let go of. */
+    bool keepRead = false;
     /** The last direct call's result as the callee returned it, before it was read as the call's type. */
     std::string lastPhysicalResult;
     IrType lastPhysicalType;
@@ -318,23 +318,14 @@ struct LlvmCodegen {
         std::string fieldType() const { return byRef ? llvmType + "*" : llvmType; }
     };
 
-    /** A string constant's global name and byte length. */
-    struct StringRef {
-        std::string name;
-        int32_t byteLen = 0;
-    };
-
     /**
      * A value's text, as interpolation writes it, and the allocation built for
-     * this one use of it ("" when the text is the value itself or a constant).
-     * Nothing else sees that allocation, so whoever is done with the text frees
-     * it (freeBuilt).
+     * this one use of it ("" when the text is the value itself or a constant),
+     * which whoever is done with the text frees (freeBuilt).
      */
     struct TextPiece {
         std::string text;
         std::string built;
-        /** `built` is a constant on some path, where nothing is freed (freeText). */
-        bool mayBeConstant = false;
     };
 
     /** One side of a flagged equality: whether it holds a value, that value and its type. */
@@ -353,6 +344,12 @@ struct LlvmCodegen {
         std::string tag;
         /** The field is a pack that stands there itself: [address] is that pack. */
         bool inPlace = false;
+        /** What the field holds goes with its pack; a union does not know which of its fields it holds. */
+        bool owns = false;
+        /** The type the field was declared with, which [llvm] is of: a type parameter's is erased. */
+        IrType slot{};
+        /** The field holds a text, or none. */
+        bool text = false;
     };
 
     // generate(program): the LLVM IR text (`.ll` format) of an IR program (declared below).
@@ -430,7 +427,7 @@ struct LlvmCodegen {
     int32_t byteWidth(const IrType& type);
     std::optional<LlvmCodegen::FieldPtr> emitFieldPtr(const IrExpr& target, const std::string& name);
     IrType concreteFieldType(const IrTopLevelStruct& def, int32_t index, const IrTypeNamed& referring);
-    std::string coerceToField(const std::string& raw, const IrType& from, const IrType& fieldType, const std::string& slotLlvm);
+    std::string coerceToField(const std::string& raw, const IrType& from, const IrType& fieldType, const IrType& slot);
     std::optional<std::string> osIntrinsicBody(const IrTopLevelExtern& item);
     std::optional<std::string> mathIntrinsicOf(const IrTopLevelExtern& item);
     std::optional<RoundedMath::Function> roundedMathOf(const IrTopLevelExtern& item);
@@ -472,7 +469,7 @@ struct LlvmCodegen {
     TextPiece textOfValue(const std::string& raw, const IrType& type);
     void freeBuilt(const std::string& built);
     void freeBuilt(const TextPiece& piece);
-    void freeText(const std::string& text);
+    std::string keptText(const std::string& text);
     bool freeLentText(const std::string& value);
     void releaseTexts(size_t mark);
     std::string wideToString(const std::string& value, const IrType& type);
@@ -521,7 +518,6 @@ struct LlvmCodegen {
     void collectReferencedVars(const std::vector<IrStmt>& stmts, OrderedMap<std::string, IrType>& refs);
     void collectReferencedVars(const IrExpr& expr, OrderedMap<std::string, IrType>& refs);
     // collections.cc
-    std::string emitMemberRead(const IrExprMember& expr);
     std::string emitMemberValue(const IrExprMember& expr);
     void releaseTemporaries(size_t mark);
     std::string emitHeld(const IrExprCall& expr);
@@ -641,6 +637,7 @@ struct LlvmCodegen {
     bool isForeign(const std::string& symbol);
     bool callDenotesBuiltin(const std::string& name, const std::string& local);
     std::optional<std::string> stringIntrinsicOf(const std::string& symbol);
+    IrProgram copyHostTexts(const IrProgram& source);
     std::string generate(const IrProgram& program);
     void emitGlobal(const IrStmt& stmt);
     void emitGlobalVar(const std::string& name, const IrType& type, const IrExpr& initializer);
@@ -757,12 +754,11 @@ struct LlvmCodegen {
     std::string floatConst(double value, const IrType& type, const std::optional<std::string>& text = std::nullopt);
     std::string fp128Const(double value);
     std::string fp128Hex(int64_t high, int64_t low);
-    std::string gepString(const StringRef& ref);
     std::string addTextConstant(const std::string& value);
+    std::string addVariantName(const std::string& variant);
     std::string sanitizeName(const std::string& name);
     std::string nextTmp();
     std::string nextLabel(const std::string& prefix);
-    LlvmCodegen::StringRef addStringConstant(const std::string& value);
     std::string escapeForLlvm(const std::string& s);
     void startBlock(const std::string& label);
     void emitTerminator(const std::string& text);

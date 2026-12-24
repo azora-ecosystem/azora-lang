@@ -31,7 +31,9 @@ bool nodeRuns() {
 ProcessOutput execute(const std::string& body, const std::string& memory) {
     std::string main = "(func (export \"main\") (local $a i32) (local $b i32) (local $c i32) (local $i i32)\n" + replaceAll(body, "%", "$") + ")\n";
     std::string wat = "(module\n(import \"env\" \"print_i32\" (func $print_i32 (param i32)))\n(memory (export \"memory\") " + memory + ")\n" +
-                      wasmHeapGlobals(1024) + "\n" + wasmAllocatorRuntime() + "\n" + main + ")\n";
+                      wasmHeapGlobals(1024) + "\n" + wasmAllocatorRuntime() +
+                      // A program's own destroys what a block holds; this one says what it was asked to.
+                      "\n(func $__drop_elements (param $kind i32) (param $p i32) (call $print_i32 (local.get $kind)))\n" + main + ")\n";
     std::string directory = createTemporaryDirectory("azora-wat").value();
     ProcessOutput output;
     try {
@@ -136,6 +138,39 @@ TEST(freeingNullDoesNothing) {
         (call %print_i32 (i32.const 1)))");
 }
 
+TEST(freeingAConstantDoesNothing) {
+    // The program's own texts lie below the heap.
+    PRINTS("1", R"(
+        (call %__free (i32.const 16))
+        (call %print_i32 (i32.const 1)))");
+}
+
+TEST(aTextGoesWithItsLastOwner) {
+    // Two owners more, each counted above the size class.
+    const std::string kept = R"(
+        (local.set %a (call %__alloc (i32.const 8)))
+        (i32.store (local.get %a) (i32.const 77))
+        (i32.store (i32.sub (local.get %a) (i32.const 8)) (i32.add (i32.load (i32.sub (local.get %a) (i32.const 8))) (i32.const 512)))
+        (call %__free (local.get %a))
+        (call %__free (local.get %a))
+        (call %print_i32 (i32.load (local.get %a)))
+        (call %__free (local.get %a))
+        (call %print_i32 (i32.eq (call %__alloc (i32.const 8)) (local.get %a))))";
+    PRINTS("77\n1", kept);
+    TRAPS("77\n1", kept + "(call %__free (local.get %a)) (call %__free (local.get %a))");
+}
+
+TEST(aBlockIsAskedToDestroyWhatItHolds) {
+    PRINTS("5\n1\n0", R"(
+        (local.set %a (call %__alloc_buffer (i32.const 4) (i32.const 8)))
+        (call %__holds (local.get %a) (i32.const 5))
+        (call %__free (local.get %a))
+        (local.set %b (call %__alloc_buffer (i32.const 4) (i32.const 8)))
+        (call %print_i32 (i32.eq (local.get %b) (local.get %a)))
+        (call %__free (local.get %b))
+        (call %print_i32 (i32.const 0)))");
+}
+
 TEST(aSecondPurgeTraps) {
     TRAPS("1", R"(
         (local.set %a (call %__alloc (i32.const 8)))
@@ -151,7 +186,6 @@ TEST(anInteriorPointerTraps) {
 }
 
 TEST(memoryTheAllocatorNeverHandedOutTraps) {
-    TRAPS("", "(call %__free (i32.const 16))");
     TRAPS("", "(call %__free (i32.const 1032))");
     TRAPS("", R"(
         (local.set %a (call %__alloc (i32.const 8)))

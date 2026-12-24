@@ -1,0 +1,18 @@
+import std.io::println
+
+// Text a C host gives an exported function is the host's: it writes over it
+// and frees it once the call returns. What the program keeps is a copy.
+
+pack Last { var line: String, var before: String }
+fin last: Array<Last> = [Last("none", "none")]
+
+func keep(text: String) {
+    last[0].before = last[0].line
+    last[0].line = text
+}
+func measured(text: String): Int = text.length
+func joined(a: String, n: Int, b: String): Int {
+    fin both = "${a}${n}${b}"
+    return both.length
+}
+func shown() { println("${last[0].before}, ${last[0].line}") }

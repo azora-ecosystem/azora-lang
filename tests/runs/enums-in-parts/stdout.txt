@@ -1,0 +1,6 @@
+true false true false
+first second tenth
+true true tenth
+Slot.Slot1
+Slot.Slot2
+Slot.Slot10

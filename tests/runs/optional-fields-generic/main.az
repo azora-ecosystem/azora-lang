@@ -1,0 +1,43 @@
+import std.io::println
+
+// A field declared `T?` in a generic pack: written, emptied, read back and
+// destroyed with its pack, whatever `T` is.
+
+pack Point { var n: Int, var xs: Array<Int> }
+pack Holder<T> { var value: T, var more: T? }
+
+func point(i: Int): Point = Point(i, [i])
+func text(i: Int): String = "text ${i}"
+
+func points(i: Int): Int {
+    var h = Holder<Point>(point(i), null)
+    h.more = point(i + 1)
+    h.more = point(i + 2)
+    fin seen = if h.more == null then 0 else 1
+    h.more = null
+    h.value = point(i + 3)
+    return h.value.n + h.value.xs[0] + seen
+}
+func texts(i: Int): Int {
+    var h = Holder<String>(text(i), null)
+    h.more = text(i + 1)
+    h.more = text(i + 2)
+    fin m = h.more
+    h.more = null
+    h.value = text(i + 3)
+    h.more = h.value
+    return h.value.length + (m ?? "none").length + (h.more ?? "none").length
+}
+func numbers(i: Int): Int {
+    var h = Holder<Int>(i, null)
+    h.more = i + 1
+    fin m = h.more
+    h.more = null
+    return h.value + (m ?? 100) + (h.more ?? 1000)
+}
+
+func main() {
+    var all = 0
+    for i: Int in 0..<10 { all += points(i) + texts(i) + numbers(i) }
+    println(all)
+}

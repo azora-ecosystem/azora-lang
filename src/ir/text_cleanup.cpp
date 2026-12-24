@@ -26,19 +26,14 @@ bool scalar(const IrType& type) {
     return irIs<IrTypeInteger>(type) || irIs<IrTypeBool>(type) || irIs<IrTypeChar>(type) || irIs<IrTypeFloat>(type) || irIs<IrTypeDouble>(type);
 }
 
-/** A `String`, or a `String?`: the address of a text, or none. */
-bool isText(const IrType& type) {
+/** [type], or what it is when there is one. */
+const IrType& present(const IrType& type) {
     const IrTypeNullable* optional = irAs<IrTypeNullable>(type);
-    return irIs<IrTypeString>(optional ? optional->inner : type);
+    return optional ? optional->inner : type;
 }
-
-bool isText(const IrExpr& expr) { return isText(typeOf(expr)); }
 
 /** A type parameter's value, or one that may be missing. */
-bool isErased(const IrType& type) {
-    const IrTypeNullable* optional = irAs<IrTypeNullable>(type);
-    return irIs<IrTypeAny>(optional ? optional->inner : type);
-}
+bool isErased(const IrType& type) { return irIs<IrTypeAny>(present(type)); }
 
 bool isNull(const IrExpr& expr) {
     const IrExprVar* v = as<IrExprVar>(expr);
@@ -62,68 +57,114 @@ std::optional<std::pair<IrExpr, IrExpr>> choice(const IrExpr& expr) {
     return of && isText(expr) && text(of->first) && text(of->second) ? of : std::nullopt;
 }
 
-/** What is known of the text a call answers with. */
-using Answers = std::function<IrAnsweredText(const IrExpr&)>;
-
-/** As this pass marked the call. */
-IrAnsweredText marked(const IrExpr& call) {
-    if (const IrExprCall* c = as<IrExprCall>(call)) return c->text;
-    const IrExprMethodCall* m = as<IrExprMethodCall>(call);
-    return m ? m->text : IrAnsweredText::HELD;
+/** Whether [expr] was marked as answering with text that is whoever asked's to free. */
+bool given(const IrExpr& expr) {
+    if (const IrExprCall* c = as<IrExprCall>(expr)) return c->givesText;
+    if (const IrExprMethodCall* c = as<IrExprMethodCall>(expr)) return c->givesText;
+    const IrExprMember* m = as<IrExprMember>(expr);
+    return m && m->givesText;
 }
 
-/** Whether [expr] is text built there and then, on some path at least. */
-bool builds(const IrExpr& expr, const Answers& answers) {
-    if (buildsText(expr) || textAlone(expr)) return true;
-    if (std::optional<std::pair<IrExpr, IrExpr>> of = choice(expr)) return builds(of->first, answers) || builds(of->second, answers);
-    if (const IrExprNumCast* seen = as<IrExprNumCast>(expr)) return isText(seen->type) && isText(seen->value) && builds(seen->value, answers);
-    if (is<IrExprCall>(expr) || is<IrExprMethodCall>(expr)) return isText(expr) && answers(expr) == IrAnsweredText::LOOSE;
-    return false;
+/** Text that is in the program itself: nothing holds it, and nothing frees it. */
+bool constant(const IrExpr& expr) {
+    return is<IrExprStringLiteral>(expr) || is<IrExprEnumLiteral>(expr) || is<IrExprEnumToString>(expr) || isNull(expr) || irIs<IrTypeNothing>(typeOf(expr));
 }
 
-/** Whether [expr] is text no one else holds on any path: built there and then, or a constant, or none. */
-bool loose(const IrExpr& expr, const Answers& answers) {
-    if (is<IrExprStringLiteral>(expr) || isNull(expr) || irIs<IrTypeNothing>(typeOf(expr)) || buildsText(expr)) return true;
-    if (std::optional<std::pair<IrExpr, IrExpr>> of = choice(expr)) return loose(of->first, answers) && loose(of->second, answers);
-    if (const IrExprNumCast* seen = as<IrExprNumCast>(expr)) return isText(seen->type) && loose(seen->value, answers);
-    if (is<IrExprCall>(expr) || is<IrExprMethodCall>(expr)) return isText(expr) && answers(expr) != IrAnsweredText::HELD;
-    return false;
+/** Whether [expr] is text made for it there and then, on some path at least. */
+bool builds(const IrExpr& expr) {
+    if (buildsText(expr) || given(expr)) return true;
+    if (const IrExpr* alone = textAlone(expr)) return builds(*alone);
+    if (std::optional<std::pair<IrExpr, IrExpr>> of = choice(expr)) return builds(of->first) || builds(of->second);
+    const IrExprNumCast* seen = as<IrExprNumCast>(expr);
+    return seen && (isText(seen->type) || isErased(seen->type)) && builds(seen->value);
 }
 
-/** The blocks [stmt] holds, each through [change]. */
-IrStmt inside(Arena& arena, const IrStmt& stmt, const std::function<Stmts(const Stmts&)>& change) {
-    auto optional = [&](std::optional<Stmts>& body) {
-        if (body) body = change(*body);
+/** Whether [expr] is text no one else holds on any path: made there and then, or a constant, or none. */
+bool loose(const IrExpr& expr) {
+    if (constant(expr) || buildsText(expr) || given(expr)) return true;
+    if (const IrExpr* alone = textAlone(expr)) return loose(*alone);
+    if (std::optional<std::pair<IrExpr, IrExpr>> of = choice(expr)) return loose(of->first) && loose(of->second);
+    const IrExprNumCast* seen = as<IrExprNumCast>(expr);
+    return seen && (isText(seen->type) || isErased(seen->type)) && loose(seen->value);
+}
+
+/** Runs [visit] on each expression [expr] is made of. The code of a closure is not run by making one. */
+void eachPart(const IrExpr& expr, const std::function<void(const IrExpr&)>& visit) {
+    auto all = [&](const std::vector<IrExpr>& exprs) {
+        for (const IrExpr& e : exprs) visit(e);
     };
-    auto body = [&](auto c) {
-        c.body = change(c.body);
-        return IrStmt(make(arena, std::move(c)));
-    };
+    switch (expr.kind()) {
+        case IrExprKind::Binary: visit(cast<IrExprBinary>(expr).left); return visit(cast<IrExprBinary>(expr).right);
+        case IrExprKind::Unary: return visit(cast<IrExprUnary>(expr).operand);
+        case IrExprKind::Call: all(cast<IrExprCall>(expr).args); return visit(cast<IrExprCall>(expr).receiver);
+        case IrExprKind::MethodCall: visit(cast<IrExprMethodCall>(expr).target); return all(cast<IrExprMethodCall>(expr).args);
+        case IrExprKind::StructCtor: return all(cast<IrExprStructCtor>(expr).args);
+        case IrExprKind::ArrayLiteral: return all(cast<IrExprArrayLiteral>(expr).elements);
+        case IrExprKind::SetLit: return all(cast<IrExprSetLit>(expr).elements);
+        case IrExprKind::TupleLit: return all(cast<IrExprTupleLit>(expr).elements);
+        case IrExprKind::VariantLit: return all(cast<IrExprVariantLit>(expr).elements);
+        case IrExprKind::MapLit:
+            for (const auto& [key, value] : cast<IrExprMapLit>(expr).entries) visit(key), visit(value);
+            return;
+        case IrExprKind::Index: visit(cast<IrExprIndex>(expr).target); return visit(cast<IrExprIndex>(expr).index);
+        case IrExprKind::Member: return visit(cast<IrExprMember>(expr).target);
+        case IrExprKind::TupleAccess: return visit(cast<IrExprTupleAccess>(expr).target);
+        case IrExprKind::StringTemplate:
+            for (const IrTemplatePart& p : cast<IrExprStringTemplate>(expr).parts) {
+                if (!p.isLiteral) visit(p.expr);
+            }
+            return;
+        case IrExprKind::CatchExpr: visit(cast<IrExprCatchExpr>(expr).expr); return visit(cast<IrExprCatchExpr>(expr).fallback);
+        case IrExprKind::IfExpr:
+            visit(cast<IrExprIfExpr>(expr).condition);
+            visit(cast<IrExprIfExpr>(expr).thenExpr);
+            return visit(cast<IrExprIfExpr>(expr).elseExpr);
+        case IrExprKind::NumCast: return visit(cast<IrExprNumCast>(expr).value);
+        case IrExprKind::EnumToString: return visit(cast<IrExprEnumToString>(expr).value);
+        case IrExprKind::Await: return visit(cast<IrExprAwait>(expr).value);
+        case IrExprKind::Spread: return visit(cast<IrExprSpread>(expr).array);
+        case IrExprKind::Lambda:
+            for (const auto& [_, value] : cast<IrExprLambda>(expr).captureInitializers) visit(value);
+            return;
+        default: return;
+    }
+}
+
+/** Runs [visit] on each expression [stmt] evaluates itself, outside the blocks it holds. */
+void eachExpr(const IrStmt& stmt, const std::function<void(const IrExpr&)>& visit) {
+    if (std::optional<Local> local = localOf(stmt)) return visit(local->initializer);
     switch (stmt.kind()) {
-        case IrStmtKind::Scope: return body(cast<IrStmtScope>(stmt));
-        case IrStmtKind::While: return body(cast<IrStmtWhile>(stmt));
-        case IrStmtKind::For: return body(cast<IrStmtFor>(stmt));
-        case IrStmtKind::ForEach: return body(cast<IrStmtForEach>(stmt));
-        case IrStmtKind::Loop: return body(cast<IrStmtLoop>(stmt));
-        case IrStmtKind::If: {
-            IrStmtIf c = cast<IrStmtIf>(stmt);
-            c.thenBranch = change(c.thenBranch);
-            optional(c.elseBranch);
-            return make(arena, std::move(c));
-        }
-        case IrStmtKind::When: {
-            IrStmtWhen c = cast<IrStmtWhen>(stmt);
-            for (IrWhenBranch& b : c.branches) b.body = change(b.body);
-            optional(c.elseBranch);
-            return make(arena, std::move(c));
-        }
-        case IrStmtKind::Try: {
-            IrStmtTry c = cast<IrStmtTry>(stmt);
-            c.body = change(c.body);
-            optional(c.catchBody);
-            return make(arena, std::move(c));
-        }
-        default: return stmt;
+        case IrStmtKind::Exchange: visit(cast<IrStmtExchange>(stmt).left); return visit(cast<IrStmtExchange>(stmt).right);
+        case IrStmtKind::Assignment: return visit(cast<IrStmtAssignment>(stmt).value);
+        case IrStmtKind::IndexAssign:
+            visit(cast<IrStmtIndexAssign>(stmt).target);
+            visit(cast<IrStmtIndexAssign>(stmt).index);
+            return visit(cast<IrStmtIndexAssign>(stmt).value);
+        case IrStmtKind::MemberAssign: visit(cast<IrStmtMemberAssign>(stmt).target); return visit(cast<IrStmtMemberAssign>(stmt).value);
+        case IrStmtKind::Return: return visit(cast<IrStmtReturn>(stmt).value);
+        case IrStmtKind::ExprStmt: return visit(cast<IrStmtExprStmt>(stmt).expr);
+        case IrStmtKind::Throw: return visit(cast<IrStmtThrow>(stmt).value);
+        case IrStmtKind::Yield: return visit(cast<IrStmtYield>(stmt).value);
+        case IrStmtKind::Assert: visit(cast<IrStmtAssert>(stmt).condition); return visit(cast<IrStmtAssert>(stmt).message);
+        case IrStmtKind::Trace:
+            visit(cast<IrStmtTrace>(stmt).level);
+            visit(cast<IrStmtTrace>(stmt).message);
+            return visit(cast<IrStmtTrace>(stmt).displayLevel);
+        case IrStmtKind::If: return visit(cast<IrStmtIf>(stmt).condition);
+        case IrStmtKind::While: return visit(cast<IrStmtWhile>(stmt).condition);
+        case IrStmtKind::For:
+            visit(cast<IrStmtFor>(stmt).start);
+            visit(cast<IrStmtFor>(stmt).end);
+            return visit(cast<IrStmtFor>(stmt).step);
+        case IrStmtKind::ForEach: return visit(cast<IrStmtForEach>(stmt).iterable);
+        case IrStmtKind::When:
+            visit(cast<IrStmtWhen>(stmt).scrutinee);
+            for (const IrWhenBranch& b : cast<IrStmtWhen>(stmt).branches) {
+                for (const IrExpr& p : b.patterns) visit(p);
+            }
+            return;
+        case IrStmtKind::Effect: return visit(cast<IrStmtEffect>(stmt).condition);
+        default: return;
     }
 }
 
@@ -135,6 +176,8 @@ void eachBlock(const IrStmt& stmt, const std::function<void(const Stmts&)>& visi
         case IrStmtKind::For: return visit(cast<IrStmtFor>(stmt).body);
         case IrStmtKind::ForEach: return visit(cast<IrStmtForEach>(stmt).body);
         case IrStmtKind::Loop: return visit(cast<IrStmtLoop>(stmt).body);
+        case IrStmtKind::Defer: return visit(cast<IrStmtDefer>(stmt).body);
+        case IrStmtKind::Effect: return visit(cast<IrStmtEffect>(stmt).body);
         case IrStmtKind::If: {
             const IrStmtIf& s = cast<IrStmtIf>(stmt);
             visit(s.thenBranch);
@@ -157,64 +200,65 @@ void eachBlock(const IrStmt& stmt, const std::function<void(const Stmts&)>& visi
     }
 }
 
-/** Whether [stmts], from [from] on, give [name] another value. */
-bool assigns(const Stmts& stmts, size_t from, const std::string& name) {
-    for (size_t i = from; i < stmts.size(); i++) {
-        const IrStmtAssignment* s = as<IrStmtAssignment>(stmts[i]);
-        if (s && s->name == name) return true;
-        bool found = false;
-        eachBlock(stmts[i], [&](const Stmts& body) { found = found || assigns(body, 0, name); });
-        if (found) return true;
-    }
-    return false;
+/** The variable at the root of the place [expr] names; null for what is no place in one. */
+const IrExprVar* root(const IrExpr& expr) {
+    if (const IrExprNumCast* seen = as<IrExprNumCast>(expr)) return root(seen->value);
+    if (const IrExprMember* m = as<IrExprMember>(expr)) return root(m->target);
+    if (const IrExprIndex* i = as<IrExprIndex>(expr)) return root(i->target);
+    if (const IrExprTupleAccess* t = as<IrExprTupleAccess>(expr)) return root(t->target);
+    return as<IrExprVar>(expr);
 }
 
-bool mentions(const IrStmt& stmt, const OrderedSet<std::string>& names) {
-    OrderedSet<std::string> found = IrOptimizer().referencedNames({stmt});
-    return std::any_of(names.begin(), names.end(), [&](const std::string& name) { return found.contains(name); });
-}
-
-/** The variable a text is read from as it is: `s`, and `s` seen as the text an optional holds. */
+/** The variable a text is read from as it is: `s`, and `s` seen as the text an optional holds, or as a type parameter's value. */
 const IrExprVar* variable(const IrExpr& expr) {
-    if (const IrExprNumCast* seen = as<IrExprNumCast>(expr)) return isText(seen->type) && isText(seen->value) ? variable(seen->value) : nullptr;
+    if (const IrExprNumCast* seen = as<IrExprNumCast>(expr)) return holdsText(expr) && holdsText(seen->value) ? variable(seen->value) : nullptr;
     return as<IrExprVar>(expr);
 }
 
 struct Pass {
     Arena& arena;
-    const Facts& given;
+    const Facts& before;
     /** More implementers of the specs may come. */
     bool open = false;
     OrderedMap<std::string, const IrFunction*> functions;
     /** Names more than one function has: a call there does not say which. */
     OrderedSet<std::string> shared;
     OrderedMap<std::string, const IrSpecTable*> specs;
-    /**
-     * Functions outside the compiler (`bridge .C`), whatever they are named, and
-     * whether each answers with a `String`: a copy the call makes. Any of them
-     * may keep its argument.
-     */
+    OrderedMap<std::string, const IrTopLevelStruct*> packs;
+    OrderedMap<std::string, const IrVariantShape*> variants;
+    /** Functions outside the compiler (`bridge .C`), whatever they are named, and whether each answers with a `String`: a copy the call makes. */
     OrderedMap<std::string, bool> foreign;
-    /** Function -> its parameters holding text it only reads: an argument is the caller's again once the call returns. */
-    OrderedMap<std::string, OrderedSet<int32_t>> reads;
-    /** The functions whose every result is built for the caller or a constant, and those of them that build any. */
-    OrderedSet<std::string> gives;
-    OrderedSet<std::string> makes;
-    /** While [reads] is being worked out: the function looked at, and who relies on what a function was taken to read. */
-    const std::string* looking = nullptr;
-    OrderedMap<std::string, OrderedSet<std::string>> relying;
+    /** The program's variables, with their types. */
+    OrderedMap<std::string, IrType> globals;
+    /** Those of them worked out when first read. */
+    OrderedSet<std::string> late;
+    OrderedSet<std::string> quiet;
     int32_t temporary = 0;
 
     // -- What calls do --------------------------------------------------------------------
 
+    const IrSpecTable* specOf(const IrExpr& target) const {
+        IrType type = typeOf(target);
+        const IrTypeNamed* named = irAs<IrTypeNamed>(type);
+        const IrSpecTable* const* table = named ? specs.get(named->name) : nullptr;
+        return table ? *table : nullptr;
+    }
+
+    const IrSpecMethod* memberOf(const IrExpr& target, const std::string& name) const {
+        const IrSpecTable* table = specOf(target);
+        if (!table) return nullptr;
+        for (const IrSpecMethod& m : table->methods) {
+            if (m.name == name) return &m;
+        }
+        return nullptr;
+    }
+
     /** The functions that implement member [name] of [target]'s spec; none when they are not all known. */
     std::vector<std::string> implementers(const IrExpr& target, const std::string& name) const {
         std::vector<std::string> out;
-        IrType type = typeOf(target);
-        const IrTypeNamed* named = irAs<IrTypeNamed>(type);
-        const IrSpecTable* const* table = named && !open ? specs.get(named->name) : nullptr;
+        const IrSpecTable* table = open ? nullptr : specOf(target);
         if (!table) return out;
-        for (const IrSpecImpl& impl : (*table)->impls) {
+        for (const IrSpecImpl& impl : table->impls) {
             const std::string* function = impl.methodFuncs.get(name);
             if (!function || !functions.contains(*function)) return {};
             out.push_back(*function);
@@ -222,495 +266,413 @@ struct Pass {
         return out;
     }
 
-    /** Whether function [name] only reads the text its parameter [index] holds. */
-    bool readsOnly(const std::string& name, int32_t index) {
-        const OrderedSet<int32_t>* read = reads.get(name);
-        if (!read || !read->contains(index)) return false;
-        if (looking) relying.getOrPut(name, {}).add(*looking);
-        return true;
-    }
-
     /** Whether the call [c] is of the compiler's own [local]. */
     bool builtin(const IrExprCall& c, const char* local) const {
         return !c.receiver && !functions.contains(c.name) && !foreign.contains(c.name) && symbolDenotes(c.name, local);
     }
 
+    /** Whether the call [c] is of one of the compiler's own operations, which are no function of the program. */
+    bool operation(const IrExprCall& c) const { return !c.receiver && !functions.contains(c.name) && !foreign.contains(c.name); }
+
     /** Whether the call [c] writes its argument out, freeing one built for that itself. */
     bool prints(const IrExprCall& c) const { return builtin(c, Intrinsics::PRINTLN) || builtin(c, Intrinsics::PRINT); }
 
-    static bool spreads(const std::vector<IrExpr>& args) {
-        return std::any_of(args.begin(), args.end(), [](const IrExpr& a) { return is<IrExprSpread>(a); });
-    }
-
-    /** Whether the call [c] only reads the text of its argument [index]. */
-    bool lends(const IrExprCall& c, size_t index) {
-        if (c.receiver || spreads(c.args)) return false;
+    /** Whether the operation [c] only looks at the texts it is given: it writes one out, answers a question about one or makes something else of it. */
+    bool looks(const IrExprCall& c) const {
         // The compiler's dispatchers over a type parameter's type compare and hash a text's characters.
         for (const char* name : {"__witness_same", "__witness_equal", "__witness_hash"}) {
             if (c.name == name) return true;
         }
-        if (functions.contains(c.name)) return readsOnly(c.name, (int32_t)index);
-        if (c.name == COPY_TEXT || c.name == FREE_TEXT) return true;
-        // The builtins that write a string out, answer a question about one or make something else of it.
-        static const char* const reading[] = {"println",  "print",   "stringLength", "charAt",   "ord",     "isDigit",  "isAlpha",
-                                              "startsWith", "endsWith", "contains",   "indexOf", "toChars", "substring",
-                                              "envVar",   "hasEnvVar", "_fsExists",   "_fsRead", "_fsWrite", "_commandParts"};
-        return std::any_of(std::begin(reading), std::end(reading), [&](const char* name) { return builtin(c, name); });
+        static const char* const looking[] = {"stringLength", "charAt",    "ord",      "isDigit", "isAlpha", "startsWith", "endsWith",
+                                              "contains",     "indexOf",   "toChars",  "substring", "envVar", "hasEnvVar",  "_fsExists",
+                                              "_fsRead",      "_fsWrite",  "_commandParts"};
+        return std::any_of(std::begin(looking), std::end(looking), [&](const char* name) { return builtin(c, name); });
     }
 
-    bool lends(const IrExprMethodCall& m, size_t index) {
-        std::vector<std::string> known = spreads(m.args) ? std::vector<std::string>{} : implementers(m.target, m.name);
-        // An implementer's function takes the pack before the member's own arguments.
-        return !known.empty() && std::all_of(known.begin(), known.end(), [&](const std::string& f) { return readsOnly(f, (int32_t)index + 1); });
-    }
-
-    /** Whether the member [m] calls may write to its argument [index]'s place. */
-    bool writes(const IrExprMethodCall& m, size_t index) const {
-        IrType type = typeOf(m.target);
-        const IrTypeNamed* named = irAs<IrTypeNamed>(type);
-        const IrSpecTable* const* table = named ? specs.get(named->name) : nullptr;
-        if (!table) return false;
-        return std::any_of((*table)->methods.begin(), (*table)->methods.end(), [&](const IrSpecMethod& method) {
-            return method.name == m.name && method.placeParams.contains((int32_t)index);
-        });
-    }
-
-    /** The text a call answers with, by what is known so far of the functions. */
-    IrAnsweredText answer(const IrExpr& call) const {
-        auto of = [this](const std::string& name) {
-            if (makes.contains(name)) return IrAnsweredText::LOOSE;
-            return gives.contains(name) ? IrAnsweredText::CONSTANT : IrAnsweredText::HELD;
-        };
-        if (const IrExprMethodCall* m = as<IrExprMethodCall>(call)) {
-            IrAnsweredText all = IrAnsweredText::HELD;
-            for (const std::string& name : implementers(m->target, m->name)) {
-                IrAnsweredText one = of(name);
-                if (one == IrAnsweredText::HELD) return one;
-                all = std::max(all, one);
-            }
-            return all;
-        }
-        const IrExprCall& c = cast<IrExprCall>(call);
-        if (c.name == COPY_TEXT) return IrAnsweredText::LOOSE;
-        if (c.receiver) return IrAnsweredText::HELD;
-        if (functions.contains(c.name)) return of(c.name);
-        if (const bool* text = foreign.get(c.name)) return *text ? IrAnsweredText::LOOSE : IrAnsweredText::HELD;
+    /** Whether the text the call [c] answers with was made for whoever asks. */
+    bool gives(const IrExprCall& c) const {
+        if (c.receiver) return true;
+        if (const IrFunction* const* f = functions.get(c.name)) return !shared.contains(c.name) && !(*f)->lendsResult && !(*f)->isTask;
+        if (const bool* text = foreign.get(c.name)) return *text;
         // What the system is asked is copied for whoever asks.
         for (const char* name : {"substring", "fromChars", "envVar", "_fsRead", "_commandParts"}) {
-            if (builtin(c, name)) return IrAnsweredText::LOOSE;
+            if (builtin(c, name)) return true;
         }
-        // `toString(5)` writes the number; a text is answered as it is.
+        // `toString(5)` writes the number.
         if (builtin(c, Intrinsics::TO_STRING) && c.args.size() == 1) {
             IrType type = typeOf(c.args[0]);
-            if (scalar(type) && !irIs<IrTypeBool>(type)) return IrAnsweredText::LOOSE;
+            return scalar(type) && !irIs<IrTypeBool>(type);
         }
-        return IrAnsweredText::HELD;
+        return false;
     }
 
-    // -- What a piece of code does with a text ------------------------------------------------
+    // -- What a piece of code lets go of ------------------------------------------------------
 
-    /** How some code uses the text one name holds. */
-    struct Use {
+    /** What [destructors] found for each type, by its key. */
+    OrderedMap<std::string, std::optional<OrderedSet<std::string>>> destroying;
+
+    /** The functions that run when a value of [type] is destroyed; none when they are not known. */
+    const std::optional<OrderedSet<std::string>>& destructors(const IrType& type) {
+        static const std::optional<OrderedSet<std::string>> nothing{std::in_place};
+        static const std::optional<OrderedSet<std::string>> unknown;
+        const IrType& held = present(type);
+        if (scalar(held) || irIs<IrTypeString>(held)) return nothing;
+        if (!irIs<IrTypeNamed>(held) && !irIs<IrTypeArray>(held) && !irIs<IrTypeTuple>(held)) return unknown;
+        std::string key = irKey(held);
+        if (const auto* known = destroying.get(key)) return *known;
+        // One that holds its own type adds nothing more.
+        destroying.set(key, nothing);
+        std::optional<OrderedSet<std::string>> found{std::in_place};
+        auto add = [&](const IrType& part) {
+            const std::optional<OrderedSet<std::string>>& inner = destructors(part);
+            if (!inner) found = std::nullopt;
+            else if (found) for (const std::string& f : *inner) found->add(f);
+        };
+        if (const IrTypeArray* array = irAs<IrTypeArray>(held)) {
+            add(array->element);
+        } else if (const IrTypeTuple* tuple = irAs<IrTypeTuple>(held)) {
+            for (const IrType& part : tuple->elements) add(part);
+        } else {
+            const std::string& name = irCast<IrTypeNamed>(held).name;
+            const IrTopLevelStruct* const* pack = packs.get(name);
+            const IrVariantShape* const* shape = variants.get(name);
+            if (functions.contains(name + "_dtor")) found->add(name + "_dtor");
+            for (size_t i = 0; pack && i < (*pack)->fields.size(); i++) {
+                if ((*pack)->fields[i].ownsValue) add((*pack)->fields[i].type);
+            }
+            for (size_t i = 0; shape && i < (*shape)->cases.size(); i++) {
+                for (const IrVariantPayload& p : (*shape)->cases[i].payloads) {
+                    if (!p.borrowed) add(p.cell);
+                }
+            }
+            if (specs.contains(name)) found = std::nullopt;
+        }
+        destroying.set(key, found);
+        return *destroying.get(key);
+    }
+
+    /** Whether some code lets go of no text but that of its own variables. */
+    struct Quiet {
         Pass& pass;
-        /** The name, and each other name for the same text met on the way. */
-        OrderedSet<std::string> names;
-        /**
-         * The name is given other text along the way. A place that keeps what it
-         * held is then no reason to refuse: it is listed, to be given a copy.
-         */
-        bool replaced = false;
-        /** The function's results are its caller's: a `return` of the name gives the text away. */
-        bool givesBack = false;
-        std::vector<const IrExprVar*> kept = {};
-        std::vector<IrExpr> values = {};
-        bool returned = false;
+        /** The variables the code declares, and whether each owns the pack it holds. */
+        std::vector<std::pair<std::string, bool>> own = {};
+        /** Where the functions called are listed rather than asked about; null once they are known. */
+        OrderedSet<std::string>* calls = nullptr;
 
-        bool all(const std::vector<IrExpr>& exprs, bool read) {
-            return std::all_of(exprs.begin(), exprs.end(), [&](const IrExpr& e) { return reads(e, read); });
+        const bool* owned(const std::string& name) const {
+            for (size_t i = own.size(); i-- > 0;) {
+                if (own[i].first == name) return &own[i].second;
+            }
+            return nullptr;
         }
 
-        /** Whether [expr], the place an argument stands for, is not the name: what is written there would be the name's own text. */
-        bool elsewhere(const IrExpr& expr) {
-            const IrExprVar* v = variable(expr);
-            return !(v && names.contains(v->name)) && reads(expr, false);
+        bool called(const std::string& name) {
+            if (pass.shared.contains(name)) return false;
+            if (!calls) return pass.quiet.contains(name);
+            calls->add(name);
+            return true;
         }
 
-        /**
-         * Whether [expr] uses the text only while it is evaluated. [read]: the
-         * value of [expr] itself goes no further than the code around it, which
-         * looks at it and keeps nothing.
-         */
-        bool reads(const IrExpr& expr, bool read) {
+        bool implemented(const IrExpr& target, const std::string& name) {
+            std::vector<std::string> known = pass.implementers(target, name);
+            return !known.empty() && std::all_of(known.begin(), known.end(), [&](const std::string& f) { return called(f); });
+        }
+
+        /** Whether destroying a value of [type] runs no code that lets go of another's text. */
+        bool destroyed(const IrType& type) {
+            const std::optional<OrderedSet<std::string>>& run = pass.destructors(type);
+            return run && std::all_of(run->begin(), run->end(), [&](const std::string& f) { return called(f); });
+        }
+
+        bool parts(const IrExpr& expr) {
+            bool all = true;
+            eachPart(expr, [&](const IrExpr& e) { all = all && this->expr(e); });
+            return all;
+        }
+
+        bool call(const IrExprCall& c) {
+            // A closure may do anything, and code outside the compiler may call back into the program.
+            if (c.receiver || pass.foreign.contains(c.name)) return false;
+            if (pass.functions.contains(c.name)) return called(c.name);
+            if (c.name == "__purge" || c.name == "__take") {
+                // A text taken from a place stays there: it is `Copy`.
+                if (c.name == "__take" && isText(c.args[0])) return true;
+                const IrExprVar* place = root(c.args[0]);
+                return place && owned(place->name) && (c.name == "__take" || destroyed(typeOf(c.args[0])));
+            }
+            if (c.name == "__temporary" || c.name == "__temporaryUnlessReturned") return destroyed(typeOf(c.args[0]));
+            if (c.name.compare(0, 10, "__witness_") == 0) return false;
+            for (const char* name : {"__replace", "__derefAssign", "__free", "__launch", "async", "__delay", "__inject"}) {
+                if (c.name == name) return false;
+            }
+            return !pass.builtin(c, Intrinsics::CANCEL);
+        }
+
+        bool member(const IrExprMethodCall& m) {
+            IrType target = typeOf(m.target);
+            if (!irIs<IrTypeArray>(target) && !irIs<IrTypeSet>(target) && !irIs<IrTypeMap>(target)) return implemented(m.target, m.name);
+            for (const char* name : {"add", "insert", "contains", "containsKey", "get", "isEmpty", "isNotEmpty"}) {
+                if (m.name == name) return true;
+            }
+            return false;
+        }
+
+        /** What a value of [type] is written out as is known without running any code. */
+        static bool shown(const IrType& type) { return !irIs<IrTypeNamed>(present(type)) && !isErased(type); }
+
+        bool expr(const IrExpr& expr) {
             switch (expr.kind()) {
-                case IrExprKind::None:
-                case IrExprKind::UnitLiteral:
-                case IrExprKind::IntLiteral:
-                case IrExprKind::DoubleLiteral:
-                case IrExprKind::StringLiteral:
-                case IrExprKind::EnumLiteral:
-                case IrExprKind::BoolLiteral:
-                case IrExprKind::CharLiteral:
-                    return true;
-                case IrExprKind::Var: {
-                    const IrExprVar& v = cast<IrExprVar>(expr);
-                    if (read || !names.contains(v.name)) return true;
-                    if (replaced) kept.push_back(&v);
-                    return replaced;
-                }
-                case IrExprKind::StringTemplate: {
-                    const IrExprStringTemplate& t = cast<IrExprStringTemplate>(expr);
-                    // Joining copies every part; a part alone may be handed back as it is.
-                    return std::all_of(t.parts.begin(), t.parts.end(), [&](const IrTemplatePart& p) {
-                        return p.isLiteral || reads(p.expr, read || t.parts.size() > 1);
-                    });
-                }
-                case IrExprKind::Binary: {
-                    const IrExprBinary& b = cast<IrExprBinary>(expr);
-                    // Comparing reads both sides, and joining or repeating copies them.
-                    bool looks = scalar(b.type) || buildsText(expr);
-                    return reads(b.left, looks) && reads(b.right, looks);
-                }
-                case IrExprKind::Unary: return elsewhere(cast<IrExprUnary>(expr).operand);
+                case IrExprKind::Var: return !pass.late.contains(cast<IrExprVar>(expr).name);
+                case IrExprKind::Await: return false;
+                case IrExprKind::Call:
+                    if (!call(cast<IrExprCall>(expr))) return false;
+                    break;
+                case IrExprKind::MethodCall:
+                    if (!member(cast<IrExprMethodCall>(expr))) return false;
+                    break;
                 case IrExprKind::Member: {
                     const IrExprMember& m = cast<IrExprMember>(expr);
-                    return reads(m.target, isText(m.target) && scalar(m.type));
+                    if (pass.specOf(m.target) && !implemented(m.target, m.name)) return false;
+                    break;
                 }
-                case IrExprKind::Index: {
-                    const IrExprIndex& i = cast<IrExprIndex>(expr);
-                    return reads(i.target, isText(i.target) && scalar(i.type)) && reads(i.index, false);
-                }
-                case IrExprKind::IfExpr: {
-                    const IrExprIfExpr& e = cast<IrExprIfExpr>(expr);
-                    return reads(e.condition, false) && reads(e.thenExpr, read) && reads(e.elseExpr, read);
-                }
-                case IrExprKind::CatchExpr: return reads(cast<IrExprCatchExpr>(expr).expr, read) && reads(cast<IrExprCatchExpr>(expr).fallback, read);
-                case IrExprKind::Call: {
-                    const IrExprCall& c = cast<IrExprCall>(expr);
-                    // The value given, or one of the two.
-                    bool through = c.name == Intrinsics::NULL_COALESCE || c.name == LENT_TEXT || c.name == "__temporary" ||
-                                   c.name == "__temporaryUnlessReturned" || c.name == "__held" || pass.builtin(c, Intrinsics::TO_STRING);
-                    // What another builtin does with its argument, moving it or writing to it, is not known here.
-                    const IrFunction* const* callee = pass.functions.get(c.name);
-                    bool known = c.receiver || callee || pass.foreign.contains(c.name);
-                    const IrTypeFunction* closure = c.receiver ? irAs<IrTypeFunction>(typeOf(c.receiver)) : nullptr;
-                    for (size_t i = 0; i < c.args.size(); i++) {
-                        bool looks = through ? read : pass.lends(c, i);
-                        bool place = !(through || looks || known) || (callee && (*callee)->placeParams.contains((int32_t)i)) ||
-                                     (closure && lendsPlace(*closure, (int32_t)i));
-                        if (!(place ? elsewhere(c.args[i]) : reads(c.args[i], looks))) return false;
+                case IrExprKind::StringTemplate:
+                    for (const IrTemplatePart& p : cast<IrExprStringTemplate>(expr).parts) {
+                        if (!p.isLiteral && !shown(typeOf(p.expr))) return false;
                     }
-                    return reads(c.receiver, false);
-                }
-                case IrExprKind::MethodCall: {
-                    const IrExprMethodCall& m = cast<IrExprMethodCall>(expr);
-                    for (size_t i = 0; i < m.args.size(); i++) {
-                        if (!(pass.writes(m, i) ? elsewhere(m.args[i]) : reads(m.args[i], pass.lends(m, i)))) return false;
-                    }
-                    return reads(m.target, false);
-                }
-                case IrExprKind::StructCtor: return all(cast<IrExprStructCtor>(expr).args, false);
-                case IrExprKind::ArrayLiteral: return all(cast<IrExprArrayLiteral>(expr).elements, false);
-                case IrExprKind::TupleLit: return all(cast<IrExprTupleLit>(expr).elements, false);
-                case IrExprKind::TupleAccess: return reads(cast<IrExprTupleAccess>(expr).target, false);
-                case IrExprKind::NumCast: {
-                    const IrExprNumCast& seen = cast<IrExprNumCast>(expr);
-                    return reads(seen.value, read && (isText(seen.type) || isErased(seen.type)));
-                }
-                default:
-                    // Captured, or used in some way not listed here: only where it is not named at all.
-                    return unnamed(IrStmt(make(pass.arena, IrStmtExprStmt{expr})));
+                    break;
+                default: break;
             }
+            return parts(expr);
         }
 
-        bool unnamed(const IrStmt& stmt) const { return !mentions(stmt, names); }
+        bool all(const Stmts& stmts, size_t from = 0) {
+            size_t outer = own.size();
+            bool quiet = true;
+            for (size_t i = from; quiet && i < stmts.size(); i++) quiet = stmt(stmts[i]);
+            own.resize(outer);
+            return quiet;
+        }
 
-        bool reads(const std::optional<Stmts>& stmts) { return !stmts || reads(*stmts); }
-
-        /** Whether [stmts], from [from] on, use the text only while they run, and declare no other variable of its names. */
-        bool reads(const Stmts& stmts, size_t from = 0) {
-            for (size_t i = from; i < stmts.size(); i++) {
-                if (!reads(stmts[i])) return false;
+        bool stmt(const IrStmt& stmt) {
+            bool quiet = true;
+            eachExpr(stmt, [&](const IrExpr& e) { quiet = quiet && expr(e); });
+            if (!quiet) return false;
+            if (std::optional<Local> local = localOf(stmt)) {
+                // Worked out where it is read, which is not said there.
+                if (local->deferred) return false;
+                own.emplace_back(local->name, local->ownsValue);
+                return true;
             }
-            return true;
-        }
-
-        bool reads(const Local& local, const IrStmt& stmt) {
-            if (names.contains(local.name)) return false;
-            if (local.deferred) return unnamed(stmt);
-            if (reads(local.initializer, false)) return true;
-            // Another name for the text, which has no more of a hold on it: it goes with the block that declares it.
-            if (replaced || !(isText(local.type) || isErased(local.type)) || !reads(local.initializer, true)) return false;
-            names.add(local.name);
-            return true;
-        }
-
-        bool reads(const IrStmt& stmt) {
-            if (std::optional<Local> local = localOf(stmt)) return reads(*local, stmt);
+            size_t outer = own.size();
             switch (stmt.kind()) {
-                case IrStmtKind::None:
-                case IrStmtKind::Break:
-                case IrStmtKind::Continue:
-                    return true;
+                case IrStmtKind::Exchange:
+                case IrStmtKind::Effect:
+                case IrStmtKind::Yield:
+                    return false;
                 case IrStmtKind::Assignment: {
                     const IrStmtAssignment& s = cast<IrStmtAssignment>(stmt);
-                    if (names.contains(s.name)) {
-                        if (!replaced) return false;
-                        values.push_back(s.value);
-                    }
-                    return reads(s.value, false);
+                    return owned(s.name) || scalar(typeOf(s.value));
                 }
                 case IrStmtKind::MemberAssign: {
                     const IrStmtMemberAssign& s = cast<IrStmtMemberAssign>(stmt);
-                    return reads(s.target, false) && reads(s.value, false);
+                    const IrExprVar* pack = as<IrExprVar>(s.target);
+                    const bool* owns = pack ? owned(pack->name) : nullptr;
+                    return (owns && *owns) || scalar(typeOf(s.value));
                 }
-                case IrStmtKind::IndexAssign: {
-                    const IrStmtIndexAssign& s = cast<IrStmtIndexAssign>(stmt);
-                    return reads(s.target, false) && reads(s.index, false) && reads(s.value, false);
-                }
-                case IrStmtKind::Return: {
-                    const IrExpr& value = cast<IrStmtReturn>(stmt).value;
-                    const IrExprVar* whole = givesBack ? variable(value) : nullptr;
-                    if (!whole || !names.contains(whole->name)) return reads(value, false);
-                    returned = true;
-                    return true;
-                }
-                case IrStmtKind::ExprStmt: return reads(cast<IrStmtExprStmt>(stmt).expr, false);
-                case IrStmtKind::Throw: return reads(cast<IrStmtThrow>(stmt).value, false);
-                case IrStmtKind::Assert: {
-                    const IrStmtAssert& s = cast<IrStmtAssert>(stmt);
-                    return reads(s.condition, false) && reads(s.message, true);
-                }
-                case IrStmtKind::Trace: {
-                    const IrStmtTrace& s = cast<IrStmtTrace>(stmt);
-                    return reads(s.level, true) && reads(s.message, true) && reads(s.displayLevel, true);
-                }
-                case IrStmtKind::Scope: return reads(cast<IrStmtScope>(stmt).body);
-                case IrStmtKind::If: {
-                    const IrStmtIf& s = cast<IrStmtIf>(stmt);
-                    return reads(s.condition, false) && reads(s.thenBranch) && reads(s.elseBranch);
-                }
-                case IrStmtKind::While: {
-                    const IrStmtWhile& s = cast<IrStmtWhile>(stmt);
-                    return reads(s.condition, false) && reads(s.body);
-                }
-                case IrStmtKind::Loop: return reads(cast<IrStmtLoop>(stmt).body);
+                case IrStmtKind::IndexAssign: return scalar(typeOf(cast<IrStmtIndexAssign>(stmt).value));
                 case IrStmtKind::For: {
                     const IrStmtFor& s = cast<IrStmtFor>(stmt);
-                    if (names.contains(s.counter) || (s.indexName && names.contains(*s.indexName))) return false;
-                    return reads(s.start, false) && reads(s.end, false) && reads(s.step, false) && reads(s.body);
+                    own.emplace_back(s.counter, false);
+                    if (s.indexName) own.emplace_back(*s.indexName, false);
+                    break;
                 }
                 case IrStmtKind::ForEach: {
                     const IrStmtForEach& s = cast<IrStmtForEach>(stmt);
-                    if (names.contains(s.elem) || (s.indexName && names.contains(*s.indexName))) return false;
-                    return reads(s.iterable, false) && reads(s.body);
+                    own.emplace_back(s.elem, false);
+                    if (s.indexName) own.emplace_back(*s.indexName, false);
+                    break;
                 }
-                case IrStmtKind::When: {
-                    const IrStmtWhen& s = cast<IrStmtWhen>(stmt);
-                    if (!reads(s.scrutinee, isText(s.scrutinee)) || !reads(s.elseBranch)) return false;
-                    for (const IrWhenBranch& b : s.branches) {
+                case IrStmtKind::Try:
+                    if (cast<IrStmtTry>(stmt).catchName) own.emplace_back(*cast<IrStmtTry>(stmt).catchName, false);
+                    break;
+                case IrStmtKind::When:
+                    for (const IrWhenBranch& b : cast<IrStmtWhen>(stmt).branches) {
                         for (const IrExpr& p : b.patterns) {
                             const IrExprSlotPattern* slot = as<IrExprSlotPattern>(p);
-                            if (!slot && !reads(p, isText(p))) return false;
-                            if (slot && std::any_of(slot->bindings.begin(), slot->bindings.end(), [&](const std::string& n) { return names.contains(n); })) return false;
+                            for (size_t i = 0; slot && i < slot->bindings.size(); i++) own.emplace_back(slot->bindings[i], false);
                         }
-                        if (!reads(b.body)) return false;
                     }
-                    return true;
-                }
-                case IrStmtKind::Try: {
-                    const IrStmtTry& s = cast<IrStmtTry>(stmt);
-                    return !(s.catchName && names.contains(*s.catchName)) && reads(s.body) && reads(s.catchBody);
-                }
-                // A generator's locals outlive the statements around a `yield`.
-                case IrStmtKind::Yield: return false;
-                // A deferred or reactive body runs later than where it stands.
-                default: return unnamed(stmt);
+                    break;
+                default: break;
             }
+            eachBlock(stmt, [&](const Stmts& body) { quiet = quiet && all(body); });
+            own.resize(outer);
+            return quiet;
         }
     };
 
-    /**
-     * How [local], declared at [at] in [stmts], is used when the text built for
-     * it is its own to free; none when it holds none, or something else may
-     * hold that too. A place that keeps the text gets a copy only where every
-     * text the local is given is its own already: one more copy never leaves
-     * more behind than there was.
-     */
-    std::optional<Use> owner(const Local& local, const Stmts& stmts, size_t at, bool givesBack, const Answers& answers) {
-        if (local.deferred || !isText(local.type) || !local.initializer) return std::nullopt;
-        Use use{*this, {}, assigns(stmts, at + 1, local.name), givesBack};
-        if (!use.replaced && !builds(local.initializer, answers)) return std::nullopt;
-        use.names.add(local.name);
-        if (!use.reads(stmts, at + 1)) return std::nullopt;
-        use.values.push_back(local.initializer);
-        if (std::none_of(use.values.begin(), use.values.end(), [&](const IrExpr& v) { return builds(v, answers); })) return std::nullopt;
-        bool own = std::all_of(use.values.begin(), use.values.end(), [&](const IrExpr& v) { return loose(v, answers); });
-        if (!own && (use.returned || !use.kept.empty())) return std::nullopt;
-        return use;
-    }
-
-    /**
-     * For a [local] whose text something keeps in the end: where the first
-     * statement that may keep it stands, and the names it has until then. The
-     * text is still its own there, so a way out before that one is to free it.
-     */
-    std::pair<OrderedSet<std::string>, size_t> untilKept(const Local& local, const Stmts& stmts, size_t at, bool givesBack) {
-        OrderedSet<std::string> names;
-        size_t end = at + 1;
-        if (local.deferred || !isText(local.type) || !local.initializer) return {names, end};
-        if (!loose(local.initializer, marked) || !builds(local.initializer, marked)) return {names, end};
-        names.add(local.name);
-        for (; end < stmts.size(); end++) {
-            Use use{*this, names, false, givesBack};
-            if (!use.reads(stmts[end])) break;
-            names = use.names;
-        }
-        return {names, end};
-    }
-
-    // -- What every function does --------------------------------------------------------------
-
-    /** The parameters every function only reads: all that could be, less each found to be kept until none is. */
-    void findReads() {
-        std::vector<std::string> left;
+    /** The functions that let go of no text but their own: all that could, less each that does itself, and each that calls one that does. */
+    void findQuiet() {
+        OrderedMap<std::string, std::vector<std::string>> callers;
+        std::vector<std::string> loud;
         for (const auto& [name, f] : functions) {
             if (shared.contains(name)) continue;
             if (f->isPrecompiled) {
-                if (const OrderedSet<int32_t>* known = given.reads.get(name)) reads.set(name, *known);
+                if (before.quiet.contains(name)) quiet.add(name);
+                else loud.push_back(name);
                 continue;
+            }
+            OrderedSet<std::string> calls;
+            Quiet look{*this, {}, &calls};
+            for (size_t i = 0; i < f->params.size(); i++) {
+                if (!f->refParams.contains((int32_t)i)) look.own.emplace_back(f->params[i].first, false);
             }
             // A task may still run when its call has returned, and a body elsewhere is not known.
-            if (f->isTask || f->isReactive || f->body.empty()) continue;
-            OrderedSet<int32_t> read;
-            for (size_t i = 0; i < f->params.size(); i++) {
-                bool variadic = f->variadicParam && *f->variadicParam == (int32_t)i;
-                if (!variadic && (isText(f->params[i].second) || isErased(f->params[i].second))) read.add((int32_t)i);
-            }
-            if (read.empty()) continue;
-            reads.set(name, read);
-            left.push_back(name);
-        }
-        while (!left.empty()) {
-            std::string name = left.back();
-            left.pop_back();
-            const OrderedSet<int32_t> before = *reads.get(name);
-            const IrFunction* f = *functions.get(name);
-            looking = &name;
-            OrderedSet<int32_t> read;
-            for (int32_t i : before) {
-                Use use{*this, {}};
-                use.names.add(f->params[(size_t)i].first);
-                if (use.reads(f->body)) read.add(i);
-            }
-            looking = nullptr;
-            if (read.size() == before.size()) continue;
-            reads.set(name, read);
-            if (const OrderedSet<std::string>* rely = relying.get(name)) {
-                for (const std::string& other : *rely) {
-                    if (other != name && std::find(left.begin(), left.end(), other) == left.end()) left.push_back(other);
-                }
-                if (rely->contains(name)) left.push_back(name);
-            }
-        }
-    }
-
-    /** A text local in scope at a `return`: its declaration, at [at] of [block]. */
-    struct Declared {
-        Local local;
-        const Stmts* block;
-        size_t at;
-    };
-
-    /** Whether [accept] holds for each value [stmts] return, given the text locals in scope there. */
-    static bool everyReturn(const Stmts& stmts, std::vector<Declared>& scope, const std::function<bool(const IrExpr&, const std::vector<Declared>&)>& accept) {
-        size_t outer = scope.size();
-        bool holds = true;
-        for (size_t i = 0; i < stmts.size() && holds; i++) {
-            if (std::optional<Local> local = localOf(stmts[i]); local && isText(local->type)) scope.push_back(Declared{*local, &stmts, i});
-            if (const IrStmtReturn* r = as<IrStmtReturn>(stmts[i])) holds = accept(r->value, scope);
-            eachBlock(stmts[i], [&](const Stmts& body) { holds = holds && everyReturn(body, scope, accept); });
-        }
-        scope.resize(outer);
-        return holds;
-    }
-
-    /** The declaration of the text [name] holds: its own, or that of the local it is only another name of. */
-    static const Declared* declaration(const std::vector<Declared>& scope, std::string name) {
-        const Declared* found = nullptr;
-        for (size_t i = scope.size(); i-- > 0;) {
-            if (scope[i].local.name != name) continue;
-            found = &scope[i];
-            const IrExprVar* other = variable(found->local.initializer);
-            if (!other || assigns(*found->block, found->at + 1, name)) break;
-            name = other->name;
-        }
-        return found;
-    }
-
-    /** The functions that hand new text to whoever calls them: all that could, less each found to answer with someone's, until none does. */
-    void findGivers() {
-        std::vector<const IrFunction*> left;
-        for (const auto& [name, f] : functions) {
-            if (shared.contains(name) || !isText(f->returnType)) continue;
-            if (f->isPrecompiled) {
-                if (given.gives.contains(name)) gives.add(name);
-                if (given.makes.contains(name)) makes.add(name);
+            if (f->isTask || f->isReactive || f->body.empty() || !look.all(f->body)) {
+                loud.push_back(name);
                 continue;
             }
-            if (f->isTask || f->isReactive || f->body.empty()) continue;
-            gives.add(name);
-            left.push_back(f);
+            quiet.add(name);
+            for (const std::string& called : calls) callers.getOrPut(called, {}).push_back(name);
         }
-        // Until they are settled, any of them may build what it gives.
-        Answers hopeful = [this](const IrExpr& call) {
-            IrAnsweredText found = answer(call);
-            return found == IrAnsweredText::CONSTANT ? IrAnsweredText::LOOSE : found;
+        while (!loud.empty()) {
+            std::string name = loud.back();
+            loud.pop_back();
+            const std::vector<std::string>* told = callers.get(name);
+            if (!told) continue;
+            for (const std::string& caller : *told) {
+                if (!quiet.contains(caller)) continue;
+                quiet.remove(caller);
+                loud.push_back(caller);
+            }
+        }
+    }
+
+    // -- Names ----------------------------------------------------------------------------------
+
+    struct Name {
+        std::string name;
+        IrType type;
+        /** What it holds is a text, whatever its type says. */
+        bool text = false;
+        /** The local has an owner of its text's, which it lets go of itself. */
+        bool owned = false;
+        /** Nothing a call may run gives it another text. */
+        bool stable = true;
+        /** Nothing at all does, and what it holds outlives it. */
+        bool lasting = true;
+        /** Lazy or reactive: its text is let go of nowhere. */
+        bool late = false;
+    };
+
+    /** The variables in scope, innermost last. */
+    std::vector<Name> names;
+    /** Where those of the closure being written begin: the ones before are captured. */
+    size_t captured = 0;
+    /** The names some code of the function gives another value, and those given one out of its sight: by a closure, or a call shown the place. */
+    OrderedSet<std::string> assigned;
+    OrderedSet<std::string> escaped;
+    /** The names a `defer` looks at. */
+    OrderedSet<std::string> delayed;
+    /** How many `defer`s the code being written is in. */
+    int32_t deferring = 0;
+    /** The function's results stay where they are. */
+    bool lends = false;
+
+    const Name* find(const std::string& name) const {
+        for (size_t i = names.size(); i-- > 0;) {
+            if (names[i].name == name) return &names[i];
+        }
+        return nullptr;
+    }
+
+    void declare(const std::string& name, const IrType& type, bool text, bool owned = false, bool late = false) {
+        bool again = assigned.contains(name) || escaped.contains(name);
+        names.push_back(Name{name, type, text, owned, !escaped.contains(name) && !late, !again && !late, late});
+    }
+
+    void declare(const std::string& name, const IrType& type) { declare(name, type, isText(type)); }
+
+    /** A name for a place something else may write to: what a borrowed parameter shows, or what a loop walks over. */
+    void declarePlace(const std::string& name, const IrType& type) { names.push_back(Name{name, type, isText(type), false, false, false, false}); }
+
+    /** Finds what [stmts] give another value. [inside]: a closure's code. */
+    void findAssigned(const Stmts& stmts, bool inside, bool deferred) {
+        std::function<void(const IrExpr&)> look = [&](const IrExpr& e) {
+            if (const IrExprLambda* l = as<IrExprLambda>(e)) findAssigned(l->body, true, false);
+            auto placed = [&](const IrExpr& place) {
+                if (const IrExprVar* v = root(place)) assigned.add(v->name), escaped.add(v->name);
+            };
+            const IrExprCall* c = as<IrExprCall>(e);
+            const IrFunction* const* called = c ? functions.get(c->name) : nullptr;
+            const IrTypeFunction* closure = c && c->receiver ? irAs<IrTypeFunction>(typeOf(c->receiver)) : nullptr;
+            const IrExprMethodCall* m = as<IrExprMethodCall>(e);
+            const IrSpecMethod* member = m ? memberOf(m->target, m->name) : nullptr;
+            for (size_t i = 0; c && i < c->args.size(); i++) {
+                if (called && (*called)->placeParams.contains((int32_t)i)) placed(c->args[i]);
+                if (closure && lendsPlace(*closure, (int32_t)i)) placed(c->args[i]);
+            }
+            for (size_t i = 0; m && i < m->args.size(); i++) {
+                if (member && member->placeParams.contains((int32_t)i)) placed(m->args[i]);
+            }
+            const IrExprVar* seen = deferred ? as<IrExprVar>(e) : nullptr;
+            if (seen) delayed.add(seen->name);
+            eachPart(e, look);
         };
-        for (bool changed = true; changed;) {
-            changed = false;
-            for (size_t i = left.size(); i-- > 0;) {
-                std::vector<Declared> scope;
-                bool all = everyReturn(left[i]->body, scope, [&](const IrExpr& value, const std::vector<Declared>& locals) {
-                    if (const IrExprVar* v = variable(value); v && !isNull(value)) {
-                        const Declared* d = declaration(locals, v->name);
-                        std::optional<Use> use = d ? owner(d->local, *d->block, d->at, true, hopeful) : std::nullopt;
-                        return use && use->returned;
-                    }
-                    return loose(value, hopeful);
-                });
-                if (all) continue;
-                gives.remove(left[i]->name);
-                left.erase(left.begin() + (std::ptrdiff_t)i);
-                changed = true;
+        for (const IrStmt& stmt : stmts) {
+            eachExpr(stmt, look);
+            if (const IrStmtAssignment* s = as<IrStmtAssignment>(stmt)) {
+                assigned.add(s->name);
+                if (inside) escaped.add(s->name);
+            } else if (const IrStmtExchange* s = as<IrStmtExchange>(stmt)) {
+                for (const IrExpr* side : {&s->left, &s->right}) {
+                    if (const IrExprVar* v = root(*side)) assigned.add(v->name);
+                    if (const IrExprVar* v = root(*side); v && inside) escaped.add(v->name);
+                }
             }
+            bool later = deferred || is<IrStmtDefer>(stmt);
+            eachBlock(stmt, [&](const Stmts& body) { findAssigned(body, inside, later); });
         }
-        Answers known = [this](const IrExpr& call) { return answer(call); };
-        for (bool changed = true; changed;) {
-            changed = false;
-            for (const IrFunction* f : left) {
-                if (makes.contains(f->name)) continue;
-                std::vector<Declared> scope;
-                bool none = everyReturn(f->body, scope, [&](const IrExpr& value, const std::vector<Declared>& locals) {
-                    const IrExprVar* v = variable(value);
-                    const Declared* d = v ? declaration(locals, v->name) : nullptr;
-                    return d ? !owner(d->local, *d->block, d->at, true, known) : !builds(value, known);
-                });
-                if (none) continue;
-                makes.add(f->name);
-                changed = true;
-            }
+    }
+
+    // -- How long a text that is someone else's stays -------------------------------------------
+
+    /** Whether [holds] is true of every variable [expr] may read its text from, which is nothing but variables and constants. */
+    bool namesOnly(const IrExpr& expr, const std::function<bool(const Name&)>& holds) const {
+        if (constant(expr)) return true;
+        if (const IrExprVar* v = as<IrExprVar>(expr)) {
+            const Name* name = find(v->name);
+            return name && holds(*name);
         }
+        if (const IrExpr* alone = textAlone(expr)) return namesOnly(*alone, holds);
+        if (std::optional<std::pair<IrExpr, IrExpr>> of = choice(expr)) return namesOnly(of->first, holds) && namesOnly(of->second, holds);
+        const IrExprNumCast* seen = as<IrExprNumCast>(expr);
+        return seen && holdsText(expr) && namesOnly(seen->value, holds);
+    }
+
+    /** Whether no call can let go of the text [expr] reads. */
+    bool stable(const IrExpr& expr) const {
+        return namesOnly(expr, [](const Name& n) { return n.stable; });
+    }
+
+    /** Whether the text [expr] reads stays as long as a local declared here. */
+    bool lasting(const IrExpr& expr) const {
+        return namesOnly(expr, [](const Name& n) { return n.lasting; });
     }
 
     // -- Rewriting ------------------------------------------------------------------------------
 
-    IrExpr call(const char* name, const IrExpr& value, const IrType& type) { return make(arena, IrExprCall{name, {value}, type, {}, name == COPY_TEXT ? IrAnsweredText::LOOSE : IrAnsweredText::HELD}); }
+    IrExpr call(const char* name, const IrExpr& value, const IrType& type, bool gives = false) {
+        return make(arena, IrExprCall{name, {value}, type, {}, gives});
+    }
+
+    IrExpr kept(const IrExpr& value) { return call(KEEP_TEXT, value, typeOf(value), true); }
 
     IrStmt freeing(const IrExpr& value) { return make(arena, IrStmtExprStmt{call(FREE_TEXT, value, IrTypes::unit())}); }
 
-    /** [expr], a text, as one no one else holds: what is someone's is copied, on the path where it is. */
+    /** [expr], a text, with an owner for whoever asks: what is someone's gets one more, on the path where it is. */
     IrExpr own(const IrExpr& expr) {
-        if (loose(expr, marked)) return expr;
+        if (loose(expr)) return expr;
         if (const IrExpr* alone = textAlone(expr)) return own(*alone);
         if (std::optional<std::pair<IrExpr, IrExpr>> of = choice(expr)) {
             of->first = own(of->first);
@@ -726,249 +688,420 @@ struct Pass {
             c.args = {of->first, of->second};
             return make(arena, std::move(c));
         }
-        if (const IrExprNumCast* seen = as<IrExprNumCast>(expr); seen && isText(seen->value)) {
+        if (const IrExprNumCast* seen = as<IrExprNumCast>(expr); seen && holdsText(seen->value)) {
             IrExprNumCast c = *seen;
             c.value = own(c.value);
             return make(arena, std::move(c));
         }
-        return call(COPY_TEXT, expr, typeOf(expr));
+        return kept(expr);
     }
 
-    /** [expr], an operand that is only looked at, lent when it is text built for that. */
-    IrExpr lent(const IrExpr& expr) {
-        if (const IrExprNumCast* seen = as<IrExprNumCast>(expr); seen && isErased(seen->type)) {
+    /** [expr], a value something keeps. */
+    IrExpr keeping(const IrExpr& expr) { return holdsText(expr) ? own(expr) : expr; }
+
+    /** [expr], an operand that is only looked at, freed after that where it was made for it. [shaken]: what it is read from may let go of it before. */
+    IrExpr lent(const IrExpr& expr, bool shaken) {
+        if (const IrExprNumCast* seen = as<IrExprNumCast>(expr); seen && isErased(seen->type) && holdsText(seen->value)) {
             IrExprNumCast c = *seen;
-            c.value = lent(c.value);
-            return same(c.value, seen->value) ? expr : IrExpr(make(arena, std::move(c)));
+            c.value = lent(c.value, shaken);
+            return make(arena, std::move(c));
         }
-        return isText(expr) && builds(expr, marked) ? call(LENT_TEXT, own(expr), typeOf(expr)) : expr;
+        if (!isText(expr) || !(builds(expr) || (shaken && !stable(expr)))) return expr;
+        return call(LENT_TEXT, own(expr), typeOf(expr));
     }
 
-    static bool same(const IrExpr& a, const IrExpr& b) { return a.v == b.v; }
+    /** The text whose address [expr] is, `text as Long`; null for any other expression. */
+    static const IrExpr* addressed(const IrExpr& expr) {
+        const IrExprNumCast* seen = as<IrExprNumCast>(expr);
+        return seen && !isText(seen->type) && !isErased(seen->type) && isText(seen->value) ? &seen->value : nullptr;
+    }
 
-    /** What a text is written into - a print, a template, a join - frees one built for it. */
-    IrExpr joined(const IrExpr& expr) { return isText(expr) && builds(expr, marked) ? own(expr) : expr; }
+    /** What a text is written into - a print, a template, a join - frees one made for it. */
+    IrExpr joined(const IrExpr& expr, bool shaken) { return isText(expr) && (builds(expr) || (shaken && !stable(expr))) ? own(expr) : expr; }
 
-    /** [stmts] with every call marked by the text it answers with, and every text built for one operation freed by it. */
-    Stmts prepared(const Stmts& stmts) {
-        std::function<IrExpr(const IrExpr&)> instead;
-        Rewriter rewriter{arena, [&](const IrExpr& e) { return instead(e); }, {}, [&](Stmts body) { return settled(std::move(body)); }, {}, true};
-        instead = [&](const IrExpr& e) -> IrExpr {
-            switch (e.kind()) {
-                case IrExprKind::Call: {
-                    IrExprCall c = cast<IrExprCall>(e);
-                    c.args = rewriter.all(std::move(c.args));
-                    c.receiver = rewriter.expr(c.receiver);
-                    // A text written as text is that text.
-                    if (builtin(c, Intrinsics::TO_STRING) && c.args.size() == 1 && irIs<IrTypeString>(typeOf(c.args[0]))) return c.args[0];
-                    if (isText(c.type) && c.name != Intrinsics::NULL_COALESCE) c.text = answer(e);
-                    if (prints(c)) {
-                        for (IrExpr& a : c.args) a = irIs<IrTypeString>(typeOf(a)) ? joined(a) : lent(a);
-                    } else {
-                        for (size_t i = 0; i < c.args.size(); i++) {
-                            if (lends(c, i)) c.args[i] = lent(c.args[i]);
-                        }
-                    }
-                    return make(arena, std::move(c));
-                }
-                case IrExprKind::MethodCall: {
-                    IrExprMethodCall c = cast<IrExprMethodCall>(e);
-                    c.target = rewriter.expr(c.target);
-                    c.args = rewriter.all(std::move(c.args));
-                    if (isText(c.type)) c.text = answer(e);
-                    for (size_t i = 0; i < c.args.size(); i++) {
-                        if (lends(c, i)) c.args[i] = lent(c.args[i]);
-                    }
-                    return make(arena, std::move(c));
-                }
-                case IrExprKind::Binary: {
-                    IrExprBinary c = cast<IrExprBinary>(e);
-                    c.left = rewriter.expr(c.left);
-                    c.right = rewriter.expr(c.right);
-                    if (scalar(c.type) || (buildsText(e) && c.op == IrBinaryOp::MUL)) {
-                        c.left = lent(c.left);
-                        c.right = lent(c.right);
-                    } else if (buildsText(e)) {
-                        c.left = joined(c.left);
-                        c.right = joined(c.right);
-                    }
-                    return make(arena, std::move(c));
-                }
-                case IrExprKind::StringTemplate: {
-                    IrExprStringTemplate c = cast<IrExprStringTemplate>(e);
-                    for (IrTemplatePart& p : c.parts) {
-                        if (!p.isLiteral) p.expr = rewriter.expr(p.expr);
-                        if (!p.isLiteral && c.parts.size() > 1) p.expr = joined(p.expr);
-                    }
-                    return make(arena, std::move(c));
-                }
-                case IrExprKind::Member: {
-                    IrExprMember c = cast<IrExprMember>(e);
-                    c.target = rewriter.expr(c.target);
-                    if (scalar(c.type)) c.target = lent(c.target);
-                    return make(arena, std::move(c));
-                }
-                case IrExprKind::Index: {
-                    IrExprIndex c = cast<IrExprIndex>(e);
-                    c.target = rewriter.expr(c.target);
-                    c.index = rewriter.expr(c.index);
-                    if (scalar(c.type)) c.target = lent(c.target);
-                    return make(arena, std::move(c));
-                }
-                case IrExprKind::Lambda: {
-                    IrExprLambda c = cast<IrExprLambda>(e);
-                    for (auto& [_, value] : c.captureInitializers) value = rewriter.expr(value);
-                    c.body = freed(c.body, false);
-                    return make(arena, std::move(c));
-                }
-                default: return IrExpr{};
+    /** For each of [exprs], evaluated in turn, whether one after it may let go of a text. */
+    std::vector<bool> shaking(const std::vector<IrExpr>& exprs, bool last = false) {
+        std::vector<bool> out(exprs.size());
+        if (std::none_of(exprs.begin(), exprs.end(), [](const IrExpr& e) { return holdsText(e) || addressed(e); })) return out;
+        for (size_t i = exprs.size(); i-- > 0;) {
+            out[i] = last;
+            last = last || !Quiet{*this}.expr(exprs[i]);
+        }
+        return out;
+    }
+
+    /** Whether [expr] is part of a value made only to read it, which goes once that is done. */
+    static bool passing(const IrExpr& expr) {
+        if (const IrExprNumCast* seen = as<IrExprNumCast>(expr)) return passing(seen->value);
+        if (const IrExprMember* m = as<IrExprMember>(expr)) return passing(m->target);
+        if (const IrExprIndex* i = as<IrExprIndex>(expr)) return passing(i->target);
+        if (const IrExprTupleAccess* t = as<IrExprTupleAccess>(expr)) return passing(t->target);
+        const IrExprCall* c = as<IrExprCall>(expr);
+        return c && c->name == "__temporary";
+    }
+
+    /** [read], a text read from [target], while that is still there. */
+    IrExpr readFrom(const IrExpr& target, IrExpr read) { return holdsText(read) && passing(target) ? kept(read) : read; }
+
+    /** Whether what is stored in [field] of [type] is the pack's own. A union does not know which of its fields it holds. */
+    bool ownsField(const IrType& type, const std::string& field) const {
+        const IrTypeNamed* named = irAs<IrTypeNamed>(present(type));
+        const IrTopLevelStruct* const* pack = named ? packs.get(named->name) : nullptr;
+        if (!pack) return true;
+        for (const IrField& f : (*pack)->fields) {
+            if (f.name == field) return f.ownsValue && !(*pack)->isUnion;
+        }
+        return true;
+    }
+
+    /** Whether the argument [index] of a constructor stays someone else's. A case of an enum owns each text it is made with. */
+    bool borrowedPart(const IrExprStructCtor& c, size_t index) const {
+        return !variants.contains(c.name) && index < c.fieldNames.size() && !ownsField(c.type, c.fieldNames[index]);
+    }
+
+    std::vector<IrExpr> all(const std::vector<IrExpr>& exprs) {
+        std::vector<IrExpr> out;
+        for (const IrExpr& e : exprs) out.push_back(expr(e));
+        return out;
+    }
+
+    std::vector<IrExpr> allKept(const std::vector<IrExpr>& exprs) {
+        std::vector<IrExpr> out = all(exprs);
+        for (IrExpr& e : out) e = keeping(e);
+        return out;
+    }
+
+    /** Whether OwnershipCleanup gave the callee [expr], for a type parameter's value it keeps or hands back. */
+    static bool handed(const IrExpr& expr) {
+        if (const IrExprNumCast* seen = as<IrExprNumCast>(expr)) return handed(seen->value);
+        const IrExprCall* c = as<IrExprCall>(expr);
+        return c && (c->name == "__isolated" || c->name == "__temporaryUnlessReturned");
+    }
+
+    IrExpr rewritten(const IrExprCall& e) {
+        // Places, not values: what is there is let go of as it is.
+        if (operation(e) && (e.name == "__purge" || e.name == "__witness_drop" || e.name == "__dropCell")) {
+            IrExprCall c = e;
+            c.args = all(e.args);
+            return make(arena, std::move(c));
+        }
+        IrExprCall c = e;
+        if (operation(e) && (e.name == "async" || e.name == "__launch") && e.args.size() == 1 && is<IrExprLambda>(e.args[0])) {
+            c.args = {lambda(cast<IrExprLambda>(e.args[0]), true)};
+            return make(arena, std::move(c));
+        }
+        c.args = all(e.args);
+        c.receiver = expr(e.receiver);
+        c.givesText = (isText(c.type) || isErased(c.type)) && gives(e);
+        if (operation(e)) return ofOperation(e, std::move(c));
+        // The dispatcher that lets go of a type parameter's value takes it.
+        if (c.name == "__witness_drop" && c.args.size() == 2) {
+            c.args[1] = keeping(c.args[1]);
+            return make(arena, std::move(c));
+        }
+        const IrFunction* const* callee = c.receiver ? nullptr : functions.get(c.name);
+        const IrTypeFunction* closure = c.receiver ? irAs<IrTypeFunction>(typeOf(c.receiver)) : nullptr;
+        bool task = callee && (*callee)->isTask && c.name != "main";
+        std::vector<bool> shaken = shaking(e.args, c.receiver || !callee || !Quiet{*this}.called(c.name));
+        for (size_t i = 0; i < c.args.size(); i++) {
+            // The address of a text is good for the call it is given to.
+            if (addressed(c.args[i])) {
+                IrExprNumCast address = cast<IrExprNumCast>(c.args[i]);
+                address.value = lent(address.value, shaken[i]);
+                c.args[i] = make(arena, std::move(address));
+                continue;
             }
-        };
-        Stmts out = rewriter.all(stmts);
+            if (!holdsText(c.args[i]) || (callee && (*callee)->placeParams.contains((int32_t)i)) || (closure && lendsPlace(*closure, (int32_t)i))) continue;
+            // A task may still run when its call has returned.
+            if (task) {
+                c.args[i] = own(c.args[i]);
+                continue;
+            }
+            // What a closure does with a type parameter's value its type does not say, and OwnershipCleanup found out.
+            bool erased = callee ? i < (*callee)->params.size() && !isText((*callee)->params[i].second) : (bool)c.receiver;
+            if (!(erased && handed(e.args[i]))) c.args[i] = lent(c.args[i], shaken[i]);
+        }
+        return make(arena, std::move(c));
+    }
+
+    /** One of the compiler's own operations: [c] is [e] with its arguments written. */
+    IrExpr ofOperation(const IrExprCall& e, IrExprCall c) {
+        // A text written as text is that text, and one taken from a place stays there, being `Copy`.
+        if (builtin(e, Intrinsics::TO_STRING) && c.args.size() == 1 && irIs<IrTypeString>(typeOf(c.args[0]))) return c.args[0];
+        if (c.name == "__take" && isText(e.args[0])) return c.args[0];
+        if (c.name == "__isolated" && holdsText(c.args[0])) return own(c.args[0]);
+        if (c.name == "__temporary" || c.name == "__temporaryUnlessReturned" || c.name == "__alloc" || c.name == "sharedOf" || c.name == "uniqueOf" ||
+            c.name == "syncSharedOf" || builtin(e, "sharedOf") || builtin(e, "uniqueOf") || builtin(e, "syncSharedOf")) {
+            c.args[0] = keeping(c.args[0]);
+        } else if (c.name == "__derefAssign") {
+            c.args[1] = keeping(c.args[1]);
+        } else if (prints(e)) {
+            std::vector<bool> shaken = shaking(e.args);
+            for (size_t i = 0; i < c.args.size(); i++) c.args[i] = irIs<IrTypeString>(typeOf(c.args[i])) ? joined(c.args[i], shaken[i]) : lent(c.args[i], shaken[i]);
+        } else if (looks(e)) {
+            std::vector<bool> shaken = shaking(e.args, c.name.compare(0, 10, "__witness_") == 0);
+            for (size_t i = 0; i < c.args.size(); i++) c.args[i] = lent(c.args[i], shaken[i]);
+        }
+        return make(arena, std::move(c));
+    }
+
+    IrExpr rewritten(const IrExprMethodCall& e) {
+        IrExprMethodCall c = e;
+        c.target = expr(e.target);
+        c.args = all(e.args);
+        IrType target = typeOf(e.target);
+        bool array = irIs<IrTypeArray>(target);
+        if (array || irIs<IrTypeSet>(target) || irIs<IrTypeMap>(target)) {
+            bool keeps = c.name == "add" || c.name == "insert" || c.name == "put";
+            for (IrExpr& a : c.args) a = keeps ? keeping(a) : lent(a, false);
+            c.givesText = array && isText(c.type) && (c.name == "removeAt" || c.name == "removeFirst" || c.name == "removeLast" || c.name == "pop");
+            return make(arena, std::move(c));
+        }
+        const IrSpecMethod* member = memberOf(e.target, e.name);
+        c.givesText = member && !member->lendsResult && (isText(c.type) || isErased(c.type));
+        std::vector<std::string> known = implementers(e.target, e.name);
+        bool quietly = !known.empty() && std::all_of(known.begin(), known.end(), [&](const std::string& f) { return quiet.contains(f); });
+        std::vector<bool> shaken = shaking(e.args, !quietly);
+        for (size_t i = 0; i < c.args.size(); i++) {
+            if (!holdsText(c.args[i]) || (member && member->placeParams.contains((int32_t)i))) continue;
+            bool erased = member && i < member->paramTypes.size() && !isText(member->paramTypes[i]);
+            if (!(erased && handed(e.args[i]))) c.args[i] = lent(c.args[i], shaken[i]);
+        }
+        return make(arena, std::move(c));
+    }
+
+    /** What stands for [e] once its text has its owners; none for an expression only made of others. */
+    IrExpr instead(const IrExpr& e) {
+        switch (e.kind()) {
+            case IrExprKind::Call: return rewritten(cast<IrExprCall>(e));
+            case IrExprKind::MethodCall: return rewritten(cast<IrExprMethodCall>(e));
+            case IrExprKind::Binary: {
+                IrExprBinary c = cast<IrExprBinary>(e);
+                bool shaken = !Quiet{*this}.expr(c.right);
+                c.left = expr(c.left);
+                c.right = expr(c.right);
+                if (scalar(c.type) || (buildsText(e) && c.op == IrBinaryOp::MUL)) {
+                    c.left = lent(c.left, shaken);
+                    c.right = lent(c.right, false);
+                } else if (buildsText(e)) {
+                    c.left = joined(c.left, shaken);
+                    c.right = joined(c.right, false);
+                }
+                return make(arena, std::move(c));
+            }
+            case IrExprKind::StringTemplate: {
+                // No text is ever written to: `"${name}"` is `name`.
+                if (const IrExpr* alone = textAlone(e)) return expr(*alone);
+                IrExprStringTemplate c = cast<IrExprStringTemplate>(e);
+                bool shaken = false;
+                for (size_t i = c.parts.size(); i-- > 0;) {
+                    IrTemplatePart& p = c.parts[i];
+                    if (p.isLiteral) continue;
+                    bool quietly = Quiet{*this}.expr(p.expr) && Quiet::shown(typeOf(p.expr));
+                    p.expr = expr(p.expr);
+                    if (c.parts.size() > 1) p.expr = joined(p.expr, shaken);
+                    shaken = shaken || !quietly;
+                }
+                return make(arena, std::move(c));
+            }
+            case IrExprKind::Member: {
+                IrExprMember c = cast<IrExprMember>(e);
+                const IrSpecMethod* property = memberOf(c.target, c.name);
+                c.target = expr(c.target);
+                if (scalar(c.type)) c.target = lent(c.target, false);
+                c.givesText = property && !property->lendsResult && (isText(c.type) || isErased(c.type));
+                IrExpr target = c.target;
+                bool gives = c.givesText;
+                IrExpr read = make(arena, std::move(c));
+                return gives ? read : readFrom(target, read);
+            }
+            case IrExprKind::Index: {
+                IrExprIndex c = cast<IrExprIndex>(e);
+                c.target = expr(c.target);
+                c.index = lent(expr(c.index), false);
+                if (scalar(c.type)) c.target = lent(c.target, false);
+                IrExpr target = c.target;
+                return readFrom(target, make(arena, std::move(c)));
+            }
+            case IrExprKind::TupleAccess: {
+                IrExprTupleAccess c = cast<IrExprTupleAccess>(e);
+                c.target = expr(c.target);
+                IrExpr target = c.target;
+                return readFrom(target, make(arena, std::move(c)));
+            }
+            case IrExprKind::StructCtor: {
+                IrExprStructCtor c = cast<IrExprStructCtor>(e);
+                c.args = all(c.args);
+                for (size_t i = 0; i < c.args.size(); i++) {
+                    if (holdsText(c.args[i]) && !borrowedPart(c, i)) c.args[i] = own(c.args[i]);
+                }
+                return make(arena, std::move(c));
+            }
+            case IrExprKind::ArrayLiteral: {
+                IrExprArrayLiteral c = cast<IrExprArrayLiteral>(e);
+                c.elements = allKept(c.elements);
+                return make(arena, std::move(c));
+            }
+            case IrExprKind::SetLit: {
+                IrExprSetLit c = cast<IrExprSetLit>(e);
+                c.elements = allKept(c.elements);
+                return make(arena, std::move(c));
+            }
+            case IrExprKind::VariantLit: {
+                IrExprVariantLit c = cast<IrExprVariantLit>(e);
+                c.elements = allKept(c.elements);
+                return make(arena, std::move(c));
+            }
+            case IrExprKind::MapLit: {
+                IrExprMapLit c = cast<IrExprMapLit>(e);
+                for (auto& [key, value] : c.entries) {
+                    key = keeping(expr(key));
+                    value = keeping(expr(value));
+                }
+                return make(arena, std::move(c));
+            }
+            case IrExprKind::TupleLit: {
+                IrExprTupleLit c = cast<IrExprTupleLit>(e);
+                c.elements = all(c.elements);
+                for (size_t i = 0; i < c.elements.size() && i < IrExprTupleLit::MOST_OWNED; i++) {
+                    if (!holdsText(c.elements[i])) continue;
+                    c.elements[i] = own(c.elements[i]);
+                    c.own(i);
+                }
+                return make(arena, std::move(c));
+            }
+            case IrExprKind::Lambda: return lambda(cast<IrExprLambda>(e), false);
+            default: return IrExpr{};
+        }
+    }
+
+    IrExpr expr(const IrExpr& e) {
+        if (!e) return e;
+        Rewriter rewriter{arena, [this](const IrExpr& inner) { return instead(inner); }, {}, {}, {}, true};
+        IrExpr out = rewriter.expr(e);
         if (rewriter.refused) AZORA_UNREACHABLE();
         return out;
     }
 
-    /** A block just prepared: text nothing asked for goes at once, and text a `when` looks at has a name to be freed by. */
-    Stmts settled(Stmts stmts) {
-        for (IrStmt& stmt : stmts) {
-            if (const IrStmtExprStmt* s = as<IrStmtExprStmt>(stmt)) {
-                if (isText(s->expr) && builds(s->expr, marked)) stmt = freeing(own(s->expr));
-            } else if (const IrStmtTrace* s = as<IrStmtTrace>(stmt)) {
-                IrStmtTrace c = *s;
-                c.message = joined(c.message);
-                stmt = make(arena, std::move(c));
-            } else if (const IrStmtWhen* s = as<IrStmtWhen>(stmt)) {
-                if (!isText(s->scrutinee) || !builds(s->scrutinee, marked)) continue;
-                std::string name = "__text_when_" + std::to_string(temporary++);
-                IrType type = typeOf(s->scrutinee);
-                IrStmtWhen c = *s;
-                c.scrutinee = make(arena, IrExprVar{name, type});
-                stmt = make(arena, IrStmtScope{{make(arena, IrStmtFinDecl{name, type, s->scrutinee}), make(arena, std::move(c))}});
-            }
+    /** A closure, with an owner for each text it copies. [task]: its code runs once, on its own, and lets go of them. */
+    IrExpr lambda(const IrExprLambda& e, bool task) {
+        IrExprLambda c = e;
+        for (auto& [_, value] : c.captureInitializers) value = keeping(expr(value));
+        OrderedSet<std::string> mentioned = IrOptimizer().referencedNames(c.body);
+        for (const IrParam& p : c.params) mentioned.remove(p.first);
+        std::vector<IrStmt> before;
+        for (const std::string& name : mentioned) {
+            const Name* found = find(name);
+            if (!found || !found->text || c.allCapturesByRef || c.byRefCaptures.contains(name)) continue;
+            IrExpr place = make(arena, IrExprVar{name, found->type});
+            if (!c.captureInitializers.contains(name)) c.captureInitializers.set(name, kept(place));
+            if (task) before.push_back(make(arena, IrStmtDefer{{freeing(place)}}));
         }
-        return stmts;
+        OrderedSet<int32_t> places;
+        if (const IrTypeFunction* type = irAs<IrTypeFunction>(c.type)) {
+            for (int32_t i : type->exclusive) places.add(i);
+            for (int32_t i : type->shared) places.add(i);
+        }
+        c.body = body(c.params, places, c.body, false);
+        c.body.insert(c.body.begin(), before.begin(), before.end());
+        return make(arena, std::move(c));
+    }
+
+    /** The code of a function or a closure. [places]: the parameters that show the caller's own. [lending]: its results stay where they are. */
+    Stmts body(const std::vector<IrParam>& params, const OrderedSet<int32_t>& places, const Stmts& stmts, bool lending) {
+        size_t outer = names.size();
+        size_t outerCaptured = std::exchange(captured, outer);
+        bool outerLends = std::exchange(lends, lending);
+        int32_t outerDeferring = std::exchange(deferring, 0);
+        std::vector<Walk> outerLoops = std::exchange(loops, {});
+        for (size_t i = 0; i < params.size(); i++) {
+            if (places.contains((int32_t)i)) declarePlace(params[i].first, params[i].second);
+            else declare(params[i].first, params[i].second);
+        }
+        Stmts out = block(stmts);
+        names.resize(outer);
+        captured = outerCaptured;
+        lends = outerLends;
+        deferring = outerDeferring;
+        loops = std::move(outerLoops);
+        return out;
+    }
+
+    /** A fresh name for a text the pass holds itself. */
+    std::string fresh(const char* what) { return std::string("__text_") + what + "_" + std::to_string(temporary++); }
+
+    /** [stmts], freeing the text of each local that owns one when it ends. */
+    Stmts block(const Stmts& stmts) {
+        size_t outer = names.size();
+        Stmts out;
+        for (size_t at = 0; at < stmts.size(); at++) written(stmts, at, out);
+        if (!leaves(stmts)) freeFrom(outer, out);
+        names.resize(outer);
+        return out;
+    }
+
+    /** Whether nothing after [stmts] runs. */
+    static bool leaves(const Stmts& stmts) {
+        return !stmts.empty() && (is<IrStmtReturn>(stmts.back()) || is<IrStmtThrow>(stmts.back()) || is<IrStmtBreak>(stmts.back()) || is<IrStmtContinue>(stmts.back()));
     }
 
     /**
-     * [stmts] with a text of its own for each local that is given several: a
-     * copy of any that is someone's, and one for each place that keeps what the
-     * local held. What was copied is then only read.
+     * Frees the text of each local declared since there were [outer] names that has
+     * an owner of its own, last one first. One a `defer` looks at stays until the
+     * function ends, as the `defer` runs then.
      */
-    Stmts copied(const Stmts& stmts, bool givesBack) {
-        Stmts out = stmts;
-        for (size_t at = 0; at < out.size(); at++) {
-            std::optional<Local> local = localOf(out[at]);
-            std::optional<Use> use = local ? owner(*local, out, at, givesBack, marked) : std::nullopt;
-            if (use && use->replaced) {
-                Rewriter rewriter{arena, [&](const IrExpr& e) -> IrExpr {
-                    if (is<IrExprLambda>(e)) return e;
-                    const IrExprVar* v = as<IrExprVar>(e);
-                    if (!v || std::find(use->kept.begin(), use->kept.end(), v) == use->kept.end()) return IrExpr{};
-                    return call(COPY_TEXT, e, v->type);
-                }, {}, [&](Stmts body) {
-                    for (IrStmt& stmt : body) {
-                        const IrStmtAssignment* s = as<IrStmtAssignment>(stmt);
-                        if (!s || s->name != local->name) continue;
-                        IrStmtAssignment c = *s;
-                        c.value = own(c.value);
-                        stmt = make(arena, std::move(c));
-                    }
-                    return body;
-                }, {}, true};
-                Stmts rest = rewriter.all(Stmts(out.begin() + (std::ptrdiff_t)at + 1, out.end()));
-                if (rewriter.refused) AZORA_UNREACHABLE();
-                out[at] = startingWith(out[at], own(local->initializer));
-                std::copy(rest.begin(), rest.end(), out.begin() + (std::ptrdiff_t)at + 1);
-            }
-            out[at] = inside(arena, out[at], [&](const Stmts& body) { return copied(body, givesBack); });
+    void freeFrom(size_t outer, Stmts& out) {
+        for (size_t i = names.size(); i-- > outer;) {
+            if (names[i].owned && !delayed.contains(names[i].name)) out.push_back(freeing(make(arena, IrExprVar{names[i].name, names[i].type})));
         }
-        return out;
     }
 
-    // -- Freeing ---------------------------------------------------------------------------
-
-    /** The loops entered since the local's block began: what a `break` or `continue` there may stop at. */
-    using Loops = std::vector<std::optional<std::string>>;
-
-    static bool leaves(const std::optional<std::string>& label, const Loops& loops) {
-        if (!label) return loops.empty();
-        return std::find(loops.begin(), loops.end(), label) == loops.end();
+    /**
+     * Declares the local [name], which has an owner of its text: its block lets go
+     * of it where it ends, and so does each `break` and `continue` out of it. What
+     * ends the whole function in the rest of the block, [rest], runs its `defer`s.
+     */
+    void declareOwner(const std::string& name, const IrType& type, bool rest, Stmts& out) {
+        declare(name, type, true, true);
+        if (deferring == 0 && (rest || delayed.contains(name))) out.push_back(make(arena, IrStmtDefer{{freeing(make(arena, IrExprVar{name, type}))}}));
     }
 
-    /** A local that owns its text: the variable, and every name [Use] found for that text. */
-    struct Owner {
-        IrExpr local;
-        std::string name;
-        OrderedSet<std::string> names;
-        bool givesBack = false;
-        /** Where in its block the text stops being its own; the block's size when it never does. */
-        size_t end = 0;
+    /** Whether some of [stmts], from [at] on, may end the function: a `return`, or something that may fail. */
+    bool endsFunction(const Stmts& stmts, size_t at = 0) const {
+        bool found = false;
+        std::function<void(const IrExpr&)> look = [&](const IrExpr& e) {
+            if (found || !e) return;
+            const IrExprCall* c = as<IrExprCall>(e);
+            const IrFunction* const* called = c ? functions.get(c->name) : nullptr;
+            // A closure may fail, and so may whoever implements a spec.
+            found = (c && (c->receiver || shared.contains(c->name) || (called && (*called)->isFailable))) || is<IrExprMethodCall>(e) || is<IrExprAwait>(e);
+            if (!found) eachPart(e, look);
+        };
+        for (size_t i = at; i < stmts.size() && !found; i++) {
+            if (is<IrStmtReturn>(stmts[i]) || is<IrStmtThrow>(stmts[i])) return true;
+            eachExpr(stmts[i], look);
+            eachBlock(stmts[i], [&](const Stmts& body) { found = found || endsFunction(body); });
+        }
+        return found;
+    }
+
+    /** A loop being written: its label, and how many names there were where its body begins. */
+    struct Walk {
+        std::optional<std::string> label;
+        size_t outer = 0;
     };
+    std::vector<Walk> loops;
 
-    /** [stmts], within the block of [owner], freeing its text before each way out of that block and before it is given another. */
-    Stmts freedAtExits(const Stmts& stmts, const Owner& owner, const Loops& loops) {
-        Stmts out;
-        for (const IrStmt& stmt : stmts) {
-            Loops inner = loops;
-            if (const IrStmtWhile* s = as<IrStmtWhile>(stmt)) inner.push_back(s->label);
-            else if (const IrStmtFor* s = as<IrStmtFor>(stmt)) inner.push_back(s->label);
-            else if (const IrStmtForEach* s = as<IrStmtForEach>(stmt)) inner.push_back(s->label);
-            else if (const IrStmtLoop* s = as<IrStmtLoop>(stmt)) inner.push_back(s->label);
-            switch (stmt.kind()) {
-                case IrStmtKind::Return: {
-                    const IrStmtReturn& s = cast<IrStmtReturn>(stmt);
-                    const IrExprVar* whole = s.value && owner.givesBack ? variable(s.value) : nullptr;
-                    if (whole && owner.names.contains(whole->name)) {
-                        out.push_back(stmt);
-                        break;
-                    }
-                    if (!s.value || !mentions(stmt, owner.names)) {
-                        out.push_back(freeing(owner.local));
-                        out.push_back(stmt);
-                        break;
-                    }
-                    // The result is worked out from the text before it goes.
-                    std::string result = "__text_return_" + std::to_string(temporary++);
-                    IrType type = typeOf(s.value);
-                    out.push_back(make(arena, IrStmtFinDecl{result, type, s.value}));
-                    out.push_back(freeing(owner.local));
-                    out.push_back(make(arena, IrStmtReturn{make(arena, IrExprVar{result, type})}));
-                    break;
-                }
-                case IrStmtKind::Break:
-                    if (leaves(cast<IrStmtBreak>(stmt).label, loops)) out.push_back(freeing(owner.local));
-                    out.push_back(stmt);
-                    break;
-                case IrStmtKind::Continue:
-                    if (leaves(cast<IrStmtContinue>(stmt).label, loops)) out.push_back(freeing(owner.local));
-                    out.push_back(stmt);
-                    break;
-                case IrStmtKind::Assignment: {
-                    IrStmtAssignment c = cast<IrStmtAssignment>(stmt);
-                    if (c.name != owner.name) {
-                        out.push_back(stmt);
-                        break;
-                    }
-                    // The new text may be made from the old one, and making it may fail.
-                    std::string next = "__text_next_" + std::to_string(temporary++);
-                    IrType type = typeOf(owner.local);
-                    out.push_back(make(arena, IrStmtFinDecl{next, type, own(c.value)}));
-                    out.push_back(freeing(owner.local));
-                    c.value = make(arena, IrExprVar{next, type});
-                    out.push_back(make(arena, std::move(c)));
-                    break;
-                }
-                default: out.push_back(inside(arena, stmt, [&](const Stmts& body) { return freedAtExits(body, owner, inner); })); break;
-            }
+    /** Frees what goes with the body of the loop a `break` or `continue` to [label] leaves. */
+    void leaveLoop(const std::optional<std::string>& label, Stmts& out) {
+        for (size_t i = loops.size(); i-- > 0;) {
+            if (!label || loops[i].label == label) return freeFrom(loops[i].outer, out);
         }
-        return out;
     }
 
-    static bool endsElsewhere(const Stmts& stmts) {
-        if (stmts.empty()) return false;
-        IrStmtKind last = stmts.back().kind();
-        return last == IrStmtKind::Return || last == IrStmtKind::Break || last == IrStmtKind::Continue || last == IrStmtKind::Throw;
+    std::optional<Stmts> block(const std::optional<Stmts>& stmts) {
+        if (!stmts) return std::nullopt;
+        return block(*stmts);
     }
 
     /** [stmt], a local's declaration, starting with [value]. */
@@ -982,75 +1115,360 @@ struct Pass {
         return with(cast<IrStmtLetDecl>(stmt));
     }
 
-    /** A block: last local first, so that each one's exits include those written for the locals after it. */
-    Stmts owned(const Stmts& stmts, bool givesBack) {
-        // What each local does with its text is read before the code after it is changed.
-        std::vector<std::optional<Owner>> owners(stmts.size());
-        for (size_t at = 0; at < stmts.size(); at++) {
-            std::optional<Local> local = localOf(stmts[at]);
-            if (!local) continue;
-            IrExpr variable = make(arena, IrExprVar{local->name, local->type});
-            std::optional<Use> use = owner(*local, stmts, at, givesBack, marked);
-            if (use && use->kept.empty()) {
-                owners[at] = Owner{variable, local->name, use->names, givesBack, stmts.size()};
-            } else if (auto [names, end] = untilKept(*local, stmts, at, givesBack); end > at + 1) {
-                owners[at] = Owner{variable, local->name, names, givesBack, end};
-            }
+    void declared(const Local& local, const Stmts& stmts, size_t at, Stmts& out) {
+        IrExpr value = expr(local.initializer);
+        // A value a type parameter is known to be, where the code of a function was written in place of its call.
+        bool text = isText(local.type) || (isErased(local.type) && value && holdsText(value) && !handed(local.initializer));
+        if (!text || !value) {
+            out.push_back(startingWith(stmts[at], value));
+            declare(local.name, local.type, false, false, local.deferred);
+            return;
         }
-        // What stands in place of each statement.
-        std::vector<Stmts> parts(stmts.size());
-        for (size_t at = stmts.size(); at-- > 0;) {
-            IrStmt stmt = inside(arena, stmts[at], [&](const Stmts& body) { return owned(body, givesBack); });
-            const std::optional<Owner>& owner = owners[at];
-            if (owner) stmt = startingWith(stmt, own(localOf(stmt)->initializer));
-            parts[at] = {stmt};
-            if (!owner) continue;
-            for (size_t i = at + 1; i < owner->end; i++) parts[i] = freedAtExits(parts[i], *owner, {});
-            if (owner->end == stmts.size() && !endsElsewhere(parts.back())) parts.back().push_back(freeing(owner->local));
+        if (local.deferred) {
+            out.push_back(startingWith(stmts[at], own(value)));
+            declare(local.name, local.type, true, false, true);
+            return;
         }
+        // A text that is someone's needs no owner here if nothing lets go of it while the local is in use.
+        bool borrows = !assigned.contains(local.name) && !builds(value) && (loose(value) || lasting(value) || Quiet{*this}.all(stmts, at + 1));
+        out.push_back(startingWith(stmts[at], borrows ? value : own(value)));
+        if (borrows) declare(local.name, local.type, true, false);
+        else declareOwner(local.name, local.type, endsFunction(stmts, at + 1), out);
+    }
+
+    /** What a `return` answers with: an owned local's text is given away, and any other gets an owner more. */
+    IrExpr answered(const IrExpr& value) {
+        const IrExprVar* v = variable(value);
+        const Name* name = v ? find(v->name) : nullptr;
+        bool here = name && (size_t)(name - names.data()) >= captured;
+        if (!here || !name->owned || delayed.contains(v->name) || escaped.contains(v->name)) return own(value);
+        std::function<IrExpr(const IrExpr&)> taken = [&](const IrExpr& e) -> IrExpr {
+            const IrExprNumCast* seen = as<IrExprNumCast>(e);
+            if (!seen) return call("__take", e, typeOf(e), true);
+            IrExprNumCast c = *seen;
+            c.value = taken(c.value);
+            return make(arena, std::move(c));
+        };
+        return taken(value);
+    }
+
+    /** [body] of a loop or a `when` branch, whose [bound] texts are read from a place that may let go of them before it is done with them. */
+    Stmts holding(const std::vector<std::pair<std::string, IrType>>& bound, const OrderedMap<std::string, std::string>& renamed, const Stmts& body) {
         Stmts out;
-        for (const Stmts& part : parts) out.insert(out.end(), part.begin(), part.end());
+        for (const auto& [name, type] : bound) {
+            const std::string* other = renamed.get(name);
+            if (!other) continue;
+            IrExpr shown = make(arena, IrExprVar{*other, type});
+            if (assigned.contains(name)) out.push_back(make(arena, IrStmtVarDecl{name, type, shown}));
+            else out.push_back(make(arena, IrStmtFinDecl{name, type, shown}));
+        }
+        out.insert(out.end(), body.begin(), body.end());
         return out;
     }
 
-    /** [stmts], a function's body or a closure's, freeing its text. [givesBack]: what it returns is its caller's to free. */
-    Stmts freed(const Stmts& stmts, bool givesBack) {
-        return owned(copied(prepared(stmts), givesBack), givesBack);
-    }
+    /** Whether [body] may let go of a text while [name], bound to one, is in use. */
+    bool shakes(const Stmts& body, const std::string& name) { return assigned.contains(name) || !Quiet{*this}.all(body); }
 
-    /** `return if c then s else t` as two returns, where a variable is among what it chooses from. */
-    Stmts parted(const Stmts& stmts) {
-        Stmts out;
-        for (const IrStmt& stmt : stmts) {
-            const IrStmtReturn* s = as<IrStmtReturn>(stmt);
-            const IrExprIfExpr* e = s ? as<IrExprIfExpr>(s->value) : nullptr;
-            if (!e || !isText(e->type) || !choosesVariable(s->value)) {
-                out.push_back(inside(arena, stmt, [this](const Stmts& body) { return parted(body); }));
-                continue;
+    void written(const Stmts& stmts, size_t at, Stmts& out) {
+        const IrStmt& stmt = stmts[at];
+        if (std::optional<Local> local = localOf(stmt)) return declared(*local, stmts, at, out);
+        auto body = [&](auto c) {
+            c.body = block(c.body);
+            out.push_back(make(arena, std::move(c)));
+        };
+        auto loop = [&](auto c) {
+            loops.push_back({c.label, names.size()});
+            body(std::move(c));
+            loops.pop_back();
+        };
+        switch (stmt.kind()) {
+            case IrStmtKind::Assignment: {
+                IrStmtAssignment c = cast<IrStmtAssignment>(stmt);
+                const Name* name = find(c.name);
+                const IrType* global = name ? nullptr : globals.get(c.name);
+                bool text = name ? name->text : global && isText(*global);
+                c.value = expr(c.value);
+                if (!text) {
+                    out.push_back(make(arena, std::move(c)));
+                    return;
+                }
+                c.value = keeping(c.value);
+                if (name ? name->late : late.contains(c.name)) {
+                    out.push_back(make(arena, std::move(c)));
+                    return;
+                }
+                // The new text may be made from the old one, and making it may fail.
+                std::string next = fresh("next");
+                IrType type = name ? name->type : *global;
+                out.push_back(make(arena, IrStmtFinDecl{next, type, c.value}));
+                out.push_back(freeing(make(arena, IrExprVar{c.name, type})));
+                c.value = make(arena, IrExprVar{next, type});
+                out.push_back(make(arena, std::move(c)));
+                return;
             }
-            IrStmt then = make(arena, IrStmtReturn{e->thenExpr});
-            IrStmt other = make(arena, IrStmtReturn{e->elseExpr});
-            out.push_back(make(arena, IrStmtIf{e->condition, parted({then}), parted({other})}));
+            case IrStmtKind::MemberAssign: {
+                IrStmtMemberAssign c = cast<IrStmtMemberAssign>(stmt);
+                bool owns = ownsField(typeOf(c.target), c.name);
+                c.target = expr(c.target);
+                c.value = expr(c.value);
+                if (owns) c.value = keeping(c.value);
+                out.push_back(make(arena, std::move(c)));
+                return;
+            }
+            case IrStmtKind::IndexAssign: {
+                IrStmtIndexAssign c = cast<IrStmtIndexAssign>(stmt);
+                c.target = expr(c.target);
+                c.index = keeping(expr(c.index));
+                c.value = keeping(expr(c.value));
+                out.push_back(make(arena, std::move(c)));
+                return;
+            }
+            case IrStmtKind::Exchange: {
+                IrStmtExchange c = cast<IrStmtExchange>(stmt);
+                c.left = expr(c.left);
+                c.right = expr(c.right);
+                out.push_back(make(arena, std::move(c)));
+                return;
+            }
+            case IrStmtKind::Return: {
+                IrStmtReturn c = cast<IrStmtReturn>(stmt);
+                c.value = expr(c.value);
+                if (c.value && holdsText(c.value) && !lends) c.value = answered(c.value);
+                out.push_back(make(arena, std::move(c)));
+                return;
+            }
+            case IrStmtKind::ExprStmt: {
+                IrStmtExprStmt c = cast<IrStmtExprStmt>(stmt);
+                c.expr = expr(c.expr);
+                if (isText(c.expr) && builds(c.expr)) out.push_back(freeing(own(c.expr)));
+                else out.push_back(make(arena, std::move(c)));
+                return;
+            }
+            case IrStmtKind::Throw: out.push_back(make(arena, IrStmtThrow{keeping(expr(cast<IrStmtThrow>(stmt).value))})); return;
+            case IrStmtKind::Yield: out.push_back(make(arena, IrStmtYield{keeping(expr(cast<IrStmtYield>(stmt).value))})); return;
+            case IrStmtKind::Assert: out.push_back(make(arena, IrStmtAssert{expr(cast<IrStmtAssert>(stmt).condition), expr(cast<IrStmtAssert>(stmt).message)})); return;
+            case IrStmtKind::Trace: {
+                IrStmtTrace c = cast<IrStmtTrace>(stmt);
+                c.level = expr(c.level);
+                c.message = joined(expr(c.message), false);
+                c.displayLevel = expr(c.displayLevel);
+                out.push_back(make(arena, std::move(c)));
+                return;
+            }
+            case IrStmtKind::Scope: return body(cast<IrStmtScope>(stmt));
+            case IrStmtKind::Loop: return loop(cast<IrStmtLoop>(stmt));
+            case IrStmtKind::Break:
+                leaveLoop(cast<IrStmtBreak>(stmt).label, out);
+                out.push_back(stmt);
+                return;
+            case IrStmtKind::Continue:
+                leaveLoop(cast<IrStmtContinue>(stmt).label, out);
+                out.push_back(stmt);
+                return;
+            case IrStmtKind::While: {
+                IrStmtWhile c = cast<IrStmtWhile>(stmt);
+                c.condition = expr(c.condition);
+                return loop(std::move(c));
+            }
+            case IrStmtKind::If: {
+                IrStmtIf c = cast<IrStmtIf>(stmt);
+                c.condition = expr(c.condition);
+                c.thenBranch = block(c.thenBranch);
+                c.elseBranch = block(c.elseBranch);
+                out.push_back(make(arena, std::move(c)));
+                return;
+            }
+            case IrStmtKind::For: {
+                IrStmtFor c = cast<IrStmtFor>(stmt);
+                c.start = expr(c.start);
+                c.end = expr(c.end);
+                c.step = expr(c.step);
+                size_t outer = names.size();
+                declare(c.counter, IrTypes::intType());
+                if (c.indexName) declare(*c.indexName, IrTypes::intType());
+                loop(std::move(c));
+                names.resize(outer);
+                return;
+            }
+            case IrStmtKind::ForEach: {
+                IrStmtForEach c = cast<IrStmtForEach>(stmt);
+                IrType over = typeOf(c.iterable);
+                const IrTypeArray* array = irAs<IrTypeArray>(over);
+                const IrTypeSet* set = irAs<IrTypeSet>(over);
+                IrType element = array ? array->element : set ? set->element : IrTypes::any();
+                OrderedMap<std::string, std::string> renamed;
+                if (isText(element) && (assigned.contains(c.elem) || (!c.ownsIterable && shakes(c.body, c.elem)))) {
+                    renamed.set(c.elem, fresh("each"));
+                    c.body = holding({{c.elem, element}}, renamed, c.body);
+                    c.elem = *renamed.get(c.elem);
+                }
+                c.iterable = expr(c.iterable);
+                size_t outer = names.size();
+                if (renamed.empty()) declare(c.elem, element);
+                else declarePlace(c.elem, element);
+                if (c.indexName) declare(*c.indexName, IrTypes::intType());
+                loop(std::move(c));
+                names.resize(outer);
+                return;
+            }
+            case IrStmtKind::When: return when(cast<IrStmtWhen>(stmt), out);
+            case IrStmtKind::Try: {
+                IrStmtTry c = cast<IrStmtTry>(stmt);
+                c.body = block(c.body);
+                size_t outer = names.size();
+                if (c.catchName) declare(*c.catchName, IrTypes::any());
+                c.catchBody = block(c.catchBody);
+                names.resize(outer);
+                out.push_back(make(arena, std::move(c)));
+                return;
+            }
+            case IrStmtKind::Defer: {
+                deferring++;
+                std::vector<Walk> around = std::exchange(loops, {});
+                body(cast<IrStmtDefer>(stmt));
+                loops = std::move(around);
+                deferring--;
+                return;
+            }
+            case IrStmtKind::Effect: {
+                IrStmtEffect c = cast<IrStmtEffect>(stmt);
+                c.condition = expr(c.condition);
+                return body(std::move(c));
+            }
+            default: out.push_back(stmt); return;
         }
-        return out;
     }
 
-    static bool choosesVariable(const IrExpr& expr) {
-        if (const IrExprIfExpr* e = as<IrExprIfExpr>(expr)) return choosesVariable(e->thenExpr) || choosesVariable(e->elseExpr);
-        return variable(expr) && !isNull(expr);
+    void when(IrStmtWhen c, Stmts& out) {
+        bool text = isText(c.scrutinee);
+        std::vector<IrExpr> patterns;
+        for (const IrWhenBranch& b : c.branches) patterns.insert(patterns.end(), b.patterns.begin(), b.patterns.end());
+        bool shaken = std::any_of(patterns.begin(), patterns.end(), [&](const IrExpr& p) { return !Quiet{*this}.expr(p); });
+        c.scrutinee = expr(c.scrutinee);
+        // What a `when` looks at has a name to be freed by.
+        bool named = text && (builds(c.scrutinee) || (shaken && !stable(c.scrutinee)));
+        size_t around = names.size();
+        Stmts inner;
+        if (named) {
+            std::string name = fresh("when");
+            IrType type = typeOf(c.scrutinee);
+            bool ends = std::any_of(c.branches.begin(), c.branches.end(), [&](const IrWhenBranch& b) { return endsFunction(b.body); });
+            for (const IrExpr& p : patterns) ends = ends || endsFunction({make(arena, IrStmtExprStmt{p})});
+            inner.push_back(make(arena, IrStmtFinDecl{name, type, own(c.scrutinee)}));
+            declareOwner(name, type, ends || (c.elseBranch && endsFunction(*c.elseBranch)), inner);
+            c.scrutinee = make(arena, IrExprVar{name, type});
+        }
+        for (IrWhenBranch& b : c.branches) {
+            std::vector<std::pair<std::string, IrType>> bound;
+            OrderedMap<std::string, std::string> renamed;
+            std::vector<std::pair<std::string, IrType>> others;
+            for (IrExpr& p : b.patterns) {
+                const IrExprSlotPattern* slot = as<IrExprSlotPattern>(p);
+                if (!slot) {
+                    p = expr(p);
+                    if (isText(p) && builds(p)) p = own(p);
+                    continue;
+                }
+                IrExprSlotPattern shown = *slot;
+                for (size_t i = 0; i < shown.bindings.size(); i++) {
+                    std::string& name = shown.bindings[i];
+                    IrType type = i < shown.bindingTypes.size() ? shown.bindingTypes[i] : IrTypes::any();
+                    if (!isText(type)) {
+                        others.emplace_back(name, type);
+                        continue;
+                    }
+                    bool known = std::any_of(bound.begin(), bound.end(), [&](const auto& b2) { return b2.first == name; });
+                    if (!known) bound.emplace_back(name, type);
+                    if (!renamed.contains(name) && shakes(b.body, name)) renamed.set(name, fresh("bound"));
+                    if (const std::string* other = renamed.get(name)) name = *other;
+                }
+                p = make(arena, std::move(shown));
+            }
+            size_t outer = names.size();
+            for (const auto& [name, type] : others) declare(name, type);
+            for (const auto& [name, type] : bound) {
+                if (const std::string* other = renamed.get(name)) declarePlace(*other, type);
+                else declare(name, type);
+            }
+            b.body = block(renamed.empty() ? b.body : holding(bound, renamed, b.body));
+            names.resize(outer);
+        }
+        c.elseBranch = block(c.elseBranch);
+        if (!named) {
+            out.push_back(make(arena, std::move(c)));
+            return;
+        }
+        inner.push_back(make(arena, std::move(c)));
+        freeFrom(around, inner);
+        names.resize(around);
+        out.push_back(make(arena, IrStmtScope{std::move(inner)}));
+    }
+
+    /** The code of [f], or of a test, which has no parameters. */
+    Stmts whole(const std::vector<IrParam>& params, const OrderedSet<int32_t>& places, const Stmts& stmts, bool lending) {
+        assigned = {};
+        escaped = {};
+        delayed = {};
+        names.clear();
+        captured = 0;
+        findAssigned(stmts, false, false);
+        return body(params, places, stmts, lending);
+    }
+
+    void write(IrTopLevel& item) {
+        if (const IrTopLevelFunc* f = as<IrTopLevelFunc>(item)) {
+            if (f->function.body.empty()) return;
+            IrTopLevelFunc c = *f;
+            c.function.body = whole(c.function.params, c.function.refParams, c.function.body, c.function.lendsResult);
+            if (c.function.isTask && c.function.name != "main") {
+                // Its arguments were given to it: the call may have returned long ago.
+                Stmts freed;
+                for (const IrParam& p : c.function.params) {
+                    if (isText(p.second)) freed.push_back(make(arena, IrStmtDefer{{freeing(make(arena, IrExprVar{p.first, p.second}))}}));
+                }
+                c.function.body.insert(c.function.body.begin(), freed.begin(), freed.end());
+            }
+            item = make(arena, std::move(c));
+        } else if (const IrTopLevelTest* t = as<IrTopLevelTest>(item)) {
+            IrTopLevelTest c = *t;
+            c.body = whole({}, {}, c.body, false);
+            item = make(arena, std::move(c));
+        } else if (const IrTopLevelGlobal* g = as<IrTopLevelGlobal>(item)) {
+            std::optional<Local> local = localOf(g->stmt);
+            if (!local || !local->initializer) return;
+            assigned = {};
+            escaped = {};
+            delayed = {};
+            names.clear();
+            captured = 0;
+            findAssigned({g->stmt}, false, false);
+            IrTopLevelGlobal c = *g;
+            c.stmt = startingWith(c.stmt, keeping(expr(local->initializer)));
+            item = make(arena, std::move(c));
+        }
     }
 };
 
 }  // namespace
 
+bool isText(const IrType& type) { return irIs<IrTypeString>(present(type)); }
+
+bool isText(const IrExpr& expr) { return isText(typeOf(expr)); }
+
+bool holdsText(const IrExpr& expr) {
+    if (isText(expr)) return true;
+    const IrExprNumCast* seen = as<IrExprNumCast>(expr);
+    return seen && isErased(seen->type) && holdsText(seen->value);
+}
+
 bool buildsText(const IrExpr& expr) {
     if (const IrExprStringTemplate* t = as<IrExprStringTemplate>(expr)) {
         if (t->parts.size() != 1) return t->parts.size() > 1;
-        // Alone, a number or a character is converted; a string may be handed back as it is.
+        // Alone, a number or a character is converted; a string is handed back as it is.
         const IrTemplatePart& only = t->parts[0];
         return !only.isLiteral && scalar(typeOf(only.expr)) && !irIs<IrTypeBool>(typeOf(only.expr));
     }
-    if (const IrExprCall* c = as<IrExprCall>(expr)) return !c->receiver && c->name == Intrinsics::SIMD_TEXT;
+    if (const IrExprCall* c = as<IrExprCall>(expr)) return !c->receiver && (c->name == Intrinsics::SIMD_TEXT || c->name == COPY_TEXT);
     const IrExprBinary* b = as<IrExprBinary>(expr);
     if (!b || !irIs<IrTypeString>(b->type)) return false;
     IrType left = typeOf(b->left);
@@ -1061,41 +1479,29 @@ bool buildsText(const IrExpr& expr) {
                                         (irEquals(left, IrTypes::intType()) && irIs<IrTypeString>(right)));
 }
 
-bool looseText(const IrExpr& expr) { return loose(expr, marked) && builds(expr, marked); }
+bool looseText(const IrExpr& expr) { return loose(expr) && builds(expr); }
 
 Lowered lower(Arena& arena, const IrProgram& program, const Facts& given, bool open) {
     Pass pass{arena, given, open};
     Lowered out{program, {}};
-    for (IrTopLevel& item : out.program.items) {
-        const IrTopLevelFunc* f = as<IrTopLevelFunc>(item);
-        if (!f || !isText(f->function.returnType) || f->function.body.empty()) continue;
-        IrTopLevelFunc c = *f;
-        c.function.body = pass.parted(c.function.body);
-        item = make(arena, std::move(c));
-    }
     for (const IrTopLevel& item : out.program.items) {
         if (const IrTopLevelExtern* e = as<IrTopLevelExtern>(item); e && e->foreign) pass.foreign.set(e->name, irIs<IrTypeString>(e->returnType));
+        if (const IrTopLevelStruct* s = as<IrTopLevelStruct>(item)) pass.packs.set(s->name, s);
+        const IrTopLevelGlobal* g = as<IrTopLevelGlobal>(item);
+        std::optional<Local> local = g ? localOf(g->stmt) : std::nullopt;
+        if (!local) continue;
+        pass.globals.set(local->name, local->type);
+        if (local->deferred) pass.late.add(local->name);
     }
     for (const IrFunction* f : out.program.functions()) {
         if (pass.functions.contains(f->name)) pass.shared.add(f->name);
         pass.functions.set(f->name, f);
     }
     for (const IrSpecTable& table : out.program.specTables) pass.specs.set(table.specName, &table);
-    pass.findReads();
-    pass.findGivers();
-    out.facts = Facts{pass.reads, pass.gives, pass.makes};
-    for (IrTopLevel& item : out.program.items) {
-        if (const IrTopLevelFunc* f = as<IrTopLevelFunc>(item)) {
-            if (f->function.isReactive || f->function.body.empty()) continue;
-            IrTopLevelFunc c = *f;
-            c.function.body = pass.freed(c.function.body, pass.gives.contains(c.function.name));
-            item = make(arena, std::move(c));
-        } else if (const IrTopLevelTest* t = as<IrTopLevelTest>(item)) {
-            IrTopLevelTest c = *t;
-            c.body = pass.freed(c.body, false);
-            item = make(arena, std::move(c));
-        }
-    }
+    for (const IrVariantShape& shape : out.program.variants) pass.variants.set(shape.name, &shape);
+    pass.findQuiet();
+    out.facts = Facts{pass.quiet};
+    for (IrTopLevel& item : out.program.items) pass.write(item);
     return out;
 }
 

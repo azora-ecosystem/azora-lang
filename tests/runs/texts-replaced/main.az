@@ -1,0 +1,163 @@
+import std.io::println
+import std.container.list::*
+import std.container.map::{HashMap}
+
+// Text whose place is given another while the text is still being read: the
+// one read stays until its reader is done with it, and then goes.
+
+pack Named { var name: String, var other: String? }
+pack Deep { var inner: Named, var tag: String }
+pack Pair { var both: (String, Int), var last: String }
+pack Box<T> { var value: T }
+error Bad { Odd }
+func text(i: Int): String = "text ${i}"
+
+// The place a lent text stands in is written while it is lent.
+func overwrite(shown: String, n: Named!) {
+    n.name = text(100)
+    n.other = "${shown.length}${shown}"
+}
+func lentThenReplaced(i: Int): Int {
+    var n = Named(text(i), text(i + 1))
+    overwrite(n.name, n!)
+    overwrite(n.other ?? "", n!)
+    return n.name.length + (n.other ?? "").length
+}
+func replace(shown: String, s: String!) {
+    s = "another ${shown}"
+    s = "${shown} ${s}"
+}
+func sameTwice(i: Int): Int {
+    var s = text(i)
+    replace(s, s!)
+    return s.length
+}
+// A loop's text, while the list it is in changes.
+func walking(i: Int): Int {
+    var xs = ArrayList<String>()
+    for k: Int in 0..<4 { xs.add(text(i + k)) }
+    var n = 0
+    for k: Int in 0..<xs.size {
+        fin x = xs[k]
+        xs[k] = "gone"
+        n += x.length
+    }
+    var names: Array<String> = [text(i), text(i + 1)]
+    var at = 0
+    for x: String in names {
+        names[at] = "${x}!"
+        names[1] = "late"
+        at++
+        n += x.length
+    }
+    return n
+}
+// What a `when` looks at is replaced by its branch.
+func chosen(i: Int): Int {
+    var n = Named(text(i % 3), null)
+    when n.name {
+        "text 0" -> n.name = "zero"
+        "text ${1}" -> { n.name = text(77)  n.name = n.name + "x" }
+        else -> n.name = text(8)
+    }
+    return n.name.length
+}
+func mixed(i: Int): Int {
+    var n = Named(text(i), null)
+    n.name = n.name + n.name
+    n.name = "${n.name}${n.name}"
+    n.other = n.name
+    n.name = n.other ?? "none"
+    n.other = n.other
+    fin kept = n.other
+    n.other = null
+    return n.name.length + (kept ?? "").length
+}
+func deep(i: Int): Int {
+    var d = Deep(Named(text(i), text(i)), "tag")
+    d.inner.name = d.tag
+    d.tag = d.inner.other ?? "no"
+    d.inner = Named(d.tag, d.inner.name)
+    fin copy = d
+    d.tag = copy.inner.name
+    d.inner.other = null
+    return d.tag.length + copy.tag.length + (copy.inner.other ?? "").length
+}
+func paired(i: Int): Int {
+    var p = Pair((text(i), i), "end")
+    fin q = p.clone()
+    p.both = (p.last, 3)
+    p.last = q.both.0
+    fin (a, b) = p.both
+    p.both = (text(5), 5)
+    return a.length + b + p.last.length + q.both.0.length
+}
+func risky(i: Int): String ?! Bad {
+    fin made = text(i)
+    if i % 2 == 1 { return .Odd }
+    return made
+}
+func failing(i: Int): Int {
+    var n = 0
+    for k: Int in 0..<3 {
+        fin local = text(k)
+        fin got = risky(i + k) catch local
+        n += got.length
+        if k == 1 { continue }
+        fin more = text(k) + local
+        n += more.length
+    }
+    return n
+}
+func early(i: Int): String {
+    fin a = text(i)
+    defer { println("end ${a.length}") }
+    for k: Int in 0..<5 {
+        fin b = a + text(k)
+        if k == i % 5 { return b }
+        fin c = b + a
+        if c.length > 100 { return a }
+    }
+    return a
+}
+func boxed(i: Int): Int {
+    var b = Box<Named>(Named(text(i), null))
+    fin n = b.value.name
+    b.value = Named("x", n)
+    var c = Box<String>(b.value.other ?? "z")
+    b.value.other = c.value
+    c.value = b.value.name
+    return n.length + c.value.length + (b.value.other ?? "").length
+}
+func capturing(i: Int): Int {
+    var n = Named(text(i), null)
+    fin show: () -> String = [n] { n.name }
+    n.name = "changed"
+    fin one = show()
+    fin two = show()
+    fin join: (String, String) -> String = { a, b ->
+        fin longer = if a.length > b.length then a else b
+        longer
+    }
+    return one.length + two.length + join(one, two).length + join(n.name, one).length
+}
+func looked(i: Int): Int {
+    var m = HashMap<String, Named>()
+    m[text(i)] = Named(text(i), text(1))
+    fin n = m.get(text(i))
+    fin name = if n != null then n.name else "none"
+    m[text(i)] = Named("new", null)
+    return name.length + m.size
+}
+func hashing(i: Int): Int {
+    fin a = text(i)
+    return if a.hash == text(i).hash && a[0] == text(3)[0] then text(i).length else 0
+}
+func main() {
+    var all = 0
+    for i: Int in 0..<9 {
+        all += lentThenReplaced(i) + sameTwice(i) + walking(i) + chosen(i) + mixed(i) + deep(i) + paired(i)
+        all += failing(i) + early(i).length + boxed(i) + capturing(i) + looked(i) + hashing(i)
+        println(all)
+    }
+}

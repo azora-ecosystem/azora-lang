@@ -24,6 +24,7 @@
 #include "ir/ir_optimizer.h"
 #include "ir/ir_rewriter.h"
 #include "ir/mangling.h"
+#include "ir/text_cleanup.h"
 
 #include <algorithm>
 #include <deque>
@@ -41,6 +42,8 @@ struct Fields : OrderedMap<std::string, OrderedMap<std::string, IrField>> {
     /** Which of them are unions, whose members share one place. */
     OrderedSet<std::string> unions;
 };
+using TextCleanup::holdsText;
+using TextCleanup::isText;
 using Functions = OrderedMap<std::string, const IrFunction*>;
 using IndexSets = OrderedMap<std::string, OrderedSet<int32_t>>;
 
@@ -390,6 +393,23 @@ struct Context {
         return !names.empty() && std::none_of(names.begin(), names.end(), [&](const std::string& name) { return orEmpty(sets, name).contains(index); });
     }
 
+    /** Whether every implementer of member [name] of [type], a spec, only looks at its argument [index]: none is in [kept] or [returned] with it. */
+    bool memberOnlyLooks(const IrType& type, const std::string& name, int32_t index, const IndexSets& kept, const IndexSets& returned) const {
+        const IrTypeNamed* named = irAs<IrTypeNamed>(type);
+        const IrSpecTable* const* spec = named ? specs.get(named->name) : nullptr;
+        if (!spec || (*spec)->impls.empty()) return false;
+        return std::all_of((*spec)->impls.begin(), (*spec)->impls.end(), [&](const IrSpecImpl& impl) {
+            const std::string* function = impl.methodFuncs.get(name);
+            return function && functions.contains(*function) && !orEmpty(kept, *function).contains(index + 1) && !orEmpty(returned, *function).contains(index + 1);
+        });
+    }
+
+    /** Whether some closure a call through a function value of [type] may run is in [sets] with its parameter [index]. */
+    bool anyOf(const IrTypeFunction& type, int32_t index, const IndexSets& sets) const {
+        const std::vector<std::string>& names = reachedBy(type);
+        return std::any_of(names.begin(), names.end(), [&](const std::string& name) { return orEmpty(sets, name).contains(index); });
+    }
+
     /** Whether a value of [type] nobody owns is a block to free, when it is there. */
     bool loose(const IrType& type) const { return holdsBlock(presentType(type)); }
 
@@ -399,8 +419,9 @@ struct Context {
         return allocates(type, fields) || (named && (ownedSlots.contains(named->name) || specs.contains(named->name)));
     }
 
-    /** Whether a value of [type] stays when the one it was read from goes: a number, a text, a plain choice. */
+    /** Whether a value of [type] stays when the one it was read from goes: a number, a text, a plain choice, or an optional one. */
     bool keepsNothing(const IrType& type) const {
+        if (const IrTypeNullable* optional = irAs<IrTypeNullable>(type)) return keepsNothing(optional->inner);
         if (const IrTypeNamed* n = irAs<IrTypeNamed>(type)) {
             return !fields.contains(n->name) && !specs.contains(n->name) && !ownedSlots.contains(n->name);
         }
@@ -818,10 +839,12 @@ std::pair<IndexSets, IndexSets> keptAndReturned(const Context& context, const Fa
                 const int32_t* p = parameters.get(whole->name);
                 return p ? std::optional<int32_t>(*p) : std::nullopt;
             };
+            // Code that knows it has a text is lent it, and gets an owner of its own for what it keeps or hands back.
+            auto text = [&](int32_t index) { return isText(function->params[(size_t)index].second); };
             auto keep = [&](const IrExpr& value) {
                 std::optional<int32_t> index = parameter(value);
                 if (!index) index = wholeTuple(value);
-                if (!index) return;
+                if (!index || text(*index)) return;
                 if (found.add(*index)) changed = true;
             };
             // The type of a closure does not say that what it answers is a borrow, so an answer that may show
@@ -856,10 +879,15 @@ std::pair<IndexSets, IndexSets> keptAndReturned(const Context& context, const Fa
                     handBack(e->thenExpr);
                     handBack(e->elseExpr);
                 } else if (std::optional<int32_t> index = parameter(value)) {
-                    if (returnedHere.add(*index)) changed = true;
+                    if (!text(*index) && returnedHere.add(*index)) changed = true;
                 } else if (wholeTuple(value)) {
                     keep(value);
                 }
+            };
+            // Only its caller knows what a type parameter's value is, so one moved into a call that only looks at it is still the caller's to free.
+            auto movedUnknown = [](const IrExpr& value) {
+                const IrExprCall* moved = as<IrExprCall>(value);
+                return moved && erased(typeOf(value)) && moved->name == "__take" && moved->args.size() == 1 && is<IrExprVar>(moved->args[0]);
             };
             std::function<void(const IrStmt&)> statement;
             std::function<void(const IrExpr&)> visit = [&](const IrExpr& expr) {
@@ -877,12 +905,9 @@ std::pair<IndexSets, IndexSets> keptAndReturned(const Context& context, const Fa
                         const IrTypeFunction* closure = e.receiver ? irAs<IrTypeFunction>(typeOf(e.receiver)) : nullptr;
                         for (size_t i = 0; i < e.args.size(); i++) {
                             bool lentToClosure = closure && i < closure->params.size() && lentByValue(closure->params[i], copied);
-                            bool lookedAt = closure && context.noneOf(*closure, (int32_t)i, retained) && context.noneOf(*closure, (int32_t)i, returnedBy);
-                            // Only its caller knows what a type parameter's value is, so one moved into such a call is still the caller's to free.
-                            if (lookedAt && erased(typeOf(e.args[i])) && !is<IrExprLambda>(e.args[i])) {
-                                const IrExprCall* moved = as<IrExprCall>(e.args[i]);
-                                if (moved && moved->name == "__take" && moved->args.size() == 1 && is<IrExprVar>(moved->args[0])) continue;
-                            }
+                            bool lookedAt = closure ? context.noneOf(*closure, (int32_t)i, retained) && context.noneOf(*closure, (int32_t)i, returnedBy)
+                                                    : functions.contains(e.name) && !kept.contains((int32_t)i) && !orEmpty(returnedBy, e.name).contains((int32_t)i);
+                            if (lookedAt && movedUnknown(e.args[i])) continue;
                             bool indirect = e.receiver && !lentToClosure && !lookedAt;
                             // `alloc^ args` takes the elements out of the array, and leaves the array.
                             bool emptied = e.name == "__alloc" && irIs<IrTypeArray>(typeOf(e.args[i]));
@@ -901,7 +926,10 @@ std::pair<IndexSets, IndexSets> keptAndReturned(const Context& context, const Fa
                             for (const IrExpr& a : e.args) keep(a);
                         }
                         visit(e.target);
-                        for (const IrExpr& a : e.args) visit(a);
+                        for (size_t i = 0; i < e.args.size(); i++) {
+                            if (movedUnknown(e.args[i]) && context.memberOnlyLooks(typeOf(e.target), e.name, (int32_t)i, retained, returnedBy)) continue;
+                            visit(e.args[i]);
+                        }
                         break;
                     }
                     case IrExprKind::StructCtor:
@@ -1972,7 +2000,7 @@ struct Body {
                                     (isNull(s.value) || context.holdsBlock(presentType(valueType))) && known && newValue(s.value);
                     // A `T` the field holds is destroyed as the type its owner was built at.
                     const std::string* drop = field && field->ownsValue ? context.dropFor(typeOf(s.target), s.name) : nullptr;
-                    bool releases = !replaces && drop && irIs<IrTypeAny>(field->type) && known && ownValue(s.value);
+                    bool releases = !replaces && drop && irIs<IrTypeAny>(presentType(field->type)) && known && ownValue(s.value);
                     if (!replaces && !releases) {
                         result.push_back(stmt);
                         break;
@@ -2274,15 +2302,19 @@ struct Body {
         switch (expr.kind()) {
             case IrExprKind::Call: {
                 IrExprCall c = cast<IrExprCall>(expr);
+                // Marked for what holds it, which is no call: a field, an element, a part of a tuple.
+                if (c.name == WITNESS_COPY) c.name = "__witness_clone";
                 const IrFunction* const* calleeEntry = context.functions.get(c.name);
                 const IrFunction* callee = calleeEntry ? *calleeEntry : nullptr;
                 // A call through a function value: the closure's own type is all it says.
                 const IrTypeFunction* closure = c.receiver && isClosure(typeOf(c.receiver)) ? irAs<IrTypeFunction>(typeOf(c.receiver)) : nullptr;
                 std::vector<IrExpr> args;
                 for (size_t i = 0; i < c.args.size(); i++) {
-                    IrExpr argument = expression(c.args[i], c.name == "async" || c.name == "__launch");
-                    IrType parameter = callee && i < callee->params.size() ? callee->params[i].second : IrType{};
                     int32_t at = (int32_t)i;
+                    // A closure is lent its `Copy` values, and copies what it keeps.
+                    bool kept = callee && !callee->refParams.contains(at) && orEmpty(context.retained, c.name).contains(at);
+                    IrExpr argument = expression(copyIfKept(c.args[i], kept), c.name == "async" || c.name == "__launch");
+                    IrType parameter = callee && i < callee->params.size() ? callee->params[i].second : IrType{};
                     // A pack seen through a spec at an erased parameter (the call binds its type
                     // parameter to the spec) is given as to a parameter of that spec, then seen again.
                     IrType seenAs;
@@ -2293,7 +2325,12 @@ struct Body {
                         argument = view->value;
                     }
                     IrType argumentType = typeOf(argument);
-                    if (!callee && closure) {
+                    if ((callee || closure) && holdsText(argument) && !(callee && callee->refParams.contains(at)) && c.name != "async" && c.name != "__launch") {
+                        bool unknown = closure || (parameter && !isText(parameter));
+                        bool keeps = closure ? context.anyOf(*closure, at, context.retained) : unknown && orEmpty(context.retained, c.name).contains(at);
+                        bool handedBack = closure ? !context.anyOf(*closure, at, context.kept) : orEmpty(context.returnedOnly, c.name).contains(at) && !callee->isTask;
+                        args.push_back(givenText(argument, keeps, handedBack));
+                    } else if (!callee && closure) {
                         args.push_back(givenToClosure(argument, *closure, at));
                     } else if (c.name == "__isCheck" && i == 0) {
                         args.push_back(holdMade(argument));
@@ -2402,9 +2439,11 @@ struct Body {
                 c.target = expression(c.target);
                 bool storing = stores(cast<IrExprMethodCall>(expr));
                 IrType targetType = typeOf(c.target);
+                for (size_t i = 0; i < c.args.size(); i++) c.args[i] = copyIfKept(c.args[i], storing || !onlyLooked(targetType, c.name, i));
                 for (size_t i = 0; i < c.args.size(); i++) {
                     IrExpr argument = copyCallablePlace(expression(c.args[i]));
                     if (storing) argument = isolatedPlace(argument);
+                    else if (holdsText(argument)) argument = givenText(argument, targetType, c.name, (int32_t)i);
                     else if (context.memberKeepsView(targetType, c.name, (int32_t)i, argument)) argument = ownPack(argument);
                     else if (onlyLooked(targetType, c.name, i)) argument = holdMade(argument);
                     c.args[i] = argument;
@@ -2730,6 +2769,27 @@ struct Body {
         return isPlace(value) || (!viewed && lentByCall(value)) ? call("__isolated", {holdMade(value)}, typeOf(value)) : value;
     }
 
+    /**
+     * [value], given to a call that keeps it or not: what the generator marked
+     * as a `Copy` value of a type parameter (`__witness_copy(d, x)`) is copied
+     * for one that does, and lent as it is to one that only looks.
+     */
+    IrExpr copyIfKept(const IrExpr& value, bool kept) {
+        if (const IrExprIfExpr* e = as<IrExprIfExpr>(value)) {
+            IrExprIfExpr c = *e;
+            c.thenExpr = copyIfKept(e->thenExpr, kept);
+            c.elseExpr = copyIfKept(e->elseExpr, kept);
+            return same(c.thenExpr, e->thenExpr) && same(c.elseExpr, e->elseExpr) ? value : IrExpr(make(arena, std::move(c)));
+        }
+        if (const IrExprNumCast* seen = as<IrExprNumCast>(value)) {
+            IrExpr held = copyIfKept(seen->value, kept);
+            return same(held, seen->value) ? value : make(arena, IrExprNumCast{held, seen->type});
+        }
+        const IrExprCall* c = as<IrExprCall>(value);
+        if (!c || c->name != WITNESS_COPY) return value;
+        return kept ? call("__witness_clone", c->args, c->type) : c->args[1];
+    }
+
     /** What a local that owns its value starts with. A place it is given as it is was moved there: nobody else frees it. */
     IrExpr ownStart(const IrExpr& initializer) { return isPlace(initializer) ? initializer : isolatedPlace(initializer); }
 
@@ -2868,6 +2928,34 @@ struct Body {
         if (!context.noneOf(closure, index, context.retained) && !context.noneOf(closure, index, context.kept)) return argument;
         if (holdsErased(presentType(typeOf(argument))) || !givenAway(argument)) return argument;
         return call(context.noneOf(closure, index, context.retained) ? "__temporary" : "__temporaryUnlessReturned", {argument}, typeOf(argument));
+    }
+
+    /**
+     * [value], a text, for a parameter by value. Its callee is lent it, unless it
+     * knows no more than that it is a type parameter's value and keeps it, or only
+     * hands it back: then it comes with an owner of its own, as any such value.
+     */
+    IrExpr givenText(const IrExpr& value, bool keeps, bool handedBack) {
+        if (const IrExprNumCast* seen = as<IrExprNumCast>(value); seen && holdsText(seen->value)) {
+            return make(arena, IrExprNumCast{givenText(seen->value, keeps, handedBack), seen->type});
+        }
+        const IrExprCall* copy = as<IrExprCall>(value);
+        const IrExpr& text = copy && copy->name == "__isolated" ? copy->args[0] : value;
+        if (!keeps) return text;
+        IrExpr own = call("__isolated", {text}, typeOf(text));
+        return handedBack ? call("__temporaryUnlessReturned", {own}, typeOf(text)) : own;
+    }
+
+    /** The same for the argument [index] of [member], called through [type], a spec: some implementer knows it only as its type parameter's value. */
+    IrExpr givenText(const IrExpr& value, const IrType& type, const std::string& member, int32_t index) {
+        const IrTypeNamed* named = irAs<IrTypeNamed>(type);
+        const IrSpecTable* const* spec = named ? context.specs.get(named->name) : nullptr;
+        bool keeps = false;
+        for (size_t i = 0; spec && i < (*spec)->impls.size(); i++) {
+            const std::string* name = (*spec)->impls[i].methodFuncs.get(member);
+            keeps = keeps || (name && orEmpty(context.retained, *name).contains(index + 1));
+        }
+        return givenText(value, keeps, false);
     }
 
     /** Whether [value] is a pack no place holds once it is given: built, returned new, moved out of its place, or a copy. */
@@ -3218,6 +3306,7 @@ std::optional<size_t> storedParameter(const IrType& shape, const std::vector<std
     IrType held = shape;
     if (const IrTypePointer* p = irAs<IrTypePointer>(held)) held = p->inner;
     else if (const IrTypeArray* a = irAs<IrTypeArray>(held)) held = a->element;
+    else if (const IrTypeNullable* o = irAs<IrTypeNullable>(held)) held = o->inner;
     const IrTypeNamed* named = irAs<IrTypeNamed>(held);
     if (!named || !named->args.empty()) return std::nullopt;
     for (size_t i = 0; i < typeParams.size(); i++) {

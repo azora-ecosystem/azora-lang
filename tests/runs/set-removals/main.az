@@ -1,0 +1,52 @@
+import std.io::println
+import std.traits::*
+import std.container.set::*
+
+// What a set lets go of - an element removed, one given twice, the ones that
+// move to close the gap - is destroyed once, whatever the set holds.
+
+pack Pt { var n: Int, var name: String }
+derive Equal for Pt
+derive Hash for Pt
+
+func text(i: Int): String = "text ${i}"
+func pt(i: Int): Pt = Pt(i, text(i))
+
+func packs(i: Int): Int {
+    var s = HashSet<Pt>()
+    var l = LinkedHashSet<Pt>()
+    for k: Int in 0..<6 {
+        s.add(pt(i + k))
+        s.add(pt(i + k))
+        l.add(pt(i + k))
+        l.add(pt(i + k))
+    }
+    s.remove(pt(i))
+    s.remove(pt(i + 3))
+    s.remove(pt(i + 100))
+    l.remove(pt(i))
+    l.remove(pt(i + 5))
+    return s.size * 10 + l.size + (if s.contains(pt(i + 1)) && !s.contains(pt(i)) then 100 else 0)
+}
+func texts(i: Int): Int {
+    var s = HashSet<String>()
+    var l = LinkedHashSet<String>()
+    var t = TreeSet<String>()
+    for k: Int in 0..<6 {
+        s.add(text(i + k))
+        l.add(text(i + k))
+        t.add(text(i + k))
+        t.add(text(i + k))
+    }
+    s.remove(text(i))
+    l.remove(text(i + 2))
+    t.remove(text(i + 1))
+    t.remove(text(i + 100))
+    return s.size + l.size * 10 + t.size * 100 + (if t.contains(text(i + 2)) && !t.contains(text(i + 1)) then 1000 else 0)
+}
+
+func main() {
+    var all = 0
+    for i: Int in 0..<12 { all += packs(i) + texts(i) }
+    println(all)
+}

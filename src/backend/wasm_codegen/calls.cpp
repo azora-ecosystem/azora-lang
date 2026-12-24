@@ -74,36 +74,58 @@ std::string WasmCodegen::emitCall(const IrExprCall& expr) { return emitCall(expr
  */
 std::string WasmCodegen::emitCall(const IrExprCall& expr, bool cellResult) {
     if (expr.name == TextCleanup::LENT_TEXT) {
-        const IrExpr& text = single(expr.args);
         std::string t = newTemp("i32");
-        std::string value = "(local.tee " + t + " " + emitExpr(text) + ")";
-        lentTexts.push_back(freeText("(local.get " + t + ")", !TextCleanup::buildsText(text)));
+        std::string value = "(local.tee " + t + " " + emitExpr(single(expr.args)) + ")";
+        lentValues.push_back(freeText("(local.get " + t + ")"));
         return value;
     }
-    size_t mark = lentTexts.size();
+    // Whatever it is given to frees it, once done.
+    if (expr.name == "__temporary" || expr.name == "__temporaryUnlessReturned") return emitTemporary(expr);
+    size_t mark = lentValues.size();
     std::string value = emitCallValue(expr, cellResult);
-    return freeLentTexts(value, expr.type, mark);
+    return freeLentValues(value, expr.type, mark);
 }
 
-/** The instruction that frees [text], which stays when it [mayBeConstant] and is. */
-std::string WasmCodegen::freeText(const std::string& text, bool mayBeConstant) {
+/** The instruction that takes one owner from [text], and frees it when that was the last; a constant stays. */
+std::string WasmCodegen::freeText(const std::string& text) {
     usesAlloc = true;
-    if (mayBeConstant) usesTextFree = true;
-    return (mayBeConstant ? "(call $__free_text " : "(call $__free ") + text + ")";
+    return "(call $__free " + text + ")";
 }
 
-std::string WasmCodegen::freeText(const TextPiece& piece) { return freeText(piece.built, piece.mayBeConstant); }
+/** [text] with one owner more, for a place that keeps it. */
+std::string WasmCodegen::keptText(const std::string& text) {
+    usesAlloc = true;
+    usesTextKeep = true;
+    return "(call $__text_keep " + text + ")";
+}
 
-/** The frees of the texts lent since there were [mark] of them. */
-std::vector<std::string> WasmCodegen::takeLentTexts(size_t mark) {
-    std::vector<std::string> frees(lentTexts.begin() + (std::ptrdiff_t)mark, lentTexts.end());
-    lentTexts.resize(mark);
+/**
+ * Stores the text [value] at [address], a slot of [type]. The text there loses
+ * an owner, be it the same one: the new one came with its own. A slot whose
+ * text was moved out holds none.
+ */
+std::string WasmCodegen::storeText(const IrType& type, const std::string& address, const std::string& value) {
+    std::string at = newTemp("i32");
+    std::string next = newTemp(wasmType(type));
+    std::string before = newTemp(wasmType(type));
+    std::string old = "(local.get " + before + ")";
+    // A `T?`: what it holds, beside whether there is one.
+    if (wasmType(type) == "v128") old = "(i64x2.extract_lane 0 " + old + ")";
+    if (wasmType(type) != "i32") old = "(i32.wrap_i64 " + old + ")";
+    return cat({"(local.set ", at, " ", address, ") (local.set ", next, " ", value, ") (local.set ", before, " (", wasmLoad(type), " (local.get ", at,
+                "))) (", wasmStore(type), " (local.get ", at, ") (local.get ", next, ")) ", freeText(old)});
+}
+
+/** What frees the values lent since there were [mark] of them. */
+std::vector<std::string> WasmCodegen::takeLentValues(size_t mark) {
+    std::vector<std::string> frees(lentValues.begin() + (std::ptrdiff_t)mark, lentValues.end());
+    lentValues.resize(mark);
     return frees;
 }
 
-/** [value], of [type], with each text lent to compute it since there were [mark] of them freed after it. */
-std::string WasmCodegen::freeLentTexts(const std::string& value, const IrType& type, size_t mark) {
-    return lentTexts.size() == mark ? value : freeLent(value, type, takeLentTexts(mark));
+/** [value], of [type], with each value lent to compute it since there were [mark] of them freed after it. */
+std::string WasmCodegen::freeLentValues(const std::string& value, const IrType& type, size_t mark) {
+    return lentValues.size() == mark ? value : freeLent(value, type, takeLentValues(mark), returnableValues.size());
 }
 
 std::string WasmCodegen::emitCallValue(const IrExprCall& expr, bool cellResult) {
@@ -117,13 +139,9 @@ std::string WasmCodegen::emitCallValue(const IrExprCall& expr, bool cellResult) 
     }
     if (expr.name == Intrinsics::NULL_COALESCE) return emitNullCoalesce(expr);
     if (expr.name == "__delay") fail("WebAssembly delay requires a host clock, which this target does not support yet");
-    // A call argument the LLVM target frees after the call. This target frees
-    // only a value's cell (isLentCell) and a tuple (isLentTuple) so far;
-    // anything else is the value itself. `a?.b` reaches only the interpreter so far; a call to a
-    // symbol that does not exist would fail later, in the assembler, without
-    // a name.
+    // `a?.b` reaches only the interpreter so far; a call to a symbol that does
+    // not exist would fail later, in the assembler, without a name.
     if (expr.name == "__safeMember") fail("WebAssembly cannot lower '?.' (safe member access) yet");
-    if (expr.name == "__temporary" || expr.name == "__temporaryUnlessReturned") return emitExpr(single(expr.args));
     if (expr.name == "__cellResult") {
         const IrExprCall* inner = as<IrExprCall>(single(expr.args));
         if (inner == nullptr) fail("'__cellResult' wraps a call");
@@ -160,6 +178,7 @@ std::string WasmCodegen::emitCallValue(const IrExprCall& expr, bool cellResult) 
             irIs<IrTypeVector>(type)) {
             return emitExpr(value);
         }
+        if (TextCleanup::isText(type)) return keptText(emitExpr(value));
         if (!copiesInIsolation(type)) fail("WebAssembly cannot copy a " + toString(type) + " for 'clone' yet");
         usesAlloc = true;
         std::string copy = isolatedCopyName(type);
@@ -187,17 +206,20 @@ std::string WasmCodegen::emitCallValue(const IrExprCall& expr, bool cellResult) 
         const IrTypePointer* pointerType = irAs<IrTypePointer>(typeOf(pointer));
         IrType pointee = pointerType ? pointerType->inner : typeOf(value);
         std::string stored = coerceWasm(emitExpr(value), typeOf(value), pointee);
+        if (TextCleanup::isText(pointee)) return wrapCallResult(expr.type, storeText(pointee, emitExpr(pointer), stored));
         return wrapCallResult(expr.type, cat({"(", wasmStore(pointee), " ", emitExpr(pointer), " ", stored, ")"}));
     }
     if (expr.name == "__take" || expr.name == "__lift") return emitOwnershipTake(single(expr.args));
     if (expr.name == TextCleanup::FREE_TEXT) {
+        // A variable is left without one: its block's end and the function's may both come here.
         const IrExpr& text = single(expr.args);
-        return wrapCallResult(expr.type, freeText(emitExpr(text), !TextCleanup::buildsText(text)));
+        return wrapCallResult(expr.type, freeText(is<IrExprVar>(text) ? emitOwnershipTake(text) : emitExpr(text)));
     }
-    if (expr.name == TextCleanup::COPY_TEXT) {
-        usesAlloc = true;
-        usesTextCopy = true;
-        return "(call $__text_copy " + emitExpr(single(expr.args)) + ")";
+    if (expr.name == TextCleanup::KEEP_TEXT) {
+        // One read out of a value made for that alone has its owner before the value goes.
+        const IrExpr& text = single(expr.args);
+        bool read = is<IrExprMember>(text) || is<IrExprIndex>(text) || is<IrExprTupleAccess>(text);
+        return keptText(read ? emitRead(text) : emitExpr(text));
     }
     if (expr.name == "__replace") return wrapCallResult(expr.type, emitReplace(expr));
     if (expr.name == "__held") {
@@ -206,7 +228,7 @@ std::string WasmCodegen::emitCallValue(const IrExprCall& expr, bool cellResult) 
         IrType type = typeOf(expr.args[1]);
         std::string value = newTemp(wasmType(type));
         std::string read = "(local.get " + value + ")";
-        return cat({"(block (result ", wasmType(type), ") (local.set ", value, " ", emitExpr(expr.args[1]), ") ", emitPurge(expr.args[0]), " ",
+        return cat({"(block (result ", wasmType(type), ") (local.set ", value, " ", knowingElements(emitExpr(expr.args[1]), type), ") ", emitPurge(expr.args[0]), " ",
                     storeVariable(place.name, place.type, coerceWasm(read, type, place.type)), " ", read, ")"});
     }
     if (expr.name == "__purge") return wrapCallResult(expr.type, emitPurge(single(expr.args)));
@@ -221,6 +243,7 @@ std::string WasmCodegen::emitCallValue(const IrExprCall& expr, bool cellResult) 
         std::string args;
         std::vector<std::string> lent;
         std::vector<LentPlace> places;
+        size_t returnable = returnableValues.size();
         for (size_t i = 0; i < expr.args.size(); i++) {
             IrType from = typeOf(expr.args[i]);
             std::string value;
@@ -247,7 +270,7 @@ std::string WasmCodegen::emitCallValue(const IrExprCall& expr, bool cellResult) 
         std::string call = cat({"(block", result, " ", "(local.set ", closure, " ", emitExpr(expr.receiver), ") ",
                                 "(call_indirect (type $", typeName, ") ", operands, "))"});
         call = takeBack(call, callable.ret, places);
-        return freeLent(wrapCallResult(expr.type, callResult(call, callable.ret, expr.type)), expr.type, lent);
+        return freeLent(wrapCallResult(expr.type, callResult(call, callable.ret, expr.type)), expr.type, lent, returnable);
     }
     // `toString(x)` renders as interpolation does; an erased value carries no type to render it by.
     if (callDenotesBuiltin(expr.name, "toString") && expr.args.size() == 1) {
@@ -308,7 +331,8 @@ std::string WasmCodegen::emitCallValue(const IrExprCall& expr, bool cellResult) 
     bool readOut = crossesInCell(expr.type) && !(optional && !IrTypes::optionalInCell(optional->inner));
     std::vector<std::string> lentCells;
     std::vector<std::string> lent;
-    size_t texts = lentTexts.size();
+    size_t texts = lentValues.size();
+    size_t returnable = returnableValues.size();
     std::vector<LentPlace> places;
     auto exclusive = placeParams.find(expr.name);
     std::string args;
@@ -330,10 +354,11 @@ std::string WasmCodegen::emitCallValue(const IrExprCall& expr, bool cellResult) 
             std::string slot = "(local.get " + cell + ")";
             lentCells.push_back(beside ? heldBits(slot) : slot);
             emitted = "(local.tee " + cell + " " + emitted + ")";
-        } else if (isLentTuple(arg)) {
-            std::string tuple = newTemp("i32");
-            lent.push_back("(call $" + ownershipDropName(typeOf(arg)) + " (local.get " + tuple + "))");
-            emitted = "(local.tee " + tuple + " " + emitted + ")";
+        }
+        // Who only looks at a value puts nothing else in it, and frees nothing of it.
+        auto looked = sharedParams.find(expr.name);
+        if (param && !branchViews && !externs.contains(expr.name) && !(looked != sharedParams.end() && looked->second.contains((int32_t)i))) {
+            emitted = knowingElements(emitted, typeOf(view ? view->value : arg));
         }
         if (param && !branchViews) {
             emitted = asArgument(expr.name, (int32_t)i, [&] {
@@ -346,7 +371,7 @@ std::string WasmCodegen::emitCallValue(const IrExprCall& expr, bool cellResult) 
         args += emitted;
     }
     // Freed before a failure is passed on.
-    for (std::string& freed : takeLentTexts(texts)) lent.push_back(std::move(freed));
+    for (std::string& freed : takeLentValues(texts)) lent.push_back(std::move(freed));
     std::string called = "(call $" + expr.name + (args.empty() ? "" : " " + args) + ")";
     // A host import's `String` is copied into Azora's memory where the call
     // returns: the host wrote it wherever it chose, and Azora owns it from
@@ -375,10 +400,12 @@ std::string WasmCodegen::emitCallValue(const IrExprCall& expr, bool cellResult) 
             frees += " (if (i64.ne " + cell + " " + address + ") (then (call $__free (i32.wrap_i64 " + cell + "))))";
         }
         for (const std::string& freed : lent) frees += " " + freed;
+        frees += freeUnlessReturned("", expr.type, returnable);
         value = "(block (result " + wasmType(expr.type) + ") (local.set " + held + " " + read + ") " + frees + " (local.get " + held + "))";
     } else {
         for (const std::string& cell : lentCells) lent.push_back("(call $__free (i32.wrap_i64 " + cell + "))");
-        value = freeLent(wrapCallResult(expr.type, callResult(call, physical, expr.type)), expr.type, lent);
+        value = knowingElements(wrapCallResult(expr.type, callResult(call, physical, expr.type)), expr.type);
+        value = freeLent(value, expr.type, lent, returnable);
     }
     return failableFunctions.count(expr.name) ? checkedCall(value, expr.type) : value;
 }
@@ -403,15 +430,68 @@ bool WasmCodegen::isLentCell(const IrExpr& arg, bool readOut) {
     return erased && irIs<IrTypeAny>(erased->inner) && crossesInCell(optional ? optional->inner : given);
 }
 
-/** Whether [arg] is a tuple made for this call alone: what the callee took out of it is no longer in it. */
-bool WasmCodegen::isLentTuple(const IrExpr& arg) const {
-    const IrExprCall* call = as<IrExprCall>(arg);
-    return ownsTuples && call != nullptr && call->name == "__temporary" && irIs<IrTypeTuple>(typeOf(arg));
+/**
+ * `__temporary(x)`: a value made for the operation it is given to, which
+ * frees it once done; `__temporaryUnlessReturned(x)`: unless it answered with
+ * that very value. What the operation took out of it is no longer in it. The
+ * cell of a 16-byte value is its call's to free (isLentCell).
+ */
+std::string WasmCodegen::emitTemporary(const IrExprCall& expr) {
+    const IrExpr& given = single(expr.args);
+    IrType type = typeOf(given);
+    // A type parameter's value is destroyed as what it was made as.
+    const IrExpr* made = &given;
+    while (const IrExprNumCast* seen = as<IrExprNumCast>(*made)) {
+        const IrTypeNullable* optional = irAs<IrTypeNullable>(typeOf(*made));
+        if (!irIs<IrTypeAny>(optional ? optional->inner : typeOf(*made))) break;
+        made = &seen->value;
+    }
+    IrType held = typeOf(*made);
+    const IrTypeNullable* optional = irAs<IrTypeNullable>(held);
+    if (optional) held = optional->inner;
+    if (!isOwnedBlock(held)) return emitExpr(given);
+    std::string scalar = wasmType(type);
+    std::string local = newTemp(scalar);
+    std::string value = "(local.tee " + local + " " + emitExpr(given) + ")";
+    std::string bits = isFlagged(type) ? heldBits("(local.get " + local + ")") : "(local.get " + local + ")";
+    std::string address = scalar == "i32" ? bits : "(i32.wrap_i64 " + bits + ")";
+    std::string freed = "(call $" + ownershipDropName(held) + " " + address + ")";
+    usesAlloc = true;
+    if (expr.name == "__temporaryUnlessReturned") returnableValues.emplace_back(address, freed);
+    else lentValues.push_back(freed);
+    return value;
 }
 
-/** [value], a call's, with what frees each allocation it was [lent] run once it has been computed. */
-std::string WasmCodegen::freeLent(const std::string& value, const IrType& type, const std::vector<std::string>& lent) {
-    if (lent.empty()) return value;
+/**
+ * What frees the values given to a call for it to hand back, since there were
+ * [returnable] of them, once its [result], of [type], is known: each but the
+ * one it answered with. Two may be one text, given twice with an owner each:
+ * the answer has one of the two.
+ */
+std::string WasmCodegen::freeUnlessReturned(const std::string& result, const IrType& type, size_t returnable) {
+    std::string frees;
+    std::string answer;
+    const IrTypeNullable* optional = irAs<IrTypeNullable>(type);
+    if (wasmType(type) == "i32" && isOwnedBlock(optional ? optional->inner : type)) answer = result;
+    else if (irIs<IrTypeAny>(type)) answer = "(i32.wrap_i64 " + result + ")";
+    else if (isFlagged(type) && irIs<IrTypeAny>(optional->inner)) answer = "(i32.wrap_i64 " + heldBits(result) + ")";
+    if (!answer.empty() && returnableValues.size() > returnable) {
+        std::string rest = newTemp("i32");
+        frees += " (local.set " + rest + " " + answer + ")";
+        for (size_t i = returnable; i < returnableValues.size(); i++) {
+            const auto& [address, freed] = returnableValues[i];
+            frees += " (if (i32.eq " + address + " (local.get " + rest + ")) (then (local.set " + rest + " (i32.const -1))) (else " + freed + "))";
+        }
+    } else {
+        for (size_t i = returnable; i < returnableValues.size(); i++) frees += " " + returnableValues[i].second;
+    }
+    returnableValues.resize(returnable);
+    return frees;
+}
+
+/** [value], a call's, with what frees each allocation it was [lent], and each value it was given since [returnable] and did not hand back, run once it has been computed. */
+std::string WasmCodegen::freeLent(const std::string& value, const IrType& type, const std::vector<std::string>& lent, size_t returnable) {
+    if (lent.empty() && returnableValues.size() == returnable) return value;
     std::string scalar = hasFunctionResult(type) ? wasmType(type) : "i32";
     std::string result = newTemp(scalar);
     std::string frees;
@@ -419,6 +499,7 @@ std::string WasmCodegen::freeLent(const std::string& value, const IrType& type, 
         if (i > 0) frees += " ";
         frees += lent[i];
     }
+    frees += freeUnlessReturned("(local.get " + result + ")", type, returnable);
     return "(block (result " + scalar + ") (local.set " + result + " " + value + ") " + frees + " (local.get " + result + "))";
 }
 
@@ -503,7 +584,7 @@ std::string WasmCodegen::printText(const std::string& operation, const TextPiece
     TextPiece held = heldText(text);
     std::string print = "(call $" + operation + "_str " + held.text + ")";
     if (held.built.empty()) return print;
-    return "(block " + print + " " + freeText(held) + ")";
+    return "(block " + print + " " + freeText(held.built) + ")";
 }
 
 /**
@@ -580,7 +661,7 @@ std::string WasmCodegen::emitPointerAlloc(const IrExprCall& expr) {
     IrType pointee = pointerType ? pointerType->inner : valueType;
     std::string slot = newTemp(wasmType(pointee));
     return cat({"(block (result i32) (local.set ", slot, " ", coerceWasm(value, valueType, pointee), ") ", "(local.set ", block,
-                " (call $__alloc (i32.const ", str(wasmSize(pointee)), "))) ", "(", wasmStore(pointee), " (local.get ", block,
+                " (call $__alloc_buffer (i32.const 1) (i32.const ", str(wasmSize(pointee)), "))) ", "(", wasmStore(pointee), " (local.get ", block,
                 ") (local.get ", slot, ")) ", "(local.get ", block, "))"});
 }
 
@@ -677,7 +758,7 @@ std::string WasmCodegen::emitPurge(const IrExpr& value) {
     return "(call $__free " + emitOwnershipTake(value) + ")";
 }
 
-/** A pack, an array or a closure: what `clone` copies rather than shares. */
+/** A pack, an array or a closure, which `clone` copies rather than shares, or a text, which gets one owner more. */
 bool WasmCodegen::copiesInIsolation(const IrType& type) {
     const IrTypeNamed* named = irAs<IrTypeNamed>(type);
     return irIs<IrTypeString>(type) || irIs<IrTypeFunction>(type) || irIs<IrTypeArray>(type) ||
@@ -685,6 +766,10 @@ bool WasmCodegen::copiesInIsolation(const IrType& type) {
 }
 
 std::string WasmCodegen::isolatedCopyName(const IrType& type) {
+    if (irIs<IrTypeString>(type)) {
+        usesTextKeep = true;
+        return "__text_keep";
+    }
     std::string name = "__azora_clone_" + str((long long)isolatedCopies.size());
     return isolatedCopies.getOrPut(shown(type), {name, type}).first;
 }
@@ -692,8 +777,8 @@ std::string WasmCodegen::isolatedCopyName(const IrType& type) {
 /**
  * A deep copy of [type], as LLVM's isolated copy makes one: a pack's bytes
  * with each pack, array or closure it owns copied in turn (a field moved out
- * is null and stays so); an array's length and slots with each owned element
- * copied; a closure's pair, sharing its counted environment. A pointer or
+ * is null and stays so), and one owner more for each text; an array's length
+ * and slots with each owned element copied; a closure's pair, sharing its counted environment. A pointer or
  * spec value a pack owns has no copy here yet, and says so.
  */
 std::string WasmCodegen::renderIsolatedCopy(const std::string& name, const IrType& type, bool blockOnly /*= false*/) {
@@ -760,7 +845,8 @@ std::string WasmCodegen::renderIsolatedCopy(const std::string& name, const IrTyp
                 fail("WebAssembly cannot recursively copy a " + shown(type) + " for 'clone' yet: it owns '" + field.name + ": " +
                      shown(concrete) + "'");
             }
-            if (!copiesInIsolation(inner)) continue;
+            // Whose text a union holds is not known: the copy shows the same one.
+            if (!copiesInIsolation(inner) || (definition.isUnion && irIs<IrTypeString>(inner))) continue;
             std::string address = "(i32.add (local.get $copy) (i32.const " + str(slotNamed(layout, field.name).offset) + "))";
             body += cat({"    (local.set $value ", coerceWasm(cat({"(", wasmLoad(field.type), " ", address, ")"}), field.type, inner),
                          ")\n"});
@@ -769,12 +855,6 @@ std::string WasmCodegen::renderIsolatedCopy(const std::string& name, const IrTyp
         }
         break;
     }
-    case IrTypeKind::String:
-        // A String is its byte length, then its UTF-8 bytes: one block.
-        body += "    (local.set $size (i32.add (i32.const 4) (i32.load (local.get $self))))\n";
-        body += "    (local.set $copy (call $__alloc (local.get $size)))\n";
-        body += "    (memory.copy (local.get $copy) (local.get $self) (local.get $size))\n";
-        break;
     default: fail("WebAssembly cannot copy a " + shown(type) + " for 'clone' yet");
     }
     body += "    (local.get $copy))\n";
@@ -792,9 +872,18 @@ IrType WasmCodegen::heldFieldType(const IrTopLevelStruct& definition, size_t ind
     const IrField& field = definition.fields[index];
     int32_t position = index < definition.typeParamSlots.size() ? definition.typeParamSlots[index] : -1;
     if (position >= 0) return (size_t)position < type.args.size() ? type.args[(size_t)position] : field.type;
+    const IrTypeNullable* erased = irAs<IrTypeNullable>(field.type);
+    const IrTypeNullable* optional = irAs<IrTypeNullable>(field.ownershipType);
+    // A `T?`.
+    if (erased && irIs<IrTypeAny>(erased->inner) && optional && !type.args.empty()) return withArguments(definition, type, field.ownershipType);
     const IrTypeNamed* shape = irAs<IrTypeNamed>(field.ownershipType);
-    if (shape == nullptr || type.args.empty() || !structs.count(shape->name)) return field.type;
+    return shape && !type.args.empty() && structs.count(shape->name) ? withArguments(definition, type, field.ownershipType) : field.type;
+}
+
+/** [of], as [definition] writes it, in a [type]: with its arguments put in for the type parameters. */
+IrType WasmCodegen::withArguments(const IrTopLevelStruct& definition, const IrTypeNamed& type, const IrType& of) {
     std::function<IrType(const IrType&)> substitute = [&](const IrType& t) -> IrType {
+        if (const IrTypeNullable* optional = irAs<IrTypeNullable>(t)) return make(arena, IrTypeNullable{substitute(optional->inner)});
         const IrTypeNamed* named = irAs<IrTypeNamed>(t);
         if (named == nullptr) return t;
         for (size_t i = 0; i < definition.typeParams.size(); i++) {
@@ -804,10 +893,152 @@ IrType WasmCodegen::heldFieldType(const IrTopLevelStruct& definition, size_t ind
         for (const IrType& a : named->args) args.push_back(substitute(a));
         return make(arena, IrTypeNamed{named->name, std::move(args), named->constArgs});
     };
-    return substitute(field.ownershipType);
+    return substitute(of);
+}
+
+/**
+ * What the elements of field [index] of [definition], a buffer (`T^`) or an
+ * array, are in a [type], when they are something to destroy; none when they
+ * are not, or it is not known here.
+ */
+std::optional<IrType> WasmCodegen::ownedElements(const IrTopLevelStruct& definition, size_t index, const IrTypeNamed& type) {
+    const IrField& field = definition.fields[index];
+    // A weak reference shares the block, and what is in it is not its own.
+    if (!field.ownsValue || definition.isUnion || type.args.empty() || contains(type.name, "Weak")) return std::nullopt;
+    const IrTypePointer* buffer = irAs<IrTypePointer>(field.type);
+    const IrTypeArray* array = irAs<IrTypeArray>(field.type);
+    const IrType& declared = field.ownershipType ? field.ownershipType : field.type;
+    const IrTypePointer* declaredBuffer = irAs<IrTypePointer>(declared);
+    const IrTypeArray* declaredArray = irAs<IrTypeArray>(declared);
+    if (!(buffer && declaredBuffer) && !(array && declaredArray)) return std::nullopt;
+    // An array whose slots are not erased destroys them itself (renderOwnershipDrop).
+    const IrType& slot = buffer ? buffer->inner : array->element;
+    const IrTypeNullable* erased = irAs<IrTypeNullable>(slot);
+    if (array && !irIs<IrTypeAny>(erased ? erased->inner : slot)) return std::nullopt;
+    IrType element = withArguments(definition, type, buffer ? declaredBuffer->inner : declaredArray->element);
+    if (crossesInCell(element) && irIs<IrTypeAny>(slot)) return element;
+    const IrTypeNullable* optional = irAs<IrTypeNullable>(element);
+    return isOwnedBlock(optional ? optional->inner : element) ? std::optional<IrType>(element) : std::nullopt;
+}
+
+/** Whether a value of [type] has, itself or in a pack it owns, elements to tell its blocks of (ownedElements). */
+bool WasmCodegen::knowsElements(const IrType& type, int32_t depth) {
+    const IrTypeNamed* named = irAs<IrTypeNamed>(type);
+    auto definition = named ? structDefinitions.find(named->name) : structDefinitions.end();
+    if (definition == structDefinitions.end() || named->args.empty() || depth > 8) return false;
+    for (size_t index = 0; index < definition->second->fields.size(); index++) {
+        if (ownedElements(*definition->second, index, *named)) return true;
+        const IrField& field = definition->second->fields[index];
+        if (field.ownsValue && irIs<IrTypeNamed>(field.type) && knowsElements(heldFieldType(*definition->second, index, *named), depth + 1)) return true;
+    }
+    return false;
+}
+
+/**
+ * [value], a pack of [type] generic code made or is about to fill, with each
+ * block of elements it owns told what they are: `$__free` destroys them with
+ * it, wherever that happens. Any other value is as it is.
+ */
+std::string WasmCodegen::knowingElements(const std::string& value, const IrType& type) {
+    if (!knowsElements(type)) return value;
+    usesAlloc = true;
+    std::string name = "__azora_knows_" + str((long long)elementsTold.size());
+    return "(call $" + elementsTold.getOrPut(shown(type), {name, type}).first + " " + value + ")";
+}
+
+/** The function knowingElements calls for a [rawType]: it answers with the pack it is given. */
+std::string WasmCodegen::renderElementsTold(const std::string& name, const IrType& rawType) {
+    const IrTypeNamed& type = irCast<IrTypeNamed>(rawType);
+    const IrTopLevelStruct& definition = *structDefinitions.find(type.name)->second;
+    std::string body = "  (func $" + name + " (param $self i32) (result i32)\n    (if (local.get $self) (then\n";
+    for (size_t index = 0; index < definition.fields.size(); index++) {
+        const IrField& field = definition.fields[index];
+        std::string read = "(i32.load offset=" + str(slotNamed(layoutOf(type.name), field.name).offset) + " (local.get $self))";
+        if (std::optional<IrType> element = ownedElements(definition, index, type)) {
+            const IrTypePointer* buffer = irAs<IrTypePointer>(field.type);
+            const IrType& slot = buffer ? buffer->inner : irCast<IrTypeArray>(field.type).element;
+            std::string key = cat({buffer ? "buffer " : "array ", str(wasmSize(slot)), " ", shown(*element)});
+            int32_t kind = elementKinds.getOrPut(key, ElementKind{(int32_t)elementKinds.size() + 1, *element, slot, buffer == nullptr}).index;
+            body += "      (call $__holds " + read + " (i32.const " + str(kind) + "))\n";
+        } else if (field.ownsValue && irIs<IrTypeNamed>(field.type)) {
+            IrType held = heldFieldType(definition, index, type);
+            if (knowsElements(held)) body += "      (drop " + knowingElements(read, held) + ")\n";
+        }
+    }
+    return body + "    ))\n    (local.get $self))\n";
+}
+
+/** The function that destroys every element of the block it is given, which are of [kind]. */
+std::string WasmCodegen::renderElementsDrop(const ElementKind& kind) {
+    std::string stride = str(wasmSize(kind.slot));
+    std::string body = "  (func $__drop_elements_" + str(kind.index) + " (param $at i32) (local $end i32) (local $value i32)\n";
+    if (kind.array) {
+        body += "    (local.set $end (i32.add (i32.add (local.get $at) (i32.const 4)) (i32.mul (i32.load (local.get $at)) (i32.const " + stride + "))))\n";
+        body += "    (local.set $at (i32.add (local.get $at) (i32.const 4)))\n";
+    } else {
+        // Every slot of the block, past those asked for too: `$__alloc_buffer` left them null.
+        body += "    (local.set $end (i32.add (local.get $at) (call $__block_bytes (local.get $at))))\n";
+    }
+    body += "    (block $done (loop $items (br_if $done (i32.ge_u (local.get $at) (local.get $end)))\n";
+    body += "      (local.set $value (i32.load (local.get $at)))\n";
+    body += "      (i32.store (local.get $at) (i32.const 0))\n";
+    body += "      (call $" + elementDrop(kind) + " (local.get $value))\n";
+    body += "      (local.set $at (i32.add (local.get $at) (i32.const " + stride + ")))\n";
+    return body + "      (br $items))))\n";
+}
+
+/** The function that destroys one element of [kind], given what its slot holds. */
+std::string WasmCodegen::elementDrop(const ElementKind& kind) {
+    if (crossesInCell(kind.element) && irIs<IrTypeAny>(kind.slot)) return "__free";
+    const IrTypeNullable* optional = irAs<IrTypeNullable>(kind.element);
+    return ownershipDropName(optional ? optional->inner : kind.element);
+}
+
+/** `$__drop_slots`: what each slot of the buffer [at] holds goes, as the drop descriptor of its type destroys it. */
+std::string WasmCodegen::renderDescribedSlots() {
+    std::string body = "  (func $__drop_slots (param $at i32) (param $descriptor i32) (local $end i32) (local $value i64)\n";
+    // Null, or a type that owns nothing.
+    body += "    (if (i32.or (i32.eqz (local.get $at)) (i32.le_s (local.get $descriptor) (i32.const 0))) (then (return)))\n";
+    body += "    (local.set $end (i32.add (local.get $at) (call $__block_bytes (local.get $at))))\n";
+    body += "    (block $done (loop $items (br_if $done (i32.ge_u (local.get $at) (local.get $end)))\n";
+    body += "      (local.set $value (i64.load (local.get $at)))\n";
+    body += "      (i64.store (local.get $at) (i64.const 0))\n";
+    body += "      (if (i64.ne (local.get $value) (i64.const 0)) (then (call $__witness_drop (local.get $descriptor) " +
+            presentNullable("(local.get $value)") + ")))\n";
+    body += "      (local.set $at (i32.add (local.get $at) (i32.const " + str(WASM_ERASED_SLOT_BYTES) + ")))\n";
+    return body + "      (br $items))))\n";
+}
+
+/**
+ * `$__drop_elements`: the elements of the block [p], which are of the kind
+ * numbered [kind], go. `$__replaced`: the element [old] of the buffer [p] goes,
+ * [next] taking its place - unless it is put back there; a text that is came
+ * with an owner of its own, and loses one.
+ */
+std::string WasmCodegen::renderElementsDispatch() {
+    std::string body = "  (func $__drop_elements (param $kind i32) (param $p i32)\n";
+    for (const auto& [_, kind] : elementKinds) {
+        std::string index = str(kind.index);
+        body += "    (if (i32.eq (local.get $kind) (i32.const " + index + ")) (then (call $__drop_elements_" + index + " (local.get $p)) (return)))\n";
+    }
+    body += "    )\n";
+    body += "  (func $__replaced (param $p i32) (param $old i32) (param $next i32) (local $kind i32)\n";
+    body += "    (if (i32.or (i32.eqz (local.get $old)) (i32.lt_u (local.get $p) (global.get $__free_lists))) (then (return)))\n";
+    body += "    (if (i32.ne (i32.load (i32.sub (local.get $p) (i32.const 4))) (i32.const " + str(WASM_BLOCK_LIVE) + ")) (then (return)))\n";
+    body += "    (local.set $kind (i32.load (i32.sub (local.get $p) (i32.const 8))))\n";
+    body += "    (if (i32.eqz (i32.and (local.get $kind) (i32.const " + str(WASM_BLOCK_HOLDS) + "))) (then (return)))\n";
+    body += "    (local.set $kind (i32.shr_u (local.get $kind) (i32.const 8)))\n";
+    for (const auto& [_, kind] : elementKinds) {
+        const IrTypeNullable* optional = irAs<IrTypeNullable>(kind.element);
+        std::string drop = "(call $" + elementDrop(kind) + " (local.get $old))";
+        if (!irIs<IrTypeString>(optional ? optional->inner : kind.element)) drop = "(if (i32.ne (local.get $old) (local.get $next)) (then " + drop + "))";
+        body += "    (if (i32.eq (local.get $kind) (i32.const " + str(kind.index) + ")) (then " + drop + " (return)))\n";
+    }
+    return body + "    )\n";
 }
 
 std::string WasmCodegen::ownershipDropName(const IrType& type) {
+    if (irIs<IrTypeString>(type)) return "__free";
     std::string name = "__azora_drop_pack_" + str((long long)ownershipDrops.size());
     return ownershipDrops.getOrPut(shown(type), {name, type}).first;
 }
@@ -897,6 +1128,7 @@ std::string WasmCodegen::renderOwnershipDrop(const std::string& name, const IrTy
     bool hasDtor = functionParams.count(dtor) != 0;
     std::string body = "  (func $" + name + " (param $self i32) (local $value i32)\n";
     body += "    (if (local.get $self) (then\n";
+    if (knowsElements(rawType)) body += "      (drop " + knowingElements("(local.get $self)", rawType) + ")\n";
     if (hasDtor) body += "      (call $" + dtor + " (local.get $self))\n";
     for (size_t index = definition.fields.size(); index-- > 0;) {
         const IrField& field = definition.fields[index];
@@ -904,22 +1136,27 @@ std::string WasmCodegen::renderOwnershipDrop(const std::string& name, const IrTy
         IrType concrete = heldFieldType(definition, index, type);
         // A `T` this type leaves erased - the pack was built by generic code -
         // goes as the pack's drop descriptor for `T` describes it.
-        int32_t position = index < definition.typeParamSlots.size() ? definition.typeParamSlots[index] : -1;
-        const IrTypeNamed* unnamed = irAs<IrTypeNamed>(concrete);
-        bool erased = irIs<IrTypeAny>(field.type) && position >= 0 && (size_t)position < definition.typeParams.size() &&
-                      (irIs<IrTypeAny>(concrete) || (unnamed && unnamed->args.empty() && !declaredTypeNames.count(unnamed->name)));
-        if (erased && functionParams.count("__witness_drop")) {
-            std::string drop = OwnershipCleanup::dropField(definition.typeParams[(size_t)position]);
-            const IrField* described = nullptr;
+        const IrTypeNullable* slot = irAs<IrTypeNullable>(field.type);
+        const IrTypeNullable* there = irAs<IrTypeNullable>(concrete);
+        const IrType& present = there ? there->inner : concrete;
+        const IrTypeNamed* unnamed = irAs<IrTypeNamed>(present);
+        std::optional<size_t> stored = OwnershipCleanup::storedParameter(field.ownershipType, definition.typeParams);
+        bool erased = stored && irIs<IrTypeAny>(slot ? slot->inner : field.type) &&
+                      (irIs<IrTypeAny>(present) || (unnamed && unnamed->args.empty() && !declaredTypeNames.count(unnamed->name)));
+        // What the pack's drop descriptor for the type parameter numbered [param] is read by; nothing when it has none.
+        auto descriptorOf = [&](size_t param) -> std::string {
+            std::string drop = OwnershipCleanup::dropField(definition.typeParams[param]);
             for (const IrField& f : definition.fields) {
-                if (f.name == drop) described = &f;
+                if (f.name != drop) continue;
+                return cat({"(", wasmLoad(f.type), " (i32.add (local.get $self) (i32.const ", str(slotNamed(layoutOf(type.name), drop).offset), ")))"});
             }
-            if (described) {
-                const PackLayout& layout = layoutOf(type.name);
-                std::string address = "(i32.add (local.get $self) (i32.const " + str(slotNamed(layout, field.name).offset) + "))";
-                std::string descriptor = cat({"(", wasmLoad(described->type), " (i32.add (local.get $self) (i32.const ",
-                                              str(slotNamed(layout, drop).offset), ")))"});
-                std::string value = presentNullable(cat({"(", wasmLoad(field.type), " ", address, ")"}));
+            return "";
+        };
+        if (erased && functionParams.count("__witness_drop")) {
+            if (std::string descriptor = descriptorOf(*stored); !descriptor.empty()) {
+                std::string address = "(i32.add (local.get $self) (i32.const " + str(slotNamed(layoutOf(type.name), field.name).offset) + "))";
+                std::string value = cat({"(", wasmLoad(field.type), " ", address, ")"});
+                if (!slot) value = presentNullable(value);
                 body += "      (call $__witness_drop " + descriptor + " " + value + ")\n";
                 body += cat({"      (", wasmStore(field.type), " ", address, " ", wasmZero(field.type), ")\n"});
                 continue;
@@ -947,6 +1184,15 @@ std::string WasmCodegen::renderOwnershipDrop(const std::string& name, const IrTy
         std::string value = coerceWasm(read, field.type, concrete);
         body += "      (local.set $value " + value + ")\n";
         body += cat({"      (", wasmStore(field.type), " ", address, " ", wasmZero(field.type), ")\n"});
+        // A buffer generic code allocated was not told what it holds: the pack's descriptor says it.
+        const IrTypePointer* storage = irAs<IrTypePointer>(field.type);
+        if (ownedPointer && storage && irIs<IrTypeAny>(storage->inner) && functionParams.count("__witness_drop") && !ownedElements(definition, index, type)) {
+            std::optional<size_t> param = OwnershipCleanup::storedParameter(field.ownershipType, definition.typeParams);
+            if (std::string descriptor = param ? descriptorOf(*param) : ""; !descriptor.empty()) {
+                usesDescribedSlots = true;
+                body += "      (call $__drop_slots (local.get $value) " + descriptor + ")\n";
+            }
+        }
         std::string drop = ownedBlock ? ownershipDropName(inner) : "__free";
         body += "      (call $" + drop + " (local.get $value))\n";
     }

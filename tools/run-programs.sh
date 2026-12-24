@@ -11,11 +11,16 @@
 # `fails` file must end with a failure, after writing at least stdout.txt; any
 # other must succeed. BUILD=debug or BUILD=asan picks another build.
 #
-# Two more ways are named only in a ways.txt: `leaks` links the program natively
-# and runs it under macOS's leak checker, which must find every allocation freed
-# at exit - each of them the C library's own, so that the checker sees it; and
-# under `wasm` a program may import `heapPages(): Int`, its memory's size in
+# Three more ways are named only in a ways.txt: `parts` links the program
+# natively from modules compiled on their own, as builds of large programs do;
+# `leaks` links it natively and runs it under macOS's leak checker, which must
+# find every allocation freed at exit - each of them the C library's own, so
+# that the checker sees it; and under `wasm` a program may import `heapPages(): Int`, its memory's size in
 # 64 KiB pages, to show the heap stays put.
+#
+# A program with an exports.txt is a library for a C host: the file names the
+# functions it exports, separated by commas, and its foreign.c has the main()
+# that calls them.
 #
 # A program's own foreign functions are in its foreign.c, linked natively, and
 # its foreign.js, `(memory) => ({ name: function, … })` with memory() the
@@ -70,6 +75,7 @@ for program in "$@"; do
     ways=$(cat "$program/ways.txt" 2>/dev/null || echo run native wasm)
     c=$(ls "$program/foreign.c" 2>/dev/null)
     js=$(ls "$program/foreign.js" 2>/dev/null)
+    exports=$(cat "$program/exports.txt" 2>/dev/null)
     set --
     if [ -e "$program/arguments.txt" ]; then
         while IFS= read -r argument; do set -- "$@" "$argument"; done < "$program/arguments.txt"
@@ -79,8 +85,13 @@ for program in "$@"; do
         case "$way" in
             run) "$azora" run "$source" "$@" > "$work/stdout" 2> "$work/stderr" ;;
             native)
-                "$azora" compile llvm "$source" -o "$work/program.ll" 2> "$work/stderr" \
+                "$azora" compile llvm ${exports:+"--export=$exports"} "$source" -o "$work/program.ll" 2> "$work/stderr" \
                     && clang -w -O1 "$work/program.ll" ${c:+"$c"} -o "$work/program" 2>> "$work/stderr" \
+                    && (exec "$work/program" "$@") > "$work/stdout" 2> "$work/stderr" ;;
+            parts)
+                rm -rf "$work/parts"
+                "$azora" compile llvm --parts=8 ${exports:+"--export=$exports"} "$source" -o "$work/parts" 2> "$work/stderr" \
+                    && clang -w -O1 "$work/parts"/*.ll ${c:+"$c"} -o "$work/program" 2>> "$work/stderr" \
                     && (exec "$work/program" "$@") > "$work/stdout" 2> "$work/stderr" ;;
             wasm)
                 "$azora" compile wasm "$source" -o "$work/program.wasm" 2> "$work/stderr" \
@@ -90,7 +101,7 @@ for program in "$@"; do
                 # `Process:` line on; it ends with status 1 when it finds a leak.
                 command -v leaks > /dev/null || { echo "SKIP $program (leaks): no leak checker here"; continue; }
                 : > "$work/report"
-                "$azora" compile llvm "$source" -o "$work/program.ll" 2> "$work/stderr" \
+                "$azora" compile llvm ${exports:+"--export=$exports"} "$source" -o "$work/program.ll" 2> "$work/stderr" \
                     && clang -w -O1 "$work/program.ll" ${c:+"$c"} -o "$work/program" 2>> "$work/stderr" \
                     && (AZORA_ALLOCATOR=system exec leaks --atExit -- "$work/program" "$@") > "$work/report" 2> "$work/stderr"
                 status=$?

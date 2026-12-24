@@ -235,21 +235,13 @@ struct IrExprIncDec {
     bool prefix = false;
 };
 /** A call; non-null [receiver] makes it an indirect value call and [name] is unused. */
-/** What TextCleanup found of the text a call answers with; not part of a dump. */
-enum class IrAnsweredText : uint8_t {
-    /** Something may hold it. */
-    HELD,
-    /** A constant. */
-    CONSTANT,
-    /** Built for the caller, or a constant. */
-    LOOSE,
-};
 struct IrExprCall {
     std::string name;
     std::vector<IrExpr> args;
     IrType type;
     IrExpr receiver;
-    IrAnsweredText text = IrAnsweredText::HELD;
+    /** The text it answers with is whoever asks for it's to free. Set by TextCleanup, and not part of a dump. */
+    bool givesText = false;
 };
 struct IrExprArrayLiteral {
     std::vector<IrExpr> elements;
@@ -272,13 +264,16 @@ struct IrExprMember {
     IrExpr target;
     std::string name;
     IrType type;
+    /** As a call's: a spec's property is asked of whoever implements it. */
+    bool givesText = false;
 };
 struct IrExprMethodCall {
     IrExpr target;
     std::string name;
     std::vector<IrExpr> args;
     IrType type;
-    IrAnsweredText text = IrAnsweredText::HELD;
+    /** As a call's. */
+    bool givesText = false;
 };
 struct IrExprStructCtor {
     std::string name;
@@ -569,6 +564,8 @@ struct IrFunction {
     bool isPrecompiled = false;
     /** Runs a constructor on its first parameter, the value the construction just built for it, and hands that value back. */
     bool fillsFirst = false;
+    /** Declared to return a borrow (`T&`): what it answers with stays where it is. */
+    bool lendsResult = false;
     /**
      * The type parameter each by-value parameter holds a value of (`T`), by
      * index, empty for the others: a generic function's own, described by its
@@ -597,6 +594,8 @@ struct IrSpecMethod {
     IrType returnType;
     /** As a function's: the `x!` parameters the caller's own place must be written for. */
     OrderedSet<int32_t> placeParams;
+    /** As a function's: it returns a borrow. */
+    bool lendsResult = false;
 };
 
 /** A concrete implementer of a spec: its type name and, per method, the impl function. */

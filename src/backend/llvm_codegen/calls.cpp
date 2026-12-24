@@ -63,14 +63,20 @@ void LlvmCodegen::releaseTemporaries(size_t mark) {
     }
 }
 
+/** [text] with one owner more: a name of its own for the same address, so that freeing the one is not taken for freeing the other. */
+std::string LlvmCodegen::keptText(const std::string& text) {
+    usesTextKeep = true;
+    std::string kept = nextTmp();
+    emit("  " + kept + " = call i8* @__azora_text_keep(i8* " + text + ")");
+    return kept;
+}
+
 /** Frees [value] when it is a text lent to an operation, which is done with it. */
 bool LlvmCodegen::freeLentText(const std::string& value) {
     auto lent = lentTexts.find(value);
     if (lent == lentTexts.end()) return false;
-    bool mayBeConstant = lent->second;
     lentTexts.erase(lent);
-    if (mayBeConstant) freeText(value);
-    else freeBuilt(value);
+    freeBuilt(value);
     return true;
 }
 
@@ -99,18 +105,23 @@ std::string LlvmCodegen::emitCall(const IrExprCall& expr) {
     }
     if (expr.name == "__held") return emitHeld(expr);
     if (expr.name == TextCleanup::LENT_TEXT) {
-        const IrExpr& text = single(expr.args);
-        std::string value = emitExpr(text);
+        std::string value = emitExpr(single(expr.args));
         pendingTemporaries.emplace_back(value, expr.type);
-        lentTexts[value] = !TextCleanup::buildsText(text);
+        lentTexts.insert(value);
         return value;
     }
     if (expr.name == TextCleanup::COPY_TEXT) {
-        std::string value = emitExpr(single(expr.args));
-        usesTextCopy = true;
+        usesStrCopy = true;
+        std::string text = emitExpr(expr.args.at(0));
         std::string copy = nextTmp();
-        emit("  " + copy + " = call i8* @__azora_text_copy(i8* " + value + ")");
+        emit("  " + copy + " = call i8* @__azora_str_copy(i8* " + text + ")");
         return copy;
+    }
+    if (expr.name == TextCleanup::KEEP_TEXT) {
+        const IrExpr& value = single(expr.args);
+        if (!is<IrExprMember>(value) && !is<IrExprIndex>(value) && !is<IrExprTupleAccess>(value)) return keptText(emitExpr(value));
+        keepRead = true;
+        return emitExpr(value);
     }
     if (expr.name == "__cellResult") {
         const IrExprCall* inner = as<IrExprCall>(single(expr.args));
@@ -144,6 +155,9 @@ std::string LlvmCodegen::emitCall(const IrExprCall& expr) {
     if (failableFunctions.count(expr.name)) emitErrorCheck();
     if (pendingTemporaries.size() > mark) {
         std::vector<std::pair<std::string, IrType>> lent(pendingTemporaries.begin() + (std::ptrdiff_t)mark, pendingTemporaries.end());
+        // One of the arguments at most is what the call handed back: a text may be two of them, with an owner for each.
+        std::string returned;
+        size_t mayReturn = (size_t)std::count_if(lent.begin(), lent.end(), [&](const auto& given) { return unlessReturned.count(given.first) != 0; });
         for (size_t k = lent.size(); k-- > 0;) {
             const auto& [value, type] = lent[k];
             std::string raw = value;
@@ -157,10 +171,12 @@ std::string LlvmCodegen::emitCall(const IrExprCall& expr) {
             std::string resultType = mapType(expr.type);
             if (unlessReturned.count(value) && (endsWith(resultType, "*") || !cell.empty())) {
                 // Kept when it is what the call handed back; freed otherwise.
-                std::string returned = cell.empty() ? result : cell;
-                if (cell.empty() && resultType != "i8*") {
-                    returned = nextTmp();
-                    emit("  " + returned + " = bitcast " + resultType + " " + result + " to i8*");
+                if (returned.empty()) {
+                    returned = cell.empty() ? result : cell;
+                    if (cell.empty() && resultType != "i8*") {
+                        returned = nextTmp();
+                        emit("  " + returned + " = bitcast " + resultType + " " + result + " to i8*");
+                    }
                 }
                 std::string same = nextTmp();
                 std::string freeLabel = nextLabel("temp_free");
@@ -171,6 +187,11 @@ std::string LlvmCodegen::emitCall(const IrExprCall& expr) {
                 emit("  call void @__azora_free(i8* " + raw + ")");
                 emitTerminator("  br label %" + keptLabel);
                 startBlock(keptLabel);
+                if (--mayReturn > 0) {
+                    std::string others = nextTmp();
+                    emit("  " + others + " = select i1 " + same + ", i8* null, i8* " + returned);
+                    returned = others;
+                }
             } else {
                 emit("  call void @__azora_free(i8* " + raw + ")");
             }
@@ -253,7 +274,7 @@ std::string LlvmCodegen::emitForeignCall(const IrExprCall& expr, const IrTypeFun
     }
     std::string result = nextTmp();
     emit("  " + result + " = call " + returns + " " + function + "(" + args + ")");
-    return result;
+    return irIs<IrTypeString>(type.ret) ? ownForeignString(result, "function value") : result;
 }
 
 std::string LlvmCodegen::emitCallValue(const IrExprCall& expr) {
@@ -476,10 +497,9 @@ std::string LlvmCodegen::emitCallValue(const IrExprCall& expr) {
         return taken;
     }
     if (expr.name == TextCleanup::FREE_TEXT) {
+        // A variable is left without one: its block's end and the function's may both come here.
         const IrExpr& text = single(expr.args);
-        std::string value = emitExpr(text);
-        if (TextCleanup::buildsText(text)) freeBuilt(value);
-        else freeText(value);
+        freeBuilt(is<IrExprVar>(text) ? emitOwnershipTake(text) : emitExpr(text));
         return "void";
     }
     if (expr.name == "__replace") return emitReplace(expr);
@@ -1051,7 +1071,6 @@ std::string LlvmCodegen::emitTupleAccess(const IrExprTupleAccess& expr) {
     IrType storage = tupleStorage(*this, component);
     bool erased = fitsErasedSlot(storage);
     std::string stored = erased ? "i8*" : mapType(storage);
-    size_t mark = pendingTemporaries.size();
     std::string raw = emitExpr(expr.target);
     std::string slot = nextTmp();
     emit("  " + slot + " = getelementptr i8, i8* " + raw + ", i64 " + str(tupleOffsets(types).first[(size_t)expr.index]));
@@ -1060,9 +1079,7 @@ std::string LlvmCodegen::emitTupleAccess(const IrExprTupleAccess& expr) {
     std::string loaded = nextTmp();
     emit("  " + loaded + " = load " + stored + ", " + stored + "* " + typed + ", align 1");
     std::string value = coerceNumeric(erased ? fromErasedBits(loaded, storage) : loaded, storage, component);
-    value = coerceNumeric(value, component, expr.type);
-    releaseTemporaries(mark);
-    return value;
+    return coerceNumeric(value, component, expr.type);
 }
 
 std::string LlvmCodegen::emitPointerAlloc(const IrExpr& valueExpr, const IrType& pointerType) {
@@ -1157,7 +1174,13 @@ void LlvmCodegen::emitPointerAssign(const IrExpr& ptrExpr, const IrExpr& valueEx
     std::string typed = nextTmp();
     std::string ptrType = mapType(pointee) + "*";
     emit("  " + typed + " = bitcast i8* " + ptr + " to " + ptrType);
+    std::string before;
+    if (TextCleanup::isText(pointee)) {
+        before = nextTmp();
+        emit("  " + before + " = load i8*, " + ptrType + " " + typed + ", align 1");
+    }
     emit("  store " + mapType(pointee) + " " + value + ", " + ptrType + " " + typed + ", align 1");
+    freeBuilt(before);
 }
 
 std::string LlvmCodegen::emitPrintln(const IrExprCall& expr, bool newline /*= true*/) {
@@ -1232,7 +1255,7 @@ std::string LlvmCodegen::emitPrintln(const IrExprCall& expr, bool newline /*= tr
         std::string printed = "print.done." + str(labelCounter++);
         emit("  br i1 " + isNull + ", label %" + absent + ", label %" + present);
         emit(absent + ":");
-        std::string nullText = gepString(addStringConstant("null"));
+        std::string nullText = addTextConstant("null");
         if (newline) {
             usesPuts = true;
             std::string unused = nextTmp();
@@ -1248,7 +1271,7 @@ std::string LlvmCodegen::emitPrintln(const IrExprCall& expr, bool newline /*= tr
         emit(printed + ":");
     } else {
         emitExpr(arg);
-        std::string placeholder = gepString(addStringConstant("<value>"));
+        std::string placeholder = addTextConstant("<value>");
         if (newline) {
             usesPuts = true;
             std::string unused = nextTmp();
@@ -1333,7 +1356,7 @@ void LlvmCodegen::emitPrintHeld(const std::string& pointer, const IrType& inner,
         std::string format = isUnsigned(inner) ? "%llu" + nl : "%lld" + nl;
         printfFmt(format, {"i64 " + value});
     } else {
-        std::string placeholder = gepString(addStringConstant("<value>"));
+        std::string placeholder = addTextConstant("<value>");
         if (newline) {
             usesPuts = true;
             std::string unused = nextTmp();
@@ -1347,9 +1370,7 @@ void LlvmCodegen::emitPrintHeld(const std::string& pointer, const IrType& inner,
 /** Emits a `printf` call with the given format and already-typed arguments. */
 void LlvmCodegen::printfFmt(const std::string& fmt, const std::vector<std::string>& args) {
     usesPrintf = true;
-    StringRef ref = addStringConstant(fmt);
-    std::string ptr = gepString(ref);
-    std::string all = "i8* " + ptr;
+    std::string all = "i8* " + addTextConstant(fmt);
     for (const std::string& a : args) all += ", " + a;
     std::string unused = nextTmp();
     emit("  " + unused + " = call i32 (i8*, ...) @printf(" + all + ")");
@@ -1414,7 +1435,7 @@ LlvmCodegen::TextPiece LlvmCodegen::textOf(const IrExpr& expr) {
     const IrTypeNullable* nullable = irAs<IrTypeNullable>(exprType);
     if (!nullable) {
         std::string value = emitExpr(expr);
-        return loose ? TextPiece{value, value, true} : textOfValue(value, exprType);
+        return loose ? TextPiece{value, value} : textOfValue(value, exprType);
     }
     IrType inner = nullableInner(*nullable);
     std::string value = emitExpr(expr);
@@ -1435,13 +1456,13 @@ LlvmCodegen::TextPiece LlvmCodegen::textOf(const IrExpr& expr) {
     std::string textBlock = currentBlock;
     emitTerminator("  br label %" + done);
     startBlock(absent);
-    std::string nullText = gepString(addStringConstant("null"));
+    std::string nullText = addTextConstant("null");
     std::string nullBlock = currentBlock;
     emitTerminator("  br label %" + done);
     startBlock(done);
     std::string result = nextTmp();
     emit("  " + result + " = phi i8* [ " + text.text + ", %" + textBlock + " ], [ " + nullText + ", %" + nullBlock + " ]");
-    if (loose) return TextPiece{result, value, true};
+    if (loose) return TextPiece{result, value};
     if (text.built.empty()) return TextPiece{result, ""};
     // `null` is a constant: nothing was built on that path.
     std::string built = nextTmp();
@@ -1464,12 +1485,7 @@ LlvmCodegen::TextPiece LlvmCodegen::textOfValue(const std::string& raw, const Ir
         return TextPiece{text, text};
     }
     // A pack that says nothing about how it prints renders as its type name.
-    if (const IrTypeNamed* named = irAs<IrTypeNamed>(type); named && structDefs.contains(named->name)) {
-        StringRef ref = addStringConstant(named->name);
-        std::string tmp = nextTmp();
-        emit("  " + tmp + " = getelementptr [" + str(ref.byteLen) + " x i8], [" + str(ref.byteLen) + " x i8]* " + ref.name + ", i64 0, i64 0");
-        return TextPiece{tmp, ""};
-    }
+    if (const IrTypeNamed* named = irAs<IrTypeNamed>(type); named && structDefs.contains(named->name)) return TextPiece{addTextConstant(named->name), ""};
     if (isIntegerOf(type, 128, true) || isIntegerOf(type, 128, false)) {
         std::string text = wideToString(raw, type);
         return TextPiece{text, text};
@@ -1496,16 +1512,7 @@ void LlvmCodegen::freeBuilt(const std::string& built) {
     emit("  call void @__azora_free(i8* " + built + ")");
 }
 
-void LlvmCodegen::freeBuilt(const TextPiece& piece) {
-    if (piece.mayBeConstant) freeText(piece.built);
-    else freeBuilt(piece.built);
-}
-
-/** Frees [text] unless it is a constant (addTextConstant), or none. */
-void LlvmCodegen::freeText(const std::string& text) {
-    usesTextFree = true;
-    emit("  call void @__azora_free_text(i8* " + text + ")");
-}
+void LlvmCodegen::freeBuilt(const TextPiece& piece) { freeBuilt(piece.built); }
 
 /** A `Cent`'s or `UCent`'s decimal text, written by the runtime. */
 std::string LlvmCodegen::wideToString(const std::string& value, const IrType& type) {
@@ -1542,12 +1549,8 @@ std::string LlvmCodegen::widenToI64(const std::string& value, const IrType& type
 
 /** Selects the `"true"`/`"false"` C string for a boolean value. */
 std::string LlvmCodegen::boolToStr(const std::string& value) {
-    StringRef trueRef = addStringConstant("true");
-    StringRef falseRef = addStringConstant("false");
-    std::string truePtr = gepString(trueRef);
-    std::string falsePtr = gepString(falseRef);
     std::string sel = nextTmp();
-    emit("  " + sel + " = select i1 " + value + ", i8* " + truePtr + ", i8* " + falsePtr);
+    emit("  " + sel + " = select i1 " + value + ", i8* " + addTextConstant("true") + ", i8* " + addTextConstant("false"));
     return sel;
 }
 

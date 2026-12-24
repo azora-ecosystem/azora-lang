@@ -37,6 +37,8 @@ std::string WasmCodegen::generate(const IrProgram& source) {
     structs.clear();
     structDefinitions.clear();
     ownershipDrops.clear();
+    elementsTold.clear();
+    elementKinds.clear();
     isolatedCopies.clear();
     layouts.clear();
     globalTypes.clear();
@@ -45,9 +47,10 @@ std::string WasmCodegen::generate(const IrProgram& source) {
     usesAlloc = false;
     usesConcat = false;
     usesOwnForeign = false;
-    usesTextFree = false;
-    usesTextCopy = false;
-    lentTexts.clear();
+    usesTextKeep = false;
+    usesDescribedSlots = false;
+    lentValues.clear();
+    returnableValues.clear();
     usesStrEq = false;
     usesNullableStrEq = false;
     usesOptionalCell = false;
@@ -105,6 +108,7 @@ std::string WasmCodegen::generate(const IrProgram& source) {
     }
     functionParams.clear();
     placeParams.clear();
+    sharedParams.clear();
     lentGlobals.clear();
     lentParameters.clear();
     functionResults.clear();
@@ -138,6 +142,9 @@ std::string WasmCodegen::generate(const IrProgram& source) {
         functionParams[func->name] = std::move(types);
         functionResults[func->name] = func->returnType;
         if (!func->placeParams.empty()) placeParams[func->name] = func->placeParams;
+        for (int32_t index : func->refParams) {
+            if (!func->exclusiveParams.contains(index)) sharedParams[func->name].add(index);
+        }
         if (func->isFailable) failableFunctions.insert(func->name);
     }
     for (const auto& [name, extern_] : externs) {
@@ -173,10 +180,21 @@ std::string WasmCodegen::generate(const IrProgram& source) {
         auto [key, copy] = isolatedCopies.entries[copyIndex++];
         funcText += renderIsolatedCopy(copy.first, copy.second, startsWith(key, BLOCK_ONLY));
     }
+    // Each of these may ask for another.
     size_t dropIndex = 0;
-    while (dropIndex < ownershipDrops.size()) {
-        std::pair<std::string, IrType> drop = ownershipDrops.entries[dropIndex++].second;
-        funcText += renderOwnershipDrop(drop.first, drop.second);
+    size_t toldIndex = 0;
+    size_t kindIndex = 0;
+    while (dropIndex < ownershipDrops.size() || toldIndex < elementsTold.size() || kindIndex < elementKinds.size()) {
+        if (dropIndex < ownershipDrops.size()) {
+            std::pair<std::string, IrType> drop = ownershipDrops.entries[dropIndex++].second;
+            funcText += renderOwnershipDrop(drop.first, drop.second);
+        } else if (toldIndex < elementsTold.size()) {
+            std::pair<std::string, IrType> told = elementsTold.entries[toldIndex++].second;
+            funcText += renderElementsTold(told.first, told.second);
+        } else {
+            ElementKind kind = elementKinds.entries[kindIndex++].second;
+            funcText += renderElementsDrop(kind);
+        }
     }
     const IrFunction* mainWithArguments = nullptr;
     for (const IrFunction* f : funcs) {
@@ -318,11 +336,11 @@ std::string WasmCodegen::generate(const IrProgram& source) {
     for (const auto& [name, type] : lentGlobals) {
         sb += cat({"  (global $", name, " (mut ", wasmType(type), ") ", wasmZero(type), ")\n"});
     }
-    if (usesAlloc) sb += wasmAllocatorRuntime();
+    if (usesAlloc) sb += wasmAllocatorRuntime() + renderElementsDispatch();
     if (usesConcat) sb += rtConcat();
     if (usesOwnForeign) sb += rtOwnForeign();
-    if (usesTextFree) sb += rtTextFree();
-    if (usesTextCopy) sb += rtTextCopy();
+    if (usesTextKeep) sb += rtTextKeep();
+    if (usesDescribedSlots) sb += renderDescribedSlots();
     if (usesIsCheck) usesStrEq = true;
     if (usesStrEq) sb += rtStrEq();
     if (usesNullableStrEq) sb += rtNullableStrEq();

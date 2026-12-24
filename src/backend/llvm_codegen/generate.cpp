@@ -71,18 +71,51 @@ std::optional<std::string> LlvmCodegen::stringIntrinsicOf(const std::string& sym
     return std::nullopt;
 }
 
+/**
+ * [source], where a text a foreign host gives an exported function is copied
+ * for it: the host's own is the host's again after the call, and has no room to
+ * count owners in. The function's code moves to one of another name, which the
+ * exported one calls.
+ */
+IrProgram LlvmCodegen::copyHostTexts(const IrProgram& source) {
+    OrderedSet<std::string> given;
+    for (const auto& [_, function] : exports) given.add(function);
+    IrProgram result = source;
+    result.items.clear();
+    for (const IrTopLevel& item : source.items) {
+        const IrTopLevelFunc* f = as<IrTopLevelFunc>(item);
+        bool text = f && std::any_of(f->function.params.begin(), f->function.params.end(), [](const IrParam& p) { return irIs<IrTypeString>(p.second); });
+        if (!text || !given.contains(f->function.name) || f->function.isPrecompiled) {
+            result.items.push_back(item);
+            continue;
+        }
+        IrTopLevelFunc body = *f;
+        body.function.name = "__exported_" + f->function.name;
+        std::vector<IrExpr> arguments;
+        for (const auto& [name, type] : f->function.params) {
+            IrExpr argument = make(arena, IrExprVar{name, type});
+            if (irIs<IrTypeString>(type)) argument = make(arena, IrExprCall{TextCleanup::COPY_TEXT, {argument}, type});
+            arguments.push_back(argument);
+        }
+        IrExpr call = make(arena, IrExprCall{body.function.name, arguments, f->function.returnType});
+        IrTopLevelFunc entry = *f;
+        entry.function.body = {irIs<IrTypeUnit>(f->function.returnType) ? IrStmt(make(arena, IrStmtExprStmt{call})) : IrStmt(make(arena, IrStmtReturn{call}))};
+        result.items.push_back(make(arena, std::move(body)));
+        result.items.push_back(make(arena, std::move(entry)));
+    }
+    return result;
+}
+
 std::string LlvmCodegen::generate(const IrProgram& source) {
-    TextCleanup::Lowered cleaned = TextCleanup::lower(arena, source, interfaceTexts, open);
+    TextCleanup::Lowered cleaned = TextCleanup::lower(arena, exports.empty() ? source : copyHostTexts(source), interfaceTexts, open);
     texts = std::move(cleaned.facts);
     const IrProgram program = std::move(cleaned.program);
     out.clear();
     tmpCounter = 0;
     labelCounter = 0;
-    stringCounter = 0;
-    stringConstants.clear();
-    stringConstantNames.clear();
     textConstants.clear();
     textConstantNames.clear();
+    variantNames.clear();
     lentTexts.clear();
     usesPuts = false;
     usesPrintf = false;
@@ -108,8 +141,9 @@ std::string LlvmCodegen::generate(const IrProgram& source) {
     usesSnprintf = false;
     usesStrConcat = false;
     usesStrCopy = false;
-    usesTextFree = false;
-    usesTextCopy = false;
+    usesTextKeep = false;
+    usesTextReplace = false;
+    usesMainArguments = false;
     usesStrRepeat = false;
     usesNullableStrEq = false;
     usesStrHash = false;
@@ -510,21 +544,14 @@ std::string LlvmCodegen::generate(const IrProgram& source) {
 
     // String constants
     std::string strConsts;
-    if (!stringConstants.empty()) {
-        strConsts += "; String constants\n";
-        for (const auto& [name, value] : stringConstants) {
-            std::string escaped = escapeForLlvm(value);
-            int32_t len = (int32_t)utf8BytesReplacingLoneSurrogates(value).size() + 1;
-            strConsts += name + " = private unnamed_addr constant [" + str(len) + " x i8] c\"" + escaped + "\\00\"\n";
-        }
-    }
-    if (!textConstants.empty()) {
-        strConsts += "; String literals, each at an odd address\n";
-        for (const auto& [name, value] : textConstants) {
-            std::string array = "[" + str((long long)utf8BytesReplacingLoneSurrogates(value).size() + 1) + " x i8]";
-            strConsts += name + " = private unnamed_addr constant <{ i8, " + array + " }> <{ i8 0, " + array + " c\"" + escapeForLlvm(value) + "\\00\" }>, align 2\n";
-        }
-    }
+    auto constant = [&](const std::string& name, const char* linkage, const std::string& value) {
+        std::string array = "[" + str((long long)utf8BytesReplacingLoneSurrogates(value).size() + 1) + " x i8]";
+        strConsts += name + " = " + linkage + " constant <{ i8, " + array + " }> <{ i8 0, " + array + " c\"" + escapeForLlvm(value) + "\\00\" }>, align 2\n";
+    };
+    if (!textConstants.empty()) strConsts += "; String constants, each at an odd address\n";
+    for (const auto& [name, value] : textConstants) constant(name, "private unnamed_addr", value);
+    if (!variantNames.empty()) strConsts += "; The names of enum variants, each once in the whole program\n";
+    for (const auto& [name, value] : variantNames) constant(name, "linkonce_odr hidden", value);
 
     // Assemble final output.
     out.clear();
@@ -656,8 +683,7 @@ void LlvmCodegen::emitGlobalVar(const std::string& name, const IrType& type, con
         break;
     case IrExprKind::StringLiteral: value = addTextConstant(cast<IrExprStringLiteral>(initializer).value); break;
     case IrExprKind::EnumLiteral: {
-        StringRef ref = addStringConstant(cast<IrExprEnumLiteral>(initializer).variant);
-        value = "getelementptr ([" + str(ref.byteLen) + " x i8], [" + str(ref.byteLen) + " x i8]* " + ref.name + ", i64 0, i64 0)";
+        value = addVariantName(cast<IrExprEnumLiteral>(initializer).variant);
         break;
     }
     default:
@@ -923,10 +949,9 @@ void LlvmCodegen::emitFunction(const IrFunction& func, const std::string* reacti
 
 /**
  * `main`'s `...args` as `%arg.<name>`: an `Array<String>` of argc and argv's
- * arguments after the program's own name, as `azora run` gives them. A String
- * is never freed, and argv's strings live as long as the program, so the
- * array holds argv's own; the array itself is an allocation like any other,
- * which the program may take, and `main` frees at its end when it did not.
+ * arguments after the program's own name, as `azora run` gives them. The
+ * texts are copies and the array an allocation like any other, which the
+ * program may take, and `main` frees at its end when it did not.
  */
 void LlvmCodegen::emitMainArguments(const IrFunction& func) {
     const IrTypeArray* array = func.params.size() == 1 ? irAs<IrTypeArray>(func.params[0].second) : nullptr;
@@ -934,21 +959,9 @@ void LlvmCodegen::emitMainArguments(const IrFunction& func) {
         fail("LLVM gives main its arguments only as an Array<String>, not " + toString(func.params[0].second));
     }
     std::string args = "%arg." + func.params[0].first;
-    emit("  %argc.wide = sext i32 %argc to i64");
-    emit("  %argc.named = icmp sgt i64 %argc.wide, 0");
-    emit("  %argc.after = sub i64 %argc.wide, 1");
-    emit("  %args.count = select i1 %argc.named, i64 %argc.after, i64 0");
-    emit("  %args.bytes = mul i64 %args.count, 8");
-    emit("  %args.size = add i64 %args.bytes, 8");
-    usesAllocatorRuntime = true;
-    emit("  " + args + " = call i8* @__azora_alloc(i64 %args.size)");
-    emit("  %args.length = bitcast i8* " + args + " to i64*");
-    emit("  store i64 %args.count, i64* %args.length");
-    emit("  %args.data = getelementptr i8, i8* " + args + ", i64 8");
-    emit("  %argv.after = getelementptr i8*, i8** %argv, i64 1");
-    emit("  %argv.raw = bitcast i8** %argv.after to i8*");
-    usesMemcpy = true;
-    emit("  %args.copied = call i8* @memcpy(i8* %args.data, i8* %argv.raw, i64 %args.bytes)");
+    usesMainArguments = true;
+    emit("  " + args + " = call i8* @__azora_main_arguments(i32 %argc, i8** %argv)");
+    registerArrayDrop(args, array->element);
 }
 
 /** What [func]'s definition says of it after `define`: return type, name and parameter types. */

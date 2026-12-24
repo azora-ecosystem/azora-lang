@@ -372,9 +372,9 @@ func main() {
     EXPECT(noted(refused, "package interface not used", "@described"));
 }
 
-TEST(aTextAPrecompiledFunctionOnlyReadsIsTheCallers) {
+TEST(aTextIsKeptAroundAPrecompiledFunctionThatMayLetGoOfIt) {
     // `described` enumerates the program, so it is the program's: the package's
-    // `twice` calls it by name, and counts on what it does with the text.
+    // `twice` calls it by name, and counts on what it lets go of.
     const LibrarySource labels{"pkg/labels.az", R"az(module pkg.labels
 
 import std.io
@@ -388,13 +388,17 @@ pack Tag { var text: String }
 func label(n: Int): String = if n == 0 then "none" else "label ${n}"
 func measured(text: String): Int = text.length
 func tagged(text: String): Tag = Tag(text)
-func described(text: String): Int {
+func described(shown: String, tag: Tag!): Int {
     inline for U in reflect<*>.withAnnot<Unit> {
         println(reflect<U>.declName)
     }
-    return text.length
+    tag.text = "new ${shown}"
+    return shown.length
 }
-func twice(n: Int): Int = described("twice ${n}") * 2
+func twice(n: Int): Int {
+    var tag = Tag("twice ${n}")
+    return described(tag.text, tag!) * 2
+}
 )az", true};
     const std::string source = R"az(import std.io
 import pkg.labels
@@ -414,21 +418,19 @@ func main() {
     for (const std::string& error : first.errors) unit::failed(__FILE__, __LINE__, error);
     EXPECT(first.outcome && noted(*first.outcome, "package interface made"));
     std::string path = memory.list("").at(0) + "/" + PackageBuild::INTERFACE;
-    EXPECT_IN("\ntext\tmeasured\t0\n", memory.files.at(path));
-    EXPECT_IN("\ntext\tdescribed\t0\n", memory.files.at(path));
-    EXPECT_IN("\ngives\tlabel\tbuilt\n", memory.files.at(path));
-    EXPECT(!contains(memory.files.at(path), "\ntext\ttagged\t"));
+    for (const char* quiet : {"measured", "label", "tagged"}) EXPECT_IN(std::string("\nquiet\t") + quiet + "\n", memory.files.at(path));
+    EXPECT(!contains(memory.files.at(path), "\nquiet\tdescribed\n"));
 
     PackageBuild::Outcome second = builder.compile(source, {labels}, 2, {}, true).outcome.value_or(PackageBuild::Outcome{});
     EXPECT(noted(second, "package interface used"));
-    // `label`'s answer may be the constant "none".
-    EXPECT_IN("call void @__azora_free_text(", text(second.parts));
+    // `described` writes over the text it is shown, which has one owner more meanwhile.
+    EXPECT_IN("call i8* @__azora_text_keep(", text(second.parts));
     EXPECT_EQ("18\ntag 3\nmetre\n14", run(second.parts, memory, second.link));
 
-    // Code that counts on more than the program's `described` does is not linked with it.
+    // Code that counts on less than the program's `described` does is not linked with it.
     std::string& kept = memory.files.at(path);
     std::string written = kept;
-    kept = replaceAll(written, "\ntext\tdescribed\t0\n", "\ntext\tdescribed\t0,1\n");
+    kept = replaceAll(written, "\nquiet\tmeasured\n", "\nquiet\tdescribed\nquiet\tmeasured\n");
     PackageBuild::Outcome refused = builder.compile(source, {labels}, 2, {}, true).outcome.value_or(PackageBuild::Outcome{});
     EXPECT(noted(refused, "package interface not used", "@described"));
 }

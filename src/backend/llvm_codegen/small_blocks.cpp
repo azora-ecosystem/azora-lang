@@ -27,12 +27,8 @@ void LlvmCodegen::buildSmallBlocks(std::string& sb) {
     usesGetenv = true;
     usesStrcmp = true;
     usesMemset = true;
-    StringRef variable = addStringConstant("AZORA_ALLOCATOR");
-    StringRef system = addStringConstant("system");
-    auto text = [](const StringRef& ref) {
-        std::string type = "[" + str(ref.byteLen) + " x i8]";
-        return "getelementptr (" + type + ", " + type + "* " + ref.name + ", i64 0, i64 0)";
-    };
+    std::string variable = addTextConstant("AZORA_ALLOCATOR");
+    std::string system = addTextConstant("system");
     // A block set aside keeps the next of its list in its first word, and the
     // first block of a list the next list in its second.
     sb += trimIndent(R"LL(
@@ -154,11 +150,11 @@ entry:
   %found = icmp ne i64 %known, 0
   br i1 %found, label %end, label %ask
 ask:
-  %chosen = call i8* @getenv(i8* )LL" + text(variable) + R"LL()
+  %chosen = call i8* @getenv(i8* )LL" + variable + R"LL()
   %unset = icmp eq i8* %chosen, null
   br i1 %unset, label %decide, label %compare
 compare:
-  %order = call i32 @strcmp(i8* %chosen, i8* )LL" + text(system) + R"LL()
+  %order = call i32 @strcmp(i8* %chosen, i8* )LL" + system + R"LL()
   %same = icmp eq i32 %order, 0
   br label %decide
 decide:

@@ -4,8 +4,7 @@ import std.container.list::*
 // Text something still holds when the variable it was built for is given
 // another, or when the call it was built for returns: a list, a field, another
 // variable, a function that keeps its argument or hands it back. None of it may
-// be freed. (Such text has no owner yet: this program is not one for the leak
-// checker.)
+// be freed while it is held, and all of it is once nothing holds it.
 
 pack Named { var name: String }
 

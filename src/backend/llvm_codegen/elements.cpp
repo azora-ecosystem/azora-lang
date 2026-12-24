@@ -1,11 +1,11 @@
 // LlvmCodegen: how an array holds its elements.
 //
-// A pack that owns nothing - numbers, texts, enums - stands in the array
-// itself, side by side with the others, rather than in a block of its own that
-// a slot points to. The array's header says how far apart: bits 48-63 of its
-// second word are the bytes of one element, or 0 in an array of slots, each
-// eight bytes wide and holding a number, or the address of a block. The width
-// is written where the array is made and never changes.
+// A pack that owns nothing - numbers, enums - stands in the array itself, side
+// by side with the others, rather than in a block of its own that a slot points
+// to. The array's header says how far apart: bits 48-63 of its second word are
+// the bytes of one element, or 0 in an array of slots, each eight bytes wide and
+// holding a number, or the address of a block. The width is written where the
+// array is made and never changes.
 //
 // An element read out of such an array is its address inside the array: the
 // pack's fields are read and written there. Whoever keeps an element for
@@ -50,7 +50,6 @@ std::optional<std::pair<int32_t, int32_t>> LlvmCodegen::plainFieldLayout(const I
     case IrTypeKind::Char:
     case IrTypeKind::ISize:
     case IrTypeKind::USize:
-    case IrTypeKind::String:
         break;
     case IrTypeKind::Named: {
         if (!field.ownsValue) return std::nullopt;
@@ -370,7 +369,7 @@ std::string LlvmCodegen::emitPackContents(const IrExprStructCtor& expr) {
         if (field == def.fields.end()) continue;
         bool placed = standsInPack(def, *field);
         std::string type = placed ? removeSuffix(mapType(field->type), "*") : mapType(field->type);
-        std::string value = placed ? values[i].first : coerceToField(values[i].first, values[i].second, field->type, type);
+        std::string value = placed ? values[i].first : coerceToField(values[i].first, values[i].second, field->type, field->type);
         std::string next = nextTmp();
         emit("  " + next + " = insertvalue " + pack + " " + contents + ", " + type + " " + value + ", " + str((int)(field - def.fields.begin())));
         contents = next;

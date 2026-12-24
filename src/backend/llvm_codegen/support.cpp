@@ -470,12 +470,6 @@ std::string LlvmCodegen::fp128Const(double value) {
 /** The two words of a binary128 as LLVM writes them: the low word first. */
 std::string LlvmCodegen::fp128Hex(int64_t high, int64_t low) { return "0xL" + hex16((uint64_t)low) + hex16((uint64_t)high); }
 
-std::string LlvmCodegen::gepString(const StringRef& ref) {
-    std::string tmp = nextTmp();
-    emit("  " + tmp + " = getelementptr [" + str(ref.byteLen) + " x i8], [" + str(ref.byteLen) + " x i8]* " + ref.name + ", i64 0, i64 0");
-    return tmp;
-}
-
 /** [name] with every UTF-16 unit that is neither a letter, a digit nor `_` replaced by `_`. */
 std::string LlvmCodegen::sanitizeName(const std::string& name) {
     bool ascii = true;
@@ -503,22 +497,11 @@ std::string LlvmCodegen::nextTmp() { return "%t" + str(tmpCounter++); }
 
 std::string LlvmCodegen::nextLabel(const std::string& prefix) { return prefix + "." + str(labelCounter++); }
 
-/** The constant holding [value], made on first use; lengths are UTF-8 byte lengths. */
-LlvmCodegen::StringRef LlvmCodegen::addStringConstant(const std::string& value) {
-    int32_t byteLen = (int32_t)utf8BytesReplacingLoneSurrogates(value).size() + 1;
-    auto found = stringConstantNames.find(value);
-    if (found != stringConstantNames.end()) return StringRef{found->second, byteLen};
-    std::string name = "@.str." + str(stringCounter);
-    stringCounter++;
-    stringConstants.emplace_back(name, value);
-    stringConstantNames.emplace(value, name);
-    return StringRef{name, byteLen};
-}
-
 /**
- * The address of the constant a `String` literal of [value] is, made on first
- * use. It is odd, where text built at run time starts at a multiple of 16: that
- * is how text which may be either is told apart before it is freed (freeText).
+ * The address of the constant holding [value], made on first use. It is odd,
+ * where text built at run time starts at a multiple of 16: that is how the two
+ * are told apart when an owner of either is one more (`__azora_text_keep`) or
+ * one less (`__azora_free`).
  */
 std::string LlvmCodegen::addTextConstant(const std::string& value) {
     auto found = textConstantNames.find(value);
@@ -529,6 +512,30 @@ std::string LlvmCodegen::addTextConstant(const std::string& value) {
     }
     std::string type = "<{ i8, [" + str((long long)utf8BytesReplacingLoneSurrogates(value).size() + 1) + " x i8] }>";
     return "getelementptr (" + type + ", " + type + "* " + found->second + ", i64 0, i32 1, i64 0)";
+}
+
+/**
+ * What a value of an enum is: the address of its variant's name, which is text
+ * like any other constant's. Two values are the same variant where the address
+ * is the same, so a program made of several modules has the name once: the
+ * linker keeps one of the constants of that symbol.
+ */
+std::string LlvmCodegen::addVariantName(const std::string& variant) {
+    static const char* const digits = "0123456789ABCDEF";
+    std::string symbol = "@__azora_variant.";
+    for (char c : variant) {
+        unsigned v = (unsigned char)c;
+        if (v < 0x80 && (isLetterOrDigit((char16_t)v) || c == '_')) {
+            symbol += c;
+        } else {
+            symbol += '$';
+            symbol += digits[v >> 4];
+            symbol += digits[v & 0xF];
+        }
+    }
+    variantNames.set(symbol, variant);
+    std::string type = "<{ i8, [" + str((long long)utf8BytesReplacingLoneSurrogates(variant).size() + 1) + " x i8] }>";
+    return "getelementptr (" + type + ", " + type + "* " + symbol + ", i64 0, i32 1, i64 0)";
 }
 
 /** [s]'s UTF-8 bytes as an LLVM `c"..."` body: `\`, `"` and bytes outside 32..126 as `\XX`. */

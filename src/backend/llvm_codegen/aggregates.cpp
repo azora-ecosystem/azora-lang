@@ -460,7 +460,7 @@ std::string LlvmCodegen::emitStructCtor(const IrExprStructCtor& expr) {
         }
         // The constructed type's own arguments say what a generic field really holds.
         IrType concrete = concreteFieldType(def, fi, referringNamed);
-        std::string value = coerceToField(rawVal, argType, concrete, ft);
+        std::string value = coerceToField(rawVal, argType, concrete, field.type);
         IrType owningType = ownershipFieldType(def, fi, referringNamed);
         if (field.ownsValue) {
             if (const IrTypeArray* a = irAs<IrTypeArray>(owningType)) registerArrayDrop(value, a->element);
@@ -544,7 +544,7 @@ void LlvmCodegen::registerSlotDrop(const std::string& raw, const std::vector<IrT
         IrType type = nullable ? nullable->inner : payloads[index];
         const IrTypeNamed* named = irAs<IrTypeNamed>(type);
         // A payload's own cell is freed as an allocation the payload owns is.
-        if (irIs<IrTypeArray>(type) || (irIs<IrTypeTuple>(type) && ownsTuples) || payloadInCell(payloads[index]) ||
+        if (irIs<IrTypeArray>(type) || irIs<IrTypeString>(type) || (irIs<IrTypeTuple>(type) && ownsTuples) || payloadInCell(payloads[index]) ||
             (named && (structDefs.contains(named->name) || specDispatch.contains(named->name) || ownedSlots.contains(named->name)))) {
             owned.push_back(index);
         }
@@ -731,7 +731,7 @@ std::optional<LlvmCodegen::FieldPtr> LlvmCodegen::emitFieldPtr(const IrExpr& tar
         std::string ft = mapType(def.fields[(size_t)fi].type);
         std::string cast = nextTmp();
         emit("  " + cast + " = bitcast " + mapType(widestMember(def)) + "* " + slot + " to " + ft + "*");
-        return FieldPtr{cast, def.fields[(size_t)fi].type, ft, ""};
+        return FieldPtr{cast, def.fields[(size_t)fi].type, ft, "", false, false, def.fields[(size_t)fi].type};
     }
     std::string fp = nextTmp();
     emit("  " + fp + " = getelementptr " + st + ", " + st + "* " + ptr + ", i32 0, i32 " + str(fi));
@@ -739,8 +739,9 @@ std::optional<LlvmCodegen::FieldPtr> LlvmCodegen::emitFieldPtr(const IrExpr& tar
     // from the referring type's arguments.
     IrType concrete = concreteFieldType(def, fi, *tt);
     std::string held = mapType(def.fields[(size_t)fi].type);
-    if (standsInPack(def, def.fields[(size_t)fi])) return FieldPtr{fp, concrete, held, "", true};
-    return FieldPtr{fp, concrete, held, dataTag(def.fields[(size_t)fi].type)};
+    const IrField& field = def.fields[(size_t)fi];
+    if (standsInPack(def, field)) return FieldPtr{fp, concrete, held, "", true, field.ownsValue, field.type};
+    return FieldPtr{fp, concrete, held, dataTag(field.type), false, field.ownsValue, field.type, TextCleanup::isText(ownershipFieldType(def, fi, *tt))};
 }
 
 /** The type field [index] of [def] actually holds, given the arguments on the referring type. */
@@ -754,10 +755,10 @@ IrType LlvmCodegen::concreteFieldType(const IrTopLevelStruct& def, int32_t index
 }
 
 /** Converts [raw] for storage in a field whose slot is [slotLlvm]. */
-std::string LlvmCodegen::coerceToField(const std::string& raw, const IrType& from, const IrType& fieldType, const std::string& slotLlvm) {
+std::string LlvmCodegen::coerceToField(const std::string& raw, const IrType& from, const IrType& fieldType, const IrType& slot) {
     std::string typed = coerceNumeric(raw, from, fieldType);
-    if (mapType(fieldType) == slotLlvm) return typed;
-    return coerceNumeric(typed, fieldType, IrTypes::any());
+    if (mapType(fieldType) == mapType(slot)) return typed;
+    return coerceNumeric(typed, fieldType, slot);
 }
 
 /** A native definition for one of `std.os` / `std.filesystem` / `std.time`'s bridges, or none. */
@@ -786,10 +787,9 @@ std::optional<std::string> LlvmCodegen::osIntrinsicBody(const IrTopLevelExtern& 
     std::string local = substringAfterLast(item.name, "_");
     const std::string& symbol = item.name;
 
-    /** A pointer to a constant, using the shared string-constant pool. */
+    /** Names the address of a constant, one of the program's. */
     auto constant = [&](const std::string& reg, const std::string& value) {
-        StringRef ref = addStringConstant(value);
-        return reg + " = getelementptr [" + str(ref.byteLen) + " x i8], " + "[" + str(ref.byteLen) + " x i8]* " + ref.name + ", i64 0, i64 0";
+        return reg + " = bitcast i8* " + addTextConstant(value) + " to i8*";
     };
     auto define = [](const std::string& signature, const std::vector<std::string>& lines) {
         std::string s = "define " + signature + " {\n";
@@ -855,7 +855,7 @@ std::optional<std::string> LlvmCodegen::osIntrinsicBody(const IrTopLevelExtern& 
     if (local == "fsRead" && item.params.size() == 1) {
         usesStdio = true;
         usesStrConcat = true;
-        usesTextFree = true;
+        usesAllocatorRuntime = true;
         usesAccess = true;
         std::string head = define("i8* @" + symbol + "(i8* %a0)", {
                                                                       "%c = call i32 @access(i8* %a0, i32 0)",
@@ -867,7 +867,7 @@ std::optional<std::string> LlvmCodegen::osIntrinsicBody(const IrTopLevelExtern& 
                                                                       "  %body = call i8* @" + symbol + ".read(i8* %a0)",
                                                                       constant("  %nl", "\n"),
                                                                       "  %r = call i8* @__azora_str_concat(i8* %nl, i8* %body)",
-                                                                      "  call void @__azora_free_text(i8* %body)",
+                                                                      "  call void @__azora_free(i8* %body)",
                                                                       "  ret i8* %r",
                                                                   });
         return head + readFileBody(symbol + ".read");
@@ -898,7 +898,7 @@ std::optional<std::string> LlvmCodegen::osIntrinsicBody(const IrTopLevelExtern& 
         usesStrConcat = true;
         usesIntToStr = true;
         usesGetpid = true;
-        usesTextFree = true;
+        usesAllocatorRuntime = true;
         std::string head = define("i8* @" + symbol + "(i8* %a0)", {
                                                                       "%pid = call i32 @getpid()",
                                                                       "%pid64 = sext i32 %pid to i64",
@@ -926,7 +926,7 @@ std::optional<std::string> LlvmCodegen::osIntrinsicBody(const IrTopLevelExtern& 
                                                                       "call void @__azora_free(i8* %cmd)",
                                                                       "call void @__azora_free(i8* %codetxt)",
                                                                       "call void @__azora_free(i8* %h1)",
-                                                                      "call void @__azora_free_text(i8* %body)",
+                                                                      "call void @__azora_free(i8* %body)",
                                                                       "ret i8* %r",
                                                                   });
         return head + readFileBody(symbol + ".read");

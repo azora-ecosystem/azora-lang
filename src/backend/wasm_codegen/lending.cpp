@@ -122,7 +122,7 @@ std::string WasmCodegen::emitReplace(const IrExprCall& expr) {
     auto get = [](const std::string& local) { return "(local.get " + local + ")"; };
     auto move = [&](const std::string& to, const std::string& from) { return cat({" (memory.copy ", get(to), " ", get(from), size, ")"}); };
     std::string drop = ownershipDropName(typeOf(expr.args[0]));
-    return cat({"(local.set ", value, " ", emitExpr(expr.args[1]), ") (local.set ", held, " ", emitExpr(expr.args[0]), ") (local.set ", between,
+    return cat({"(local.set ", value, " ", knowingElements(emitExpr(expr.args[1]), typeOf(expr.args[0])), ") (local.set ", held, " ", emitExpr(expr.args[0]), ") (local.set ", between,
                 " (call $__alloc", size, "))", move(between, value), move(value, held), move(held, between), " (call $__free ", get(between),
                 ") (call $", drop, " ", get(value), ")"});
 }

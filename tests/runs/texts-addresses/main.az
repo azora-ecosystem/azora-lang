@@ -1,0 +1,28 @@
+import std.io::println
+
+// Text given to C as an address: it stays until the call it was made for
+// returns, and one of a name until the name goes.
+bridge .C {
+    func "strlen" length(at: Long): Long
+    func "strcmp" compared(a: Long, b: Long): Int
+}
+func text(i: Int): String = "text number ${i}"
+func address(t: String): Long = t as Long
+func measured(t: String): Long = length(t as Long)
+pack Named { var name: String }
+func main() {
+    for i: Int in 0..<5 {
+        println(length("built ${i}" as Long))
+        println(length(text(i) as Long))
+        println(measured(text(i)))
+        println(measured("built ${i}"))
+        println(compared(text(i) as Long, text(i) as Long))
+        fin own = text(i)
+        fin at = own as Long
+        println(length(at))
+        println(length(address(own)))
+        fin n = Named(text(i))
+        println(length(n.name as Long))
+        println(length("constant" as Long))
+    }
+}

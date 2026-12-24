@@ -18,6 +18,14 @@ namespace azora {
 namespace OwnershipCleanup {
 
 /**
+ * The call, taking a witness descriptor and a place, around a `Copy` value of a
+ * type parameter given to somebody who may keep it. None is left once lowered:
+ * it is `__witness_clone` for whoever does, and the place itself for a call
+ * that only looks at it.
+ */
+inline const char* const WITNESS_COPY = "__witness_copy";
+
+/**
  * What a function's code tells its callers about ownership, by function: the
  * parameters it keeps, those it hands back, and whether its results are new
  * allocations (fresh), or those or a parameter handed back (passing). A
@@ -33,10 +41,9 @@ struct Facts {
 
 /**
  * The type parameter, an index into [typeParams], whose values a field of
- * generic shape [shape] holds itself: `T`, and the slots of a `T^` or an
- * `Array<T>`. Generic code lets such a value go when it overwrites the field
- * or a slot, and destroys it through the instance's drop descriptor. A `T?`
- * field is not one yet: what generic code lets go of there is not destroyed.
+ * generic shape [shape] holds itself: `T`, `T?`, and the slots of a `T^` or
+ * an `Array<T>`. Generic code lets such a value go when it overwrites the
+ * field or a slot, and destroys it through the instance's drop descriptor.
  */
 std::optional<size_t> storedParameter(const IrType& shape, const std::vector<std::string>& typeParams);
 

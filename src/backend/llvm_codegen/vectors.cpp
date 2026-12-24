@@ -375,7 +375,7 @@ std::string LlvmCodegen::emitVectorCall(const IrExprCall& expr) {
     if (op == Intrinsics::SIMD_TEXT) {
         // "[a, b, …]", each lane written as "${lane}" writes it; each partial text is freed once joined on.
         usesStrConcat = true;
-        TextPiece text{gepString(addStringConstant("[")), ""};
+        TextPiece text{addTextConstant("["), ""};
         auto join = [&](const TextPiece& piece) {
             std::string joined = nextTmp();
             emit("  " + joined + " = call i8* @__azora_str_concat(i8* " + text.text + ", i8* " + piece.text + ")");
@@ -387,10 +387,10 @@ std::string LlvmCodegen::emitVectorCall(const IrExprCall& expr) {
             std::string value = nextTmp();
             emit("  " + value + " = extractelement " + vt + " " + argument(0) + ", i32 " + str((long long)i));
             TextPiece piece = textOfValue(value, shape.element);
-            if (i > 0) join(TextPiece{gepString(addStringConstant(", ")), ""});
+            if (i > 0) join(TextPiece{addTextConstant(", "), ""});
             join(piece);
         }
-        join(TextPiece{gepString(addStringConstant("]")), ""});
+        join(TextPiece{addTextConstant("]"), ""});
         return text.text;
     }
     fail("LLVM has no vector operation " + op);

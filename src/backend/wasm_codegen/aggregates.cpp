@@ -95,9 +95,9 @@ bool WasmCodegen::tupleMayOwn(const std::vector<IrType>& types) {
     });
 }
 
-/** Whether a value of [type], not an optional, is a block of its own, which its owner frees. */
+/** Whether a value of [type], not an optional, is a block of its own, which its owner frees - or, a text, takes one owner from. */
 bool WasmCodegen::isOwnedBlock(const IrType& type) const {
-    if (irIs<IrTypeArray>(type) || irIs<IrTypeFunction>(type)) return true;
+    if (irIs<IrTypeArray>(type) || irIs<IrTypeFunction>(type) || irIs<IrTypeString>(type)) return true;
     if (irIs<IrTypeTuple>(type)) return ownsTuples;
     const IrTypeNamed* named = irAs<IrTypeNamed>(type);
     return named && (structs.count(named->name) || specTables.count(named->name));
@@ -211,6 +211,7 @@ std::string WasmCodegen::emitSpreadArrayLiteral(const IrExprArrayLiteral& expr) 
             sb += "(br_if " + done + " (i32.ge_u (local.get " + index + ") (local.get " + count + ")))\n";
             std::string loaded =
                 cat({"(", wasmLoad(sourceType), " ", elementAddress(value, "(local.get " + index + ")", wasmSize(sourceType)), ")"});
+            if (TextCleanup::isText(sourceType)) loaded = keptText(loaded);
             std::string stored = coerceWasm(loaded, sourceType, element);
             std::string offset = "(i32.add (local.get " + oldLength + ") (local.get " + index + "))";
             sb += cat({"(", wasmStore(element), " ", elementAddress(grown, offset, stride), " ", stored, ")\n"});
@@ -397,7 +398,7 @@ WasmCodegen::TextPiece WasmCodegen::joinText(const TextPiece& left, const TextPi
     std::string t = newTemp("i32");
     std::string frees;
     for (const TextPiece* piece : {&a, &b}) {
-        if (!piece->built.empty()) frees += " " + freeText(*piece);
+        if (!piece->built.empty()) frees += " " + freeText(piece->built);
     }
     return TextPiece{cat({"(block (result i32) (local.set ", t, " ", joined, ")", frees, " (local.get ", t, "))"}), true, "(local.get " + t + ")"};
 }
@@ -406,7 +407,7 @@ WasmCodegen::TextPiece WasmCodegen::joinText(const TextPiece& left, const TextPi
 WasmCodegen::TextPiece WasmCodegen::heldText(const TextPiece& piece) {
     if (!piece.fresh || !piece.built.empty()) return piece;
     std::string t = newTemp("i32");
-    return TextPiece{"(local.tee " + t + " " + piece.text + ")", true, "(local.get " + t + ")", piece.mayBeConstant};
+    return TextPiece{"(local.tee " + t + " " + piece.text + ")", true, "(local.get " + t + ")"};
 }
 
 /** Whether [expr] joins two texts with the concat helper: the binary operations emitBinary's String ADD writes. */
@@ -434,14 +435,14 @@ WasmCodegen::TextPiece WasmCodegen::textOf(const IrExpr& expr) {
     // One the program built for this use, on some path at least.
     bool loose = TextCleanup::looseText(expr);
     IrType type = typeOf(expr);
-    if (!irIs<IrTypeNullable>(type)) return loose ? TextPiece{emitExpr(expr), true, "", true} : textOfValue(emitExpr(expr), type);
+    if (!irIs<IrTypeNullable>(type)) return loose ? TextPiece{emitExpr(expr), true} : textOfValue(emitExpr(expr), type);
     // A nullable renders as what it holds, or as `null`, as it prints.
     OpenNullable opened = openNullable(emitExpr(expr), type);
     TextPiece text = textOfValue(opened.held, nullableInner(irCast<IrTypeNullable>(type)));
     std::string absent = "(i32.const " + str(internString("null")) + ")";
     if (!text.fresh) {
         std::string shown = cat({"(block (result i32) ", opened.set, " (if (result i32) ", opened.present, " (then ", text.text, ") (else ", absent, ")))"});
-        return loose ? TextPiece{shown, true, opened.held, true} : TextPiece{shown};
+        return loose ? TextPiece{shown, true, opened.held} : TextPiece{shown};
     }
     // `null` is a constant: nothing was built on that path.
     std::string built = newTemp("i32");

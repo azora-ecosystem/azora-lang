@@ -428,7 +428,7 @@ struct Copier {
             if (m.name == name) return name;
         }
         IrType view = make(arena, IrTypeNamed{spec, {}});
-        table.methods.push_back(IrSpecMethod{name, {}, view, {}});
+        table.methods.push_back(IrSpecMethod{name, {}, view, {}, false});
         for (IrSpecImpl& impl : table.impls) {
             IrType self = make(arena, IrTypeNamed{impl.typeName, {}});
             std::string function = impl.typeName + "_" + name;

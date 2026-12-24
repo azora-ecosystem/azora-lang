@@ -124,6 +124,7 @@ const char* spelling(OwnershipOp op) {
         case OwnershipOp::LEND: return "lend";
         case OwnershipOp::SHARE: return "&";
         case OwnershipOp::BORROW: return "!";
+        case OwnershipOp::COPY: return "copy";
     }
     AZORA_UNREACHABLE();
 }

@@ -1062,6 +1062,13 @@ IrProgram IrGenerator::generate(const Program& program) {
         const FunctionSymbol* f = table.lookupFunction(declared ? *declared : name);
         return borrowedRef(f ? f->returnTypeRef : TypeRef{});
     };
+    for (IrTopLevel& item : canonical.items) {
+        const IrTopLevelFunc* f = as<IrTopLevelFunc>(item);
+        if (!f || !returnsBorrow(f->function.name)) continue;
+        IrTopLevelFunc lending = *f;
+        lending.function.lendsResult = true;
+        item = make(arena, std::move(lending));
+    }
     canonical.ownsTuples = lattice;
     canonical = TupleLocals::split(arena, canonical, returnsBorrow, copied, lattice);
     SpecViews views(canonical, interfaceLookedAt, open);
@@ -1183,7 +1190,7 @@ std::vector<IrSpecTable> IrGenerator::buildSpecTables(const std::vector<IrTopLev
             for (const auto& [methodName, sig] : ancestor->methodSigs) {
                 if (callableByName.contains(methodName) || propertyByName.contains(methodName)) continue;
                 if (sig.isProperty) {
-                    propertyByName.set(methodName, IrSpecMethod{methodName, {}, sig.returnType, {}});
+                    propertyByName.set(methodName, IrSpecMethod{methodName, {}, sig.returnType, {}, borrowedRef(sig.returnTypeRef)});
                 } else {
                     // Descriptors for the member's bounds on its spec's parameters follow the written arguments.
                     std::string owner = sig.owner.empty() ? ancestorName : sig.owner;
@@ -1192,7 +1199,8 @@ std::vector<IrSpecTable> IrGenerator::buildSpecTables(const std::vector<IrTopLev
                     if (it != specMemberWitnesses.end()) {
                         for (size_t i = 0; i < it->second.size(); i++) paramTypes.push_back(IrTypes::intType());
                     }
-                    callableByName.set(methodName, IrSpecMethod{methodName, paramTypes, sig.returnType, placesAmong(paramTypes, sig.exclusiveParams)});
+                    callableByName.set(methodName, IrSpecMethod{methodName, paramTypes, sig.returnType, placesAmong(paramTypes, sig.exclusiveParams),
+                                                                borrowedRef(sig.returnTypeRef)});
                 }
             }
         }

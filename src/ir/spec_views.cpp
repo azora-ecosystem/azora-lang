@@ -119,7 +119,8 @@ struct SpecViews::Looker {
         case IrStmtKind::Loop: return all(cast<IrStmtLoop>(stmt).body);
         case IrStmtKind::When: {
             const IrStmtWhen& s = cast<IrStmtWhen>(stmt);
-            if (!looks(s.scrutinee) || !all(s.elseBranch)) return false;
+            // What a `when` asks about is compared, and stays where it is.
+            if (!looks(s.scrutinee, true) || !all(s.elseBranch)) return false;
             for (const IrWhenBranch& branch : s.branches) {
                 if (!all(branch.patterns) || !all(branch.body)) return false;
             }

@@ -335,6 +335,16 @@ without saying what it means.
   (every host import); the interpreter has no foreign calls
   (`FoundationAbiExecTest`, `ForeignStringWasmExecTest`). A `String` a C
   callback *receives* is still the caller's memory.
+- ✅ **A `String` given to a bridge is lent for the call** (2026-12-24). The
+  bytes are the program's and may be freed as soon as the call returns, so C
+  code that keeps the text copies it (`strdup`). The same holds for its address
+  given as a number (`send(text as Long)`), and for a host function on
+  WebAssembly. `tests/runs/foreign`, `tests/runs/texts-addresses`.
+- ✅ **A `String` C gives an exported function is copied** (2026-12-24): the
+  function owns its parameter for as long as it wants, and the host may free
+  or reuse its own at once. `tests/runs/texts-exported`.
+- ⬜ **A `String` an exported function returns has no owner.** The host is given
+  a pointer it may read but has no way to free, so each one leaks
 - ⬜ **Ownership across the boundary is otherwise undefined.** Who frees a
   pointer the callee returns, whether a borrow may be handed out, and what
   happens to a value taken by a foreign function

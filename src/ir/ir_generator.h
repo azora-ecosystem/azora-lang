@@ -384,6 +384,9 @@ struct IrGenerator {
     std::vector<IrExpr> contextualArguments(const IrTypeFunction& type, int32_t explicitCount);
     std::vector<Expr> mapNamedArguments(const std::vector<Expr>& args, const std::vector<std::string>& names);
     std::vector<IrExpr> fillArgumentGaps(const std::vector<Expr>& slots, const FunctionSymbol& func, const std::string& callee, const std::function<OrderedMap<std::string, IrExpr>()>& drops, int32_t selfOffset = 0);
+    std::optional<std::vector<Expr>> copiedArguments(const std::vector<Expr>& args);
+    Expr copiedArgument(const Expr& arg);
+    IrExpr lowerKept(const Expr& expr);
     std::vector<IrExpr> lowerMethodArguments(const std::vector<Expr>& rawArgs, const FunctionSymbol& func, const std::string& mangled, const std::function<OrderedMap<std::string, IrExpr>()>& drops);
     std::vector<Expr> bindTrailingLambda(const std::vector<Expr>& args, const std::vector<IrParam>& params, int32_t offset);
     std::optional<std::string> primitiveOwnerName(const IrType& type);
@@ -523,6 +526,7 @@ struct IrGenerator {
     std::vector<IrExpr> specDescriptorArgs(const IrTypeNamed& receiver, const std::string& owner, const std::string& member, const Expr& target, int32_t line);
     std::optional<std::vector<TypeRef>> specArgsAs(const TypeRefNamed& ref, const std::string& owner, OrderedSet<std::string>& seen);
     void declareRef(const std::string& name, const TypeAnnotation& type, const Expr& initializer);
+    TypeRef declareAs(const std::string& name, const TypeRef& ref);
     TypeRef stripRef(const TypeRef& ref);
     TypeRef elementRefOf(const TypeRef& ref);
     TypeRef declaredRefOf(const Expr& expr);

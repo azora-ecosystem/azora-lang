@@ -5,6 +5,9 @@
 #include "base/chars.h"
 #include "base/failure.h"
 #include "base/text.h"
+#include "ir/text_cleanup.h"
+
+#include <algorithm>
 
 namespace azora {
 
@@ -63,12 +66,54 @@ void WasmCodegen::emitStmt(const IrStmt& stmt) {
     case IrStmtKind::IndexAssign: {
         const IrStmtIndexAssign& s = cast<IrStmtIndexAssign>(stmt);
         IrType element = elementType(s.target);
+        if (irIs<IrTypeArray>(typeOf(s.target)) && TextCleanup::isText(element)) {
+            line(storeText(element, elemAddr(s.target, s.index), emitAs(s.value, element)));
+            break;
+        }
+        const IrTypeNullable* optional = irAs<IrTypeNullable>(element);
+        const IrType& held = optional ? optional->inner : element;
+        if (irIs<IrTypeArray>(typeOf(s.target)) && isOwnedBlock(held)) {
+            // What was there goes, unless it is put back in its own place.
+            std::string at = newTemp("i32");
+            std::string next = newTemp("i32");
+            std::string before = newTemp("i32");
+            line(cat({"(local.set ", at, " ", elemAddr(s.target, s.index), ") (local.set ", next, " ", emitAs(s.value, element), ") (local.set ", before,
+                      " (i32.load (local.get ", at, "))) (i32.store (local.get ", at, ") (local.get ", next, ")) (if (i32.ne (local.get ", before,
+                      ") (local.get ", next, ")) (then (call $", ownershipDropName(held), " (local.get ", before, "))))"}));
+            break;
+        }
+        if (irIs<IrTypePointer>(typeOf(s.target)) && (irIs<IrTypeAny>(element) || isOwnedBlock(held))) {
+            // A buffer that was told what it holds lets go of the element replaced.
+            std::string buffer = newTemp("i32");
+            std::string at = newTemp("i32");
+            std::string next = newTemp(wasmType(element));
+            auto address = [&](const std::string& value) { return wasmType(element) == "i64" ? "(i32.wrap_i64 " + value + ")" : value; };
+            usesAlloc = true;
+            line(cat({"(local.set ", buffer, " ", emitExpr(s.target), ") (local.set ", at, " (i32.add (local.get ", buffer, ") (i32.mul ", emitExpr(s.index),
+                      " (i32.const ", str(wasmSize(element)), ")))) (local.set ", next, " ", emitAs(s.value, element), ") (call $__replaced (local.get ", buffer,
+                      ") ", address(cat({"(", wasmLoad(element), " (local.get ", at, "))"})), " ", address("(local.get " + next + ")"), ") (",
+                      wasmStore(element), " (local.get ", at, ") (local.get ", next, "))"}));
+            break;
+        }
         line(cat({"(", wasmStore(element), " ", elemAddr(s.target, s.index), " ", emitAs(s.value, element), ")"}));
         break;
     }
     case IrStmtKind::MemberAssign: {
         const IrStmtMemberAssign& s = cast<IrStmtMemberAssign>(stmt);
         FieldSlot field = fieldSlot(s.target, s.name);
+        if (keepsText(s, field.type)) {
+            line(storeText(field.type, fieldAddr(s.target, s.name), emitAs(s.value, field.type)));
+            break;
+        }
+        const IrExprCall* call = as<IrExprCall>(s.value);
+        if (irIs<IrTypePointer>(field.type) && call && (call->name == "__take" || call->name == "__alloc" || call->name == "__allocBuffer")) {
+            // The new block holds what the one it replaces held.
+            std::string at = newTemp("i32");
+            line("(local.set " + at + " " + fieldAddr(s.target, s.name) + ")");
+            usesAlloc = true;
+            line(cat({"(i32.store (local.get ", at, ") (call $__holds_as ", emitAs(s.value, field.type), " (i32.load (local.get ", at, "))))"}));
+            break;
+        }
         line(cat({"(", wasmStore(field.type), " ", fieldAddr(s.target, s.name), " ", emitAs(s.value, field.type), ")"}));
         break;
     }
@@ -156,6 +201,23 @@ void WasmCodegen::emitStmt(const IrStmt& stmt) {
     case IrStmtKind::Yield: fail("WebAssembly cannot lower 'yield' yet; generators run on the interpreter");
     default: AZORA_UNREACHABLE();
     }
+}
+
+/** Whether the field [stmt] writes, a slot of [type], is a text's of which the pack is an owner. */
+bool WasmCodegen::keepsText(const IrStmtMemberAssign& stmt, const IrType& type) {
+    const IrTypeNullable* optional = irAs<IrTypeNullable>(type);
+    bool erased = irIs<IrTypeAny>(optional ? optional->inner : type);
+    if (!TextCleanup::isText(type) && !erased) return false;
+    const IrTypeNamed* named = irAs<IrTypeNamed>(typeOf(stmt.target));
+    auto definition = named ? structDefinitions.find(named->name) : structDefinitions.end();
+    if (definition == structDefinitions.end() || definition->second->isUnion) return false;
+    const std::vector<IrField>& fields = definition->second->fields;
+    for (size_t i = 0; i < fields.size(); i++) {
+        if (fields[i].name != stmt.name) continue;
+        // A type parameter's field holds one where the pack's type, or the value, says so.
+        return fields[i].ownsValue && (!erased || TextCleanup::holdsText(stmt.value) || TextCleanup::isText(heldFieldType(*definition->second, i, *named)));
+    }
+    return false;
 }
 
 /**
@@ -540,8 +602,14 @@ void WasmCodegen::emitTrace(const IrStmtTrace& stmt) {
     line(printText("print", textOf(stmt.message)));
 }
 
-/** Whether the `when` scrutinee, which [scrutinee] reads from its temporary, matches [pattern], as an i32. */
+/** Whether the `when` scrutinee, which [scrutinee] reads from its temporary, matches [pattern], as an i32; what was made for the test goes with it. */
 std::string WasmCodegen::whenTest(const std::string& scrutinee, const IrType& scrutineeType, const IrExpr& pattern) {
+    size_t mark = lentValues.size();
+    std::string test = matches(scrutinee, scrutineeType, pattern);
+    return freeLentValues(test, IrTypes::boolean(), mark);
+}
+
+std::string WasmCodegen::matches(const std::string& scrutinee, const IrType& scrutineeType, const IrExpr& pattern) {
     if (const IrExprSlotPattern* slot = as<IrExprSlotPattern>(pattern)) {
         usesIsCheck = true;
         return cat({"(call $__isCheck ", scrutinee, " (i32.const ", str(internString(slot->variantName)), "))"});
@@ -564,7 +632,13 @@ std::string WasmCodegen::whenTest(const std::string& scrutinee, const IrType& sc
     if ((irIs<IrTypeString>(scrutineeType) || isNullableText(scrutineeType)) && !isNullLiteral(pattern)) {
         // Strings compare by content; only `null` itself is an address.
         bool nullable = isNullableText(scrutineeType) || isNullableText(patternType);
-        return textEq(scrutinee, emitAs(pattern, scrutineeType), nullable);
+        std::string text = emitAs(pattern, scrutineeType);
+        if (TextCleanup::looseText(pattern)) {
+            std::string built = newTemp("i32");
+            text = "(local.tee " + built + " " + text + ")";
+            lentValues.push_back(freeText("(local.get " + built + ")"));
+        }
+        return textEq(scrutinee, text, nullable);
     }
     return cat({"(", numPrefix(scrutineeType), ".eq ", scrutinee, " ", emitAs(pattern, scrutineeType), ")"});
 }

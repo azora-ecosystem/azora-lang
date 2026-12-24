@@ -8,14 +8,6 @@
 
 namespace azora {
 
-/** What [expr] reads, freeing the value it was read from when that was made only for this. */
-std::string LlvmCodegen::emitMemberRead(const IrExprMember& expr) {
-    size_t mark = pendingTemporaries.size();
-    std::string value = emitMemberValue(expr);
-    releaseTemporaries(mark);
-    return value;
-}
-
 std::string LlvmCodegen::emitMemberValue(const IrExprMember& expr) {
     IrType targetType = typeOf(expr.target);
     // `Hash`'s member on a value that carries no user-written one.
@@ -66,7 +58,10 @@ std::string LlvmCodegen::emitMemberValue(const IrExprMember& expr) {
         std::string tmp = nextTmp();
         emit("  " + tmp + " = load " + fieldPtr->llvm + ", " + fieldPtr->llvm + "* " + fieldPtr->address + fieldPtr->tag);
         // A substituted generic field is stored erased; convert back.
-        if (mapType(fieldPtr->type) != fieldPtr->llvm) return coerceNumeric(tmp, IrTypes::any(), fieldPtr->type);
+        if (mapType(fieldPtr->type) != fieldPtr->llvm) return coerceNumeric(tmp, fieldPtr->slot, fieldPtr->type);
+        // So is a `T?`, which only the expression says the type of.
+        const IrTypeNullable* optional = irAs<IrTypeNullable>(fieldPtr->slot);
+        if (optional && irIs<IrTypeAny>(optional->inner) && mapType(expr.type) != fieldPtr->llvm) return coerceNumeric(tmp, fieldPtr->slot, expr.type);
         return tmp;
     }
     // Spec-typed receiver -> the property's dynamic-dispatch stub.
@@ -107,7 +102,19 @@ void LlvmCodegen::emitMemberAssign(const IrStmtMemberAssign& stmt) {
         }
         std::string raw = emitExpr(stmt.value);
         if (moves) fieldPtr = emitFieldPtr(target, stmt.name);
-        std::string value = coerceToField(raw, typeOf(stmt.value), fieldPtr->type, fieldPtr->llvm);
+        std::string value = coerceToField(raw, typeOf(stmt.value), fieldPtr->type, fieldPtr->slot);
+        // The text there loses an owner, be it the same one: the new one came with its own. A field moved out holds none.
+        std::string before;
+        bool optional = fieldPtr->llvm == "{ i8*, i1 }";
+        if (fieldPtr->owns && (fieldPtr->llvm == "i8*" || optional) && (fieldPtr->text || TextCleanup::holdsText(stmt.value))) {
+            before = nextTmp();
+            emit("  " + before + " = load " + fieldPtr->llvm + ", " + fieldPtr->llvm + "* " + fieldPtr->address + fieldPtr->tag);
+            if (optional) {
+                std::string held = nextTmp();
+                emit("  " + held + " = extractvalue { i8*, i1 } " + before + ", 0");
+                before = held;
+            }
+        }
         const IrExprCall* call = as<IrExprCall>(stmt.value);
         if (irIs<IrTypePointer>(fieldPtr->type) && call && (call->name == "__take" || call->name == "__alloc" || call->name == "__allocBuffer") &&
             fieldPtr->llvm == "i8*") {
@@ -116,6 +123,7 @@ void LlvmCodegen::emitMemberAssign(const IrStmtMemberAssign& stmt) {
             inheritPointerDrop(value, previous);
         }
         emit("  store " + fieldPtr->llvm + " " + value + ", " + fieldPtr->llvm + "* " + fieldPtr->address + fieldPtr->tag);
+        freeBuilt(before);
         return;
     }
     fail("LLVM cannot assign member '." + stmt.name + "' of " + shown(typeOf(stmt.target)) + " yet");
@@ -446,7 +454,7 @@ std::string LlvmCodegen::emitArrayLiteral(const IrExprArrayLiteral& expr, bool s
     return raw;
 }
 
-/** Append each segment before evaluating the next, preserving spread snapshots. */
+/** Append each segment before evaluating the next, preserving spread snapshots. A text of a spread array gets an owner more. */
 std::string LlvmCodegen::emitSpreadArrayLiteral(const IrExprArrayLiteral& expr) {
     IrType element = irCast<IrTypeArray>(expr.type).element;
     std::string et = mapType(element);
@@ -460,6 +468,7 @@ std::string LlvmCodegen::emitSpreadArrayLiteral(const IrExprArrayLiteral& expr) 
         const IrExprSpread* spread = as<IrExprSpread>(part);
         IrType sourceType;
         if (spread) sourceType = irCast<IrTypeArray>(typeOf(spread->array)).element;
+        bool text = spread && TextCleanup::isText(sourceType);
         std::string value = emitExpr(spread ? spread->array : part);
         std::string count = spread ? emitArrayLengthI64(value) : "1";
         std::string oldLength = emitArrayLengthI64(raw);
@@ -502,7 +511,7 @@ std::string LlvmCodegen::emitSpreadArrayLiteral(const IrExprArrayLiteral& expr) 
                         emit("  " + held + " = load " + st + ", " + st + "* " + slotAddress(value, index, st) + ", align 1");
                         return held;
                     });
-                    std::string converted = coerceNumeric(loaded, sourceType, element);
+                    std::string converted = coerceNumeric(text ? keptText(loaded) : loaded, sourceType, element);
                     std::string offset = nextTmp();
                     emit("  " + offset + " = add i64 " + oldLength + ", " + index);
                     std::string slot = nextTmp();
@@ -530,7 +539,7 @@ std::string LlvmCodegen::emitSpreadArrayLiteral(const IrExprArrayLiteral& expr) 
             emit("  " + sourceSlot + " = getelementptr " + st + ", " + st + "* " + source + ", i64 " + index);
             std::string loaded = nextTmp();
             emit("  " + loaded + " = load " + st + ", " + st + "* " + sourceSlot + ", align 1");
-            std::string converted = coerceNumeric(loaded, sourceType, element);
+            std::string converted = coerceNumeric(text ? keptText(loaded) : loaded, sourceType, element);
             std::string offset = nextTmp();
             emit("  " + offset + " = add i64 " + oldLength + ", " + index);
             std::string slot = nextTmp();
@@ -544,6 +553,7 @@ std::string LlvmCodegen::emitSpreadArrayLiteral(const IrExprArrayLiteral& expr) 
         emit("  call void @__azora_free(i8* " + raw + ")");
         raw = grown;
     }
+    if (TextCleanup::isText(element)) registerArrayDrop(raw, element);
     return raw;
 }
 
@@ -724,8 +734,21 @@ void LlvmCodegen::emitArrayElementDrop(const std::string& array, const std::stri
     emit("  " + header + " = getelementptr i8, i8* " + array + ", i64 -16");
     emit("  " + descriptor + " = bitcast i8* " + header + " to void (i8*, i64)**");
     emit("  " + callback + " = load void (i8*, i64)*, void (i8*, i64)** " + descriptor);
-    if (!replacement) {
+    // A text put in its own place came with an owner of its own, so the one there goes all the same.
+    bool text = TextCleanup::isText(type);
+    if (!replacement || text) {
         emit("  " + owned + " = icmp ne void (i8*, i64)* " + callback + ", null");
+    } else if (erasedElement(type)) {
+        emit("  " + owned + " = icmp ne void (i8*, i64)* " + callback + ", null");
+        std::string replaced = nextLabel("array.owner.replace");
+        std::string done = nextLabel("array.owner.replaced");
+        emitTerminator("  br i1 " + owned + ", label %" + replaced + ", label %" + done);
+        startBlock(replaced);
+        usesTextReplace = true;
+        emit("  call void @__azora_free_replaced(i8* " + value + ", i8* " + *replacement + ")");
+        emitTerminator("  br label %" + done);
+        startBlock(done);
+        return;
     } else {
         std::string hasDrop = nextTmp();
         std::string changed = nextTmp();

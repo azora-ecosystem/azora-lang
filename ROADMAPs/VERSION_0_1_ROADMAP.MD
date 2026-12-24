@@ -289,10 +289,11 @@ Each lets a program be silently wrong. This list must be empty to ship.
 - ⬜ **A tuple generic code builds does not own its parts** (found 2026-12-23):
   `(a, b)` of a `T` and a `U`, or `(p.1, p.0)`, leaks what they hold natively.
   Its static type does not say what to destroy; the descriptors do.
-- ⬜ **A generic function's own `T` is never destroyed, nor copied** (found
-  2026-12-23): `HashMap.put` of a key already there leaks the new key, and
-  `xs.add(x)` twice for a `T: Copy` that holds memory shares it and crashes
-  natively.
+- 🟨 **A generic function's own `T` is never destroyed, nor copied** (found
+  2026-12-23). *(2026-12-24)* `HashMap.put` of a key already there destroys
+  the new key, and `xs.add(x)` twice for a `T: Copy` that holds memory gives
+  each its own, where it shared one and crashed natively. What is left: a `T`
+  generic code copies only to look at it leaks natively.
 - ⬜ **A closure given to generic code with a real, narrow or optional
   parameter is called wrongly** (found 2026-12-23): wrong values natively, a
   trap on WebAssembly.
@@ -938,8 +939,10 @@ Each lets a program be silently wrong. This list must be empty to ship.
   5), since the parameter is lent; natively the value it replaces leaks.
   Whether such a write should be refused, or made on a copy, is open (found
   2026-12-08).
-- ⬜ **A `T?` field is not a drop field yet**: generic code that overwrites
-  one leaks the old value (found 2026-12-07).
+- ✅ *(2026-12-24)* **A `T?` field was not a drop field**: generic code that
+  overwrites one leaked the old value (found 2026-12-07), and `self.it = null`
+  in it was not valid LLVM. The value is destroyed when it is replaced and
+  with its pack. `tests/runs/optional-fields-generic` (leak checker).
 - ✅ *(2026-12-08)* **A free generic function that keeps an argument on one
   path only destroys it on the other**, through its own hidden descriptor
   (`func<T> putIf(b: Box<T>!, x: T, yes: Bool)`; counted in the 3,000
@@ -968,14 +971,47 @@ Each lets a program be silently wrong. This list must be empty to ship.
   characters it prints. `tests/runs/templates` (leak checker),
   `templates-heap` (WebAssembly's heap stays put) and `templates-kept` (text
   something still holds is not freed).
-- ⬜ **Text something holds has no owner and leaks**, since a `String` is
-  `Copy` and shares its pointer (M3: native `String`s freed). What is left
-  after 2026-12-24: text kept in a field, an array, a list, a tuple or as a
-  `T`, captured by a closure or given to one; answered by a function that may
-  hand back what it was given (`envOr(name, fallback)`); written through a
-  `String!` parameter; read in a `defer`; given to a `bridge .C` function,
-  which may keep it. A `throw` or a failing call leaves a block without
-  freeing its text.
+- ✅ *(2026-12-24)* **Text something holds had no owner and leaked**, natively
+  and on WebAssembly: kept in a field, an array, a list, a map, a tuple or as a
+  `T`, captured by a closure or given to one, handed back by a function that
+  may answer what it was given (`envOr(name, fallback)`), written through a
+  `String!` parameter, read in a `defer`, made by a task or given to a
+  `bridge .C` function. A `String` is still `Copy` and shares its pointer; the
+  block now counts its owners in its header. Whatever keeps one is an owner
+  more (`__azora_text_keep`, `$__text_keep`), whatever lets go one less, and
+  the last frees it. A call counts nothing: an argument is the caller's until
+  the call returns, a result the caller's to free (`src/ir/text_cleanup.cpp`,
+  run by both code generators). A constant is told apart by its address - odd
+  natively, below the heap on WebAssembly - and never counted. What it costs:
+  storing a text that is already kept takes 5-7 ns more; building text, lists
+  and maps take what they took. Of the Engine's 22 tests, 17 lost memory and 6
+  still do: packs and what they hold, and buffers the Engine frees by hand
+  (`world-partition` 240,165 blocks before, 2,722 now; `forge` 135,063 and
+  1,455). `tests/runs/texts-{owned,owned-native,
+  owned-heap,replaced,taken-out,generic,tasks,addresses,exported}`.
+- ✅ *(2026-12-24)* **An enum value compared by address relied on the linker**:
+  a value is the address of its variant's name, and a program built from
+  several modules had that name in each. They were one only where the linker
+  joins equal C strings. The name is now one symbol in the whole program
+  (`@__azora_variant.<name>`, `LlvmUnits`). `tests/runs/enums-in-parts`, run
+  in the new way `parts` of `tools/run-programs.sh`, which links a program
+  from modules compiled on their own.
+- ✅ *(2026-12-24)* **Removing from a set left its last element twice in the
+  storage**, destroyed twice once it owned memory.
+  `tests/runs/set-removals`.
+- ⬜ **A `defer` in a loop reads the last turn's locals** natively and on
+  WebAssembly (found 2026-12-24): `for i in 0..<3 { fin name = "turn ${i}";
+  defer { println(name) } }` prints `turn 2` three times, where `azora run`
+  prints each turn's own. For the same reason a call that fails inside a
+  loop's `try` leaves that turn's locals behind.
+- ⬜ **A pack made in either branch of an `if` and lent to a call leaks**
+  natively (found 2026-12-24): `sum(if c then a.clone() else b.clone())`. One
+  made in only one of them does not.
+- ⬜ **A `String` an exported function answers has no owner** (found
+  2026-12-24): the C host cannot free it (BRIDGE DIP §6).
+- ⬜ **A call given `p!` keeps `p` borrowed though it answers a number** (found
+  2026-12-24): after `fin a = inc(p!)`, reading `p.x` is refused as "a mutable
+  borrow of it is active".
 - ✅ *(2026-12-16)* **A pack given to a parameter of spec type leaked the view
   it was seen through**, natively and on WebAssembly: `a == b` on two
   `ArrayList`s left 48 bytes (8 on WebAssembly) each time, since `oper
@@ -1131,10 +1167,12 @@ Each lets a program be silently wrong. This list must be empty to ship.
   `let u: Shape? = a` with `a: Square&` is refused as a type mismatch, though
   `let u: Shape = a` and `let u: Shape? = if c { a } else { b }` are accepted
   (found 2026-12-18).
-- ⬜ **WebAssembly never destroys a buffer's elements**, so lists and maps
-  of owned values grow the heap for any element type (`HashMap<Int, Pt>`
-  too). Neither does it free other call temporaries (packs and arrays lent to
-  a call; LLVM frees them; §6.4).
+- ✅ *(2026-12-24)* **WebAssembly never destroyed a buffer's elements**, so
+  lists and maps of owned values grew the heap for any element type
+  (`HashMap<Int, Pt>` too), nor packs and arrays lent to a call. A block's
+  header says what it holds, and freeing it destroys that: 3,000 rounds of a
+  list and a map of 50 packs, and 100,000 calls given an array and a pack,
+  leave the heap as it was (59 and 46 pages more before).
 - ⬜ **`Quad` does not link natively**: the soft-float helpers
   (`___netf2`, `___trunctfdf2`) are not provided, and no third-party runtime
   may supply them (found 2026-12-07).

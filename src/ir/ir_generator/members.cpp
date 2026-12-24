@@ -95,7 +95,7 @@ IrExpr IrGenerator::lowerExprInner(const Expr& expr) {
         case ExprKind::ArrayLiteral: return lowerArrayLiteral(cast<ExprArrayLiteral>(expr));
         case ExprKind::SetLiteral: {
             std::vector<IrExpr> elems;
-            for (const Expr& e : cast<ExprSetLiteral>(expr).elements) elems.push_back(lowerExpr(e));
+            for (const Expr& e : cast<ExprSetLiteral>(expr).elements) elems.push_back(lowerKept(e));
             IrType elemType = elems.empty() ? IrTypes::any() : typeOf(elems.front());
             return make(arena, IrExprSetLit{std::move(elems), make(arena, IrTypeSet{elemType})});
         }
@@ -152,7 +152,7 @@ IrExpr IrGenerator::lowerExprInner(const Expr& expr) {
                 const TypeRefNullable* optional = as<TypeRefNullable>(part);
                 // A tuple in this one is declared as the part it is.
                 bool tuple = (bool)tuplePartRef(optional ? optional->inner : part, 0);
-                auto written = [&] { return lowerExpr(e.elements[i]); };
+                auto written = [&] { return lowerKept(e.elements[i]); };
                 IrExpr lowered = tuple ? expecting(part, written) : written();
                 // What a call lends is seen through the tuple where that part is declared a borrow
                 // (`(Int, Box&)`), and changed through one nothing declares; any other part is the tuple's own.
@@ -167,7 +167,7 @@ IrExpr IrGenerator::lowerExprInner(const Expr& expr) {
         }
         case ExprKind::VariantLit: {
             std::vector<IrExpr> elems;
-            for (const Expr& e : cast<ExprVariantLit>(expr).elements) elems.push_back(lowerExpr(e));
+            for (const Expr& e : cast<ExprVariantLit>(expr).elements) elems.push_back(lowerKept(e));
             IrTypeVariant type;
             for (const IrExpr& el : elems) type.elements.push_back(typeOf(el));
             return make(arena, IrExprVariantLit{std::move(elems), make(arena, std::move(type))});
@@ -237,7 +237,7 @@ IrExpr IrGenerator::lowerArrayLiteral(const ExprArrayLiteral& expr) {
     TypeRef held = elementRefOf(built);
     std::vector<IrExpr> elems;
     for (const Expr& value : expr.elements) {
-        IrExpr lowered = expecting(held, [&] { return lowerExpr(value); });
+        IrExpr lowered = expecting(held, [&] { return lowerKept(value); });
         elems.push_back(target ? coerceToFloat(lowered, target->element) : lowered);
     }
     IrType elemType = target ? target->element : elems.empty() ? IrTypes::any() : typeOf(elems.front());
@@ -257,8 +257,8 @@ IrExpr IrGenerator::lowerMapLit(const ExprMapLit& expr) {
     const IrTypeMap* target = expr.contextualType ? irAs<IrTypeMap>(resolveType(expr.contextualType)) : nullptr;
     std::vector<std::pair<IrExpr, IrExpr>> entries;
     for (const auto& [key, value] : expr.entries) {
-        IrExpr k = lowerExpr(key);
-        IrExpr v = lowerExpr(value);
+        IrExpr k = lowerKept(key);
+        IrExpr v = lowerKept(value);
         entries.emplace_back(target ? coerceToFloat(k, target->key) : k, target ? coerceToFloat(v, target->value) : v);
     }
     IrType keyType = target ? target->key : entries.empty() ? IrTypes::any() : typeOf(entries.front().first);
@@ -279,6 +279,71 @@ bool IrGenerator::movedOut(const IrType& type) {
     }
 }
 
+/**
+ * [args], given to a call, with each place holding a value of a `Copy` type
+ * parameter marked (OwnershipOp::COPY): whoever is given one and keeps it gets
+ * a copy, which only the ownership pass can tell. None when there is no such.
+ */
+std::optional<std::vector<Expr>> IrGenerator::copiedArguments(const std::vector<Expr>& args) {
+    std::vector<Expr> marked;
+    bool any = false;
+    for (const Expr& arg : args) {
+        marked.push_back(copiedArgument(arg));
+        any = any || !same(marked.back(), arg);
+    }
+    if (!any) return std::nullopt;
+    return marked;
+}
+
+/** One of those: of a choice, each side that is such a place. */
+Expr IrGenerator::copiedArgument(const Expr& arg) {
+    switch (arg.kind()) {
+        case ExprKind::NamedArg:
+        case ExprKind::Grouping: {
+            const Expr& held = is<ExprNamedArg>(arg) ? cast<ExprNamedArg>(arg).value : cast<ExprGrouping>(arg).expr;
+            Expr marked = copiedArgument(held);
+            if (same(marked, held)) return arg;
+            if (const ExprGrouping* grouping = as<ExprGrouping>(arg)) {
+                ExprGrouping c = *grouping;
+                c.expr = marked;
+                return make(arena, std::move(c));
+            }
+            ExprNamedArg c = cast<ExprNamedArg>(arg);
+            c.value = marked;
+            return make(arena, std::move(c));
+        }
+        case ExprKind::IfExpr: {
+            ExprIfExpr c = cast<ExprIfExpr>(arg);
+            Expr thenExpr = copiedArgument(c.thenExpr);
+            Expr elseExpr = copiedArgument(c.elseExpr);
+            if (same(thenExpr, c.thenExpr) && same(elseExpr, c.elseExpr)) return arg;
+            c.thenExpr = thenExpr;
+            c.elseExpr = elseExpr;
+            return make(arena, std::move(c));
+        }
+        case ExprKind::Identifier:
+        case ExprKind::Member:
+        case ExprKind::Index:
+        case ExprKind::Deref:
+        case ExprKind::TupleAccess:
+            break;
+        case ExprKind::Call:
+        case ExprKind::MethodCall:
+            if (!lendsResult(arg)) return arg;
+            break;
+        default:
+            return arg;
+    }
+    const TypeRefNamed* param = as<TypeRefNamed>(stripRef(declaredRefOf(arg)));
+    const OrderedSet<std::string>* bounds = param && param->args.empty() && witnessSources.contains(param->name) ? witnessBounds.get(param->name) : nullptr;
+    if (!bounds || !bounds->contains(Witnesses::CLONE)) return arg;
+    int32_t line = lineOf(arg);
+    return make(arena, ExprIsolated{arg, line, 0, 0, OwnershipOp::COPY});
+}
+
+/** [expr], a part of a literal or a value stored: what it holds, it keeps. */
+IrExpr IrGenerator::lowerKept(const Expr& expr) { return lowerExpr(copiedArgument(expr)); }
+
 IrExpr IrGenerator::lowerIsolated(const ExprIsolated& expr) {
     // `take opt.require()` - the primitive that moves a value out of an optional, emptying it.
     const ExprMethodCall* unwrapped = as<ExprMethodCall>(expr.value);
@@ -298,8 +363,14 @@ IrExpr IrGenerator::lowerIsolated(const ExprIsolated& expr) {
             }
         }
     }
-    // Every ownership operation moves or borrows; none duplicates.
     IrExpr value = lowerExpr(expr.value);
+    if (expr.op == OwnershipOp::COPY) {
+        std::optional<std::string> param = witnessParamOf(expr.value);
+        if (!param || !irIs<IrTypeAny>(typeOf(value))) return value;
+        witnessDispatchers.add("__witness_clone");
+        return call(OwnershipCleanup::WITNESS_COPY, {*witnessSources.get(*param), value}, typeOf(value));
+    }
+    // Any other ownership operation moves or borrows; none duplicates.
     IrType t = typeOf(value);
     if (expr.op == OwnershipOp::TAKE && (movedOut(t) || irIs<IrTypeAny>(t))) {
         return call("__take", {value}, t);
@@ -492,6 +563,11 @@ IrExpr IrGenerator::lowerMethodCall(const ExprMethodCall& expr) {
         if (!source) failWith(FailureKind::NoSuchElement, "Key " + param + " is missing in the map.");
         return *source;
     };
+    if (std::optional<std::vector<Expr>> marked = copiedArguments(expr.args)) {
+        ExprMethodCall copying = expr;
+        copying.args = std::move(*marked);
+        return lowerMethodCall(copying);
+    }
     // `Step`'s moves, for a value of a type parameter bounded by it.
     std::optional<std::pair<std::string, IrType>> stepMove;
     if (expr.name == "offset") stepMove = {{"__witness_step_offset", make(arena, IrTypeNullable{IrTypes::any()})}};

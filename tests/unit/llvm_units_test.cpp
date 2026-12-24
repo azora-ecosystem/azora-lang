@@ -111,6 +111,22 @@ TEST(numberedNamesAreRenumberedByThePartAndQuotedTextIsLeftAlone) {
     EXPECT_IN("define void @one() { ret void }", part);
 }
 
+TEST(aVariantsNameIsTheSameSymbolInEveryPart) {
+    std::string named = module + R"(
+    define i8* @third() { ret i8* @__azora_variant.Slot2 }
+    define i8* @fourth() { ret i8* @__azora_variant.Slot2 }
+    @__azora_variant.Slot2 = linkonce_odr hidden constant [6 x i8] c"Slot2\00"
+)";
+    named = replaceAll(named, "\n    ", "\n");
+    std::vector<LlvmUnits::Part> parts = LlvmUnits::split(named, 8);
+    EXPECT(LlvmUnits::partOf("third", 8) != LlvmUnits::partOf("fourth", 8));
+    for (const char* name : {"third", "fourth"}) {
+        const std::string& part = parts[(size_t)LlvmUnits::partOf(name, 8)].text;
+        EXPECT_IN("ret i8* @__azora_variant.Slot2 }", part);
+        EXPECT_IN("@__azora_variant.Slot2 = linkonce_odr hidden constant [6 x i8] c\"Slot2\\00\"", part);
+    }
+}
+
 TEST(aPartsTextDependsOnlyOnTheFunctionsItHolds) {
     // A string added before everything renumbers the module's constants.
     std::string edited = replaceAll(replaceAll(module, "@.str.9", "@.str.10"), "@.str.4", "@.str.5");

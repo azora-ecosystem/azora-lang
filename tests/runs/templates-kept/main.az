@@ -3,8 +3,8 @@ import std.container.list
 
 // Text a template built and something else still holds when its local goes: a
 // result, another name, a field, a list, a closure or a function that
-// keeps or hands back its argument. None of it may be freed with the local.
-// (Such text has no owner yet, so this program is not one for the leak checker.)
+// keeps or hands back its argument. None of it may be freed with the local, and
+// all of it is once nothing holds it.
 
 pack Named { var name: String }
 

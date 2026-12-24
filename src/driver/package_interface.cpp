@@ -274,8 +274,7 @@ std::string PackageInterface::render() const {
     }
     for (const auto& [name, reads] : sortedByKey(elementReads)) record({"reads", name, joinInts(reads)});
     for (const auto& [name, looks] : sortedByKey(lookedAt)) record({"looks", name, joinInts(looks)});
-    for (const auto& [name, reads] : sortedByKey(texts.reads)) record({"text", name, joinInts(reads)});
-    for (const std::string& name : sortedNames(texts.gives)) record({"gives", name, texts.makes.contains(name) ? "built" : "constant"});
+    for (const std::string& name : sortedNames(texts.quiet)) record({"quiet", name});
     for (const auto& [type, id] : sortedByKey(typeIds)) record({"typeid", type, str(id)});
     for (const SpecImpl& impl : specImpls) {
         std::vector<std::string> fields = {"spec", impl.spec, impl.type};
@@ -338,11 +337,8 @@ std::optional<PackageInterface> PackageInterface::parse(Arena& arena, const std:
             out.elementReads.set(at(1), ints(at(2)));
         } else if (kind == "looks") {
             out.lookedAt.set(at(1), ints(at(2)));
-        } else if (kind == "text") {
-            out.texts.reads.set(at(1), ints(at(2)));
-        } else if (kind == "gives") {
-            out.texts.gives.add(at(1));
-            if (at(2) == "built") out.texts.makes.add(at(1));
+        } else if (kind == "quiet") {
+            out.texts.quiet.add(at(1));
         } else if (kind == "typeid") {
             out.typeIds.set(at(1), parseIntStrict(at(2), 10));
         } else if (kind == "spec") {
@@ -561,18 +557,9 @@ struct Build {
             }
         }
         const TextCleanup::Facts texts = context.texts();
-        for (const auto& [name, reads] : iface.texts.reads) {
-            if (!iface.imports.contains(name)) continue;
-            const OrderedSet<int32_t>* here = texts.reads.get(name);
-            for (int32_t index : reads) {
-                if (!here || !here->contains(index)) return refused("@" + name + " may keep a text the interface's code frees");
-            }
-        }
-        for (const std::string& name : iface.texts.gives) {
-            if (!iface.imports.contains(name)) continue;
-            if (!texts.gives.contains(name) || texts.makes.contains(name) != iface.texts.makes.contains(name)) {
-                return refused("@" + name + " may answer with a text the interface's code takes for its own");
-            }
+        for (const std::string& name : iface.texts.quiet) {
+            if (!iface.imports.contains(name) || texts.quiet.contains(name)) continue;
+            return refused("@" + name + " may let go of a text the interface's code goes on reading");
         }
 
         // The module against the interface's parts: signatures, what they use, types.
@@ -737,15 +724,8 @@ struct Build {
         }
         const TextCleanup::Facts found = context.texts();
         TextCleanup::Facts texts;
-        auto described = [&](const std::string& name) { return precompiled.contains(name) || imports.contains(name); };
-        for (const auto& [name, reads] : found.reads) {
-            if (!reads.empty() && described(name)) texts.reads.set(name, reads);
-        }
-        for (const std::string& name : found.gives) {
-            if (described(name)) texts.gives.add(name);
-        }
-        for (const std::string& name : found.makes) {
-            if (described(name)) texts.makes.add(name);
+        for (const std::string& name : found.quiet) {
+            if (precompiled.contains(name) || imports.contains(name)) texts.quiet.add(name);
         }
         std::vector<PackageInterface::SpecImpl> specImpls;
         for (const IrSpecTable& table : result.optimizedIr->specTables) {

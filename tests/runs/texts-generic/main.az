@@ -1,0 +1,91 @@
+import std.io::println
+import std.container.list::*
+import std.container.set::{TreeSet}
+import std.container.map::{TreeMap, HashMap}
+import std.traits::*
+
+// Text generic code holds as a `T`: in a field or an optional one, handed out
+// by a property, given to a variadic function, and in containers of containers.
+
+func text(i: Int): String = "text ${i}"
+pack Cell<T> { var value: T, var spare: T? }
+impl Cell<T> {
+    prop &.shown: T& = self.value.&
+    func &.look(): T&|self| { return self.value.& }
+}
+spec Titled { prop &.title: String  func &.call(f: (String) -> String): String }
+pack Book { var name: String }
+impl Titled for Book {
+    prop &.title: String = self.name
+    func &.call(f: (String) -> String): String = f(self.name)
+}
+func<T: Copy> stored(x: T&): ArrayList<T> {
+    var l = ArrayList<T>()
+    l.add(x)
+    l.add(x)
+    return l
+}
+func joined(...parts: String): String {
+    var s = ""
+    for p: String in parts { s = s + p }
+    return s
+}
+func cells(i: Int): Int {
+    var c = Cell<String>(text(i), text(i + 1))
+    fin kept = stored(c.shown)
+    c.value = text(9)
+    fin looked = c.look()
+    fin n = looked.length
+    c.spare = c.value
+    c.value = c.value
+    c.spare = null
+    return kept[0].length + kept[1].length + n + c.value.length
+}
+func spreads(i: Int): Int {
+    fin parts: Array<String> = [text(i), "-", text(i + 1)]
+    fin all = joined(...parts)
+    fin more = joined("a", text(3), all)
+    fin copied = parts.clone()
+    return all.length + more.length + copied[1].length + copied[0].length + parts[2].length
+}
+func titles(i: Int): Int {
+    fin b: Titled = Book(text(i))
+    fin t = b.title
+    fin u = b.call({ s -> s })
+    fin v = b.call({ s -> s + "!" })
+    return t.length + u.length + v.length + b.title.length
+}
+func trees(i: Int): Int {
+    var m = TreeMap<String, String>()
+    for k: Int in 0..<5 { m.put(text((k * 3 + i) % 5), text(k)) }
+    m.remove(text(2))
+    m.put(text(1), "one")
+    var s = TreeSet<String>()
+    for k: Int in 0..<5 { s.add(text(k % 3)) }
+    s.remove(text(1))
+    var n = s.size
+    for k: String in m.keys() { n += k.length }
+    for v: String in m.values() { n += v.length }
+    return n
+}
+func nested(i: Int): Int {
+    var m = HashMap<String, ArrayList<String>>()
+    var l = ArrayList<String>()
+    l.add(text(i))
+    m.put(text(i), take l)
+    fin got = m.get(text(i))
+    fin first = if got != null then got[0] else "none"
+    m.remove(text(i))
+    var grid = ArrayList<ArrayList<String>>()
+    grid.add([text(i), "b"])
+    grid.add([])
+    grid[1].add(grid[0][0])
+    return first.length + m.size + grid[1][0].length
+}
+func main() {
+    var all = 0
+    for i: Int in 0..<4 {
+        all += cells(i) + spreads(i) + titles(i) + trees(i) + nested(i)
+        println(all)
+    }
+}

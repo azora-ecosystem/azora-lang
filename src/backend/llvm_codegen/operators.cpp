@@ -409,7 +409,7 @@ void LlvmCodegen::emitArithmeticFailure(const std::string& invalid, const std::s
     std::string valid = nextLabel("arithmetic_valid");
     emitTerminator("  br i1 " + invalid + ", label %" + failure + ", label %" + valid);
     startBlock(failure);
-    std::string text = gepString(addStringConstant(message));
+    std::string text = addTextConstant(message);
     std::string ignored = nextTmp();
     emit("  " + ignored + " = call i32 @puts(i8* " + text + ")");
     emit("  call void @__azora_abort()");
@@ -528,7 +528,7 @@ LlvmCodegen::TextPiece LlvmCodegen::templateText(const IrExprStringTemplate& exp
     usesStrConcat = true;
     std::optional<TextPiece> acc;
     for (const IrTemplatePart& part : expr.parts) {
-        TextPiece piece = part.isLiteral ? TextPiece{gepString(addStringConstant(part.text)), ""} : textOf(part.expr);
+        TextPiece piece = part.isLiteral ? TextPiece{addTextConstant(part.text), ""} : textOf(part.expr);
         if (!acc) {
             acc = piece;
             continue;
@@ -539,15 +539,7 @@ LlvmCodegen::TextPiece LlvmCodegen::templateText(const IrExprStringTemplate& exp
         freeBuilt(piece);
         acc = TextPiece{joined, joined};
     }
-    if (!acc) return TextPiece{gepString(addStringConstant("")), ""};
-    // `"${text}"` builds a string; it does not hand back `text`.
-    const IrTemplatePart* single = expr.parts.size() == 1 && !expr.parts[0].isLiteral ? &expr.parts[0] : nullptr;
-    if (acc->built.empty() && single && irIs<IrTypeString>(typeOf(single->expr))) {
-        usesStrCopy = true;
-        std::string copy = nextTmp();
-        emit("  " + copy + " = call i8* @__azora_str_copy(i8* " + acc->text + ")");
-        return TextPiece{copy, copy};
-    }
+    if (!acc) return TextPiece{addTextConstant(""), ""};
     return *acc;
 }
 

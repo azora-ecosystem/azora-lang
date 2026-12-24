@@ -2,7 +2,7 @@ import std.io
 
 // Functions from outside named like the compiler's own: each call reaches the
 // one declared here, with its signature, and std's still reach the compiler's.
-// The ones that keep their text keep it: it is never freed under them.
+// A text is theirs until they return: `contains` copies the one it keeps.
 bridge (.C, .WebAssembly) {
     func ord(s: String): Int
     func chr(n: Int): Int

@@ -1,0 +1,42 @@
+// A program made of modules compiled on their own compares enum values that
+// different functions made: each function here may be in another module.
+import std.io
+import std.container.list
+
+enum Shape: Int { Grass(0) Fir(1) }
+enum Slot { Slot1 Slot2 Slot10 }
+
+pack Plant {
+    var shape: Shape = .Grass
+    var slot: Slot = .Slot1
+}
+
+func made(n: Int): Shape = if n == 0 then .Grass else .Fir
+
+func placed(n: Int): Slot {
+    if n == 0 { return .Slot1 }
+    return if n == 1 then .Slot2 else .Slot10
+}
+
+func isGrass(shape: Shape): Bool = shape == .Grass
+
+func named(slot: Slot): String {
+    return when slot {
+        .Slot1 -> "first"
+        .Slot2 -> "second"
+        else -> "tenth"
+    }
+}
+
+func tall(): Plant = .(shape: .Fir, slot: .Slot10)
+
+func main() {
+    println("${isGrass(made(0))} ${isGrass(made(1))} ${made(1) == .Fir} ${made(0) == made(1)}")
+    println("${named(placed(0))} ${named(placed(1))} ${named(placed(2))}")
+    fin plant = tall()
+    println("${plant.shape == .Fir} ${plant.slot == placed(2)} ${named(plant.slot)}")
+    // A variant's name is text like any other, kept by whoever is given it.
+    var names: ArrayList<String> = .()
+    for i: Int in 0..<3 { names.add("${placed(i)}") }
+    for name: String in names { println(name) }
+}

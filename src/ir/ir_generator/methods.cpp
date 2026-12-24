@@ -511,6 +511,8 @@ bool IrGenerator::borrowedRef(const TypeRef& ref) { return IrTypes::borrowed(ref
 IrExpr IrGenerator::withImplicitCopy(const Expr& source, const IrExpr& lowered) {
     // A conditional binds whichever branch it took, so each branch is bound as it would be on its own.
     if (const ExprGrouping* g = as<ExprGrouping>(source)) return withImplicitCopy(g->expr, lowered);
+    // Marked to be copied already.
+    if (const IrExprCall* marked = as<IrExprCall>(lowered); marked && marked->name == OwnershipCleanup::WITNESS_COPY) return lowered;
     const ExprIfExpr* sourceIf = as<ExprIfExpr>(source);
     const IrExprIfExpr* loweredIf = as<IrExprIfExpr>(lowered);
     if (sourceIf && loweredIf) {
@@ -672,7 +674,9 @@ IrStmt IrGenerator::lowerIndexedWalk(const StmtFor& stmt, const IrExpr& iterable
         v.mutable_ = false;
         table.defineVariable(v);
     }
+    TypeRef savedRef = declareAs(stmt.name, memberRefOf(stmt.iterable, "get"));
     std::vector<IrStmt> body = rewriteContinuesForIndex(lowerBody(stmt.body), position, stmt.label);
+    declareAs(stmt.name, savedRef);
     popNameScope();
     table.popScope();
     IrExpr at = var(position, IrTypes::intType());

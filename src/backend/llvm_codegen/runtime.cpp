@@ -28,8 +28,8 @@ std::string LlvmCodegen::buildRuntimeHelpers() {
         usesAbort = true;
     }
 
-    if (usesTextCopy) usesStrCopy = true;
-    if (usesTextFree) usesAllocatorRuntime = true;
+    if (usesTextKeep || usesTextReplace) usesAllocatorRuntime = true;
+    if (usesMainArguments) usesAllocatorRuntime = usesStrCopy = true;
 
     // Values created by language helpers follow the active allocation scope.
     // Runtime bookkeeping is handled separately with __azora_alloc_raw.
@@ -41,11 +41,11 @@ std::string LlvmCodegen::buildRuntimeHelpers() {
     if (usesIndexFail) {
         usesPrintf = true;
         usesAbort = true;
-        StringRef fmt = addStringConstant("panic: index %lld out of bounds for size %lld\n");
+        std::string fmt = addTextConstant("panic: index %lld out of bounds for size %lld\n");
         sb += "; runtime: an index outside its array\n";
         sb += "define void @__azora_index_fail(i64 %index, i64 %size) noreturn {\n";
         sb += "entry:\n";
-        sb += "  %fmt = getelementptr [" + str(fmt.byteLen) + " x i8], [" + str(fmt.byteLen) + " x i8]* " + fmt.name + ", i64 0, i64 0\n";
+        sb += "  %fmt = bitcast i8* " + fmt + " to i8*\n";
         sb += "  %r = call i32 (i8*, ...) @printf(i8* %fmt, i64 %index, i64 %size)\n";
         sb += "  call void @__azora_abort()\n";
         sb += "  unreachable\n";
@@ -174,23 +174,38 @@ release:
 end:
   ret void
 }
+; What is freed may be a text (see `__azora_text_keep`): a constant, at an odd address, stays,
+; and one with more owners only loses one.
 define void @__azora_free(i8* %ptr) {
 entry:
-  %isnull = icmp eq i8* %ptr, null
-  br i1 %isnull, label %end, label %dropcheck
+  %address = ptrtoint i8* %ptr to i64
+  %low = and i64 %address, 1
+  %constant = icmp ne i64 %low, 0
+  %none = icmp eq i8* %ptr, null
+  %nothing = or i1 %none, %constant
+  br i1 %nothing, label %end, label %dropcheck
 dropcheck:
   %base = getelementptr inbounds i8, i8* %ptr, i64 -16
   %slot = bitcast i8* %base to void (i8*, i64)**
-  %destroy = load void (i8*, i64)*, void (i8*, i64)** %slot
-  store void (i8*, i64)* null, void (i8*, i64)** %slot
+  %destroy = load atomic void (i8*, i64)*, void (i8*, i64)** %slot unordered, align 8
   %hasdrop = icmp ne void (i8*, i64)* %destroy, null
   %word.raw = getelementptr inbounds i8, i8* %base, i64 8
   %word.slot = bitcast i8* %word.raw to i64*
   %word = load i64, i64* %word.slot
   %above = lshr i64 %word, 40
   %class = and i64 %above, 255
-  br i1 %hasdrop, label %destroyvalue, label %release
+  br i1 %hasdrop, label %special, label %release
+special:
+  %bits = ptrtoint void (i8*, i64)* %destroy to i64
+  %shared = icmp slt i64 %bits, 0
+  br i1 %shared, label %oneless, label %destroyvalue
+oneless:
+  %owners = bitcast i8* %base to i64*
+  %before = atomicrmw add i64* %owners, i64 1 acq_rel
+  %last = icmp sge i64 %before, 0
+  br i1 %last, label %release, label %end
 destroyvalue:
+  store void (i8*, i64)* null, void (i8*, i64)** %slot
   %count = and i64 %word, 1099511627775
   call void %destroy(i8* %ptr, i64 %count)
   br label %release
@@ -441,40 +456,94 @@ allocate:
     }
 
     // Text built at run time starts at a multiple of 16, a constant at an odd address (addTextConstant).
-    if (usesTextFree) {
-        sb += "; runtime: frees text, unless it is a constant\n";
-        sb += "define void @__azora_free_text(i8* %s) {\n";
-        sb += "entry:\n";
-        sb += "  %address = ptrtoint i8* %s to i64\n";
-        sb += "  %low = and i64 %address, 1\n";
-        sb += "  %constant = icmp ne i64 %low, 0\n";
-        sb += "  br i1 %constant, label %end, label %built\n";
-        sb += "built:\n";
-        sb += "  call void @__azora_free(i8* %s)\n";
-        sb += "  br label %end\n";
-        sb += "end:\n";
-        sb += "  ret void\n";
-        sb += "}\n";
-        sb += "\n";
+    // How many owners a text has besides its first is kept, below zero, in the word of its header where
+    // another block has the address of its destructor.
+    if (usesTextKeep) {
+        sb += trimIndent(R"LL(
+; runtime: one owner of a text more; a constant, or none, needs no owner
+define i8* @__azora_text_keep(i8* returned %s) {
+entry:
+  %address = ptrtoint i8* %s to i64
+  %low = and i64 %address, 1
+  %constant = icmp ne i64 %low, 0
+  %none = icmp eq i64 %address, 0
+  %free = or i1 %constant, %none
+  br i1 %free, label %end, label %built
+built:
+  %base = getelementptr inbounds i8, i8* %s, i64 -16
+  %owners = bitcast i8* %base to i64*
+  %before = atomicrmw sub i64* %owners, i64 1 monotonic
+  br label %end
+end:
+  ret i8* %s
+}
+)LL") + "\n";
     }
 
-    if (usesTextCopy) {
-        sb += "; runtime: a text of one's own: a copy, or the constant or the null given\n";
-        sb += "define i8* @__azora_text_copy(i8* %s) {\n";
-        sb += "entry:\n";
-        sb += "  %address = ptrtoint i8* %s to i64\n";
-        sb += "  %low = and i64 %address, 1\n";
-        sb += "  %constant = icmp ne i64 %low, 0\n";
-        sb += "  %none = icmp eq i64 %address, 0\n";
-        sb += "  %same = or i1 %constant, %none\n";
-        sb += "  br i1 %same, label %given, label %built\n";
-        sb += "given:\n";
-        sb += "  ret i8* %s\n";
-        sb += "built:\n";
-        sb += "  %copy = call i8* @__azora_str_copy(i8* %s)\n";
-        sb += "  ret i8* %copy\n";
-        sb += "}\n";
-        sb += "\n";
+    if (usesTextReplace) {
+        sb += trimIndent(R"LL(
+; runtime: frees what a slot of a type parameter's values held, now that it holds another. One put back
+; in its own place stays - but a text given there came with an owner of its own, so it loses one.
+define void @__azora_free_replaced(i8* %old, i8* %new) {
+entry:
+  %same = icmp eq i8* %old, %new
+  br i1 %same, label %kept, label %other
+other:
+  call void @__azora_free(i8* %old)
+  ret void
+kept:
+  %address = ptrtoint i8* %old to i64
+  %low = and i64 %address, 1
+  %constant = icmp ne i64 %low, 0
+  %none = icmp eq i64 %address, 0
+  %nothing = or i1 %constant, %none
+  br i1 %nothing, label %end, label %block
+block:
+  %base = getelementptr inbounds i8, i8* %old, i64 -16
+  %owners.slot = bitcast i8* %base to i64*
+  %owners = load atomic i64, i64* %owners.slot monotonic, align 8
+  %shared = icmp slt i64 %owners, 0
+  br i1 %shared, label %other, label %end
+end:
+  ret void
+}
+)LL") + "\n";
+    }
+
+    if (usesMainArguments) {
+        sb += trimIndent(R"LL(
+; runtime: main's arguments, after the program's own name, as an Array<String>
+define i8* @__azora_main_arguments(i32 %argc, i8** %argv) {
+entry:
+  %wide = sext i32 %argc to i64
+  %named = icmp sgt i64 %wide, 0
+  %after = sub i64 %wide, 1
+  %count = select i1 %named, i64 %after, i64 0
+  %bytes = mul i64 %count, 8
+  %size = add i64 %bytes, 8
+  %args = call i8* @__azora_alloc(i64 %size)
+  %length = bitcast i8* %args to i64*
+  store i64 %count, i64* %length
+  %data.raw = getelementptr i8, i8* %args, i64 8
+  %data = bitcast i8* %data.raw to i8**
+  %first = getelementptr i8*, i8** %argv, i64 1
+  br label %test
+test:
+  %i = phi i64 [ 0, %entry ], [ %next, %body ]
+  %more = icmp ult i64 %i, %count
+  br i1 %more, label %body, label %end
+body:
+  %from = getelementptr i8*, i8** %first, i64 %i
+  %given = load i8*, i8** %from
+  %text = call i8* @__azora_str_copy(i8* %given)
+  %to = getelementptr i8*, i8** %data, i64 %i
+  store i8* %text, i8** %to, align 1
+  %next = add i64 %i, 1
+  br label %test
+end:
+  ret i8* %args
+}
+)LL") + "\n";
     }
 
     if (usesStrHash) {
@@ -746,12 +815,12 @@ ok:
 
     if (usesIntToStr) {
         usesSnprintf = true;
-        StringRef fmt = addStringConstant("%lld");
+        std::string fmt = addTextConstant("%lld");
         sb += "; runtime: integer to string\n";
         sb += "define i8* @__azora_int_to_str(i64 %v) {\n";
         sb += "entry:\n";
         sb += "  %buf = call i8* @__azora_alloc(i64 24)\n";
-        sb += "  %fmt = getelementptr [" + str(fmt.byteLen) + " x i8], [" + str(fmt.byteLen) + " x i8]* " + fmt.name + ", i64 0, i64 0\n";
+        sb += "  %fmt = bitcast i8* " + fmt + " to i8*\n";
         sb += "  %r = call i32 (i8*, i64, i8*, ...) @snprintf(i8* %buf, i64 24, i8* %fmt, i64 %v)\n";
         sb += "  ret i8* %buf\n";
         sb += "}\n";
@@ -760,12 +829,12 @@ ok:
 
     if (usesUintToStr) {
         usesSnprintf = true;
-        StringRef fmt = addStringConstant("%llu");
+        std::string fmt = addTextConstant("%llu");
         sb += "; runtime: unsigned integer to string\n";
         sb += "define i8* @__azora_uint_to_str(i64 %v) {\n";
         sb += "entry:\n";
         sb += "  %buf = call i8* @__azora_alloc(i64 24)\n";
-        sb += "  %fmt = getelementptr [" + str(fmt.byteLen) + " x i8], [" + str(fmt.byteLen) + " x i8]* " + fmt.name + ", i64 0, i64 0\n";
+        sb += "  %fmt = bitcast i8* " + fmt + " to i8*\n";
         sb += "  %r = call i32 (i8*, i64, i8*, ...) @snprintf(i8* %buf, i64 24, i8* %fmt, i64 %v)\n";
         sb += "  ret i8* %buf\n";
         sb += "}\n";

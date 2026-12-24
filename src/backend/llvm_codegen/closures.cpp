@@ -28,6 +28,7 @@ bool isNamedIn(const IrType& type, const OrderedMap<std::string, const IrTopLeve
 
 /** Emits LLVM IR for an expression and returns the register/value. */
 std::string LlvmCodegen::emitExpr(const IrExpr& expr) {
+    bool keeps = std::exchange(keepRead, false);
     switch (expr.kind()) {
     case IrExprKind::UnitLiteral: return "0";
     case IrExprKind::IntLiteral: {
@@ -41,7 +42,7 @@ std::string LlvmCodegen::emitExpr(const IrExpr& expr) {
     }
     case IrExprKind::BoolLiteral: return cast<IrExprBoolLiteral>(expr).value ? "1" : "0";
     case IrExprKind::StringLiteral: return addTextConstant(cast<IrExprStringLiteral>(expr).value);
-    case IrExprKind::EnumLiteral: return gepString(addStringConstant(cast<IrExprEnumLiteral>(expr).variant));
+    case IrExprKind::EnumLiteral: return addVariantName(cast<IrExprEnumLiteral>(expr).variant);
     case IrExprKind::EnumToString: return emitExpr(cast<IrExprEnumToString>(expr).value);
     case IrExprKind::Var: {
         const IrExprVar& e = cast<IrExprVar>(expr);
@@ -69,10 +70,17 @@ std::string LlvmCodegen::emitExpr(const IrExpr& expr) {
     case IrExprKind::Index: {
         size_t mark = pendingTemporaries.size();
         std::string element = emitIndexRead(cast<IrExprIndex>(expr));
+        if (keeps) element = keptText(element);
         releaseTemporaries(mark);
         return element;
     }
-    case IrExprKind::Member: return emitMemberRead(cast<IrExprMember>(expr));
+    case IrExprKind::Member: {
+        size_t mark = pendingTemporaries.size();
+        std::string value = emitMemberValue(cast<IrExprMember>(expr));
+        if (keeps) value = keptText(value);
+        releaseTemporaries(mark);
+        return value;
+    }
     case IrExprKind::MethodCall: return emitMethodCall(cast<IrExprMethodCall>(expr));
     case IrExprKind::StructCtor: return emitStructCtor(cast<IrExprStructCtor>(expr));
     case IrExprKind::TupleLit: return emitTupleLit(cast<IrExprTupleLit>(expr));
@@ -80,6 +88,7 @@ std::string LlvmCodegen::emitExpr(const IrExpr& expr) {
     case IrExprKind::TupleAccess: {
         size_t mark = pendingTemporaries.size();
         std::string element = emitTupleAccess(cast<IrExprTupleAccess>(expr));
+        if (keeps) element = keptText(element);
         releaseTemporaries(mark);
         return element;
     }
@@ -422,6 +431,8 @@ std::string LlvmCodegen::emitResultBox(const std::string& value, const IrType& t
     std::string typed = nextTmp();
     emit("  " + typed + " = bitcast i8* " + raw + " to " + ptrType);
     emit("  store " + mapType(type) + " " + value + ", " + ptrType + " " + typed + ", align 1");
+    // Every `await` shows the same text: it goes with the box.
+    if (TextCleanup::isText(type)) registerPointerDrop(raw, type, "1");
     return raw;
 }
 
@@ -440,6 +451,7 @@ std::string LlvmCodegen::emitIsolatedCopy(const IrExpr& arg) {
 
 /** [value], of [type], duplicated as `__isolated` promises (one level of owned allocations at a time). */
 std::string LlvmCodegen::isolatedCopy(const std::string& value, const IrType& type) {
+    if (TextCleanup::isText(type)) return keptText(value);
     if (isClosure(type)) return isolatedClosureCopy(value);
     if (const IrTypeArray* array = irAs<IrTypeArray>(type)) return isolatedArrayCopy(value, array->element);
     const IrTypeNamed* named = irAs<IrTypeNamed>(type);
@@ -496,7 +508,7 @@ std::string LlvmCodegen::isolatedCopy(const std::string& value, const IrType& ty
             startBlock(cellDone);
             continue;
         }
-        bool duplicated = irIs<IrTypeArray>(concrete) || isClosure(concrete) || isNamedIn(concrete, structDefs);
+        bool duplicated = copiesOnIsolation(concrete) && !(def.isUnion && TextCleanup::isText(concrete));
         if (field.ownsValue && duplicated && endsWith(mapType(field.type), "*")) {
             std::string address = nextTmp();
             std::string old = nextTmp();
@@ -521,7 +533,9 @@ std::string LlvmCodegen::isolatedCopy(const std::string& value, const IrType& ty
     return ptr;
 }
 
-bool LlvmCodegen::copiesOnIsolation(const IrType& type) { return irIs<IrTypeArray>(type) || isClosure(type) || isNamedIn(type, structDefs); }
+bool LlvmCodegen::copiesOnIsolation(const IrType& type) {
+    return irIs<IrTypeArray>(type) || isClosure(type) || isNamedIn(type, structDefs) || TextCleanup::isText(type);
+}
 
 /** A copy of the array at [raw]: its length, its slots, and copies of what they own; without [elements], the slots as they are. */
 std::string LlvmCodegen::isolatedArrayCopy(const std::string& raw, const IrType& element, bool elements /*= true*/) {
@@ -648,6 +662,13 @@ std::string LlvmCodegen::emitOwnershipTake(const IrExpr& place) {
     }
     if (!location) return emitExpr(place);
     auto [address, storedType] = *location;
+    // A type parameter's optional: what it holds, beside whether there is one.
+    if (storedType == "{ i8*, i1 }") {
+        std::string optional = nextTmp();
+        emit("  " + optional + " = load " + storedType + ", " + storedType + "* " + address + ", align 1");
+        emit("  store " + storedType + " zeroinitializer, " + storedType + "* " + address + ", align 1");
+        return mapType(placeType) == storedType ? optional : coerceNumeric(optional, make(arena, IrTypeNullable{IrTypes::any()}), placeType);
+    }
     if (!endsWith(storedType, "*")) fail("cannot empty owned storage of " + storedType);
     std::string loaded = nextTmp();
     emit("  " + loaded + " = load " + storedType + ", " + storedType + "* " + address + ", align 1");
@@ -684,7 +705,7 @@ entry:
 
 /** Whether a value of [type], not an optional, is a block of its own, which its owner frees. */
 bool LlvmCodegen::isOwnedBlock(const IrType& type) {
-    if (irIs<IrTypeArray>(type) || isClosure(type)) return true;
+    if (irIs<IrTypeArray>(type) || isClosure(type) || irIs<IrTypeString>(type)) return true;
     if (irIs<IrTypeTuple>(type)) return ownsTuples;
     const IrTypeNamed* named = irAs<IrTypeNamed>(type);
     return named && (structDefs.contains(named->name) || specDispatch.contains(named->name) || ownedSlots.contains(named->name));
@@ -698,6 +719,8 @@ std::vector<size_t> LlvmCodegen::ownedFields(const IrTopLevelStruct& def, const 
         IrType field = ownershipFieldType(def, (int32_t)i, type);
         const IrTypeNullable* nullable = irAs<IrTypeNullable>(field);
         IrType inner = nullable ? nullable->inner : field;
+        // A union does not know whether a text is what it holds: that one stays its maker's.
+        if (def.isUnion && TextCleanup::isText(inner)) continue;
         // Pointer fields managed by a custom dtor are not per-pack owners.
         bool owned = isOwnedBlock(inner) || (irIs<IrTypePointer>(inner) && !hasDtor && !contains(type.name, "Weak")) || heldInCell(field, def.fields[i].type);
         if (owned) fields.push_back(i);
@@ -741,13 +764,17 @@ void LlvmCodegen::registerNamedDrop(const std::string& raw, const IrTypeNamed& t
         // code - is owned when the pack's drop descriptor for `T` says so: a
         // positive one, for a negative one describes a type that owns nothing.
         std::unordered_map<size_t, size_t> described;
-        for (size_t i = 0; i < def.fields.size() && i < def.typeParamSlots.size(); i++) {
-            int32_t slot = def.typeParamSlots[i];
-            if (slot < 0 || (size_t)slot >= def.typeParams.size() || !def.fields[i].ownsValue || mapType(def.fields[i].type) != "i8*") continue;
+        for (size_t i = 0; i < def.fields.size(); i++) {
+            // A `T`, or a `T?`.
+            const IrTypeNullable* optional = irAs<IrTypeNullable>(def.fields[i].type);
+            if (!irIs<IrTypeAny>(optional ? optional->inner : def.fields[i].type) || !def.fields[i].ownsValue) continue;
             if (std::find(fields.begin(), fields.end(), i) != fields.end()) continue;
+            std::optional<size_t> param = OwnershipCleanup::storedParameter(def.fields[i].ownershipType, def.typeParams);
+            if (!param) continue;
             IrType concrete = ownershipFieldType(def, (int32_t)i, type);
-            if (!irIs<IrTypeAny>(def.fields[i].type) || (!irIs<IrTypeAny>(concrete) && !irIs<IrTypeNamed>(concrete))) continue;
-            std::string drop = OwnershipCleanup::dropField(def.typeParams[(size_t)slot]);
+            const IrTypeNullable* there = irAs<IrTypeNullable>(concrete);
+            if (!irIs<IrTypeAny>(there ? there->inner : concrete) && !irIs<IrTypeNamed>(there ? there->inner : concrete)) continue;
+            std::string drop = OwnershipCleanup::dropField(def.typeParams[*param]);
             for (size_t d = 0; d < def.fields.size(); d++) {
                 if (def.fields[d].name == drop) {
                     described[i] = d;
@@ -788,8 +815,14 @@ void LlvmCodegen::registerNamedDrop(const std::string& raw, const IrTypeNamed& t
                 body += "  br i1 %known." + n + ", label %free." + n + ", label %kept." + n + "\n";
                 body += "free." + n + ":\n";
                 body += "  %field." + n + " = getelementptr " + st + ", " + st + "* %self, i32 0, i32 " + n + "\n";
-                body += "  %value." + n + " = load i8*, i8** %field." + n + "\n";
-                body += "  store i8* null, i8** %field." + n + "\n";
+                if (stored == "i8*") {
+                    body += "  %value." + n + " = load i8*, i8** %field." + n + "\n";
+                    body += "  store i8* null, i8** %field." + n + "\n";
+                } else {
+                    body += "  %optional." + n + " = load " + stored + ", " + stored + "* %field." + n + "\n";
+                    body += "  store " + stored + " zeroinitializer, " + stored + "* %field." + n + "\n";
+                    body += "  %value." + n + " = extractvalue " + stored + " %optional." + n + ", 0\n";
+                }
                 body += "  call void @__azora_free(i8* %value." + n + ")\n";
                 body += "  br label %kept." + n + "\n";
                 body += "kept." + n + ":\n";
@@ -809,6 +842,14 @@ void LlvmCodegen::registerNamedDrop(const std::string& raw, const IrTypeNamed& t
                 body += "  call void @" + erasedSlotsDrop() + "(i8* %buffer.raw." + n + ")\n";
                 body += "  br label %kept." + n + "\n";
                 body += "kept." + n + ":\n";
+            }
+            if (!endsWith(stored, "*")) {
+                // A `T?`: what it holds, beside whether there is one.
+                body += "  %optional." + n + " = load " + stored + ", " + stored + "* %field." + n + "\n";
+                body += "  store " + stored + " zeroinitializer, " + stored + "* %field." + n + "\n";
+                body += "  %value." + n + " = extractvalue " + stored + " %optional." + n + ", 0\n";
+                body += "  call void @__azora_free(i8* %value." + n + ")\n";
+                continue;
             }
             body += "  %value." + n + " = load " + stored + ", " + stored + "* %field." + n + "\n";
             body += "  store " + stored + " null, " + stored + "* %field." + n + "\n";

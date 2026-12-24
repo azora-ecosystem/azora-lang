@@ -1,0 +1,51 @@
+import std.io::println
+import std.container.list::*
+
+// Text read out of a tuple, a pack or a list that a call just made, and that
+// goes right after: whoever keeps the text is an owner of it before its
+// holder is destroyed.
+
+pack Named { var name: String  var n: Int }
+pack Outer { var inner: Named  var label: String }
+func text(i: Int): String = "text number ${i}"
+func pair(i: Int): (String, Int) = (text(i), i)
+func two(i: Int): (String, String) { return (text(i), text(i + 1)) }
+func named(i: Int): Named = Named(text(i), i)
+func outer(i: Int): Outer = Outer(named(i), text(i + 7))
+func listed(i: Int): ArrayList<String> { let l: ArrayList<String> = .()  l.add(text(i)) l.add(text(i + 1)) return l }
+func first(i: Int): String = pair(i).0
+func second(i: Int): String { return two(i).1 }
+func inner(i: Int): String = outer(i).inner.name
+func label(i: Int): String { return outer(i).label }
+func item(i: Int): String = listed(i)[1]
+func either(i: Int): String = if i % 2 == 0 then two(i).0 else outer(i).inner.name
+// New text, the size of what was let go: it would land on anything freed too early.
+func noise(): Int { var n = 0  for k: Int in 0..<6 { fin s = "#### noise ${k}"  n += s.length }  return n }
+func same(s: String): String = s
+
+func main() {
+    let kept: ArrayList<String> = .()
+    for i: Int in 0..<20 {
+        fin a = pair(i).0
+        fin b = two(i).1
+        fin c = outer(i).inner.name
+        fin d = listed(i)[0]
+        kept.add(two(i).0)
+        kept.add(outer(i).label)
+        kept.add(same(two(i).1))
+        fin arr: Array<String> = [pair(i).0, two(i).1, named(i).name]
+        fin tup = (two(i).0, named(i).name)
+        var held = named(i)
+        held.name = two(i).1
+        held.name = outer(i).inner.name
+        noise()
+        println("${a} ${b} ${c} ${d} ${first(i)} ${second(i)} ${inner(i)} ${label(i)} ${item(i)} ${either(i)}")
+        println("${arr[0]} ${arr[1]} ${arr[2]} ${tup.0} ${tup.1} ${held.name} ${two(i).0.length} ${same(pair(i).0)}")
+        fin (x, y) = two(i)
+        noise()
+        println("${x} ${y} ${pair(i).0 == two(i).0} ${pair(i).0 + two(i).1}")
+        fin ask = [x] { z: String -> "${x} ${z}" }
+        println(ask(two(i).1))
+    }
+    println("${kept.size} ${kept[0]} ${kept[59]}")
+}

@@ -1,0 +1,44 @@
+import std.io::println
+import std.container.list::*
+import std.container.map::HashMap
+
+// The kinds of place texts-owned/ keeps text in, under WebAssembly: after many
+// thousand rounds the heap is still the size it started at.
+
+bridge .C {
+    func heapPages(): Int
+}
+
+pack Named { var name: String, var other: String? }
+pack Holder<T> { var value: T }
+
+func text(i: Int): String = "text ${i % 100}"
+func named(i: Int): Named = Named(text(i), text(i + 1))
+func pair(i: Int): (String, Int) = (text(i), i)
+
+func round(i: Int): Int {
+    var list = ArrayList<String>()
+    list.add(text(i))
+    list.add(named(i).name)
+    list[0] = list[1]
+    var map = HashMap<String, String>()
+    map[text(i)] = text(i + 1)
+    map[text(i)] = pair(i).0
+    var n = named(i)
+    n.name = n.other ?? "none"
+    n.other = null
+    var h = Holder<String>(n.name)
+    h.value = "${h.value}!"
+    fin add: (String) -> String = [n] { x -> n.name + x }
+    var texts: Array<String> = [h.value, text(i), "c"]
+    texts[2] = texts[0]
+    return list[0].length + (map.get(text(i)) ?? "").length + add(h.value).length + texts[2].length
+}
+
+func main() {
+    var total = round(0) + round(1)
+    fin start = heapPages()
+    for i: Int in 0..<30000 { total += round(i) }
+    println(total)
+    println(heapPages() == start)
+}

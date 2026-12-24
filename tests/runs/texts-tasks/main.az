@@ -1,0 +1,32 @@
+import std.io::println
+
+// Text a task answers with, or is given: the task owns its answer until it
+// ends with it, so `await` twice reads the same text, and whoever keeps what an
+// `await` answered is one more owner.
+
+pack Named { var name: String }
+func text(i: Int): String = "text ${i}"
+async func slow(i: Int): String { return text(i) }
+async func echo(s: String): String { return s }
+async func made(i: Int): Named { return Named(text(i)) }
+async func again(i: Int): String {
+    fin t = slow(i)
+    fin first = await t
+    return await t
+}
+async func maybe(i: Int): String? { return if i % 2 == 0 then text(i) else null }
+async func round(i: Int): Int {
+    fin s = text(i)
+    fin a = await slow(i)
+    fin b = await echo(s)
+    fin c = await echo(text(i))
+    fin n = await made(i)
+    fin t = slow(i + 1)
+    fin u = async { text(5) }
+    return a.length + b.length + c.length + n.name.length + (await t).length + (await u).length + s.length + (await again(i)).length + ((await maybe(i)) ?? "none").length
+}
+async func main() {
+    var all = 0
+    for i: Int in 0..<10 { all += await round(i) }
+    println(all)
+}

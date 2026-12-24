@@ -1,0 +1,151 @@
+import std.io::println
+import std.container.list::*
+import std.container.map::{HashMap, LinkedHashMap}
+import std.container.set::{HashSet}
+
+// Text kept in every place that can hold one - a field, an element, an entry of
+// a map or a set, a part of a tuple, what a closure copied, a `T` - each of them
+// written again, copied and read after the place it came from let go of it.
+// Whatever holds a text is an owner of it, and the last one frees it: the leak
+// checker finds nothing left.
+
+pack Named { var name: String, var other: String? }
+pack Holder<T> { var value: T }
+spec Speaks {
+    func &.say(): String
+    func &.keep(text: String): String
+    prop &.title: String
+}
+pack Dog { var word: String }
+impl Speaks for Dog {
+    func &.say(): String = self.word
+    func &.keep(text: String): String = text
+    prop &.title: String = "dog ${self.word}"
+}
+
+fin greeting: String = "hello"
+fin names: Array<String> = ["a", "b"]
+
+func text(i: Int): String = "text ${i}"
+
+func maps(i: Int): Int {
+    var m = HashMap<String, String>()
+    m.put(text(i), text(i + 1))
+    m.put(text(i), text(i + 2))
+    m[text(i)] = text(i + 3)
+    m["fixed"] = "fixed"
+    m[text(7)] = "x"
+    fin got = m.get(text(i))
+    fin gone = m.remove(text(i))
+    var o = LinkedHashMap<Int, String>()
+    o[i] = text(i)
+    o[i] = o[i]
+    o[i + 1] = o[i]
+    var n = 0
+    for k: Int in o.keys() { n += k }
+    for v: String in o.values() { n += v.length }
+    return (got ?? "").length + (gone ?? "").length + m.size + n
+}
+func sets(i: Int): Int {
+    var s = HashSet<String>()
+    s.add(text(i))
+    s.add(text(i))
+    s.add("a")
+    fin has = s.contains(text(i))
+    s.remove(text(i))
+    return if has then s.size else -1
+}
+func tuples(i: Int): Int {
+    var t = (text(i), i)
+    fin u = t
+    t = (text(i + 1), 2)
+    fin (a, b) = u
+    fin w = (t.0, u.0, (a, b))
+    var l = ArrayList<(String, Int)>()
+    l.add(t)
+    l.add((text(9), 9))
+    fin first = l[0]
+    return a.length + b + w.0.length + w.2.0.length + first.0.length + l[1].0.length
+}
+func specs(i: Int): Int {
+    fin d: Speaks = Dog(text(i))
+    fin s = d.say()
+    fin k = d.keep(text(i + 1))
+    fin both = d.keep(s)
+    return s.length + k.length + both.length + d.title.length + d.keep(d.title).length
+}
+func closures(i: Int): Int {
+    fin s = text(i)
+    fin add: (String) -> String = [s] { x -> s + x }
+    fin same: (String) -> String = { x -> x }
+    fin own: () -> String = [s] { s }
+    var kept = ArrayList<() -> String>()
+    kept.add([s] { s })
+    kept.add([i] { text(i) })
+    var n = 0
+    for f: () -> String in kept { n += f().length }
+    return add(text(i)).length + same(text(i)).length + same(s).length + own().length + n
+}
+func holders(i: Int): Int {
+    var h = Holder<String>(text(i))
+    h.value = text(i + 1)
+    fin c = h
+    h.value = h.value
+    h.value = c.value
+    fin more = h.value
+    h.value = "x"
+    return h.value.length + more.length + c.value.length
+}
+func globals(i: Int): Int {
+    var before = greeting
+    before = names[i % 2]
+    before = "${before}${greeting}"
+    return before.length
+}
+func arrays(i: Int): Int {
+    var xs: Array<String> = [text(i), "c", text(i + 1)]
+    xs[0] = xs[1]
+    xs[1] = xs[2]
+    xs[2] = xs[2]
+    fin ys = xs.clone()
+    fin zs: Array<String> = [text(1), text(1)]
+    var n = 0
+    for x: String in ys { n += x.length }
+    for z: String in zs { n += z.length }
+    return n + xs[0].length + xs.length
+}
+func branches(i: Int): Int {
+    var s = if i % 2 == 0 then text(i) else "odd"
+    fin t = when i % 3 {
+        0 -> s
+        1 -> text(i)
+        else -> "else"
+    }
+    fin o: String? = if i % 2 == 0 then t else null
+    s = o ?? text(3)
+    if s == t { return s.length }
+    return t.length + s.length
+}
+func made(i: Int): Named = Named(text(i), text(i + 1))
+func reads(i: Int): Int {
+    fin a = made(i).name
+    fin b = made(i).other ?? "q"
+    return a.length + b.length + made(i).name.length
+}
+func swapped(i: Int): Int {
+    var a = Named(text(i), null)
+    var b = Named("b", text(i))
+    a.name <=> b.name
+    var x = text(1)
+    var y = "y"
+    x <=> y
+    return a.name.length * 10 + b.name.length + x.length + y.length
+}
+func main() {
+    var all = 0
+    for i: Int in 0..<12 {
+        all += maps(i) + sets(i) + tuples(i) + specs(i) + closures(i)
+        all += holders(i) + globals(i) + arrays(i) + branches(i) + reads(i) + swapped(i)
+    }
+    println(all)
+}

@@ -113,7 +113,7 @@ IrGenerator::DropKind IrGenerator::dropKind(const IrType& type) {
     const IrTypeNullable* nullable = irAs<IrTypeNullable>(type);
     IrType inner = nullable ? nullable->inner : type;
     if (IrTypes::crossesInCell(type)) return DropKind::Cell;
-    if (irIs<IrTypeArray>(inner)) return DropKind::Purge;
+    if (irIs<IrTypeArray>(inner) || irIs<IrTypeString>(inner)) return DropKind::Purge;
     if (irIs<IrTypeTuple>(inner)) return table.conformsTo("Int", "Copy") ? DropKind::Purge : DropKind::None;
     if (const IrTypeFunction* function = irAs<IrTypeFunction>(inner)) return function->isForeign ? DropKind::None : DropKind::Purge;
     if (const IrTypeNamed* named = irAs<IrTypeNamed>(inner)) {

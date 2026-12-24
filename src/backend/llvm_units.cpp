@@ -6,6 +6,7 @@
 #include "base/text.h"
 
 #include <algorithm>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -139,8 +140,10 @@ struct Splitter {
     OrderedMap<std::string, std::string> declarations;
     /** Variables, `appending` arrays and aliases: one definition, in GLOBALS. */
     OrderedMap<std::string, Item> shared;
-    /** `private`/`internal` constants: copied into each part that uses them. */
+    /** `private`/`internal` and `linkonce_odr` constants: copied into each part that uses them. */
     OrderedMap<std::string, Item> constants;
+    /** The `linkonce_odr` ones: the linker makes one of the copies, so each keeps its name. */
+    OrderedSet<std::string> linked;
     /** What the accesses of every part are tagged with. */
     std::string metadata;
     /** Set while splitting only some functions out (splitOnly). */
@@ -201,24 +204,20 @@ Splitter::Splitter(const std::string& module) : module(module) {
             std::string name = line.substr(1, eq - 1);
             std::string rest = line.substr(eq + 3);
             Item item{name, line + "\n", uses(line + "\n")};
-            bool local = startsWith(rest, "private ") || startsWith(rest, "internal ");
-            size_t p = 0;
-            int qualifiers = 0;
-            while (true) {
-                if (rest.compare(p, 8, "private ") == 0) {
-                    p += 8;
-                } else if (rest.compare(p, 9, "internal ") == 0) {
-                    p += 9;
-                } else if (rest.compare(p, 13, "unnamed_addr ") == 0) {
-                    p += 13;
-                } else {
-                    break;
+            bool once = startsWith(rest, "linkonce_odr ");
+            bool copy = once || startsWith(rest, "private ") || startsWith(rest, "internal ");
+            std::string_view kind = rest;
+            for (bool more = true; more;) {
+                more = false;
+                for (std::string_view qualifier : {"private ", "internal ", "linkonce_odr ", "hidden ", "unnamed_addr "}) {
+                    if (!startsWith(kind, qualifier)) continue;
+                    kind.remove_prefix(qualifier.size());
+                    more = true;
                 }
-                qualifiers++;
             }
-            bool constant = qualifiers > 0 && rest.compare(p, 9, "constant ") == 0;
-            if (local && constant) {
+            if (copy && startsWith(kind, "constant ")) {
                 constants.set(name, std::move(item));
+                if (once) linked.add(name);
             } else {
                 shared.set(name, std::move(item));
             }
@@ -349,7 +348,7 @@ std::string Splitter::render(const std::string& title, const std::vector<std::st
     std::unordered_map<std::string, std::string> renamed;
     std::unordered_map<std::string, int32_t> counts;
     auto needsRename = [&](const Use& use) {
-        if (use.symbol) return (copied(use.name) || constants.contains(use.name)) && endsWithDigit(use.name);
+        if (use.symbol) return (copied(use.name) || (constants.contains(use.name) && !linked.contains(use.name))) && endsWithDigit(use.name);
         return types.contains(use.name) && numberedType(use.name);
     };
     auto key = [](const Use& use) { return std::string(use.symbol ? "@" : "%") + use.name; };
@@ -556,7 +555,7 @@ std::string Splitter::externalOf(const std::string& definition) {
     std::string qualifiers;
     while (true) {
         const char* word = nullptr;
-        for (const char* candidate : {"thread_local ", "unnamed_addr ", "local_unnamed_addr "}) {
+        for (const char* candidate : {"thread_local ", "hidden ", "unnamed_addr ", "local_unnamed_addr "}) {
             if (startsWith(rest, candidate)) {
                 word = candidate;
                 break;

@@ -971,11 +971,18 @@ std::string LlvmCodegen::emitWhenEq(const IrType& scrutIrType, const std::string
     std::string pv = emitExpr(pattern);
     // Strings compare by content, not pointer identity; only `null` itself is an address.
     bool text = (irIs<IrTypeString>(scrutIrType) || isNullableText(scrutIrType)) && !isNullLiteral(pattern);
-    if (text && (isNullableText(scrutIrType) || isNullableText(typeOf(pattern)))) return emitNullableTextEq(scrut, pv);
+    // One built to be compared goes once it was.
+    std::string built = text && TextCleanup::looseText(pattern) ? pv : "";
+    if (text && (isNullableText(scrutIrType) || isNullableText(typeOf(pattern)))) {
+        std::string same = emitNullableTextEq(scrut, pv);
+        freeBuilt(built);
+        return same;
+    }
     std::string cmp = nextTmp();
     if (text) {
         usesStrcmp = true;
         emit("  " + cmp + " = call i32 @strcmp(i8* " + scrut + ", i8* " + pv + ")");
+        freeBuilt(built);
         std::string eq = nextTmp();
         emit("  " + eq + " = icmp eq i32 " + cmp + ", 0");
         return eq;
@@ -1055,7 +1062,7 @@ void LlvmCodegen::buildStringIntrinsics(std::string& sb) {
 /** i1 result of comparing a slot's tag (its first `i8*` cell) to [variantName]. */
 std::string LlvmCodegen::emitSlotTagCheck(const std::string& scrut, const std::string& variantName) {
     usesStrcmp = true;
-    std::string tagPtr = gepString(addStringConstant(variantName));
+    std::string tagPtr = addTextConstant(variantName);
     std::string tagpp = nextTmp();
     emit("  " + tagpp + " = bitcast i8* " + scrut + " to i8**");
     std::string slottag = nextTmp();
@@ -1174,8 +1181,8 @@ void LlvmCodegen::emitTrace(const IrStmtTrace& stmt) {
     std::string displayLevel = rawLevel;
     for (size_t i = stmt.variants.size(); i-- > 0;) {
         const std::string& variant = stmt.variants[i];
-        std::string source = gepString(addStringConstant(variant));
-        std::string display = gepString(addStringConstant(uppercase(variant)));
+        std::string source = addTextConstant(variant);
+        std::string display = addTextConstant(uppercase(variant));
         std::string comparison = nextTmp();
         emit("  " + comparison + " = call i32 @strcmp(i8* " + rawLevel + ", i8* " + source + ")");
         std::string matches = nextTmp();
@@ -1185,8 +1192,7 @@ void LlvmCodegen::emitTrace(const IrStmtTrace& stmt) {
         displayLevel = selected;
     }
     TextPiece msg = textOf(stmt.message);
-    StringRef fmtRef = addStringConstant("[%s] %s\n");
-    std::string fmtPtr = gepString(fmtRef);
+    std::string fmtPtr = addTextConstant("[%s] %s\n");
     std::string unused = nextTmp();
     emit("  " + unused + " = call i32 (i8*, ...) @printf(i8* " + fmtPtr + ", i8* " + displayLevel + ", i8* " + msg.text + ")");
     freeBuilt(msg);

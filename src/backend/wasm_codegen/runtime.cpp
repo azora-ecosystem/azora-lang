@@ -10,9 +10,13 @@ namespace azora {
 // 8-byte header - its size class, then a live/free tag - and a payload of
 // `1 << class` bytes, so every payload is 8-aligned. `__alloc` reuses a freed
 // block of the same class (zeroing it, as fresh memory is) or takes new
-// memory, growing it when needed. `__free` accepts null, and traps on a
-// pointer whose block is not live: a double purge, an interior pointer or
-// memory the allocator never handed out. Exhaustion traps like LLVM's abort.
+// memory, growing it when needed. `__free` accepts null and a constant, which
+// lies below the heap, and traps on a pointer whose block is not live: a double
+// purge, an interior pointer or memory the allocator never handed out. A text
+// may have several owners: how many besides the first is counted above the size
+// class, and `__free` is then one owner less. A block of values that `__holds`
+// was told of has a flag there, and above it what they are: `__free` destroys
+// them with it. Exhaustion traps like LLVM's abort.
 const std::string& wasmAllocatorRuntime() {
     static const std::string text = std::string(R"WAT(
   (func $__heap_take (param $bytes i32) (result i32)
@@ -56,7 +60,7 @@ const std::string& wasmAllocatorRuntime() {
     (i32.add (local.get $block) (i32.const 8)))
   (func $__free (param $p i32)
     (local $block i32) (local $class i32) (local $head i32)
-    (if (i32.eqz (local.get $p)) (then (return)))
+    (if (i32.lt_u (local.get $p) (global.get $__free_lists)) (then (return)))
     (if (i32.or
           (i32.or
             (i32.lt_u (local.get $p) (i32.add (global.get $__free_lists) (i32.const )WAT" +
@@ -70,6 +74,15 @@ const std::string& wasmAllocatorRuntime() {
         str(WASM_BLOCK_LIVE) +
         R"WAT()) (then unreachable))
     (local.set $class (i32.load (local.get $block)))
+    (if (i32.gt_u (local.get $class) (i32.const 255))
+      (then
+        (if (i32.eqz (i32.and (local.get $class) (i32.const )WAT" +
+        str(WASM_BLOCK_HOLDS) +
+        R"WAT()))
+          (then (i32.store (local.get $block) (i32.sub (local.get $class) (i32.const 256))) (return)))
+        (call $__drop_elements (i32.shr_u (local.get $class) (i32.const 8)) (local.get $p))
+        (local.set $class (i32.and (local.get $class) (i32.const 31)))
+        (i32.store (local.get $block) (local.get $class))))
     (if (i32.or (i32.lt_u (local.get $class) (i32.const )WAT" +
         str(WASM_MIN_CLASS) +
         R"WAT()) (i32.gt_u (local.get $class) (i32.const )WAT" +
@@ -82,12 +95,47 @@ const std::string& wasmAllocatorRuntime() {
     (local.set $head (i32.add (global.get $__free_lists) (i32.shl (local.get $class) (i32.const 2))))
     (i32.store (local.get $p) (i32.load (local.get $head)))
     (i32.store (local.get $head) (local.get $block)))
+  (func $__block_bytes (param $p i32) (result i32)
+    (i32.shl (i32.const 1) (i32.and (i32.load (i32.sub (local.get $p) (i32.const 8))) (i32.const 31))))
+  (func $__holds (param $p i32) (param $kind i32)
+    (local $block i32)
+    (if (i32.lt_u (local.get $p) (global.get $__free_lists)) (then (return)))
+    (local.set $block (i32.sub (local.get $p) (i32.const 8)))
+    (if (i32.ne (i32.load offset=4 (local.get $block)) (i32.const )WAT" +
+        str(WASM_BLOCK_LIVE) +
+        R"WAT()) (then (return)))
+    (i32.store (local.get $block)
+      (i32.or
+        (i32.and (i32.load (local.get $block)) (i32.const 31))
+        (i32.or (i32.const )WAT" +
+        str(WASM_BLOCK_HOLDS) +
+        R"WAT() (i32.shl (local.get $kind) (i32.const 8))))))
+  (func $__holds_as (param $p i32) (param $old i32) (result i32)
+    (local $held i32)
+    (if (i32.ge_u (local.get $old) (global.get $__free_lists))
+      (then
+        (local.set $held (i32.load (i32.sub (local.get $old) (i32.const 8))))
+        (if (i32.and
+              (i32.eq (i32.load (i32.sub (local.get $old) (i32.const 4))) (i32.const )WAT" +
+        str(WASM_BLOCK_LIVE) +
+        R"WAT())
+              (i32.eq (i32.and (local.get $held) (i32.const )WAT" +
+        str(WASM_BLOCK_HOLDS) +
+        R"WAT()) (i32.const )WAT" +
+        str(WASM_BLOCK_HOLDS) +
+        R"WAT()))
+          (then (call $__holds (local.get $p) (i32.shr_u (local.get $held) (i32.const 8)))))))
+    (local.get $p))
   (func $__alloc_buffer (param $count i32) (param $stride i32) (result i32)
+    (local $bytes i32) (local $p i32)
     (if (i32.gt_u (local.get $count) (i32.div_u (i32.const )WAT" +
         str(WASM_MAX_ALLOC) +
         R"WAT() (local.get $stride)))
       (then unreachable))
-    (call $__alloc (i32.mul (local.get $count) (local.get $stride))))
+    (local.set $bytes (i32.mul (local.get $count) (local.get $stride)))
+    (local.set $p (call $__alloc (local.get $bytes)))
+    (memory.fill (i32.add (local.get $p) (local.get $bytes)) (i32.const 0) (i32.sub (call $__block_bytes (local.get $p)) (local.get $bytes)))
+    (local.get $p))
 )WAT";
     return text;
 }
@@ -116,27 +164,17 @@ const std::string& WasmCodegen::rtOwnForeign() {
     return text;
 }
 
-/** Frees a text unless it is a constant, or none: those lie below the heap. */
+/** One owner of a text more, and that text. A constant, or none, needs no owner: those lie below the heap. */
 // static
-const std::string& WasmCodegen::rtTextFree() {
+const std::string& WasmCodegen::rtTextKeep() {
     static const std::string text = R"WAT(
-  (func $__free_text (param $s i32)
-    (if (i32.ge_u (local.get $s) (global.get $__free_lists)) (then (call $__free (local.get $s)))))
-)WAT";
-    return text;
-}
-
-/** A text of one's own like the one given: a copy, or that very text when it is a constant, or none. */
-// static
-const std::string& WasmCodegen::rtTextCopy() {
-    static const std::string text = R"WAT(
-  (func $__text_copy (param $s i32) (result i32)
-    (local $size i32) (local $p i32)
-    (if (i32.lt_u (local.get $s) (global.get $__free_lists)) (then (return (local.get $s))))
-    (local.set $size (i32.add (i32.const 4) (i32.load (local.get $s))))
-    (local.set $p (call $__alloc (local.get $size)))
-    (memory.copy (local.get $p) (local.get $s) (local.get $size))
-    (local.get $p))
+  (func $__text_keep (param $s i32) (result i32)
+    (local $block i32)
+    (if (i32.ge_u (local.get $s) (global.get $__free_lists))
+      (then
+        (local.set $block (i32.sub (local.get $s) (i32.const 8)))
+        (i32.store (local.get $block) (i32.add (i32.load (local.get $block)) (i32.const 256)))))
+    (local.get $s))
 )WAT";
     return text;
 }
