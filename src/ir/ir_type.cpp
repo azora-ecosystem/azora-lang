@@ -413,7 +413,10 @@ std::string render(const IrType& type, const std::function<std::string(const IrT
                 std::string out;
                 for (size_t i = 0; i < types.size(); i++) {
                     if (i > 0) out += ", ";
-                    out += show(types[i]) + (f.exclusive.contains((int32_t)(first + i)) ? "!" : "");
+                    int32_t at = (int32_t)(first + i);
+                    out += show(types[i]);
+                    if (f.exclusive.contains(at)) out += "!";
+                    else if (shownMode && f.shared.contains(at)) out += "&";
                 }
                 return out;
             };
@@ -510,7 +513,7 @@ bool irEquals(const IrType& a, const IrType& b) {
             const IrTypeFunction& y = irCast<IrTypeFunction>(b);
             return all(x.params, y.params) && irEquals(x.ret, y.ret) && x.variadic == y.variadic && all(x.receivers, y.receivers) &&
                    x.kind == y.kind && x.isEscaping == y.isEscaping && x.isInline == y.isInline && x.isForeign == y.isForeign &&
-                   x.exclusive.items == y.exclusive.items;
+                   x.exclusive.items == y.exclusive.items && x.shared.items == y.shared.items;
         }
         case IrTypeKind::Task: return irEquals(irCast<IrTypeTask>(a).result, irCast<IrTypeTask>(b).result);
         case IrTypeKind::Tuple: {
@@ -559,10 +562,11 @@ std::string irKey(const IrType& type) {
         case IrTypeKind::Set: return "S(" + irKey(irCast<IrTypeSet>(type).element) + ")";
         case IrTypeKind::Function: {
             const IrTypeFunction& f = irCast<IrTypeFunction>(type);
-            std::string exclusive;
-            for (int32_t i : f.exclusive) exclusive += "!" + str(i);
+            std::string borrows;
+            for (int32_t i : f.exclusive) borrows += "!" + str(i);
+            for (int32_t i : f.shared) borrows += "&" + str(i);
             return "F(" + list(f.params) + irKey(f.ret) + (f.variadic ? "v" : "") + list(f.receivers) + str((int)f.kind) +
-                   (f.isEscaping ? "e" : "") + (f.isInline ? "i" : "") + (f.isForeign ? "f" : "") + exclusive + ")";
+                   (f.isEscaping ? "e" : "") + (f.isInline ? "i" : "") + (f.isForeign ? "f" : "") + borrows + ")";
         }
         case IrTypeKind::Task: return "T(" + irKey(irCast<IrTypeTask>(type).result) + ")";
         case IrTypeKind::Tuple: {

@@ -431,17 +431,18 @@ IrType TypeResolver::resolveCallableArguments(const std::string& label, const Ir
                          str((long long)args.size()) + receiverNote);
         return IrType{};
     }
-    // The type of a function value says which arguments a call borrows mutably, so they are checked as a named function's are.
+    // The type of a function value says which arguments it borrows, as a named function does.
     FunctionSymbol convention;
     convention.exclusiveParams = function.exclusive;
+    convention.sharedParams = function.shared;
     std::vector<CallBorrow> borrows;
     std::vector<ActiveBorrow> borrowedBefore = pendingBorrows;
     for (size_t i = 0; i < args.size(); i++) {
         IrType actual = resolveContextualArgument(args[i], function.params[i]);
         if (!actual) return IrType{};
-        if (int32_t index = (int32_t)i; function.exclusive.contains(index)) {
+        if (int32_t index = (int32_t)i; borrowsParameter(convention, index)) {
             checkNotGivenToBorrow(args[i], index, convention, label, line);
-            checkValueMutable(args[i], line, "borrow mutably for parameter '" + str((long long)i + 1) + "'");
+            if (function.exclusive.contains(index)) checkValueMutable(args[i], line, "borrow mutably for parameter '" + str((long long)i + 1) + "'");
             if (std::optional<CallBorrow> borrow = callBorrow(args[i], index, convention)) borrows.push_back(*borrow);
         }
         if (!isCompatible(function.params[i], adoptLiteralType(args[i], actual, function.params[i]))) {

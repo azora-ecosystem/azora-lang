@@ -176,15 +176,49 @@ IrType TypeResolver::resolveLambda(const ExprLambda& expr) {
             table.defineVariable(std::move(symbol));
         }
     }
+    const IrTypeFunction* expectedFunction = irAs<IrTypeFunction>(expectedCallable);
+    // What the caller only lends stays the caller's, as it does for a named function's borrowed parameter. The position
+    // says so for a parameter written without `&` or `!` too: its name is the lambda's to choose, whose it is is not.
+    OrderedSet<int32_t> exclusive;
+    OrderedSet<int32_t> shared;
+    OrderedSet<std::string> lent;
+    OrderedSet<std::string> savedBorrowed = borrowedNames;
+    OrderedSet<std::string> savedShared = sharedBorrowedNames;
+    auto bindParameter = [&](const Param& param, size_t index, size_t expectedIndex) {
+        // It hides what the code around the lambda calls so.
+        borrowedNames.remove(param.name);
+        sharedBorrowedNames.remove(param.name);
+        const TypeRefReference* written = as<TypeRefReference>(param.type);
+        bool changed = param.modifier == ParamModifier::EXCLUSIVE || (written && written->kind == RefKind::MUTABLE);
+        bool shown = isSharedBorrow(param);
+        if (!changed && !shown && expectedFunction) {
+            changed = expectedFunction->exclusive.contains((int32_t)expectedIndex);
+            shown = expectedFunction->shared.contains((int32_t)expectedIndex);
+        }
+        if (changed) exclusive.add((int32_t)index);
+        if (shown) shared.add((int32_t)index);
+        if (changed || shown) lent.add(param.name), borrowedNames.add(param.name);
+        if (shown) sharedBorrowedNames.add(param.name);
+    };
+    for (size_t i = 0; i < effectiveParams.size(); i++) bindParameter(effectiveParams[i], i, i);
+    for (size_t i = 0; i < receiverTypes.size(); i++) {
+        Param inherited;
+        inherited.name = receiverTypes.size() == 1 ? std::string("self") : lambdaReceiverName(expr.line, expr.column, (int32_t)i);
+        bindParameter(inheritsReceivers ? inherited : azora::at(bracketReceivers, (int64_t)i), effectiveParams.size() + i,
+                      (expectedFunction ? expectedFunction->params.size() : 0) + i);
+    }
     for (size_t i = 0; i < effectiveParams.size(); i++) {
         VariableSymbol symbol;
         symbol.name = effectiveParams[i].name;
         symbol.type = azora::at(effectiveParamTypes, (int64_t)i);
+        symbol.sharedBorrow = shared.contains((int32_t)i);
+        symbol.mutable_ = !symbol.sharedBorrow;
         table.defineVariable(std::move(symbol));
     }
     for (size_t i = 0; i < bracketReceivers.size(); i++) {
         VariableSymbol symbol;
         symbol.name = bracketReceivers[i].name;
+        symbol.sharedBorrow = shared.contains((int32_t)(effectiveParams.size() + i));
         symbol.type = azora::at(receiverTypes, (int64_t)i);
         symbol.mutable_ = false;
         table.defineVariable(std::move(symbol));
@@ -194,6 +228,7 @@ IrType TypeResolver::resolveLambda(const ExprLambda& expr) {
             VariableSymbol symbol;
             symbol.name = receiverTypes.size() == 1 ? std::string("self") : lambdaReceiverName(expr.line, expr.column, (int32_t)i);
             symbol.type = receiverTypes[i];
+            symbol.sharedBorrow = shared.contains((int32_t)(effectiveParams.size() + i));
             symbol.mutable_ = false;
             table.defineVariable(std::move(symbol));
         }
@@ -228,7 +263,6 @@ IrType TypeResolver::resolveLambda(const ExprLambda& expr) {
     for (const CaptureExclusion& exclusion : exclusions) lambdaFrame.excluded.set(exclusion.source, exclusion);
     lambdaFrames.push_back(std::move(lambdaFrame));
     bool savedReactive = reactiveContext;
-    const IrTypeFunction* expectedFunction = irAs<IrTypeFunction>(expectedCallable);
     CallableKind contextualKind = expr.kind;
     if (expr.kind == CallableKind::FUNC && expectedFunction &&
         (expectedFunction->kind == CallableKind::REACT || expectedFunction->kind == CallableKind::REACT_TASK)) {
@@ -250,33 +284,6 @@ IrType TypeResolver::resolveLambda(const ExprLambda& expr) {
         }
     } else {
         resolvedBody = expr.body;
-    }
-    // What the caller only lends stays the caller's, as it does for a named function's borrowed parameter. The position
-    // says so for a parameter written without `&` or `!` too: its name is the lambda's to choose, whose it is is not.
-    OrderedSet<int32_t> exclusive;
-    OrderedSet<int32_t> shared;
-    OrderedSet<std::string> lent;
-    OrderedSet<std::string> savedBorrowed = borrowedNames;
-    OrderedSet<std::string> savedShared = sharedBorrowedNames;
-    auto bindParameter = [&](const Param& param, size_t index, size_t expectedIndex) {
-        // It hides what the code around the lambda calls so.
-        borrowedNames.remove(param.name);
-        sharedBorrowedNames.remove(param.name);
-        const TypeRefReference* written = as<TypeRefReference>(param.type);
-        bool changed = param.modifier == ParamModifier::EXCLUSIVE || (written && written->kind == RefKind::MUTABLE) ||
-                       (expectedFunction && expectedFunction->exclusive.contains((int32_t)expectedIndex));
-        bool shown = isSharedBorrow(param) || (expectedFunction && expectedFunction->shared.contains((int32_t)expectedIndex));
-        if (changed) exclusive.add((int32_t)index);
-        if (shown) shared.add((int32_t)index);
-        if (changed || shown) lent.add(param.name), borrowedNames.add(param.name);
-        if (shown) sharedBorrowedNames.add(param.name);
-    };
-    for (size_t i = 0; i < effectiveParams.size(); i++) bindParameter(effectiveParams[i], i, i);
-    for (size_t i = 0; i < receiverTypes.size(); i++) {
-        Param inherited;
-        inherited.name = receiverTypes.size() == 1 ? std::string("self") : lambdaReceiverName(expr.line, expr.column, (int32_t)i);
-        bindParameter(inheritsReceivers ? inherited : azora::at(bracketReceivers, (int64_t)i), effectiveParams.size() + i,
-                      (expectedFunction ? expectedFunction->params.size() : 0) + i);
     }
     openLambdas.push_back(OpenLambda{expr.site, expectedFunction && expectedFunction->isInline, 0, {}});
     // What the lambda returns from is itself, and the loops around it are not its own.

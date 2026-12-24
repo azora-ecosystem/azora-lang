@@ -718,6 +718,8 @@ TEST(typesRoundTripThroughTheirText) {
     callable.isEscaping = true;
     IrTypeFunction writing = callable;
     writing.exclusive = {0, 1};
+    IrTypeFunction reading = callable;
+    reading.shared = {0, 1};
     IrTypeTuple borrowed{{named("Box"), made(IrTypeNullable{named("Box")})}};
     borrowed.lent.set(0, RefKind::BORROWED);
     borrowed.lent.set(1, RefKind::MUTABLE);
@@ -741,6 +743,7 @@ TEST(typesRoundTripThroughTheirText) {
         named("odd name%"),
         made(std::move(callable)),
         made(std::move(writing)),
+        made(std::move(reading)),
     };
     for (const IrType& type : types) {
         std::string encoded = IrTypeCodec::encode(type);

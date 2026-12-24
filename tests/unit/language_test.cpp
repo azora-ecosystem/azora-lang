@@ -236,3 +236,37 @@ func main() {}
     EXPECT_IN("cannot take 'pair.1'", errors);
     EXPECT_IN("cannot take 'box'", errors);
 }
+
+TEST(aClosureCannotOwnOrChangeWhatItIsShown) {
+    Arena own;
+    CompileResult result = Compiler().compile(own, R"(
+pack Place { var id: Int }
+impl Place { dtor .() {} }
+func eat(p: Place) {}
+func shown(f: (Place&) -> Unit) {
+    let place = Place(3)
+    f(place.&)
+}
+func given(f: (Place&) -> Place) {
+    let place = Place(4)
+    let other = f(place.&)
+}
+func<T> same(t: T): T = t
+func main() {
+    fin owns: (Place) -> Unit = { p -> eat(take p) }
+    shown(owns)
+    given { p -> p }
+    given { other -> return (other) }
+    shown { p -> p.id = 5 }
+    fin read: (Place&) -> Unit = { p -> fin n = p.id }
+    let takeIt: (Place) -> Unit = same(read)
+}
+)", false);
+    std::string errors;
+    for (const std::string& error : result.errors) errors += error + "\n";
+    EXPECT_IN("expected (Place&) -> Unit, got (Place) -> Unit", errors);
+    EXPECT_IN("cannot return 'p' by ownership", errors);
+    EXPECT_IN("cannot return 'other' by ownership", errors);
+    EXPECT_IN("'p' is a shared borrow", errors);
+    EXPECT_IN("declared (Place) -> Unit but initializer is (Place&) -> Unit", errors);
+}

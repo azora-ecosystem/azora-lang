@@ -294,8 +294,15 @@ void TypeResolver::resolveStmtInner(const Stmt& stmt, const IrType& returnType) 
             IrType valueType = inferred ? inferred : resolveExpr(s.value);
             if (!valueType) return;
             checkEscapingValue(s.value, "is returned");
-            if (!lambdaReturnTypes && !returnsBorrow) {
-                for (const auto& [branch, type] : typedBranches(s.value, valueType)) checkReturnedPlace(branch, type, s.line);
+            if (lambdaReturnTypes || !returnsBorrow) {
+                for (const auto& [branch, type] : typedBranches(s.value, valueType)) {
+                    if (lambdaReturnTypes) {
+                        // A closure infers its result, but cannot infer ownership of a borrowed parameter.
+                        std::optional<std::string> root = borrowRoot(branch);
+                        if (!root || !borrowedNames.contains(*root)) continue;
+                    }
+                    checkReturnedPlace(branch, type, s.line);
+                }
             }
             if (lambdaReturnTypes) {
                 // Inferring a lambda's return type - record it, skip declared-type checking.

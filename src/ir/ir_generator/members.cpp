@@ -766,6 +766,7 @@ IrExpr IrGenerator::lowerLambda(const ExprLambda& expr) {
         for (size_t i = 0; i < expr.params.size() + expr.receivers.size(); i++) {
             const Param& p = i < expr.params.size() ? expr.params[i] : expr.receivers[i - expr.params.size()];
             if (p.modifier == ParamModifier::EXCLUSIVE) f.exclusive.add((int32_t)i);
+            if (p.modifier == ParamModifier::SHARED) f.shared.add((int32_t)i);
         }
         f.kind = expr.kind;
         callableType = make(arena, std::move(f));

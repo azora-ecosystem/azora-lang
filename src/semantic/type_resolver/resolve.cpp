@@ -906,6 +906,7 @@ void TypeResolver::checkBorrowOrigins(const FuncDecl& decl, const std::optional<
 
 std::optional<std::string> TypeResolver::borrowRoot(const Expr& expr) {
     switch (expr.kind()) {
+        case ExprKind::Grouping: return borrowRoot(cast<ExprGrouping>(expr).expr);
         case ExprKind::Identifier: return cast<ExprIdentifier>(expr).name;
         case ExprKind::Isolated: {
             const ExprIsolated& i = cast<ExprIsolated>(expr);

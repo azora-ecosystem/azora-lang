@@ -1150,6 +1150,8 @@ void write(const IrType& type, std::string& out) {
             for (const IrType& receiver : function.receivers) write(receiver, out);
             put(str((int32_t)function.exclusive.size()));
             for (int32_t index : function.exclusive) put(str(index));
+            put(str((int32_t)function.shared.size()));
+            for (int32_t index : function.shared) put(str(index));
             return;
         }
         case IrTypeKind::Named: {
@@ -1254,6 +1256,8 @@ IrType decode(Arena& arena, const std::string& text) {
             int32_t exclusiveCount = parseIntStrict(next(), 10);
             IrTypeFunction function;
             for (int32_t i = 0; i < exclusiveCount; i++) function.exclusive.add(parseIntStrict(next(), 10));
+            int32_t sharedCount = parseIntStrict(next(), 10);
+            for (int32_t i = 0; i < sharedCount; i++) function.shared.add(parseIntStrict(next(), 10));
             function.params = std::move(params);
             function.ret = ret;
             function.variadic = (flags & 1) != 0;

@@ -117,10 +117,7 @@ struct IrTypeFunction {
     bool isForeign = false;
     /** Indices of the `T!` parameters, the receivers counted after the ordinary ones. */
     OrderedSet<int32_t> exclusive;
-    /**
-     * Those of the `T&` ones, which say whose a parameter's value is. They tell no type from another (irEquals), as the
-     * [exclusive] ones do: a `T!` parameter is given the place of its argument (lendsPlace).
-     */
+    /** Indices of the `T&` parameters and receivers, which cannot be given away or changed. */
     OrderedSet<int32_t> shared;
 };
 struct IrTypeTask {

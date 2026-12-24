@@ -478,11 +478,11 @@ Each lets a program be silently wrong. This list must be empty to ship.
   borrowed one around the closure can be taken.
   `codegen/OwnershipTest/{aClosureCannotGiveAwayTheReceiverItWasLent,
   aClosureCannotGiveAwayTheParameterItWasLent,aClosureMayGiveAwayWhatItWasGiven}`.
-- ⬜ **Other ways a closure gets hold of what it was lent** (found 2026-12-24):
-  one that owns its parameter may stand for one that is lent it (`fin f:
-  (Place) -> Unit` given as a `(Place&) -> Unit`), and `{ p -> p }` as a
-  `(Place&) -> Place` hands the caller's place out; both destroy it twice. And
-  `{ p -> p.id = 5 }` changes a place lent with `&`.
+- ✅ *(2026-12-24)* **A closure could give away or change what it was lent.**
+  A `(Place) -> Unit` cannot stand for a `(Place&) -> Unit`. The latter
+  borrows its parameter for reading, so `{ p -> p.id = 5 }` is refused.
+  A closure cannot return a borrowed, non-`Copy` parameter as its own.
+  `language_test.aClosureCannotOwnOrChangeWhatItIsShown`.
 - ⬜ **A closure assigned to a field is never freed** (found 2026-12-24):
   `late.call = [n.&] { … }` leaks what it captured, natively.
 - ⬜ **On WebAssembly a closure's body does not destroy what it makes to lend**
