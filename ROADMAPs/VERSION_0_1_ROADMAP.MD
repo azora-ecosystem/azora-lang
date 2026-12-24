@@ -436,8 +436,10 @@ Each lets a program be silently wrong. This list must be empty to ship.
   borrow a place, but not a fresh `State()`, and `take store.flat(1).1` is
   refused when the store owns the state. `tests/runs/tuple-borrows`,
   `language_test.aTupleCannotGiveAwayWhatItBorrows`.
-- ⬜ **What a function reads out of a value it made leaks** (found 2026-12-24):
-  `func part(): State = made().1`, or `made().sun`, given to a `&` parameter.
+- ✅ *(2026-12-24)* **What a function read out of a value it made leaked.**
+  When `part()` returns an owned `made().1` or `made().sun`, the caller now
+  destroys it after lending it to a `&` parameter. A borrowed part stays with
+  its owner. `tests/runs/parts-lent-once`.
 - ✅ *(2026-12-24)* **What a game's frame lost.** Over the entries above, four
   more ways a value made for one use was never destroyed:
   - `using place.inside(node) { … }` made its value again for every call in the

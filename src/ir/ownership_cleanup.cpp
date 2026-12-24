@@ -410,6 +410,20 @@ struct Context {
         return std::any_of(names.begin(), names.end(), [&](const std::string& name) { return orEmpty(sets, name).contains(index); });
     }
 
+    bool ownsField(const IrType& owner, const std::string& name) const {
+        const IrTypeNamed* named = irAs<IrTypeNamed>(owner);
+        const OrderedMap<std::string, IrField>* fs = named ? fields.get(named->name) : nullptr;
+        const IrField* field = fs ? fs->get(name) : nullptr;
+        return field && field->ownsValue;
+    }
+
+    /** A temporary can give up a field only if its destructor does not need the whole pack. */
+    bool takesField(const IrExprMember& part) const {
+        IrType type = typeOf(part.target);
+        const IrTypeNamed* owner = irAs<IrTypeNamed>(type);
+        return owner && loose(part.type) && ownsField(type, part.name) && !functions.contains(owner->name + "_dtor");
+    }
+
     /** Whether a value of [type] nobody owns is a block to free, when it is there. */
     bool loose(const IrType& type) const { return holdsBlock(presentType(type)); }
 
@@ -686,6 +700,12 @@ OrderedSet<std::string> freshResults(const Context& context, const OrderedSet<st
             }
             bool ok = true;
             std::function<bool(const IrExpr&)> freshValue = [&](const IrExpr& value) -> bool {
+                // Only a temporary that partOf can take apart gives up its parts.
+                // A local, even one this function owns, stays where it is.
+                auto temporary = [&](const IrExpr& target) {
+                    return (is<IrExprCall>(target) || is<IrExprStructCtor>(target) || is<IrExprMember>(target) ||
+                            is<IrExprTupleAccess>(target)) && freshValue(target);
+                };
                 switch (value.kind()) {
                     case IrExprKind::StructCtor:
                     case IrExprKind::ArrayLiteral:
@@ -718,9 +738,20 @@ OrderedSet<std::string> freshResults(const Context& context, const OrderedSet<st
                         const IrExprVar& place = cast<IrExprVar>(value);
                         return place.name == "__null" || owned.contains(place.name) || copied(place.type);
                     }
-                    case IrExprKind::Member:
-                    case IrExprKind::Index:
-                        return copied(typeOf(value));
+                    case IrExprKind::Member: {
+                        const IrExprMember& part = cast<IrExprMember>(value);
+                        return copied(part.type) || (context.takesField(part) && temporary(part.target));
+                    }
+                    case IrExprKind::TupleAccess: {
+                        const IrExprTupleAccess& part = cast<IrExprTupleAccess>(value);
+                        const IrTypeTuple* tuple = irAs<IrTypeTuple>(typeOf(part.target));
+                        if (!tuple || tuple->lends((size_t)part.index)) return false;
+                        if (const IrExprTupleLit* literal = as<IrExprTupleLit>(part.target)) {
+                            return (size_t)part.index < literal->elements.size() && freshValue(literal->elements[(size_t)part.index]);
+                        }
+                        return temporary(part.target);
+                    }
+                    case IrExprKind::Index: return copied(typeOf(value));
                     case IrExprKind::IfExpr: {
                         const IrExprIfExpr& e = cast<IrExprIfExpr>(value);
                         return freshValue(e.thenExpr) && freshValue(e.elseExpr);
@@ -2230,7 +2261,7 @@ struct Body {
                 IrStmtMemberAssign c = cast<IrStmtMemberAssign>(stmt);
                 c.target = expression(c.target);
                 IrExpr value = expression(c.value);
-                c.value = ownsField(typeOf(c.target), c.name) ? isolatedPlace(value) : value;
+                c.value = context.ownsField(typeOf(c.target), c.name) ? isolatedPlace(value) : value;
                 return make(arena, std::move(c));
             }
             case IrStmtKind::IndexAssign: {
@@ -2424,7 +2455,7 @@ struct Body {
                         }
                     }
                     IrExpr value = expression(c.args[i]);
-                    bool owned = field && ownsField(c.type, *field);
+                    bool owned = field && context.ownsField(c.type, *field);
                     // `Outline(meshOf(id))`: a borrow field shows a value nothing else keeps.
                     IrExpr shown = field && lendsField(c.type, *field) && givenAway(value) ? hold(value) : value;
                     shows = shows || !same(shown, value);
@@ -2698,7 +2729,7 @@ struct Body {
             if (!ctor) return expr;
             IrExprStructCtor c = *ctor;
             for (size_t i = 0; i < c.args.size(); i++) {
-                IrExprVar* owner = i < c.fieldNames.size() && ownsField(c.type, c.fieldNames[i]) ? movable(c.args[i]) : nullptr;
+                IrExprVar* owner = i < c.fieldNames.size() && context.ownsField(c.type, c.fieldNames[i]) ? movable(c.args[i]) : nullptr;
                 c.args[i] = owner ? call("__take", {IrExpr(owner)}, owner->type) : rewrite(c.args[i]);
             }
             return make(arena, std::move(c));
@@ -3183,8 +3214,7 @@ struct Body {
             if (context.keepsNothing(type)) part.target = holdMade(part.target);
             return make(arena, std::move(part));
         }
-        IrType owner = typeOf(part.target);
-        bool taken = context.loose(type) && ownsField(owner, part.name) && !destroyedByHand(owner);
+        bool taken = context.takesField(part);
         if (!taken && !context.keepsNothing(type)) return make(arena, std::move(part));
         part.target = readOnce(part.target);
         IrExpr read = make(arena, std::move(part));
@@ -3232,21 +3262,6 @@ struct Body {
         const IrExprTupleAccess* part = as<IrExprTupleAccess>(c->args[0]);
         const IrExprCall* made = field ? as<IrExprCall>(field->target) : part ? as<IrExprCall>(part->target) : nullptr;
         return made && made->name == "__temporary";
-    }
-
-    /** Whether the program says how a value of [type] is destroyed: it is then whole when it goes. */
-    bool destroyedByHand(const IrType& type) const {
-        const IrTypeNamed* named = irAs<IrTypeNamed>(type);
-        return named && context.functions.contains(named->name + "_dtor");
-    }
-
-    bool ownsField(const IrType& owner, const std::string& name) {
-        const IrTypeNamed* named = irAs<IrTypeNamed>(owner);
-        if (!named) return false;
-        const OrderedMap<std::string, IrField>* fs = context.fields.get(named->name);
-        if (!fs) return false;
-        const IrField* f = fs->get(name);
-        return f && f->ownsValue;
     }
 
     /** Whether [owner]'s field [name] shows a value somebody else owns. What a union holds is not known, so neither is whose it is. */

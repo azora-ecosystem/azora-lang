@@ -1,0 +1,24 @@
+import std.io::println
+
+pack Mesh { var points: Array<Int> }
+impl Mesh { dtor .() { println("gone ${self.points.size}") } }
+pack Sky { var sun: Mesh }
+pack Store { var meshes: Array<Mesh> }
+
+func made(): (Int, Mesh) = (1, Mesh([1, 2, 3]))
+func sky(): Sky = Sky(Mesh([1, 2]))
+func part(): Mesh = made().1
+func field(): Mesh = sky().sun
+func shown(store: Store&): (Int, Mesh&) = (1, store.meshes[0])
+func seen(store: Store&): Mesh& = shown(store).1
+func show(m: Mesh&) { println(m.points.size) }
+
+func main() {
+    let store = Store([Mesh([1])])
+    for i: Int in 0..<5 {
+        show(part())
+        show(field())
+        show(seen(store))
+    }
+    println("end")
+}
