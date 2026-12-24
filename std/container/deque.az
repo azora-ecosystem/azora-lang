@@ -74,12 +74,10 @@ impl Deque<T> {
     /** Inserts [value] at the back; O(1) amortized. */
     @Experimental(since: "0.1")
     func !.pushBack(value: T): Unit {
-        if self.size >= self.capacity {
-            self._growDeque()
-        }
+        if self.size >= self.capacity then self._growDeque()
         self.data[self.tail] = value
         self.tail = (self.tail + 1) % self.capacity
-        self.size += 1
+        self.size++
     }
 
     /** Removes and returns the front element; O(1). */
@@ -87,7 +85,7 @@ impl Deque<T> {
     func !.popFront(): T {
         var value: T = take self.data[self.head]
         self.head = (self.head + 1) % self.capacity
-        self.size -= 1
+        self.size--
         return value
     }
 
@@ -96,15 +94,13 @@ impl Deque<T> {
     func !.popBack(): T {
         self.tail = (self.tail - 1 + self.capacity) % self.capacity
         var value: T = take self.data[self.tail]
-        self.size -= 1
+        self.size--
         return value
     }
 
     /** Returns the front element without removing it. */
     @Experimental(since: "0.1")
-    func &.peekFront(): T&|self| {
-        return self.data[self.head].&
-    }
+    func &.peekFront(): T&|self| = self.data[self.head].&
 
     /** Returns the back element without removing it. */
     @Experimental(since: "0.1")

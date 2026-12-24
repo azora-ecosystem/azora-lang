@@ -662,6 +662,22 @@ std::string LlvmCodegen::emitSlotPayload(const std::string& slotPtr, int32_t ind
     return unboxFromI64(raw, type);
 }
 
+/** Loads payload [name] (`__0`, `__1`, …) of a slot instance [slotPtr] and leaves nothing in its cell: the drop finds it gone. */
+std::string LlvmCodegen::emitPayloadTake(const std::string& slotPtr, const std::string& name, const IrType& type) {
+    int32_t index = std::atoi(name.c_str() + 2);
+    std::string t = mapType(type);
+    // What is not an address owns nothing, and what has a cell of its own is freed with it.
+    if (payloadInCell(type) || !endsWith(t, "*")) return emitSlotPayload(slotPtr, index, type);
+    std::string cell = nextTmp();
+    std::string typed = nextTmp();
+    std::string value = nextTmp();
+    emit("  " + cell + " = getelementptr i8, i8* " + slotPtr + ", i64 " + str((long long)(8LL * ((int64_t)index + 1))));
+    emit("  " + typed + " = bitcast i8* " + cell + " to " + t + "*");
+    emit("  " + value + " = load " + t + ", " + t + "* " + typed);
+    emit("  store " + t + " null, " + t + "* " + typed);
+    return value;
+}
+
 /** The member a union's storage is shaped after: its widest one. */
 IrType LlvmCodegen::widestMember(const IrTopLevelStruct& def) {
     if (def.fields.empty()) return IrTypes::intType();

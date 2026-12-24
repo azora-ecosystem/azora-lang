@@ -904,6 +904,8 @@ Value Machine::callLending(const IrFunction& func, const std::vector<Value>& arg
                 if (func.exclusiveParams.contains(i) && known->at < known->list->size()) known->list->set(known->at, cell->value);
             } else if (const IrExprVar* var = as<IrExprVar>(place)) {
                 assignVar(var->name, cell->value);
+            } else if (const IrExprCall* kept = as<IrExprCall>(place); kept && kept->name == "__held") {
+                assignVar(cast<IrExprVar>(kept->args[0]).name, cell->value);
             } else if (func.exclusiveParams.contains(i)) {
                 storeLent(place, cell->value);
             }
@@ -2752,6 +2754,13 @@ Value Machine::evalCallValue(const IrExprCall& expr) {
             destroyOwned(value);
         }
         return Value{};
+    }
+    // The statement's own local keeps the value until the statement is done; one of an earlier turn of a loop goes.
+    if (expr.name == "__held") {
+        Value value = evalExpr(expr.args[1]);
+        destroyOwned(takeOwnedPlace(expr.args[0]));
+        assignVar(cast<IrExprVar>(expr.args[0]).name, value);
+        return value;
     }
     if (expr.name == "__take" || expr.name == "__lift" || expr.name == "__purge") {
         if (expr.args.size() != 1) raise(Throwable::IllegalArgument, expr.args.empty() ? "List is empty." : "List has more than one element.");

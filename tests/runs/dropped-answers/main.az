@@ -1,0 +1,163 @@
+import std.io
+import std.container.array
+import std.container.list
+import std.traits::{Copy, Clone}
+
+// What a call makes and nobody keeps is destroyed: a statement's result, an
+// argument that was only lent, a value a call lends a part of, one a borrow
+// field shows, one given to a closure, one a function hands back. What is
+// still looked at stays until then, and what somebody keeps is theirs.
+
+pack Mesh {
+    var name: Int = 0
+    var points: Array<Int> = [1, 2, 3]
+}
+impl Mesh { dtor .() { println("  gone ${self.name}") } }
+
+pack Shelf { var items: Array<Mesh> }
+impl Shelf {
+    func &.at(i: Int): Mesh& = self.items[i]
+    func &.make(n: Int): Mesh = made(n)
+    func !.store(m: Mesh) { self.items.add(take m) }
+}
+pack Shown { var at: Mesh& }
+pack Framed {
+    var at: Mesh&
+    var own: Mesh
+}
+pack Box<T> { var item: T }
+
+error Bad { Low }
+
+func made(n: Int): Mesh = .(n)
+func shelf(n: Int): Shelf = .([made(n), made(n + 1)])
+func tries(n: Int): Mesh ?! Bad {
+    if n < 0 then return Bad.Low
+    return made(n)
+}
+func nameOf(m: Mesh&): Int = m.name
+func shownName(s: Shown&): Int = s.at.name
+func first(s: Shelf&): Mesh& = s.items[0]
+func same(m: Mesh): Mesh = m
+func either(a: Mesh, b: Mesh, left: Bool): Mesh = if left then take a else take b
+func<T> sameOf(m: T): T = m
+func<T> open(b: Box<T>): T = take b.item
+func<T> give(m: T, act: (T) -> Int): Int = act(take m)
+
+func statements() {
+    println("a statement's result")
+    made(1)
+    same(made(2))
+    println("a statement's result that is a place")
+    let kept = shelf(3)
+    first(kept)
+    println("one of a call's own")
+    first(shelf(5))
+    println("kept ${kept.items[0].name}")
+}
+
+func lentParts() {
+    println("a part lent by a call")
+    println("${nameOf(first(shelf(10)))}")
+    println("${shelf(12).at(1).name}")
+    println("bound by a name")
+    fin part = first(shelf(14))
+    println("${part.name}")
+    println("${part.points[2]}")
+    println("in a condition")
+    var turns = 0
+    while first(shelf(16)).name + turns < 18 { turns += 1 }
+    println("${turns} turns")
+    if turns > 5 && first(shelf(18)).name == 18 then println("impossible")
+}
+
+func handedBack() {
+    println("handed back and then lent")
+    println("${nameOf(same(made(20)))} ${nameOf(sameOf(made(21)))}")
+    println("${nameOf(either(made(22), made(23), false))}")
+    println("${nameOf(open(Box(made(24))))}")
+    let mine = made(25)
+    let back = same(take mine)
+    println("${back.name}")
+}
+
+func shownBy(n: Int): Int {
+    fin one = Shown(made(n))
+    if n > 31 then return one.at.name
+    return one.at.name + 100
+}
+
+func borrowFields() {
+    println("shown by a field")
+    println("${shownName(Shown(made(30)))}")
+    println("${shownBy(31)} ${shownBy(32)}")
+    fin framed = Framed(made(33), made(34))
+    println("${framed.at.name} ${framed.own.name}")
+    println("in a loop")
+    for i: Int in 0..<4 {
+        fin each = Shown(made(35 + i))
+        if i == 1 then continue
+        if i == 2 then break
+        println("${each.at.name}")
+    }
+    println("shown by one that is kept elsewhere")
+    fin mine = made(39)
+    var all: Array<Shown> = []
+    all.add(Shown(mine))
+    println("${all[0].at.name}")
+}
+
+func closures() {
+    println("given to a closure")
+    fin look = { m: Mesh -> m.name }
+    println("${look(made(40))}")
+    println("${give(made(41), look)}")
+    fin back = { m: Mesh -> m }
+    println("${nameOf(back(made(42)))}")
+    fin wrap = { m: Mesh -> Shelf([take m]) }
+    println("${wrap(made(43)).items[0].name}")
+    let mine = made(44)
+    println("${look(mine)} ${mine.name}")
+}
+
+func failing(n: Int): Int ?! Bad {
+    return shownName(Shown(made(50))) + (try tries(n)).name
+}
+
+func failures() {
+    println("a call that fails half way")
+    println("${failing(51) catch -1}")
+    println("${failing(-1) catch -1}")
+    println("${nameOf(tries(-1) catch made(52))}")
+}
+
+func choices() {
+    println("one side of a choice")
+    let mine = made(70)
+    for i: Int in 0..<2 {
+        println("${nameOf(if i == 1 then made(71) else mine)}")
+        println("${(if i == 1 then made(72) else mine).name}")
+    }
+    println("${nameOf(tries(-1) catch mine)} ${nameOf(tries(73) catch mine)}")
+}
+
+func kept() {
+    println("kept by somebody")
+    var all = Shelf([])
+    all.store(made(60))
+    all.store(same(made(61)))
+    all.store(all.make(62))
+    for m in [made(63), made(64)] { if m.name == 64 then all.store(take m) }
+    println("${all.items[0].name} ${all.items[1].name} ${all.items[2].name} ${all.items[3].name}")
+}
+
+func main() {
+    statements()
+    lentParts()
+    handedBack()
+    borrowFields()
+    closures()
+    failures()
+    choices()
+    kept()
+}

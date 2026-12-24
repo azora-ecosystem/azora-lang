@@ -350,7 +350,7 @@ impl HashMap<K, V> {
         self.values[index] = value
         self.hashes[index] = hash
         self.occupied[index] = true
-        self._size += 1
+        self._size++
         return null
     }
 
@@ -396,12 +396,10 @@ impl HashMap<K, V> {
 
     func !._removeValue(key: K&): V? {
         fin found = self._findIndex(key)
-        if found < 0 {
-            return null
-        }
+        if found < 0 then return null
         fin previous = take self.values[found]
         self.occupied[found] = false
-        self._size -= 1
+        self._size--
 
         var index = (found + 1) % self.capacity
         while self.occupied[index] {
@@ -409,7 +407,7 @@ impl HashMap<K, V> {
             fin movedValue = take self.values[index]
             fin movedHash = self.hashes[index]
             self.occupied[index] = false
-            self._size -= 1
+            self._size--
             self._insertKnownHash(take movedKey, take movedValue, movedHash)
             index = (index + 1) % self.capacity
         }
@@ -423,9 +421,9 @@ impl HashMap<K, V> {
         while source < self.capacity {
             if self.occupied[source] {
                 result[target] = MapEntry(self.keys[source].clone(), self.values[source].clone())
-                target += 1
+                target++
             }
-            source += 1
+            source++
         }
         return result
     }
@@ -583,12 +581,12 @@ impl LinkedHashMap<K, V> {
         var i = 0
         while i < newCapacity {
             self.buckets[i] = -1
-            i += 1
+            i++
         }
         i = 0
         while i < self._size {
             self._insertBucket(i)
-            i += 1
+            i++
         }
         purge oldBuckets
     }
@@ -633,31 +631,27 @@ impl LinkedHashMap<K, V> {
         self.values[self._size] = value
         self.hashes[self._size] = hash
         self._insertBucket(self._size)
-        self._size += 1
+        self._size++
         return null
     }
 
     func !._removeValue(key: K&): V? {
         fin found = self._findIndex(key)
-        if found < 0 {
-            return null
-        }
+        if found < 0 then return null
         fin previous = take self.values[found]
         for i in found..<self._size - 1 {
             self.keys[i] = take self.keys[i + 1]
             self.values[i] = take self.values[i + 1]
             self.hashes[i] = self.hashes[i + 1]
         }
-        self._size -= 1
+        self._size--
         self._rebuildBuckets(self.bucketCapacity)
         return previous
     }
 
     func &._entrySnapshot(): Array<MapEntry<K, V>> where K: Clone, V: Clone {
         var result: Array<MapEntry<K, V>> = .() * self._size
-        for i in 0..<self._size {
-            result[i] = MapEntry(self.keys[i].clone(), self.values[i].clone())
-        }
+        for i in 0..<self._size then result[i] = .(self.keys[i].clone(), self.values[i].clone())
         return result
     }
 }
@@ -667,90 +661,61 @@ impl Map<K, V> for LinkedHashMap<K, V> {
     prop &.isEmpty: Bool = self._size == 0
     prop &.isNotEmpty: Bool = self._size > 0
 
-    func &.containsKey(key: K&): Bool {
-        return self._findIndex(key) >= 0
-    }
+    func &.containsKey(key: K&): Bool = self._findIndex(key) >= 0
 
-    func &.containsValue(value: V&): Bool {
+    func &.containsValue(value: V&): Bool =
         for i in 0..<self._size {
-            if self.values[i] == value {
-                return true
-            }
-        }
-        return false
-    }
+            if self.values[i] == value then break true
+        } else false
 
     func &.get(key: K&): V&|self|? {
         fin index = self._findIndex(key)
-        if index < 0 {
-            return null
-        }
+        if index < 0 then return null
         return self.values[index].&
     }
 
     func &.getOrDefault(key: K&, defaultValue: V): V where V: Clone {
         fin index = self._findIndex(key)
-        if index < 0 {
-            return take defaultValue
-        }
+        if index < 0 then return take defaultValue
         return self.values[index].clone()
     }
 
-    func &.entries(): Array<MapEntry<K, V>> where K: Clone, V: Clone {
-        return self._entrySnapshot()
-    }
+    func &.entries(): Array<MapEntry<K, V>> where K: Clone, V: Clone = self._entrySnapshot()
 
     func &.keys(): List<K> where K: Clone {
         var result: ArrayList<K> = .()
-        for i in 0..<self._size {
-            result.add(self.keys[i].clone())
-        }
+        for i in 0..<self._size then result.add(self.keys[i].clone())
         return result
     }
 
     func &.values(): List<V> where V: Clone {
         var result: ArrayList<V> = .()
-        for i in 0..<self._size {
-            result.add(self.values[i].clone())
-        }
+        for i in 0..<self._size then result.add(self.values[i].clone())
         return result
     }
 
-    func &.forEach(action: (K&, V&) -> Unit) {
-        for i in 0..<self._size {
-            action(self.keys[i], self.values[i])
-        }
-    }
+    func &.forEach(action: (K&, V&) -> Unit)
+    scope for i in 0..<self._size then action(self.keys[i], self.values[i])
 }
 
 impl MutableMap<K, V> for LinkedHashMap<K, V> {
-    func !.put(key: K, value: V): V? {
-        return self._putValue(take key, take value)
-    }
+    func !.put(key: K, value: V): V? = self._putValue(take key, take value)
 
     func !.putAll(other: Map<K, V>&) where K: Clone, V: Clone {
         fin all = other.entries()
-        for i in 0..<all.size {
-            self._putValue(take all[i].key, take all[i].value)
-        }
+        for i in 0..<all.size then self._putValue(take all[i].key, take all[i].value)
     }
 
-    func !.remove(key: K&): V? {
-        return self._removeValue(key)
-    }
+    func !.remove(key: K&): V? = self._removeValue(key)
 
     func !.clear() {
         self._size = 0
-        for i in 0..<self.bucketCapacity {
-            self.buckets[i] = -1
-        }
+        for i in 0..<self.bucketCapacity then self.buckets[i] = -1
     }
 
     func !.getOrPut(key: K, defaultValue: () -> V): V&|self| where K: Clone {
         fin index = self._findIndex(key)
-        if index >= 0 {
-            return self.values[index].&
-        }
+        if index >= 0 then return self.values[index].&
         self._putValue(key.clone(), defaultValue())
         return self.values[self._findIndex(key)].&
     }
@@ -831,7 +796,7 @@ impl TreeMap<K, V> {
                 self._grow()
             }
             elem = self.elemCount
-            self.elemCount += 1
+            self.elemCount++
         }
         self.keys[elem] = key
         self.values[elem] = value
@@ -839,14 +804,14 @@ impl TreeMap<K, V> {
         self.right[elem] = -1
         self.parent[elem] = parent
         self.heights[elem] = 1
-        self._size += 1
+        self._size++
         return elem
     }
 
     func !._releaseNode(elem: Int) {
         self.freeNext[elem] = self.freeHead
         self.freeHead = elem
-        self._size -= 1
+        self._size--
     }
 
     func !._replaceParentChild(parent: Int, oldChild: Int, newChild: Int) {
@@ -1025,13 +990,13 @@ impl TreeMap<K, V> {
         while elem >= 0 || stackSize > 0 {
             while elem >= 0 {
                 stack[stackSize] = elem
-                stackSize += 1
+                stackSize++
                 elem = self.left[elem]
             }
-            stackSize -= 1
+            stackSize--
             elem = stack[stackSize]
             result[output] = elem
-            output += 1
+            output++
             elem = self.right[elem]
         }
         purge stack

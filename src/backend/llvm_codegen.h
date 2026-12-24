@@ -523,6 +523,8 @@ struct LlvmCodegen {
     std::string emitMemberRead(const IrExprMember& expr);
     std::string emitMemberValue(const IrExprMember& expr);
     void releaseTemporaries(size_t mark);
+    std::string emitHeld(const IrExprCall& expr);
+    std::string emitPayloadTake(const std::string& slotPtr, const std::string& name, const IrType& type);
     void emitMemberAssign(const IrStmtMemberAssign& stmt);
     std::string specDispatcherName(const std::string& spec, const std::string& method);
     std::string renderSpecDispatcher(const IrSpecTable& t, const IrSpecMethod& m);

@@ -225,9 +225,7 @@ impl PartialCompare {
      * `Unordered` is decisive: a lexicographic order over a partial one is
      * unordered as soon as any field is.
      */
-    func &.then(next: PartialCompare): PartialCompare {
-        return if self == .Equal { next } else { self }
-    }
+    func &.then(next: PartialCompare): PartialCompare = if self == .Equal then next else self
 }
 
 /**
@@ -272,9 +270,7 @@ spec Into<T> {
  *
  * ```azora
  * impl From<String> for Username {
- *     func from(value: String): Self {
- *         return Username(value: value)
- *     }
+ *     func from(value: String): Self = Username(:value)
  * }
  * fin username: Username = Username::from("gabriel")
  * ```
@@ -517,8 +513,8 @@ func trim(value: String): String {
     fin chars = toChars(value)
     var start = 0
     var end = chars.size
-    while start < end && _inRanges(whiteSpaceRanges, ord(chars[start])) { start += 1 }
-    while end > start && _inRanges(whiteSpaceRanges, ord(chars[end - 1])) { end -= 1 }
+    while start < end && _inRanges(whiteSpaceRanges, ord(chars[start])) then start++
+    while end > start && _inRanges(whiteSpaceRanges, ord(chars[end - 1])) then end--
     return substring(value, start, end)
 }
 
@@ -559,10 +555,10 @@ func replace(value: String, old: String, new: String): String {
         var i = 0
         while i < text.size {
             if _matchesAt(text, from, i) {
-                matches += 1
+                matches++
                 i += from.size
             } else {
-                i += 1
+                i++
             }
         }
     }
@@ -572,7 +568,7 @@ func replace(value: String, old: String, new: String): String {
         for i in 0..<text.size {
             at = _copyChars(to, result, at)
             result[at] = text[i]
-            at += 1
+            at++
         }
         at = _copyChars(to, result, at)
     } else {
@@ -583,8 +579,8 @@ func replace(value: String, old: String, new: String): String {
                 i += from.size
             } else {
                 result[at] = text[i]
-                at += 1
-                i += 1
+                at++
+                i++
             }
         }
     }
@@ -613,10 +609,10 @@ func split(value: String, delim: String): Array<String> {
     var i = 0
     while i < text.size {
         if _matchesAt(text, sep, i) {
-            count += 1
+            count++
             i += sep.size
         } else {
-            i += 1
+            i++
         }
     }
     var parts: Array<String> = .() * count
@@ -626,11 +622,11 @@ func split(value: String, delim: String): Array<String> {
     while i < text.size {
         if _matchesAt(text, sep, i) {
             parts[n] = _charsText(text, start, i)
-            n += 1
+            n++
             i += sep.size
             start = i
         } else {
-            i += 1
+            i++
         }
     }
     parts[n] = _charsText(text, start, text.size)
@@ -711,7 +707,7 @@ func _caseMapped(chars: Array<Char>&, runs: Array<Int>&, keys: Array<Int>&, star
         if key >= 0 && keys[key] == ord(chars[i]) {
             size += starts[key + 1] - starts[key]
         } else {
-            size += 1
+            size++
         }
     }
     var result: Array<Char> = .() * size
@@ -722,14 +718,14 @@ func _caseMapped(chars: Array<Char>&, runs: Array<Int>&, keys: Array<Int>&, star
         if key >= 0 && keys[key] == cp {
             for v in starts[key]..<starts[key + 1] {
                 result[at] = chr(values[v])
-                at += 1
+                at++
             }
         } else if finalSigma && cp == 931 && _endsWord(chars, i) {
             result[at] = chr(962)
-            at += 1
+            at++
         } else {
             result[at] = chr(_mapRun(runs, cp))
-            at += 1
+            at++
         }
     }
     return fromChars(result)
@@ -742,10 +738,10 @@ func _caseMapped(chars: Array<Char>&, runs: Array<Int>&, keys: Array<Int>&, star
  */
 func _endsWord(chars: Array<Char>&, at: Int): Bool {
     var before = at - 1
-    while before >= 0 && _inRanges(caseIgnorableRanges, ord(chars[before])) { before -= 1 }
+    while before >= 0 && _inRanges(caseIgnorableRanges, ord(chars[before])) then before--
     if before < 0 || !_inRanges(casedRanges, ord(chars[before])) { return false }
     var after = at + 1
-    while after < chars.size && _inRanges(caseIgnorableRanges, ord(chars[after])) { after += 1 }
+    while after < chars.size && _inRanges(caseIgnorableRanges, ord(chars[after])) then after++
     return after >= chars.size || !_inRanges(casedRanges, ord(chars[after]))
 }
 
@@ -806,7 +802,7 @@ func _bigUse(big: Array<ULong>!, used: Int) {
     var i = big[0] as Int
     while i > used {
         big[i] = 0
-        i -= 1
+        i--
     }
     big[0] = used as ULong
 }
@@ -854,7 +850,7 @@ func _bigShift(big: Array<ULong>!, power: Int) {
         var i = used
         while i >= 1 {
             big[i + words] = big[i]
-            i -= 1
+            i--
         }
         for j: Int in 1..<words + 1 { big[j] = 0 }
         big[0] = (used + words) as ULong
@@ -867,8 +863,8 @@ func _bigCompare(a: Array<ULong>&, b: Array<ULong>&): Int {
     if a[0] != b[0] { return if a[0] < b[0] then -1 else 1 }
     var i = a[0] as Int
     while i >= 1 {
-        if a[i] != b[i] { return if a[i] < b[i] then -1 else 1 }
-        i -= 1
+        if a[i] != b[i] then return if a[i] < b[i] then -1 else 1
+        i--
     }
     return 0
 }
@@ -903,7 +899,7 @@ func _bigSubtract(big: Array<ULong>!, other: Array<ULong>&) {
             borrow = 1
         }
     }
-    while used > 0 && big[used] == 0 { used -= 1 }
+    while used > 0 && big[used] == 0 then used--
     big[0] = used as ULong
 }
 
@@ -936,7 +932,7 @@ func _realText(negative: Bool, mantissa: ULong, exponent: Int, precision: Int, l
     var bits = 0
     var rest = mantissa
     while rest != 0 {
-        bits += 1
+        bits++
         rest >>= 1
     }
     fin binary = (exponent + bits - 1) * 1233
@@ -954,7 +950,7 @@ func _realText(negative: Bool, mantissa: ULong, exponent: Int, precision: Int, l
         fin reach = _bigCompare(scratch, s)
         if reach < 0 || (!even && reach == 0) { break }
         _bigMultiply(s, 10)
-        k += 1
+        k++
     }
     while true {
         _bigSum(scratch, r, mPlus)
@@ -964,7 +960,7 @@ func _realText(negative: Bool, mantissa: ULong, exponent: Int, precision: Int, l
         _bigMultiply(r, 10)
         _bigMultiply(mPlus, 10)
         _bigMultiply(mMinus, 10)
-        k -= 1
+        k--
     }
 
     // The digits, until the ones written so far read back as the value.
@@ -978,7 +974,7 @@ func _realText(negative: Bool, mantissa: ULong, exponent: Int, precision: Int, l
         digit = 0
         while _bigCompare(r, s) >= 0 {
             _bigSubtract(r, s)
-            digit += 1
+            digit++
         }
         fin low = _bigCompare(r, mMinus)
         fin below = low < 0 || (even && low == 0)
@@ -987,7 +983,7 @@ func _realText(negative: Bool, mantissa: ULong, exponent: Int, precision: Int, l
         fin above = high > 0 || (even && high == 0)
         if !below && !above {
             digits[count] = digit
-            count += 1
+            count++
             continue
         }
         var last = digit
@@ -999,7 +995,7 @@ func _realText(negative: Bool, mantissa: ULong, exponent: Int, precision: Int, l
             if half > 0 || (half == 0 && digit % 2 == 1) { last = digit + 1 }
         }
         digits[count] = last
-        count += 1
+        count++
         break
     }
     var point = k - 1
@@ -1017,11 +1013,11 @@ func _realText(negative: Bool, mantissa: ULong, exponent: Int, precision: Int, l
         var t = 0
         while _bigCompare(remainder, s) >= 0 {
             _bigSubtract(remainder, s)
-            t += 1
+            t++
         }
         _bigMultiply(remainder, 2)
         fin half = _bigCompare(remainder, s)
-        if half > 0 || (half == 0 && t % 2 == 1) { t += 1 }
+        if half > 0 || (half == 0 && t % 2 == 1) then t++
         // It reads back when 10 r <= t s + 10 mMinus and t s <= 10 (r + mPlus).
         var ts = _bigOf(0)
         _bigSet(ts, s)
@@ -1038,7 +1034,7 @@ func _realText(negative: Bool, mantissa: ULong, exponent: Int, precision: Int, l
             fin two = digit * 10 + t
             if two == 100 {
                 digits[0] = 1
-                point += 1
+                point++
             } else if two % 10 == 0 {
                 digits[0] = two / 10
             } else {
@@ -1061,7 +1057,7 @@ func _decimalLayout(negative: Bool, digits: Array<Int>&, count: Int, point: Int)
     var at = 0
     if negative {
         chars[at] = '-'
-        at += 1
+        at++
     }
     if point >= -3 && point < 7 {
         if point < 0 {
@@ -1070,28 +1066,28 @@ func _decimalLayout(negative: Bool, digits: Array<Int>&, count: Int, point: Int)
             at += 2
             for i: Int in 0..<-point - 1 {
                 chars[at] = '0'
-                at += 1
+                at++
             }
             for i: Int in 0..<count {
                 chars[at] = chr(48 + digits[i])
-                at += 1
+                at++
             }
             return _charsText(chars, 0, at)
         }
         fin whole = point + 1
         for i: Int in 0..<whole {
             chars[at] = if i < count then chr(48 + digits[i]) else '0'
-            at += 1
+            at++
         }
         chars[at] = '.'
-        at += 1
+        at++
         if count <= whole {
             chars[at] = '0'
-            at += 1
+            at++
         }
         for i: Int in whole..<count {
             chars[at] = chr(48 + digits[i])
-            at += 1
+            at++
         }
         return _charsText(chars, 0, at)
     }
@@ -1100,11 +1096,11 @@ func _decimalLayout(negative: Bool, digits: Array<Int>&, count: Int, point: Int)
     at += 2
     if count == 1 {
         chars[at] = '0'
-        at += 1
+        at++
     }
     for i: Int in 1..<count {
         chars[at] = chr(48 + digits[i])
-        at += 1
+        at++
     }
     return _charsText(chars, 0, at) + "E${point}"
 }

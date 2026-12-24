@@ -120,11 +120,8 @@ impl Arena {
      */
     @Experimental(since: "0.1")
     ctor .(capacity: Int)
-    in {
-        assert capacity > 0 panic "Arena capacity must be positive"
-    } scope {
-        self.capacity = capacity
-    }
+    in assert capacity > 0 panic "Arena capacity must be positive"
+    scope self.capacity = capacity
 
     /**
      * The number of bytes remaining in the arena.
@@ -155,9 +152,8 @@ impl Arena {
      */
     @Experimental(since: "0.1")
     func !.allocate(size: Int): Int ?! AllocError
-    in {
-        assert size > 0 panic "Allocation size must be positive"
-    } scope {
+    in assert size > 0 panic "Allocation size must be positive"
+    scope {
         if self.offset + size > self.capacity then return .OutOfMemory
         fin position = self.offset
         self.offset += size
@@ -179,9 +175,8 @@ impl Arena {
      */
     @Experimental(since: "0.1")
     func !.allocAligned(size: Int, alignment: Int): Int ?! AllocError
-    in {
-        assert alignment > 0 && (alignment & (alignment - 1)) == 0 panic "Alignment must be a power of two"
-    } scope {
+    in assert alignment > 0 && (alignment & (alignment - 1)) == 0 panic "Alignment must be a power of two"
+    scope {
         fin remainder = self.offset % alignment
         fin padding = if remainder == 0 then 0 else alignment - remainder
         fin aligned = self.offset + padding
@@ -241,9 +236,8 @@ impl Arena {
 /** An arena prints its [Arena.diagnostic] summary. */
 @Since("0.1")
 impl Display for Arena {
-    func &.display(formatter: Formatter!) {
-        formatter.write(self.diagnostic)
-    }
+    func &.display(formatter: Formatter!)
+    scope formatter.write(self.diagnostic)
 }
 
 // -----------------------------------------------------------------------
@@ -423,11 +417,8 @@ impl StackAllocator {
      */
     @Experimental(since: "0.1")
     ctor .(capacity: Int)
-    in {
-        assert capacity > 0 panic "Stack capacity must be positive"
-    } scope {
-        self.capacity = capacity
-    }
+    in assert capacity > 0 panic "Stack capacity must be positive"
+    scope self.capacity = capacity
 
     /**
      * The number of bytes remaining.
@@ -449,9 +440,8 @@ impl StackAllocator {
      */
     @Experimental(since: "0.1")
     func !.allocate(size: Int): Int ?! AllocError
-    in {
-        assert size > 0 panic "Allocation size must be positive"
-    } scope {
+    in assert size > 0 panic "Allocation size must be positive"
+    scope {
         if self.offset + size > self.capacity then return .OutOfMemory
         fin position = self.offset
         self.offset += size
@@ -470,9 +460,8 @@ impl StackAllocator {
      */
     @Experimental(since: "0.1")
     func !.free(size: Int)
-    in {
-        assert size <= self.offset panic "Cannot free more than allocated"
-    } scope {
+    in assert size <= self.offset panic "Cannot free more than allocated"
+    scope {
         self.offset -= size
         self.allocCount--
     }
@@ -521,9 +510,8 @@ impl StackAllocator {
 /** A stack allocator prints its [StackAllocator.diagnostic] summary. */
 @Since("0.1")
 impl Display for StackAllocator {
-    func &.display(formatter: Formatter!) {
-        formatter.write(self.diagnostic)
-    }
+    func &.display(formatter: Formatter!)
+    scope formatter.write(self.diagnostic)
 }
 
 // -----------------------------------------------------------------------

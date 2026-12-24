@@ -1,0 +1,53 @@
+import std.io
+import std.container.array
+pack Mesh {
+    var name: Int = 0
+    var points: Array<Int> = [1, 2, 3]
+}
+variant enum Event {
+    Loaded(Mesh)
+    Moved(Int)
+    Gone
+}
+pack Slot { var event: Event }
+func eat(m: Mesh): Int = m.name
+func see(e: Event&): Int {
+    return when e {
+        Event.Loaded(m) -> m.name
+        Event.Moved(n) -> n
+        Event.Gone -> 0
+    }
+}
+func local(): Int {
+    let e = Event.Loaded(Mesh(1))
+    when e {
+        Event.Loaded(m) -> { eat(take m) }
+        else -> {}
+    }
+    return see(e)
+}
+func field(slot: Slot!): Int {
+    when slot.event {
+        Event.Loaded(m) -> { eat(take m) }
+        else -> {}
+    }
+    return see(slot.event)
+}
+func givenAnother(slot: Slot!): Int {
+    when slot.event {
+        Event.Loaded(m) -> { eat(take m) }
+        else -> {}
+    }
+    slot.event = Event.Gone
+    return see(slot.event)
+}
+func plain(e: Event): Int {
+    when e {
+        Event.Moved(n) -> { println("${n}") }
+        else -> {}
+    }
+    return see(e)
+}
+func main() {
+    println("made")
+}

@@ -200,6 +200,15 @@ std::string WasmCodegen::emitCallValue(const IrExprCall& expr, bool cellResult) 
         return "(call $__text_copy " + emitExpr(single(expr.args)) + ")";
     }
     if (expr.name == "__replace") return wrapCallResult(expr.type, emitReplace(expr));
+    if (expr.name == "__held") {
+        // Kept in the statement's own local; one of an earlier turn of a loop goes first.
+        const IrExprVar& place = cast<IrExprVar>(expr.args[0]);
+        IrType type = typeOf(expr.args[1]);
+        std::string value = newTemp(wasmType(type));
+        std::string read = "(local.get " + value + ")";
+        return cat({"(block (result ", wasmType(type), ") (local.set ", value, " ", emitExpr(expr.args[1]), ") ", emitPurge(expr.args[0]), " ",
+                    storeVariable(place.name, place.type, coerceWasm(read, type, place.type)), " ", read, ")"});
+    }
     if (expr.name == "__purge") return wrapCallResult(expr.type, emitPurge(single(expr.args)));
     if (expr.receiver) {
         IrType receiverType = typeOf(expr.receiver);

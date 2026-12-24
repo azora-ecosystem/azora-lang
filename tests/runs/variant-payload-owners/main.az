@@ -1,0 +1,179 @@
+import std.io
+import std.container.array
+import std.container.list
+import std.traits::{Copy, Clone}
+
+// A variant enum owns its payload, and a spec's value the pack behind it: kept
+// in a `var`, an optional or a list, each is destroyed when its place gets
+// another or goes. `take` moves a payload out of a `when` branch: its new owner
+// destroys it, and the enum only what is left in it.
+
+pack Mesh {
+    var name: Int = 0
+    var points: Array<Int> = [1, 2, 3]
+}
+impl Mesh { dtor .() { println("  gone ${self.name}") } }
+pack Path derives (Copy, Clone) {
+    var name: Int = 0
+    var steps: Array<Int> = [4, 5]
+}
+
+variant enum Event {
+    Loaded(Mesh)
+    Both(Mesh, Mesh)
+    Walked(Path)
+    Moved(Int)
+    Gone
+}
+
+spec Shape { func &.area(): Int }
+pack Solid { var mesh: Mesh }
+impl Shape for Solid { func &.area(): Int = self.mesh.name * 2 }
+
+func made(n: Int): Mesh = .(n)
+func load(n: Int): Event = Event.Loaded(made(n))
+func mayLoad(n: Int): Event? = if n > 0 then load(n) else null
+func solid(n: Int): Shape = Solid(made(n))
+func areaOf(s: Shape&): Int = s.area()
+func eat(m: Mesh): Int = m.name
+func see(e: Event&): Int {
+    return when e {
+        Event.Loaded(m) -> m.name
+        Event.Both(a, b) -> a.name + b.name
+        Event.Walked(p) -> p.name
+        Event.Moved(n) -> n
+        Event.Gone -> 0
+    }
+}
+func given(e: Event): Int = see(e)
+
+func places() {
+    println("in a var")
+    var last = load(1)
+    println("${see(last)}")
+    last = load(2)
+    println("${see(last)}")
+    last = Event.Gone
+    println("${see(last)}")
+    println("in an optional")
+    var maybe: Event? = null
+    maybe = mayLoad(3)
+    println("${maybe != null}")
+    maybe = mayLoad(0)
+    println("${maybe != null}")
+    maybe = load(4)
+    println("given and looked at")
+    println("${given(load(5))} ${see(load(6))}")
+}
+
+func specs() {
+    println("a spec in a var")
+    var shape = solid(10)
+    println("${shape.area()}")
+    shape = solid(11)
+    println("${areaOf(shape)} ${areaOf(solid(12))} ${solid(13).area()}")
+    println("${solid(15) is Solid}")
+    var maybe: Shape? = null
+    maybe = solid(14)
+    println("${maybe != null}")
+}
+
+func taken(e: Event): Mesh {
+    when e {
+        Event.Loaded(m) -> { return take m }
+        Event.Both(a, b) -> { return take b }
+        else -> { return made(0) }
+    }
+}
+
+func takenSometimes(e: Event, keep: Bool): Int {
+    when e {
+        Event.Loaded(m) -> {
+            if keep then return eat(take m)
+            return m.name + 100
+        }
+        else -> { return -1 }
+    }
+}
+
+func walked(e: Event): Path {
+    when e {
+        Event.Walked(p) -> { return take p }
+        else -> { return Path() }
+    }
+}
+
+pack Slot { var event: Event }
+impl Slot {
+    func !.pull(): Mesh {
+        var found = made(20)
+        when self.event {
+            Event.Loaded(m) -> { found = take m }
+            else -> {}
+        }
+        self.event = Event.Gone
+        return found
+    }
+}
+
+func payloads() {
+    println("taken out of a parameter")
+    println("${taken(load(21)).name}")
+    println("${taken(Event.Both(made(22), made(23))).name}")
+    println("taken in one branch")
+    println("${takenSometimes(load(24), true)} ${takenSometimes(load(25), false)}")
+    println("taken out of a field")
+    var slot = Slot(load(26))
+    println("${slot.pull().name} ${see(slot.event)}")
+    println("taken out of what a call made")
+    var kept: Array<Mesh> = []
+    when load(27) {
+        Event.Loaded(m) -> { kept.add(take m) }
+        else -> {}
+    }
+    println("taken out of a list's elements")
+    let all = [load(28), Event.Moved(1), Event.Both(made(29), made(30))]
+    for e in all {
+        when e {
+            Event.Loaded(m) -> { kept.add(take m) }
+            Event.Both(a, b) -> { kept.add(take a) }
+            else -> {}
+        }
+    }
+    for m in kept { println("${m.name}") }
+    println("a Copy payload stays")
+    let walk = Event.Walked(Path(31))
+    let one = walked(walk.clone())
+    println("${one.name} ${one.steps[1]} ${see(walk)}")
+}
+
+pack Tree {
+    var event: Event
+    var maybe: Mesh?
+    var shape: Shape
+}
+func grow(n: Int): Tree = .(load(n), made(n + 1), solid(n + 2))
+func nameIf(m: Mesh?): Int {
+    fin held = m
+    if held != null then return held.name
+    return -1
+}
+
+func parts() {
+    println("a part given away, the rest destroyed")
+    println("${given(grow(40).event)}")
+    let maybe = grow(43).maybe
+    println("${nameIf(take maybe)}")
+    var shape = solid(46)
+    shape = grow(47).shape
+    println("${shape.area()}")
+    println("a part only looked at")
+    println("${see(grow(50).event)} ${areaOf(grow(53).shape)}")
+}
+
+func main() {
+    places()
+    specs()
+    payloads()
+    parts()
+}

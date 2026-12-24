@@ -254,7 +254,7 @@ func<T> flatMap(arr: Array<T>&, f: (T) -> Array<T>): Array<T> {
     while i < arr.size {
         var mapped: Array<T> = f(arr[i])
         total += mapped.size
-        i += 1
+        i++
     }
     var result: Array<T> = .() * total
     var ri = 0
@@ -263,9 +263,9 @@ func<T> flatMap(arr: Array<T>&, f: (T) -> Array<T>): Array<T> {
         var mapped: Array<T> = f(arr[i])
         for j in 0..<mapped.size {
             result[ri] = take mapped[j]
-            ri += 1
+            ri++
         }
-        i += 1
+        i++
     }
     return result
 }
@@ -348,10 +348,10 @@ func<T> partition(arr: Array<T>&, pred: (T) -> Bool): Array<T> where T: Clone {
     for i: Int in 0..<arr.size {
         if pred(arr[i]) {
             yes[yi] = arr[i].clone()
-            yi += 1
+            yi++
         } else {
             no[ni] = arr[i].clone()
-            ni += 1
+            ni++
         }
     }
     // Trim to actual sizes
@@ -359,13 +359,13 @@ func<T> partition(arr: Array<T>&, pred: (T) -> Bool): Array<T> where T: Clone {
     var j = 0
     while j < yi {
         yTrim[j] = take yes[j]
-        j += 1
+        j++
     }
     var nTrim: Array<T> = .() * ni
     j = 0
     while j < ni {
         nTrim[j] = take no[j]
-        j += 1
+        j++
     }
     return [take yTrim, take nTrim]
 }
@@ -387,7 +387,7 @@ func<T> chunk(arr: Array<T>&, size: Int): Array<T> where T: Clone {
             ch[j] = arr[i + j].clone()
         }
         result[ri] = take ch
-        ri += 1
+        ri++
         i += size
     }
     return result
@@ -403,7 +403,7 @@ func<T> flatten(arr: Array<T>&): Array<T> where T: Clone {
     var i = 0
     while i < arr.size {
         total += arr[i].size
-        i += 1
+        i++
     }
     var result: Array<T> = .() * total
     var ri = 0
@@ -412,9 +412,9 @@ func<T> flatten(arr: Array<T>&): Array<T> where T: Clone {
         var inner: Array<T> = arr[i].clone()
         for j in 0..<inner.size {
             result[ri] = take inner[j]
-            ri += 1
+            ri++
         }
-        i += 1
+        i++
     }
     return result
 }
@@ -435,7 +435,7 @@ func<T> distinct(arr: Array<T>&): Array<T> where T: Clone {
         }
         if !found {
             tmp[ri] = arr[i].clone()
-            ri += 1
+            ri++
         }
     }
     var result: Array<T> = .() * ri

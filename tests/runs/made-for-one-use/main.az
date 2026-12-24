@@ -1,0 +1,156 @@
+import std.io
+import std.traits::{Clone, Copy}
+
+// A value made for one use goes once that use is over: the one `using` makes
+// for its block, the clone a borrow parameter is given, the part read out of a
+// call's result, what a constructor with a receiver and a result builds to run
+// its body. A part a call only lends stays with whoever has it.
+
+pack Point derives (Copy, Clone) {
+    var x: Double = 0.0
+    var y: Double = 0.0
+}
+
+pack Place derives Clone { var id: Int }
+impl Place {
+    dtor .() { println("  gone ${self.id}") }
+    func &.inside(n: Int): Self {
+        println("  made ${self.id + n}")
+        return .(self.id + n)
+    }
+}
+func (place: Place&).show() { println("  at ${place.id}") }
+
+/** Its children are composed in a place made for them. */
+func run(place: Place&, children: Place&.() -> Unit) {
+    using place.inside(5) then children()
+}
+
+func usings() {
+    println("one value for the whole block")
+    fin place: Place = .(1)
+    using place.inside(1) {
+        show()
+        show()
+    }
+    println("one line")
+    using place.inside(2) then show()
+    println("given to a closure")
+    run(place) { show() }
+    println("the innermost one")
+    using place.inside(3) {
+        using place.inside(4) then show()
+        show()
+    }
+    println("a place that is there already")
+    using place then show()
+    println("nobody asks for it")
+    using place.inside(6) then println("  nothing")
+    println("left early")
+    for n: Int in 0..<3 {
+        using place.inside(10 * n) {
+            if n == 0 then continue
+            show()
+            if n == 1 then break
+        }
+    }
+}
+
+/** Composes itself, and answers what it stands for. */
+pack Row derives Clone {
+    var spacing: Double = 0.0
+    var marks: Array<Int> = []
+}
+impl Row {
+    ctor (place: Place&).(spacing: Double, children: Place&.() -> Unit): Point {
+        self.spacing = spacing
+        self.marks = [place.id]
+        fin at: Point = .(place.id as Double, spacing)
+        using place.inside(100) then children()
+        return at
+    }
+}
+
+pack Turn derives Clone { var turns: Double }
+impl Turn {
+    func &.back(): Turn = .(-self.turns)
+    func &.rotate(at: Point&): Point = .(at.x * self.turns, at.y)
+}
+func carried(turn: Turn&, at: Point&): Double {
+    fin local = turn.back().rotate(at.clone())
+    return turn.rotate(.(local.x, local.y)).x
+}
+
+func constructed() {
+    println("a constructor's result")
+    fin place: Place = .(20)
+    using place {
+        fin row = Row(1.5) { show() }
+        println("  row ${row.x} ${row.y}")
+    }
+    var sum: Double = 0.0
+    for i: Int in 1..4 then sum += carried(.(2.0), .(i as Double, 1.0))
+    println("clones lent: ${sum}")
+}
+
+pack Sky {
+    var sun: Point = .()
+    var stars: Array<Int> = []
+}
+func skyAt(hour: Double): Sky = .(.(hour, 1.0), [1, 2, 3])
+func height(hour: Double): Double {
+    fin sun = skyAt(hour).sun
+    return sun.x + sun.y
+}
+
+pack State {
+    var rain: Double = 0.5
+    var drops: Array<Int> = [1]
+}
+impl State { dtor .() { println("  state gone ${self.rain}") } }
+pack Id derives Copy { var n: Int = 0 }
+pack Rows<...T> {
+    var states: Array<State>!
+    var at: Int = 0
+}
+func<T> stateAt(states: Array<State>!, at: Int): T! = (states as Array<T>!)[at]
+impl Rows<...T> {
+    func &.hasNext(): Bool = self.at < self.states.length
+    func !.next(): Tuple<Id, ...T> {
+        fin at = self.at
+        self.at += 1
+        return Tuple(Id(at), inline for Ty in ...T with index then stateAt<Ty>(self.states, at))
+    }
+}
+func pairOf(states: Array<State>!, at: Int): Tuple<Id, State!> = Tuple(Id(at), states[at])
+func newPair(at: Int): Tuple<Id, State> = Tuple(Id(at), State(9.0))
+
+/** A row lends what it shows, however its type is written. */
+func ease(rows: Rows<State!>!) {
+    while rows.hasNext() {
+        let state: State! = rows.next().1
+        state.rain += 1.0
+    }
+}
+
+func parts() {
+    println("parts of a result")
+    println("  ${height(2.0)} ${height(3.0)}")
+    let states: Array<State> = [.(), .(2.0)]
+    let rows: Rows<State!> = .(states)
+    ease(rows)
+    println("  ${states[0].rain} ${pairOf(states, 1).1.rain}")
+    let (id, state) = pairOf(states, 1)
+    state.rain += 1.0
+    println("  ${id.n} ${states[1].rain}")
+    println("one that is the reader's")
+    let mine = newPair(2).1
+    println("  ${mine.rain}")
+}
+
+func main() {
+    usings()
+    constructed()
+    parts()
+    println("end")
+}

@@ -518,6 +518,19 @@ std::optional<std::string> TypeResolver::showsOnly(const std::string& name) {
     return std::nullopt;
 }
 
+std::optional<std::string> TypeResolver::onlyLentPlace(const Expr& value) {
+    if (lentIfThere(value)) return lentSpelling(value);
+    if (Expr lender = lendingRoot(value)) return lentBorrow(lender)->kind == RefKind::MUTABLE ? std::nullopt : std::optional<std::string>(lentSpelling(value));
+    std::optional<std::string> place = ownedPlaceSpelling(value);
+    if (!place) return std::nullopt;
+    std::string root = substringBefore(substringBefore(*place, "."), "[");
+    const VariableSymbol* variable = table.lookupVariable(root);
+    if (!variable) return std::nullopt;
+    const ActiveBorrow* active = borrowHeldBy(root);
+    bool shared = sharedBorrowedNames.contains(root) || variable->sharedBorrow || variable->shownPlace || (active && !active->exclusive);
+    return shared ? place : std::nullopt;
+}
+
 const TypeRefReference* TypeResolver::lentBorrow(const Expr& value) {
     switch (value.kind()) {
         case ExprKind::Grouping: return lentBorrow(cast<ExprGrouping>(value).expr);

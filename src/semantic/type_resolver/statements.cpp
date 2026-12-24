@@ -858,6 +858,12 @@ void TypeResolver::resolveWhenStmt(const StmtWhen& stmt, const IrType& returnTyp
                     symbol.name = bind->name;
                     symbol.type = variant->second[i];
                     symbol.mutable_ = true;
+                    // Only the enum's owner can give a payload away, and has then given a part of the enum.
+                    if (const std::optional<std::string> held = conformanceName(symbol.type);
+                        leavesItsPlace(symbol.type) && !(held && (table.conformsTo(*held, "Copy") || currentFuncTypeParams.contains(*held)))) {
+                        symbol.shownPlace = onlyLentPlace(stmt.scrutinee);
+                        if (!symbol.shownPlace) symbol.payloadOf = movablePath(stmt.scrutinee);
+                    }
                     table.defineVariable(std::move(symbol));
                 }
             }

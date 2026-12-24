@@ -81,6 +81,8 @@ struct IrGenerator {
     struct ContextFrame {
         std::vector<IrExpr> values;
         bool prefersMembers = false;
+        /** The same values as the source writes them, where `values` names a local made for the block; empty where none is. */
+        std::vector<IrExpr> written;
     };
     std::deque<ContextFrame> contextualValues;
     OrderedSet<std::string> reactiveNames;
@@ -107,6 +109,7 @@ struct IrGenerator {
     std::vector<IrStmt> pendingBefore;
     std::vector<IrStmt> pendingAfter;
     int32_t returnHoldCounter = 0;
+    int32_t usingCounter = 0;
     /** The optional bindings a test proved non-null here. */
     OrderedMap<std::string, const VariableSymbol*> narrowed;
     int32_t walkCounter = 0;
@@ -373,6 +376,7 @@ struct IrGenerator {
     void pushNameScope();
     void popNameScope();
     std::vector<IrStmt> lowerScopedBody(const std::vector<Stmt>& stmts);
+    IrStmt lowerUsing(const StmtUsingContext& stmt);
     std::string registerName(const std::string& name);
     std::string registerLocal(const std::string& name);
     std::string resolveName(const std::string& name);

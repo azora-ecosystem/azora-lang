@@ -304,7 +304,7 @@ func serialAsLong(value: SerialValue&): Long ?! SerializationError {
             var negative = false
             if charAt(text, index) == '-' {
                 negative = true
-                index += 1
+                index++
             }
             if index >= stringLength(text) {
                 return .InvalidNumber
@@ -321,7 +321,7 @@ func serialAsLong(value: SerialValue&): Long ?! SerializationError {
                     return .InvalidNumber
                 }
                 result = result * 10 + digit
-                index += 1
+                index++
             }
             return if negative { 0 - result } else { result }
         }
@@ -427,38 +427,38 @@ func serialAsReal(value: SerialValue&): Double ?! SerializationError {
             var sign: Double = 1.0
             if charAt(text, index) == '-' {
                 sign = -1.0
-                index += 1
+                index++
             }
             var result: Double = 0.0
             while index < stringLength(text) && charIsDigit(charAt(text, index)) {
                 result = result * 10.0 + (charToCode(charAt(text, index)) - 48) as Double
-                index += 1
+                index++
             }
             if index < stringLength(text) && charAt(text, index) == '.' {
-                index += 1
+                index++
                 var divisor: Double = 10.0
                 while index < stringLength(text) && charIsDigit(charAt(text, index)) {
                     fin digit: Double = (charToCode(charAt(text, index)) - 48) as Double
                     result = result + digit / divisor
                     divisor *= 10.0
-                    index += 1
+                    index++
                 }
             }
             if index < stringLength(text) &&
                 (charAt(text, index) == 'e' || charAt(text, index) == 'E') {
-                index += 1
+                index++
                 var exponentNegative = false
                 if index < stringLength(text) && charAt(text, index) == '+' {
-                    index += 1
+                    index++
                 }
                 else if index < stringLength(text) && charAt(text, index) == '-' {
                     exponentNegative = true
-                    index += 1
+                    index++
                 }
                 var exponent = 0
                 while index < stringLength(text) {
                     exponent = exponent * 10 + charToCode(charAt(text, index)) - 48
-                    index += 1
+                    index++
                 }
                 var factor = 1.0
                 for power in 0..<exponent {
@@ -571,7 +571,7 @@ impl _SerialReader {
             if c != ' ' && c != '\n' && c != '\r' && c != '\t' {
                 return
             }
-            self.index += 1
+            self.index++
         }
     }
 
@@ -580,7 +580,7 @@ impl _SerialReader {
             return .UnexpectedEnd
         }
         fin c = self.chars[self.index]
-        self.index += 1
+        self.index++
         return c
     }
 
@@ -642,12 +642,12 @@ impl _SerialReader {
             while !self.isAtEnd {
                 fin c = self.chars[self.index]
                 if c == '"' {
-                    self.index += 1
+                    self.index++
                     return self.token(start, self.index - 1)
                 }
                 if c == '\\' then break
                 if charToCode(c) < 32 then return .InvalidEscape
-                self.index += 1
+                self.index++
             }
             self.index = start
         }
@@ -720,43 +720,43 @@ impl _SerialReader {
     func !.readNumber(): String ?! SerializationError {
         fin start = self.index
         if self.chars[self.index] == '-' {
-            self.index += 1
+            self.index++
         }
         if self.isAtEnd {
             return .InvalidNumber
         }
 
         if self.chars[self.index] == '0' {
-            self.index += 1
+            self.index++
         } else {
             if !charIsDigit(self.chars[self.index]) {
                 return .InvalidNumber
             }
             while !self.isAtEnd && charIsDigit(self.chars[self.index]) {
-                self.index += 1
+                self.index++
             }
         }
 
         if !self.isAtEnd && self.chars[self.index] == '.' {
-            self.index += 1
+            self.index++
             if self.isAtEnd || !charIsDigit(self.chars[self.index]) {
                 return .InvalidNumber
             }
             while !self.isAtEnd && charIsDigit(self.chars[self.index]) {
-                self.index += 1
+                self.index++
             }
         }
 
         if !self.isAtEnd && (self.chars[self.index] == 'e' || self.chars[self.index] == 'E') {
-            self.index += 1
+            self.index++
             if !self.isAtEnd && (self.chars[self.index] == '+' || self.chars[self.index] == '-') {
-                self.index += 1
+                self.index++
             }
             if self.isAtEnd || !charIsDigit(self.chars[self.index]) {
                 return .InvalidNumber
             }
             while !self.isAtEnd && charIsDigit(self.chars[self.index]) {
-                self.index += 1
+                self.index++
             }
         }
         return if self.options.reuseTokens then self.token(start, self.index) else self.slice(start)
@@ -767,7 +767,7 @@ impl _SerialReader {
         var values: ArrayList<SerialValue> = .()
         self.skipWhitespace()
         if !self.isAtEnd && self.chars[self.index] == ']' {
-            self.index += 1
+            self.index++
             return SerialValue.Array(take values)
         }
         loop {
@@ -789,7 +789,7 @@ impl _SerialReader {
         var fields: ArrayList<SerialField> = .()
         self.skipWhitespace()
         if !self.isAtEnd && self.chars[self.index] == '}' {
-            self.index += 1
+            self.index++
             return SerialValue.Object(take fields)
         }
         loop {
@@ -883,9 +883,9 @@ func _encodeSerialValueAtDepth(
                         result += " "
                     }
                     result += try _encodeSerialValueAtDepth(field.value, options, depth + 1)
-                    written += 1
+                    written++
                 }
-                i += 1
+                i++
             }
             if options.pretty && written > 0 {
                 result += "\n" + _repeatIndent(options.indent, depth)
@@ -937,40 +937,40 @@ func isValidSerialNumber(value: String): Bool {
     }
     var i = 0
     if charAt(value, i) == '-' {
-        i += 1
+        i++
     }
     if i >= stringLength(value) {
         return false
     }
     if charAt(value, i) == '0' {
-        i += 1
+        i++
     } else {
         if !charIsDigit(charAt(value, i)) {
             return false
         }
         while i < stringLength(value) && charIsDigit(charAt(value, i)) {
-            i += 1
+            i++
         }
     }
     if i < stringLength(value) && charAt(value, i) == '.' {
-        i += 1
+        i++
         if i >= stringLength(value) || !charIsDigit(charAt(value, i)) {
             return false
         }
         while i < stringLength(value) && charIsDigit(charAt(value, i)) {
-            i += 1
+            i++
         }
     }
     if i < stringLength(value) && (charAt(value, i) == 'e' || charAt(value, i) == 'E') {
-        i += 1
+        i++
         if i < stringLength(value) && (charAt(value, i) == '+' || charAt(value, i) == '-') {
-            i += 1
+            i++
         }
         if i >= stringLength(value) || !charIsDigit(charAt(value, i)) {
             return false
         }
         while i < stringLength(value) && charIsDigit(charAt(value, i)) {
-            i += 1
+            i++
         }
     }
     return i == stringLength(value)

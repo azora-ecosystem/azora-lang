@@ -538,7 +538,7 @@ bool sameVariable(const VariableSymbol& a, const VariableSymbol& b) {
     if (a.name != b.name || !irEquals(a.type, b.type) || a.mutable_ != b.mutable_ || !(a.visibility == b.visibility) ||
         a.valueMutable != b.valueMutable || a.hasStorageEffects != b.hasStorageEffects || a.loopVariable != b.loopVariable ||
         a.sharedBorrow != b.sharedBorrow || a.receiver != b.receiver || a.nonNullGeneric != b.nonNullGeneric ||
-        a.shownPlace != b.shownPlace) {
+        a.shownPlace != b.shownPlace || a.payloadOf != b.payloadOf) {
         return false;
     }
     if (bool(a.declaredRef) != bool(b.declaredRef)) return false;

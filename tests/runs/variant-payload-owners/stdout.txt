@@ -1,0 +1,73 @@
+in a var
+1
+  gone 1
+2
+  gone 2
+0
+in an optional
+true
+  gone 3
+false
+given and looked at
+  gone 5
+  gone 6
+5 6
+  gone 4
+a spec in a var
+20
+  gone 10
+  gone 12
+22 24 26
+  gone 13
+true
+  gone 15
+true
+  gone 14
+  gone 11
+taken out of a parameter
+  gone 21
+21
+  gone 22
+  gone 23
+23
+taken in one branch
+  gone 24
+  gone 25
+24 125
+taken out of a field
+  gone 20
+  gone 26
+26 0
+taken out of what a call made
+taken out of a list's elements
+27
+28
+29
+a Copy payload stays
+31 5 31
+  gone 30
+  gone 29
+  gone 28
+  gone 27
+a part given away, the rest destroyed
+  gone 42
+  gone 41
+  gone 40
+40
+  gone 45
+  gone 43
+  gone 44
+44
+  gone 48
+  gone 47
+  gone 46
+98
+a part only looked at
+  gone 52
+  gone 51
+  gone 50
+  gone 54
+  gone 53
+  gone 55
+50 110
+  gone 49

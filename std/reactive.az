@@ -165,7 +165,7 @@ impl Read<T> for State<T> {
 
     func !.subscribe(observer: escaping (T) -> Unit): Subscription where T: Clone {
         fin id = self.nextObserverId
-        self.nextObserverId += 1
+        self.nextObserverId++
         var active = sharedOf(true)
         var cancelActive = active.clone()
         observer(self.current.clone())
@@ -181,7 +181,7 @@ impl Read<T> for State<T> {
 impl Write<T> for State<T> {
     func !.set(value: T) where T: Clone {
         self.current = take value
-        self.revision += 1
+        self.revision++
         fin count = self.observers.size
         for i in 0..<count {
             let item: ReactiveObserver<T>! = self.observers[i]

@@ -297,7 +297,7 @@ std::string PackageInterface::render() const {
         for (const auto& [name, _] : facts.kept) names.push_back(name);
         for (const std::string& name : sortedNames(names)) {
             const OrderedSet<int32_t>* returned = facts.returned.get(name);
-            record({kind, name, joinInts(*facts.kept.get(name)), returned ? joinInts(*returned) : "", facts.fresh.contains(name) ? "fresh" : "-"});
+            record({kind, name, joinInts(*facts.kept.get(name)), returned ? joinInts(*returned) : "", facts.fresh.contains(name) ? "fresh" : facts.passing.contains(name) ? "passing" : "-"});
         }
     };
     facts("owns", ownership);
@@ -373,6 +373,7 @@ std::optional<PackageInterface> PackageInterface::parse(Arena& arena, const std:
             facts.kept.set(at(1), ints(at(2)));
             facts.returned.set(at(1), ints(at(3)));
             if (at(4) == "fresh") facts.fresh.add(at(1));
+            if (at(4) == "fresh" || at(4) == "passing") facts.passing.add(at(1));
         } else {
             return std::nullopt;
         }
@@ -548,7 +549,8 @@ struct Build {
             const OrderedSet<int32_t>* returnedHere = facts.returned.get(name);
             const OrderedSet<int32_t>* returnedThere = iface.expectations.returned.get(name);
             bool same = sameInts(*keptHere, kept) && returnedHere && sameInts(*returnedHere, returnedThere ? *returnedThere : OrderedSet<int32_t>{}) &&
-                        facts.fresh.contains(name) == iface.expectations.fresh.contains(name);
+                        facts.fresh.contains(name) == iface.expectations.fresh.contains(name) &&
+                        facts.passing.contains(name) == iface.expectations.passing.contains(name);
             if (!same) return refused("@" + name + " keeps, returns or allocates otherwise than the interface's code assumes");
         }
         for (const auto& [name, looks] : iface.lookedAt) {
@@ -783,6 +785,9 @@ struct Build {
             }
             for (const std::string& name : context.ownership.fresh) {
                 if (keeps(name)) out.fresh.add(name);
+            }
+            for (const std::string& name : context.ownership.passing) {
+                if (keeps(name)) out.passing.add(name);
             }
             return out;
         };

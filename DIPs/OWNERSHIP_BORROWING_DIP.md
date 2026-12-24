@@ -700,6 +700,22 @@ Giving the name a new value makes it usable again.
 A tuple is taken apart the same way: `fin (left, right) = both()` names its parts,
 each to be taken once.
 
+So is a variant enum, by the branches of a `when`. A payload belongs to the enum;
+`take` moves it out, and the enum is not whole afterwards:
+
+```azora
+when event {
+    .Loaded(mesh) -> { kept.add(take mesh) }
+    .Moved(at) -> { println("${at}") }
+    .Gone -> {}
+}
+see(event)                  // error: taken in the first branch, or not
+event = .Gone               // fine: it has a value again
+```
+
+Only the enum's owner can give a payload away. Where the enum is a shared borrow,
+or what a call lends, its payloads can be read, lent on and cloned.
+
 ### Writing a whole value through a borrow
 
 `name = .("renamed")` for a `name: Name!` replaces what the caller owns: the old
@@ -1106,6 +1122,20 @@ func process() {
 ```
 
 `defer` actions run at scope exit according to Azora's defined ordering.
+
+### Values without a name
+
+A value a call makes and nobody keeps is destroyed as soon as nothing looks at it:
+
+```azora
+load("a.mesh")                      // dropped: destroyed at once
+println(sizeOf(load("a.mesh")))     // lent: destroyed when `sizeOf` returns
+println(shelf().first().name)       // read in part: destroyed after the statement
+fin first = shelf().first()         // shown by a name: destroyed with the block
+```
+
+A part given away, `let mesh = shelf().mesh`, is moved out of the value first, and
+the rest is destroyed.
 
 ---
 

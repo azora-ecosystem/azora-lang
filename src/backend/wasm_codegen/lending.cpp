@@ -41,6 +41,12 @@ std::string WasmCodegen::emitLent(const IrExpr& arg, size_t index, const IrType&
         places.push_back(std::move(place));
         return emitExpr(arg);
     }
+    if (const IrExprCall* kept = as<IrExprCall>(arg); kept && kept->name == "__held") {
+        place.variable = cast<IrExprVar>(kept->args[0]).name;
+        place.stored = typeOf(kept->args[0]);
+        places.push_back(std::move(place));
+        return emitExpr(arg);
+    }
     if (const IrExprMember* member = as<IrExprMember>(arg)) {
         place.stored = fieldSlot(member->target, member->name).type;
         address = fieldAddr(member->target, member->name);

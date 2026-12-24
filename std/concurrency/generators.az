@@ -30,11 +30,8 @@
  *     yield(2)
  * }
  *
- * func countdown(from: Int): Flow<Int> = flow<Int> [!] c: FlowCollector<Int> {
- *     for n in from..0 {
- *         emit(n)
- *     }
- * }
+ * func countdown(from: Int): Flow<Int> = flow<Int> [!] c: FlowCollector<Int>
+ * scope for n in from..0 then emit(n)
  * ```
  *
  * The builder runs its producer to completion when it is called, collecting
@@ -92,9 +89,8 @@ pack Flow<T> {
  * @param value The value to append.
  */
 @Experimental(since: "0.1")
-func (builder: SequenceScope<T>!).yield(value: T) {
-    builder.items.add(take value)
-}
+func (builder: SequenceScope<T>!).yield(value: T)
+scope builder.items.add(take value)
 
 /**
  * Adds `value` to the flow being built. The [yield] of [flow].
@@ -103,9 +99,8 @@ func (builder: SequenceScope<T>!).yield(value: T) {
  * @param value The value to append.
  */
 @Experimental(since: "0.1")
-func (collector: FlowCollector<T>!).emit(value: T) {
-    collector.items.add(take value)
-}
+func (collector: FlowCollector<T>!).emit(value: T)
+scope collector.items.add(take value)
 
 /**
  * Builds a [Sequence] from a producer that yields its values.
@@ -149,9 +144,8 @@ impl Sequence {
      * @param action Receives each value in turn.
      */
     @Experimental(since: "0.1")
-    func &.collect(action: (T) -> Unit) {
-        self.items.forEach(action)
-    }
+    func &.collect(action: (T) -> Unit)
+    scope self.items.forEach(action)
 }
 
 impl Flow {
@@ -165,9 +159,8 @@ impl Flow {
      * @param action Receives each value in turn.
      */
     @Experimental(since: "0.1")
-    func &.collect(action: (T) -> Unit) {
-        self.items.forEach(action)
-    }
+    func &.collect(action: (T) -> Unit)
+    scope self.items.forEach(action)
 }
 
 test "sequence collects every yielded value in order" {

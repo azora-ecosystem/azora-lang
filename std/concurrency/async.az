@@ -64,9 +64,7 @@ async func retry(attempts: Int, delayMs: Int, action: () -> Bool): Bool {
     for i in 0..<attempts {
         fin result = action()
         if result { return true }
-        if i < attempts - 1 {
-            delay delayMs
-        }
+        if i < attempts - 1 then delay delayMs
     }
     return false
 }
@@ -102,9 +100,7 @@ async func race(a: () -> Unit, b: () -> Unit) {
         b()
         done = true
     }
-    while !done {
-        delay 1
-    }
+    while !done then delay 1
 }
 
 /**

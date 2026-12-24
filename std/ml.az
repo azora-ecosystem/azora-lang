@@ -170,7 +170,7 @@ func meanSquaredError(predicted: Array<Double>&, target: Array<Double>&): Double
     var total: Double = 0.0
     for i in 0..<predicted.size {
         fin delta = predicted[i] - target[i]
-        total = total + delta * delta
+        total += delta * delta
     }
     return total / (predicted.size as Double)
 }
@@ -181,9 +181,7 @@ func accuracy(predicted: Array<Int>&, target: Array<Int>&): Double {
     assert predicted.size == target.size panic "accuracy vectors must have equal size"
     if predicted.size == 0 { return 0.0 }
     var correct = 0
-    for i in 0..<predicted.size {
-        if predicted[i] == target[i] { correct += 1 }
-    }
+    for i in 0..<predicted.size then if predicted[i] == target[i] then correct++
     return correct as Double / (predicted.size as Double)
 }
 

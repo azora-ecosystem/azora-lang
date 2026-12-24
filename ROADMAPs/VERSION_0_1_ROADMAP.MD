@@ -375,12 +375,81 @@ Each lets a program be silently wrong. This list must be empty to ship.
   2026-12-24): the redirection is added to the command without a group.
 - ⬜ **`var best: Mesh = ::none` names the constant** (found 2026-12-23) when
   `Mesh` is not `Copy`, and changing it changes the constant.
-- ⬜ **Some values a call makes are never destroyed natively** (found
-  2026-12-24): one a statement drops (`made(4)` alone), one given by value to a
-  closure, one a borrow field is built with (`Shown(made(5))`), one handed back
-  by the function it was given to and then lent (`name(same(made(4)))`), and
-  one a call lends a part of (`name(first(shelf()))`). A variant enum or a spec
-  that holds a pack, kept in a `var`, leaks too.
+- ✅ *(2026-12-24)* **Some values a call makes were never destroyed**
+  natively, nor ran their `dtor` in the interpreter: one a statement drops
+  (`made(4)` alone), one given by value to a closure, one a borrow field is
+  built with (`Shown(made(5))`), one handed back by the function it was given
+  to and then lent (`name(same(made(4)))`), one a call lends a part of
+  (`name(first(shelf()))`), one side of a choice (`name(if c then made(1) else
+  m)`), and what is only compared, asked `is`, or read a field of. Such a value
+  now goes when the call it was lent to returns, or, where something still
+  looks at a part of it, once the statement is done; one a declaration shows a
+  part of (`fin m = first(shelf())`) goes with the block. The ownership pass
+  works out which functions hand a parameter back and make every other result
+  (`passing`, in a package interface too), and looks at every closure of the
+  program a call may run. A variant enum or a spec that holds a pack, kept in
+  a `var`, a parameter or an optional, is destroyed like a pack.
+  `tests/runs/{dropped-answers,variant-payload-owners}`.
+- ✅ *(2026-12-24)* **`take` of a variant enum's payload freed it twice**
+  natively (`when e { .Loaded(m) -> kept.add(take m) }`): the enum kept the
+  payload it gave away. It is moved out of the enum now, which is not whole
+  afterwards, so `e` cannot be used again before it is given a new value; and
+  a payload of an enum that is only borrowed cannot be taken or returned by
+  ownership. `codegen/VariantPayloadOwnershipTest`.
+- ✅ *(2026-12-24)* **A part of a row that lends it was destroyed** when the
+  row's type is written `Tuple<Id, State!>`, or `Tuple<Id, ...T>` as an ECS
+  query's is: `world.named(i).1.rain` ran the `dtor` of a state the world still
+  owns, natively and in the interpreter. It is read like `(Id, State!)` now.
+  `tests/runs/query-rows-lent`.
+- ⬜ **A borrow in a tuple inside a tuple is destroyed with the row** (found
+  2026-12-24): `store.deep(1).1.1.rain` for `func !.deep(i: Int): (Int, (Int,
+  State!))` destroys the state it shows.
+- ✅ *(2026-12-24)* **What a game's frame lost.** Over the entries above, four
+  more ways a value made for one use was never destroyed:
+  - `using place.inside(node) { … }` made its value again for every call in the
+    block, and lost the one a closure was given. It is made once and goes with
+    the block; a closure written there, which may be called later, makes its
+    own;
+  - a constructor with a receiver and a result (`Row(…) { … }: Entity`) left
+    the pack it built to run its body;
+  - a clone, or a value taken, given to a `&` parameter (`a.plus(b.clone())`);
+  - `fin sun = skyAt(hour).sun` copied the part it had already taken out.
+  Blocks lost after 60 and 900 frames: the Dolomites standing still 39,678 and
+  45,610 before, 39,177 and 39,176 now; the third-person starter 28,049 and
+  329,289 before, 866 and 757 now. What still grows is text a component keeps.
+  `tests/runs/{made-for-one-use,using-in-closures}`, and `tests/frame-memory`
+  in the Engine.
+- ⬜ **What a call makes still leaks natively where nobody can say who has it**
+  (left open 2026-12-24):
+  - a value given to a closure, when some closure of that type keeps what it
+    is given, or keeps it only sometimes; and any, in a program built over a
+    precompiled package, whose closures are not all in sight;
+  - one a borrow field shows, when the pack that shows it leaves the block
+    (`func shown(): Shown = .(made(5))`, `v.at = made(5)`, `all.add(Shown(made(5)))`).
+    The checker should refuse these: nobody can ever own the value;
+  - the same for `func f(): Mesh& = first(shelf())`;
+  - what is left of a pack with a `dtor` whose part was given away
+    (`eat(loud(1).mesh)`): the `dtor` has no whole pack to run on.
+- ⬜ **A closure may `take` what it was only lent** (found 2026-12-24): given to
+  a `Place&.() -> Unit`, `{ kept.add(take self) }` is accepted, and the place
+  is then destroyed by its owner and by `kept`.
+- ⬜ **A closure assigned to a field is never freed** (found 2026-12-24):
+  `late.call = [n.&] { … }` leaks what it captured, natively.
+- ⬜ **On WebAssembly a closure's body does not destroy what it makes to lend**
+  (found 2026-12-24): `{ show(place.inside(7)) }` never runs the `dtor`.
+- ⬜ **A pack that shows a local by a borrow field can leave the function**
+  (found 2026-12-24): `func f(): Shown { let m = made(5); fin w = Shown(m);
+  return w }` is accepted and reads freed memory natively.
+- ⬜ **A pack kept from behind a pointer is freed twice natively** (found
+  2026-12-24): `fin m = q.*`. The place it was read from has it too.
+- ⬜ **An element of an `Array<Dot!?>` is a copy** (found 2026-12-24), so what
+  is written through it is lost.
+- ⬜ **A `when` inside a branch of another that names its payload the same
+  does not compile natively** (found 2026-12-24), and fails in the interpreter:
+  `when a { .Loaded(m) -> when b { .Loaded(m) -> … } }`.
+- ⬜ **A parameter that is a closure is hidden by a function of its name**
+  (found 2026-12-24): with a `func f()` in the program, `f(x)` inside `func
+  apply(x: Int, f: (Int) -> Int)` calls the function.
 - ⬜ **A closure that assigns to a pack it captured with `.!` does not compile
   natively** (found 2026-12-23): "Assignment target 'a' has no local or global
   storage". The interpreter runs it.
@@ -545,10 +614,9 @@ Each lets a program be silently wrong. This list must be empty to ship.
 - ⬜ **A payload declared as a borrow destroys what it borrows**: with
   `Of(ArrayList<Int>&)`, `View.Of(l)` frees `l` when the view goes - a use after
   free natively, "Cannot index into null" in `azora run` (found 2026-12-19).
-- ⬜ **A variant enum value that is only borrowed is never destroyed natively**:
-  `size(made().&)` leaks the value, where a pack's is freed and `fin t =
-  made()` frees it too (found 2026-12-19). So do both sides of `V.A(f()) ==
-  V.A(g())`, and a payload's own cell with each.
+- ✅ *(2026-12-24)* **A variant enum value that is only borrowed was never
+  destroyed natively**: `size(made().&)` leaked the value, and so did both sides
+  of `V.A(f()) == V.A(g())` (found 2026-12-19).
 - ⬜ **A caught `variant error` leaks its payload natively**: `return .Bad(take
   l)` caught by `catch { e -> … }` never destroys the list (found 2026-12-19).
   The caught value itself is never freed either, whatever its payloads:
@@ -832,16 +900,13 @@ Each lets a program be silently wrong. This list must be empty to ship.
 - ⬜ **A package interface does not say which members hand back an old
   value**, so a program built over a precompiled package (the Engine) does
   not destroy one its caller drops; that leaks too (found 2026-12-07).
-- ⬜ **A call's result dropped as a statement is never freed**, generic or
-  not: `mkPt()` and `mk(Pt(3))` as statements leak one `Pt` each per call
-  at clang `-O0` (`-O1` removes the allocation, hiding it; found
-  2026-12-07).
+- ✅ *(2026-12-24)* **A call's result dropped as a statement was never freed**,
+  generic or not (`mkPt()`, `mk(Pt(3))`; found 2026-12-07).
 - ⬜ **A generic closure's captures are never freed** - a captured `Pt` as
   much as a captured `Cent` (found 2026-12-07).
-- ⬜ **Each variadic `ArrayList` construction leaks its argument array** (32
-  bytes, `.()` included): `alloc^ args` moves the elements out, but the
-  array's own storage is never released; it needs a storage-only free
-  (found 2026-12-07).
+- ✅ *(measured 2026-12-24)* **A variadic `ArrayList` construction leaked its
+  argument array** (32 bytes, `.()` included; found 2026-12-07). It no longer
+  does.
 - ✅ *(2026-12-16)* **A string template leaked natively, and on
   WebAssembly**: `var s = "x${i}"` in a loop of 1000 left 2000 blocks, the
   number's text and the joined string (found 2026-12-10). A template, a `+`
@@ -897,10 +962,9 @@ Each lets a program be silently wrong. This list must be empty to ship.
   captures and tasks, from a precompiled package too.
   `tests/runs/spec-views-given` (leak checker, WebAssembly),
   `aPackAPrecompiledFunctionKeepsIsItsOwn`.
-- ⬜ **A by-value spec parameter its callee does not keep has no owner** (found
-  2026-12-17): `look(take b)` never runs `b`'s `dtor` when `look` only looks,
-  and one kept on some paths (`if keep { self.held = take s }`) leaks on the
-  others. The callee has to destroy what it does not keep, once closures,
+- ⬜ **A by-value spec parameter kept on some paths leaks on the others** (found
+  2026-12-17): `if keep { self.held = take s }`. *(2026-12-24: one its callee
+  only looks at, `look(take b)`, is destroyed after the call.)* The callee has to destroy what it does not keep, once closures,
   operators and array and tuple literals stop passing values nobody took.
   *(2026-12-22: a closure's spec parameter is judged by its position, over
   every closure of the program, so where one closure may keep the view, one
@@ -924,22 +988,12 @@ Each lets a program be silently wrong. This list must be empty to ship.
   (`forEach`). `tests/runs/closures-lent` (leak checker, WebAssembly),
   `closures-lent-generic`,
   `aClosureAPrecompiledPackageMakesOrCallsCopiesTheCopyPackItKeeps`.
-- ⬜ **Generic code that gives a closure a pack it owns leaks it natively**:
-  `func<T> apply(x: T, f: (T) -> Holder): Holder = f(x)` called as
-  `apply(a, { b: Box -> Holder(take b) })` leaks a `Box` per call (found
-  2026-12-22). At its erased parameter `apply` may keep `x`, since the closure
-  may, so its caller gives it a copy of `a`; the closure, made for `Box`, is
-  lent its pack and copies what it keeps, so nothing frees the copy `apply`
-  was given. The erased call has to know whether the closure behind it is
-  lent, as with the closure entry below ("A closure with a 16-byte parameter
-  or result…").
-- ⬜ **A pack moved into a named function's lent `Copy` parameter leaks
-  natively**: with `func hold(b: Box): Holder = Holder(take b)` and `func
-  look(b: Box): Int`, `hold(take a)` and `look(take c)` leak the moved pack,
-  for the callee takes a copy and the call site frees only a pack it built.
-  `hold(Box(3, 3)).box.h` leaks the result it reads a field of (found
-  2026-12-22). A call through a function value already frees what was moved
-  for it.
+- ✅ *(2026-12-24)* **Generic code that gave a closure a pack it owns leaked it
+  natively**: `apply(a, { b: Box -> Holder(take b) })` for `func<T> apply(x: T,
+  f: (T) -> Holder): Holder = f(x)` leaked a `Box` per call (found 2026-12-22).
+- ✅ *(measured 2026-12-24)* **A pack moved into a named function's lent `Copy`
+  parameter leaked natively** (`hold(take a)`, `look(take c)`,
+  `hold(Box(3, 3)).box.h`; found 2026-12-22). It no longer does.
 - ✅ *(2026-12-22)* **The ownership pass did not reach into `${}` and
   `defer`**: a call there that kept a `Copy` pack (`"${append(l.!, b)}"`,
   `defer { store.put(b) }`) kept the caller's own, freed twice natively, the
@@ -1017,17 +1071,15 @@ Each lets a program be silently wrong. This list must be empty to ship.
   elements are (GTC DIP §5.6, Generics DIP §9.3). `tests/runs/spec-branches`
   (leak checker), `tests/runs/spec-branches-heap` (WebAssembly heap),
   `SpecBranchTest`.
-- ⬜ **A pack built in a branch of an `if` lent to a call leaks natively**:
-  `lent(if c { Square(1) } else { a })` never frees the `Square(1)`, with one
-  pack type too (found 2026-12-18).
-- ⬜ **Assigning a field of spec type leaks the value it replaces** natively:
-  `frame.shape = Circle(i)` (found 2026-12-18). Its `dtor` never runs under
-  `azora run` or on WebAssembly either: the ownership pass replaces a field
-  only of a type `allocates` counts, packs and arrays (2026-12-22).
-- ⬜ **A member called on a returned spec value leaks it** natively:
-  `pick(i).area()` where `pick` returns a `Shape`; `let p = pick(i)` and then
-  `p.area()` does not (found 2026-12-18). So does `pick(i) is Box`: a call's
-  spec result is never a temporary of the ownership pass (2026-12-22).
+- ✅ *(2026-12-24)* **A pack built in a branch of an `if` lent to a call leaked
+  natively**: `lent(if c { Square(1) } else { a })` (found 2026-12-18). So did
+  one behind a `??` or a `catch`.
+- ✅ *(measured 2026-12-24)* **Assigning a field of spec type leaked the value
+  it replaces** natively (`frame.shape = Circle(i)`; found 2026-12-18). It is
+  destroyed, and its `dtor` runs, natively and under `azora run`.
+- ✅ *(2026-12-24)* **A member called on a returned spec value leaked it**
+  natively: `pick(i).area()` where `pick` returns a `Shape`, and `pick(i) is
+  Box` (found 2026-12-18).
 - ⬜ **A borrowed pack cannot initialise a local of optional spec type**:
   `let u: Shape? = a` with `a: Square&` is refused as a type mismatch, though
   `let u: Shape = a` and `let u: Shape? = if c { a } else { b }` are accepted

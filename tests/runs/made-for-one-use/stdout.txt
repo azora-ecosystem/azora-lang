@@ -1,0 +1,48 @@
+one value for the whole block
+  made 2
+  at 2
+  at 2
+  gone 2
+one line
+  made 3
+  at 3
+  gone 3
+given to a closure
+  made 6
+  at 6
+  gone 6
+the innermost one
+  made 4
+  made 5
+  at 5
+  gone 5
+  at 4
+  gone 4
+a place that is there already
+  at 1
+nobody asks for it
+  nothing
+left early
+  made 1
+  gone 1
+  made 11
+  at 11
+  gone 11
+  gone 1
+a constructor's result
+  made 120
+  at 120
+  gone 120
+  row 20.0 1.5
+clones lent: -40.0
+  gone 20
+parts of a result
+  3.0 4.0
+  1.5 3.0
+  1 4.0
+one that is the reader's
+  9.0
+  state gone 9.0
+  state gone 4.0
+  state gone 1.5
+end

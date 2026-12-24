@@ -471,7 +471,7 @@ impl Set<T> for HashSet<T> {
         var j = 0
         while j < other.size {
             result.add(other.get(j).clone())
-            j += 1
+            j++
         }
         return result
     }
@@ -515,7 +515,7 @@ impl MutableSet<T> for HashSet<T> {
         var j = idx
         while j < self.size - 1 {
             self.data[j] = self.data[j + 1]
-            j += 1
+            j++
         }
         self.size = self.size - 1
         return true
@@ -667,7 +667,7 @@ impl Set<T> for TreeSet<T> {
         var j = 0
         while j < other.size {
             result.add(other.get(j).clone())
-            j += 1
+            j++
         }
         return result
     }
@@ -711,7 +711,7 @@ impl MutableSet<T> for TreeSet<T> {
         var j = idx
         while j < self.size - 1 {
             self.data[j] = self.data[j + 1]
-            j += 1
+            j++
         }
         self.size = self.size - 1
         return true

@@ -1,0 +1,46 @@
+import std.io
+import std.container.array
+pack Mesh {
+    var name: Int = 0
+    var points: Array<Int> = [1, 2, 3]
+}
+variant enum Event {
+    Loaded(Mesh)
+    Gone
+}
+pack Slot { var event: Event }
+impl Slot { func &.shown(): Event& = self.event }
+func eat(m: Mesh): Int = m.name
+func fromBorrow(e: Event&): Int {
+    when e {
+        Event.Loaded(m) -> { return eat(take m) }
+        Event.Gone -> { return 0 }
+    }
+}
+func returned(e: Event&): Mesh {
+    when e {
+        Event.Loaded(m) -> { return m }
+        Event.Gone -> { return Mesh() }
+    }
+}
+func fromElement(all: Array<Event>&): Int {
+    when all[0] {
+        Event.Loaded(m) -> { return eat(take m) }
+        Event.Gone -> { return 0 }
+    }
+}
+func fromCall(slot: Slot&): Int {
+    when slot.shown() {
+        Event.Loaded(m) -> { return eat(take m) }
+        Event.Gone -> { return 0 }
+    }
+}
+func lent(e: Event&): Mesh& {
+    when e {
+        Event.Loaded(m) -> { return m }
+        Event.Gone -> { panic("gone") }
+    }
+}
+func main() {
+    println("made")
+}

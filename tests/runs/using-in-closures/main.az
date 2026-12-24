@@ -1,0 +1,43 @@
+import std.io
+import std.traits::Clone
+
+// The value `using` makes for its block goes with the block. A closure written
+// there may be called after it, so it makes one of its own each time it runs.
+
+pack Place derives Clone { var id: Int }
+impl Place {
+    dtor .() { println("  gone ${self.id}") }
+    func &.inside(n: Int): Self {
+        println("  made ${self.id + n}")
+        return .(self.id + n)
+    }
+}
+func (place: Place&).show() { println("  at ${place.id}") }
+
+pack Late { var calls: Array<() -> Unit> = [] }
+
+func main() {
+    fin place: Place = .(1)
+    let late: Late = .()
+    println("beside the block's own")
+    using place.inside(1) {
+        show()
+        late.calls.add([place.&] { show() })
+    }
+    println("called later, twice")
+    late.calls[0]()
+    late.calls[0]()
+    println("only the closure asks for it")
+    using place.inside(2) { late.calls.add([place.&] { show() }) }
+    println("called later")
+    late.calls[1]()
+    println("a block of the closure's own")
+    fin nested = [place.&] {
+        using place.inside(3) {
+            show()
+            show()
+        }
+    }
+    nested()
+    println("end")
+}

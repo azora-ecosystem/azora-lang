@@ -388,7 +388,7 @@ struct Pass {
                     const IrExprCall& c = cast<IrExprCall>(expr);
                     // The value given, or one of the two.
                     bool through = c.name == Intrinsics::NULL_COALESCE || c.name == LENT_TEXT || c.name == "__temporary" ||
-                                   pass.builtin(c, Intrinsics::TO_STRING);
+                                   c.name == "__temporaryUnlessReturned" || c.name == "__held" || pass.builtin(c, Intrinsics::TO_STRING);
                     // What another builtin does with its argument, moving it or writing to it, is not known here.
                     const IrFunction* const* callee = pass.functions.get(c.name);
                     bool known = c.receiver || callee || pass.foreign.contains(c.name);

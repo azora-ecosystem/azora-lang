@@ -35,6 +35,9 @@ struct SpecViews {
     /** Whether every closure that may be called with a view as its parameter [index] only looks at it. */
     bool closuresLookOnly(int32_t index);
 
+    /** Whether code this program does not show may hand its functions closures, or be handed its own. */
+    bool closuresOpen() const { return openClosures; }
+
     /** The spec parameters [function] only looks at; none for a function without one. */
     std::optional<OrderedSet<int32_t>> lookedAt(const std::string& function) const;
 

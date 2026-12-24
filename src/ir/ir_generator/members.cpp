@@ -775,6 +775,11 @@ IrExpr IrGenerator::lowerLambda(const ExprLambda& expr) {
         table.defineVariable(v);
         ordinaryParams.emplace_back(m, t);
     }
+    // Its code may run once the block of a `using` around it is over ([lowerUsing]).
+    std::deque<ContextFrame> around = contextualValues;
+    for (ContextFrame& frame : contextualValues) {
+        if (!frame.written.empty()) frame.values = frame.written;
+    }
     // A lambda that inherits its receivers declares none: the bindings are synthesized here.
     bool inheritsReceivers = expr.receivers.empty() && !fn.receivers.empty();
     std::vector<Param> receiverSources;
@@ -838,7 +843,7 @@ IrExpr IrGenerator::lowerLambda(const ExprLambda& expr) {
     std::vector<IrStmt> body;
     if (positionalSelf) body.push_back(positionalSelf);
     body.insert(body.end(), loweredBody.begin(), loweredBody.end());
-    if (!receiverParams.empty()) contextualValues.pop_back();
+    contextualValues = std::move(around);
     popNameScope();
     table.popScope();
     IrType retType = IrTypes::unit();

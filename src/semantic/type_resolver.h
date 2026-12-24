@@ -422,6 +422,8 @@ struct TypeResolver {
     void checkCaptureMode(const Capture& capture, const IrType& type);
     void checkNotMoved(const std::string& name, int32_t line);
     std::optional<std::string> ownedPlaceSpelling(const Expr& value);
+    /** [value] as it is written, where it is a place that may only be looked at: what a call lends, or a part of a shared borrow. */
+    std::optional<std::string> onlyLentPlace(const Expr& value);
     IrType storedPlaceType(const Expr& value);
     bool isComputedMember(const ExprMember& member);
     std::string borrowSpelling(const Expr& value);

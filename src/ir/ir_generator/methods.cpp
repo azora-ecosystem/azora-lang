@@ -315,7 +315,8 @@ std::vector<IrStmt> IrGenerator::lowerBody(const std::vector<Stmt>& stmts) {
 
 std::vector<IrStmt> IrGenerator::ctorResultBody(IrStmtVarDecl* fresh, IrExprVar* self, const IrExpr& callExpr, const IrType& declared) {
     IrExprVar* result = make(arena, IrExprVar{"__constructor_result", declared});
-    std::vector<IrStmt> body{IrStmt(fresh), make(arena, IrStmtFinDecl{result->name, declared, callExpr})};
+    bool owns = hasOwner(declared) && !borrowsResult(callExpr);
+    std::vector<IrStmt> body{IrStmt(fresh), make(arena, IrStmtFinDecl{result->name, declared, callExpr, std::nullopt, false, owns})};
     if (irEquals(declared, self->type)) {
         body.push_back(make(arena, IrStmtIf{make(arena, IrExprBinary{IrExpr(self), IrBinaryOp::EQ, IrExpr(result), IrTypes::boolean()}),
                                             {make(arena, IrStmtExprStmt{call("__take", {IrExpr(self)}, self->type)})},
@@ -383,25 +384,23 @@ bool IrGenerator::hasOwner(const IrType& type) {
             if (irIs<IrTypeArray>(inner) || irIs<IrTypeTuple>(inner)) return hasOwner(inner);
             const IrTypeNamed* named = irAs<IrTypeNamed>(inner);
             if (!named) return false;
-            const StructType* st = table.lookupStruct(named->name);
-            return st && !st->isBridge;
+            return hasOwner(inner);
         }
         default:
             return false;
     }
 }
 
-/** Whether part [part] of a tuple declared [ref] is a borrow, or a tuple with one in it: what it shows is someone else's. */
+/**
+ * Whether part [part] of a tuple declared [ref], as `(A, B!)` or `Tuple<A, B!>`,
+ * is a borrow, or a tuple with one in it: what it shows is someone else's.
+ */
 bool IrGenerator::lendsTuplePart(const TypeRef& ref, size_t part) {
-    if (!ref) return false;
-    if (const TypeRefFailable* failable = as<TypeRefFailable>(ref)) return lendsTuplePart(failable->ok, part);
-    const TypeRefTuple* tuple = as<TypeRefTuple>(ref);
-    if (!tuple || part >= tuple->elements.size()) return false;
-    const TypeRef& held = tuple->elements[part];
+    TypeRef held = tuplePartRef(ref, (int32_t)part);
+    if (!held) return false;
     if (borrowedRef(held)) return true;
-    const TypeRefTuple* inner = as<TypeRefTuple>(held);
-    for (size_t i = 0; inner && i < inner->elements.size(); i++) {
-        if (lendsTuplePart(held, i)) return true;
+    for (int32_t i = 0; tuplePartRef(held, i); i++) {
+        if (lendsTuplePart(held, (size_t)i)) return true;
     }
     return false;
 }

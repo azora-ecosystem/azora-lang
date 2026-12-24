@@ -20,12 +20,15 @@ namespace OwnershipCleanup {
 /**
  * What a function's code tells its callers about ownership, by function: the
  * parameters it keeps, those it hands back, and whether its results are new
- * allocations (fresh). A package interface's functions are given these.
+ * allocations (fresh), or those or a parameter handed back (passing). A
+ * package interface's functions are given these.
  */
 struct Facts {
     OrderedMap<std::string, OrderedSet<int32_t>> kept;
     OrderedMap<std::string, OrderedSet<int32_t>> returned;
     OrderedSet<std::string> fresh;
+    /** Functions whose every result is new or one of the parameters they hand back. */
+    OrderedSet<std::string> passing;
 };
 
 /**

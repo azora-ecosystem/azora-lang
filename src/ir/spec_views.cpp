@@ -229,6 +229,7 @@ struct SpecViews::Looker {
         if (call.name == "__temporary" || call.name == "__temporaryUnlessReturned" || call.name == "__cellResult") {
             return call.args.size() == 1 && looks(call.args[0], looked);
         }
+        if (call.name == "__held") return call.args.size() == 2 && looks(call.args[1], looked);
         bool spread = false;
         for (const IrExpr& arg : call.args) spread = spread || is<IrExprSpread>(arg);
         for (size_t i = 0; i < call.args.size(); i++) {

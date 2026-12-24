@@ -1,0 +1,23 @@
+beside the block's own
+  made 2
+  at 2
+  gone 2
+called later, twice
+  made 2
+  at 2
+  gone 2
+  made 2
+  at 2
+  gone 2
+only the closure asks for it
+called later
+  made 3
+  at 3
+  gone 3
+a block of the closure's own
+  made 4
+  at 4
+  at 4
+  gone 4
+end
+  gone 1

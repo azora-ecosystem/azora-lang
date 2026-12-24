@@ -3,9 +3,12 @@
 
 #include "base/failure.h"
 #include "base/text.h"
+#include "ir/ir_rewriter.h"
 #include "semantic/member_types.h"
 #include "semantic/slot_patterns.h"
 #include "semantic/step_text.h"
+
+#include <algorithm>
 
 namespace azora {
 
@@ -20,6 +23,49 @@ VariableSymbol variable(const std::string& name, const IrType& type, bool mutabl
 }
 
 }  // namespace
+
+/**
+ * `using place.inside(node) { … }`: a value made for the block is made once, in
+ * a local that goes with the block. A closure written there may be called after
+ * that, so its code makes a value of its own.
+ */
+IrStmt IrGenerator::lowerUsing(const StmtUsingContext& stmt) {
+    ContextFrame frame{{}, true, {}};
+    std::vector<IrStmt> made;
+    IrRewriting::Rewriter outside{arena, [&](const IrExpr& e) -> IrExpr {
+                                      if (is<IrExprLambda>(e)) return e;
+                                      const IrExprVar* name = as<IrExprVar>(e);
+                                      if (!name) return IrExpr{};
+                                      for (const ContextFrame& open : contextualValues) {
+                                          for (size_t i = 0; i < open.written.size(); i++) {
+                                              if (const IrExprVar* held = as<IrExprVar>(open.values[i]); held && held->name == name->name) return open.written[i];
+                                          }
+                                      }
+                                      return IrExpr{};
+                                  }, {}, {}, {}};
+    for (const Expr& source : stmt.values) {
+        IrExpr value = lowerExpr(source);
+        frame.written.push_back(outside.expr(value));
+        if (ownsBinding(TypeAnnotation{}, source, value)) {
+            std::string held = "__using_" + std::to_string(usingCounter++);
+            made.push_back(make(arena, IrStmtVarDecl{held, typeOf(value), value, std::nullopt, true, false, true}));
+            value = var(held, typeOf(value));
+        }
+        frame.values.push_back(value);
+    }
+    contextualValues.push_back(std::move(frame));
+    struct Restore {
+        IrGenerator& self;
+        ~Restore() { self.contextualValues.pop_back(); }
+    } restore{*this};
+    std::vector<IrStmt> body = lowerScopedBody(stmt.body);
+    // One that only closures ask for is made by them.
+    OrderedSet<std::string> named = referencedNames(body);
+    made.erase(std::remove_if(made.begin(), made.end(), [&](const IrStmt& local) { return !named.contains(cast<IrStmtVarDecl>(local).name); }), made.end());
+    if (made.empty()) return make(arena, IrStmtScope{std::move(body)});
+    made.insert(made.end(), body.begin(), body.end());
+    return make(arena, IrStmtScope{std::move(made)});
+}
 
 IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
     switch (stmt.kind()) {
@@ -306,17 +352,7 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
             IrExpr condition = s.condition ? lowerExpr(s.condition) : IrExpr{};
             return make(arena, IrStmtEffect{id, std::move(resolved), std::move(loweredBody), automatic, condition});
         }
-        case StmtKind::UsingContext: {
-            const StmtUsingContext& s = cast<StmtUsingContext>(stmt);
-            std::vector<IrExpr> values;
-            for (const Expr& v : s.values) values.push_back(lowerExpr(v));
-            contextualValues.push_back(ContextFrame{values, true});
-            struct Restore {
-                IrGenerator& self;
-                ~Restore() { self.contextualValues.pop_back(); }
-            } restore{*this};
-            return make(arena, IrStmtScope{lowerScopedBody(s.body)});
-        }
+        case StmtKind::UsingContext: return lowerUsing(cast<StmtUsingContext>(stmt));
         case StmtKind::Yield: return make(arena, IrStmtYield{lowerExpr(cast<StmtYield>(stmt).value)});
         case StmtKind::When: {
             const StmtWhen& s = cast<StmtWhen>(stmt);

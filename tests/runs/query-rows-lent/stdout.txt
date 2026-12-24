@@ -1,0 +1,10 @@
+eased 1.5 3.0
+3.25 3.25 3.25
+6.25 6.25 6.25
+made
+state gone
+9.0
+own 9.0
+state gone
+state gone
+state gone

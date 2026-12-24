@@ -1039,14 +1039,15 @@ IrProgram IrGenerator::generate(const Program& program) {
     auto copied = [this](const IrType& type) { return copiedByValue(type); };
     // A value the checker made the caller give away when it was passed by value.
     bool lattice = table.conformsTo("Int", "Copy");
-    auto transferred = [this, lattice, copied](const IrType& given) {
+    auto transferred = [this, lattice, copied, &lowered](const IrType& given) {
         const IrTypeNullable* optional = irAs<IrTypeNullable>(given);
         const IrType& type = optional ? optional->inner : given;
         if (irIs<IrTypeArray>(type)) return true;
         if (irIs<IrTypeTuple>(type)) return lattice && !copied(type);
         if (const IrTypeNamed* n = irAs<IrTypeNamed>(type)) {
             const StructType* st = table.lookupStruct(n->name);
-            return lattice && st && !st->isBridge && !copied(type);
+            bool block = (st && !st->isBridge) || lowered.ownedSlots.contains(n->name);
+            return lattice && block && !copied(type);
         }
         return false;
     };

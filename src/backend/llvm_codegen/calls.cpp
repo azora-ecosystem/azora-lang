@@ -97,6 +97,7 @@ std::string LlvmCodegen::emitCall(const IrExprCall& expr) {
         if (expr.name == "__temporaryUnlessReturned") unlessReturned.insert(value);
         return value;
     }
+    if (expr.name == "__held") return emitHeld(expr);
     if (expr.name == TextCleanup::LENT_TEXT) {
         const IrExpr& text = single(expr.args);
         std::string value = emitExpr(text);
@@ -598,6 +599,33 @@ std::string LlvmCodegen::emitCallValue(const IrExprCall& expr) {
 }
 
 /**
+ * `__held(local, value)`: [value], kept in the statement's own local, which
+ * frees it when the statement is done. One the local holds already is of an
+ * earlier turn of the loop, and goes first.
+ */
+std::string LlvmCodegen::emitHeld(const IrExprCall& expr) {
+    const IrExprVar& place = cast<IrExprVar>(expr.args[0]);
+    IrType valueType = typeOf(expr.args[1]);
+    std::string emitted = emitExpr(expr.args[1]);
+    std::string stored = coerceNumeric(emitted, valueType, place.type);
+    qualifyConcreteOwnership(stored, place.type);
+    const LocalVar* local = localVar(place.name);
+    if (!local) fail("'__held' names no local");
+    std::string address = local->address;
+    std::string type = local->type;
+    std::string before = emitOwnershipTake(expr.args[0]);
+    if (type != "i8*") {
+        std::string raw = nextTmp();
+        emit("  " + raw + " = bitcast " + type + " " + before + " to i8*");
+        before = raw;
+    }
+    usesAllocatorRuntime = true;
+    emit("  call void @__azora_free(i8* " + before + ")");
+    emit("  store " + type + " " + stored + ", " + type + "* " + address);
+    return emitted;
+}
+
+/**
  * `__replace(place, value)`: the pack at [place], which its owners know by its
  * address, becomes [value]. The two exchange their fields, so what leaves is
  * destroyed as any pack is: with the old fields, in the new one's block.
@@ -630,6 +658,11 @@ std::string LlvmCodegen::emitReplace(const IrExprCall& expr) {
  * written back after the call.
  */
 std::string LlvmCodegen::emitArgumentSlot(const IrExpr& arg, const IrType& paramType, std::vector<std::function<void()>>& writeBacks) {
+    // A value the statement holds is lent where it is held: what the callee puts in its place is freed there.
+    if (const IrExprCall* kept = as<IrExprCall>(arg); kept && kept->name == "__held") {
+        emitHeld(*kept);
+        return emitArgumentSlot(kept->args[0], paramType, writeBacks);
+    }
     IrType argType = typeOf(arg);
     // The callee writes through the caller's own array, so it must agree on its layout.
     checkSharedElements(argType, paramType);

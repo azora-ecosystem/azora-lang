@@ -596,6 +596,8 @@ std::string LlvmCodegen::emitOwnershipTake(const IrExpr& place) {
     }
     case IrExprKind::Member: {
         const IrExprMember& m = cast<IrExprMember>(place);
+        const IrTypeNamed* choice = irAs<IrTypeNamed>(typeOf(m.target));
+        if (choice && ownedSlots.contains(choice->name)) return emitPayloadTake(emitExpr(m.target), m.name, m.type);
         std::optional<FieldPtr> field = emitFieldPtr(m.target, m.name);
         if (field && field->inPlace) {
             std::string raw = nextTmp();

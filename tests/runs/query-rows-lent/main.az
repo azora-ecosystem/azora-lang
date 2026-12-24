@@ -1,0 +1,79 @@
+// A row a query answers holds what it lends: the parts written as borrows stay
+// their owner's, however the row's type is written.
+import std.io
+import std.container.array
+import std.traits::Copy
+
+pack Id derives Copy { var n: Int = 0 }
+
+pack State {
+    var rain: Double = 0.5
+    var items: Array<Int> = [1, 2]
+}
+
+impl State {
+    dtor .() { println("state gone") }
+}
+
+pack Column<T> { var values: Array<T> }
+
+impl Column<T> {
+    func !.at(i: Int): T! = self.values[i]
+}
+
+pack World {
+    var states: Column<State>
+    var ids: Array<Id>
+}
+
+func<T> valueIn(world: World!, i: Int): T! = (world.states as Column<T>!).at(i)
+
+pack Query<...T> {
+    var world: World!
+    var at: Int = 0
+}
+
+impl Query<...T> {
+    func !.next(): Tuple<Id, ...T> {
+        fin place = self.at
+        self.at += 1
+        return Tuple(self.world.ids[place], inline for Ty in ...T with index then valueIn<Ty>(self.world, place))
+    }
+
+    func &.hasNext(): Bool = self.at < self.world.ids.length
+}
+
+impl World {
+    func !.named(i: Int): Tuple<Id, State!> = Tuple(self.ids[i], self.states.values[i])
+
+    func !.short(i: Int): (Id, State!) = (self.ids[i], self.states.values[i])
+
+    func &.made(i: Int): Tuple<Id, State> = Tuple(self.ids[i], State(9.0))
+}
+
+func ease(states: Query<State!>!) {
+    while states.hasNext() {
+        let state: State! = states.next().1
+        state.rain = state.rain + 1.0
+    }
+}
+
+func shown(state: State&): Double = state.rain
+
+func main() {
+    let world: World = .(.([.(), .(2.0)]), [.(1), .(2)])
+    let q: Query<State!> = .(world)
+    ease(q)
+    println("eased ${world.states.values[0].rain} ${world.states.values[1].rain}")
+    for i in 0..<2 {
+        let named: State! = world.named(i).1
+        named.rain = named.rain * 2.0
+        let short: State! = world.short(i).1
+        short.rain = short.rain + 0.25
+        println("${world.named(i).1.rain} ${world.short(i).1.rain} ${shown(world.named(i).1)}")
+    }
+    println("made")
+    println("${shown(world.made(0).1)}")
+    let own = world.made(1).1
+    println("own ${own.rain}")
+}

@@ -142,13 +142,9 @@ pack SystemClock
 
 @Experimental(since: "0.1")
 impl Clock for SystemClock {
-    func &.now(): Instant {
-        return instantFromEpochNanoseconds(azoraTimeUnixNanoseconds())
-    }
+    func &.now(): Instant = instantFromEpochNanoseconds(azoraTimeUnixNanoseconds())
 
-    func &.monotonicNow(): MonotonicInstant {
-        return MonotonicInstant(azoraTimeMonotonicNanoseconds())
-    }
+    func &.monotonicNow(): MonotonicInstant = MonotonicInstant(azoraTimeMonotonicNanoseconds())
 }
 
 /** Creates a normalized duration from seconds plus an arbitrary nanosecond adjustment. */
@@ -157,7 +153,7 @@ func duration(seconds: Long, nanosecondAdjustment: Long = 0): Duration {
     var normalizedSeconds = seconds + nanosecondAdjustment / 1000000000
     var normalizedNanos = nanosecondAdjustment % 1000000000
     if normalizedNanos < 0 {
-        normalizedSeconds -= 1
+        normalizedSeconds--
         normalizedNanos += 1000000000
     }
     return Duration(normalizedSeconds, normalizedNanos as Int)
@@ -535,9 +531,9 @@ func parseIsoDateTime(value: String): DateTime ?! TimeError {
     var index = 19
 
     if index < length && charAt(value, index) == '.' {
-        index += 1
+        index++
         fin fractionStart = index
-        while index < length && charIsDigit(charAt(value, index)) { index += 1 }
+        while index < length && charIsDigit(charAt(value, index)) { index++ }
         fin digits = index - fractionStart
         if digits < 1 || digits > 9 { return .InvalidFormat }
         nanosecond = _decimalAt(value, fractionStart, digits)
@@ -548,7 +544,7 @@ func parseIsoDateTime(value: String): DateTime ?! TimeError {
 
     var offsetSeconds = 0
     if index < length && (charAt(value, index) == 'Z' || charAt(value, index) == 'z') {
-        index += 1
+        index++
     } else {
         fin remaining = length - index
         if remaining != 6 && remaining != 9 { return .InvalidFormat }
@@ -666,7 +662,7 @@ impl Serializer<Duration> for DurationSerializer {
 func _floorDiv(value: Long, divisor: Long): Long {
     var quotient = value / divisor
     fin remainder = value % divisor
-    if remainder != 0 && ((remainder < 0) != (divisor < 0)) { quotient -= 1 }
+    if remainder != 0 && ((remainder < 0) != (divisor < 0)) then quotient--
     return quotient
 }
 
@@ -677,7 +673,7 @@ func _floorMod(value: Long, divisor: Long): Long {
 func _daysFromCivil(year: Int, month: Int, day: Int): Long {
     var y = year as Long
     fin m = month as Long
-    if m <= 2 { y -= 1 }
+    if m <= 2 then y--
     fin era = _floorDiv(y, 400)
     fin yearOfEra = y - era * 400
     var adjustedMonth = m - 3
@@ -697,32 +693,29 @@ func _civilFromDays(epochDay: Long): LocalDate {
     fin monthPrime = (5 * dayOfYear + 2) / 153
     fin day = dayOfYear - (153 * monthPrime + 2) / 5 + 1
     var month = monthPrime + 3
-    if monthPrime >= 10 { month = monthPrime - 9 }
-    if month <= 2 { year += 1 }
+    if monthPrime >= 10 then month = monthPrime - 9
+    if month <= 2 then year++
     return LocalDate(year as Int, month as Int, day as Int)
 }
 
-func _pad2(value: Int): String {
-    if value < 10 { return "0$value" }
-    return value as String
-}
+func _pad2(value: Int): String = if value < 10 then "0$value" else value as String
 
 func _pad4(value: Int): String {
     fin text = value as String
-    if value < 0 || value > 9999 {
-        return text
+    return when {
+        value < 0 || value > 9999 -> text
+        value < 10 -> "000" + text
+        value < 100 -> "00" + text
+        value < 1000 -> "0" + text
+        else -> text
     }
-    if value < 10 { return "000" + text }
-    if value < 100 { return "00" + text }
-    if value < 1000 { return "0" + text }
-    return text
 }
 
 func _formatFraction(value: Int): String {
     var text = value as String
-    while stringLength(text) < 9 { text = "0" + text }
+    while stringLength(text) < 9 then text = "0" + text
     var end = stringLength(text)
-    while end > 1 && charAt(text, end - 1) == '0' { end -= 1 }
+    while end > 1 && charAt(text, end - 1) == '0' then end--
     return "." + substring(text, 0, end)
 }
 
@@ -730,12 +723,11 @@ func _digitsAt(value: String, start: Int, count: Int): Bool {
     if start < 0 || count < 0 || start + count > stringLength(value) {
         return false
     }
-    for i in start..<start + count {
+    return for i in start..<start + count {
         if !charIsDigit(charAt(value, i)) {
-            return false
+            break false
         }
-    }
-    return true
+    } else true
 }
 
 func _decimalAt(value: String, start: Int, count: Int): Int {
@@ -766,7 +758,7 @@ func _parseLong(value: String): Long ?! SerializationError {
             return .InvalidNumber
         }
         result = result * 10 + (charToCode(c) - 48) as Long
-        index += 1
+        index++
     }
     return result * sign
 }
