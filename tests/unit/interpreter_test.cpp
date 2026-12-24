@@ -113,3 +113,47 @@ TEST(outputBeforeAFailureReachesTheSink) {
     EXPECT_EQ(std::optional<std::string>("panic: index 1 out of bounds for size 1"), failure);
     EXPECT_EQ("ab\n", written);
 }
+
+TEST(eachTaskOfATestHasItsOwnThreadLocals) {
+    Compiled compiled(R"az(
+threadlocal var count = 5
+func bump(): Int {
+    count = count + 1
+    return count
+}
+test "its own" {
+    fin worker = async {
+        bump()
+        bump()
+    }
+    assert bump() == 6 panic "the test's own"
+    assert await worker == 7 panic "the task's own"
+}
+)az", false);
+    std::vector<TestResult> results = IrInterpreter().runTests(*compiled.result.ir);
+    EXPECT_EQ(size_t(1), results.size());
+    for (const TestResult& result : results) EXPECT_EQ("", result.message.value_or(""));
+}
+
+TEST(aLazyValueThatWaitsForItselfThroughATaskFails) {
+    Arena arena;
+    Compiler compiler;
+    compiler.targets = {false, false};
+    CompileResult compiled = compiler.compile(arena, R"az(import std.io
+func main() {
+    var work: () -> Int = { 1 }
+    lazy fin a = work()
+    work = [a.&] { await async [a.&] { a } }
+    println(a)
+}
+)az", false);
+    EXPECT(compiled.success);
+    if (!compiled.success) return;
+    std::string failure;
+    try {
+        IrInterpreter().interpret(*compiled.ir);
+    } catch (const interp::InterpError& error) {
+        failure = error.messageOrName();
+    }
+    EXPECT_EQ("cyclic lazy initialization of 'a'", failure);
+}

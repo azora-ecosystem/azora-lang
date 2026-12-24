@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <thread>
 
 namespace azora::interp {
 
@@ -344,36 +345,26 @@ std::optional<std::string> ValueMap::typeName() const {
 
 // -- Scopes ------------------------------------------------------------------------------
 
-Value* Scope::find(std::string_view name) {
-    for (auto& entry : entries) {
-        if (entry.first == name) return &entry.second;
+void Place::waitUntilFree() const {
+    // Another task has it for a moment only, unless it was interrupted there.
+    for (int32_t i = 0; i < 200; i++) {
+        if (!busy.load(std::memory_order_relaxed)) return;
     }
-    return nullptr;
+    std::this_thread::yield();
 }
 
-const Value* Scope::find(std::string_view name) const {
-    for (const auto& entry : entries) {
-        if (entry.first == name) return &entry.second;
-    }
-    return nullptr;
-}
-
-void Scope::set(std::string_view name, Value value) {
-    Value* found = find(name);
-    if (found) {
-        *found = std::move(value);
-    } else {
-        entries.emplace_back(std::string(name), std::move(value));
+Scope::~Scope() {
+    for (Variable* variable = first(); variable;) {
+        Variable* following = variable->following();
+        delete variable;
+        variable = following;
     }
 }
 
-void Scope::remove(std::string_view name) {
-    for (size_t i = 0; i < entries.size(); i++) {
-        if (entries[i].first == name) {
-            entries.erase(entries.begin() + (std::ptrdiff_t)i);
-            return;
-        }
-    }
+void Scope::add(std::string_view name, Value value) {
+    auto* added = new Variable{name, {std::move(value)}};
+    (last ? last->next : head).store(added, std::memory_order_release);
+    last = added;
 }
 
 // -- Pointers and cells ------------------------------------------------------------------

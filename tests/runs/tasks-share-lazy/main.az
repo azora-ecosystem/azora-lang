@@ -1,0 +1,42 @@
+// A lazy value is worked out once, by the first task to read it: the others wait
+// for it. An effect two tasks set off runs for one of them after the other.
+import std.io
+
+func slow(name: String): Int {
+    println(name)
+    delay 5
+    return 7
+}
+
+func values(): Int {
+    lazy fin first = slow("first")
+    lazy fin second = first + slow("second")
+    fin one = async [second.&] { second + 1 }
+    fin two = async [first.&] { first + 2 }
+    fin three = async [second.&] { second + 3 }
+    return await one + await two + await three + first
+}
+
+react async func effects(): Int {
+    remember var a = 0
+    remember var b = 0
+    effect [a, b] {
+        if a + b < 0 { println("below") }
+    }
+    fin one = async [a.!] {
+        for i in 0..<100 { a = a + 1 }
+        0
+    }
+    fin two = async [b.!] {
+        for i in 0..<100 { b = b + 1 }
+        0
+    }
+    await one
+    await two
+    return a + b
+}
+
+react async func main() {
+    println(values())
+    println(await effects())
+}

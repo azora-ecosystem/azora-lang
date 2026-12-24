@@ -38,6 +38,8 @@ struct Job {
     Value result;
     std::optional<InterpError> failure;
     std::atomic<bool> cancelled{false};
+    /** The task this one waits for, while it does. */
+    std::atomic<const Job*> waitsFor{nullptr};
     pthread_t thread{};
     bool joined = false;
 };
@@ -76,7 +78,7 @@ struct DeferredBlock {
 struct ExecState {
     std::vector<ScopeRef> scopes;
     std::vector<DeferredBlock> deferStack;
-    Scope threadLocals;
+    ScopeRef threadLocals = std::make_shared<Scope>();
     /** Values made only to be lent or read from, which go once that is done; [second]: not if they are what comes of it. */
     std::vector<std::pair<Value, bool>> temporaries;
     std::vector<std::string> reactiveOwners;
@@ -335,12 +337,20 @@ private:
     std::string output;
     /** The one lock every synchronized block takes. */
     std::recursive_mutex sync;
+    /** Whether the run has started a task: until then nothing is shared, and nothing below is locked. */
+    bool concurrent = false;
+    /** Guards every Turn. */
+    std::mutex turns;
+    std::condition_variable turnEnded;
+    /** Held to write output, and to tell the host of it. */
+    std::mutex writing;
     std::unordered_map<std::string, const IrFunction*> functions;
     /** Bridges to a function outside the compiler (`bridge .C`), whatever they are named. */
     std::unordered_set<std::string> foreign;
     std::unordered_map<std::string, const IrTopLevelStruct*> structs;
     std::map<std::string, Value> singletons;
-    std::vector<std::pair<std::string, IrExpr>> threadLocalInits;
+    /** The thread-local variables declared so far, by the names the program has for them. */
+    std::vector<std::pair<std::string_view, IrExpr>> threadLocalInits;
     std::vector<std::shared_ptr<Job>> launchedTasks;
     /** Every task the run started, joined before it ends. */
     std::vector<std::shared_ptr<Job>> tasks;
@@ -362,6 +372,7 @@ private:
     void runProgramBody(const IrProgram& program);
     std::vector<TestResult> runTestBlocks(const IrProgram& program);
     void executeTest(const IrTopLevelTest& test);
+    void executeGlobal(const IrStmt& stmt);
     /** Runs [body] as the run's main task on a thread with a large stack, then ends the run. */
     void runMain(ExecState& mainState, const std::function<void()>& body);
     void finishRun(std::exception_ptr failure);
@@ -370,7 +381,24 @@ private:
 
     void pushScope() { state().scopes.push_back(std::make_shared<Scope>()); }
     void popScope() { state().scopes.pop_back(); }
-    void defineVar(const std::string& name, Value value) { state().scopes.back()->set(name, std::move(value)); }
+    /** The variable [name] is here, none when there is no such variable; [holder] is told the scope it is in. */
+    Variable* findVar(const std::string& name, ScopeRef* holder = nullptr);
+    /** The value [place] keeps. */
+    Value readPlace(Place& place) {
+        if (!concurrent) return place.value;
+        std::lock_guard<Place> hold(place);
+        return place.value;
+    }
+    void writePlace(Place& place, Value value) {
+        if (!concurrent) {
+            place.value = std::move(value);
+            return;
+        }
+        // What was there goes with [value], once the place is free again: it may be a whole structure.
+        std::lock_guard<Place> hold(place);
+        std::swap(place.value, value);
+    }
+    void defineVar(const std::string& name, Value value);
     void assignVar(const std::string& name, Value value);
     Value lookupVar(const std::string& name);
     Value rawBinding(const std::string& name);
@@ -392,6 +420,7 @@ private:
                       const std::vector<LentElement>& elements);
     Value callLending(const IrFunction& func, const std::vector<Value>& args, const std::vector<IrExpr>& places,
                       const std::vector<LentElement>& elements = {});
+    std::shared_ptr<RefCell> lentVariable(const IrExpr& place);
     void storeLent(const IrExpr& place, const Value& value);
     Value executeFunction(const Callable& func, const std::vector<Value>& args);
     Value executeFunction(const IrFunction& func, const std::vector<Value>& args) {
@@ -447,6 +476,8 @@ private:
     ExecState childState();
     std::shared_ptr<Job> startTask(ExecState child, std::function<Value()> body);
     Value awaitJob(const std::shared_ptr<Job>& job);
+    bool takeTurn(Turn& turn);
+    void endTurn(Turn& turn);
     void delayFor(int64_t milliseconds);
     void checkCancelled();
     Value invokeClosure(const Closure& closure, const std::vector<Value>& args = {});
@@ -462,7 +493,7 @@ private:
     bool isTupleStruct(const std::string& name);
     std::string sourceTypeName(const IrType& type, const std::vector<std::string>& visiting);
     Value deepCopy(const Value& value);
-    void write(const std::string& text);
+    void write(const std::string& text, const std::string& line);
     int32_t slot(const Value& index, int32_t size);
     std::shared_ptr<Pointer> asPointer(const Value& value);
 
@@ -501,9 +532,10 @@ ExecState Machine::resetFor() {
     retainedValues.clear();
     preservedValues.clear();
     reactiveInitLocks.clear();
+    concurrent = false;
     ExecState mainState;
     auto global = std::make_shared<Scope>();
-    global->set("__null", Value{});
+    global->add("__null", Value{});
     mainState.scopes.push_back(global);
     rootJob = std::make_shared<Job>();
     mainState.job = rootJob;
@@ -591,7 +623,6 @@ std::string Machine::interpret(const IrProgram& program) {
     ExecState mainState = resetFor();
     registerStructs(program);
     runMain(mainState, [&] { runProgramBody(program); });
-    std::lock_guard<std::recursive_mutex> hold(sync);
     return trimEnd(output);
 }
 
@@ -608,12 +639,7 @@ std::vector<TestResult> Machine::runTestBlocks(const IrProgram& program) {
     registerFunctions(program);
     for (const IrTopLevel& item : program.items) {
         switch (item.kind()) {
-            case IrTopLevelKind::Global: executeStmt(cast<IrTopLevelGlobal>(item).stmt); break;
-            case IrTopLevelKind::Func: {
-                const IrFunction& f = cast<IrTopLevelFunc>(item).function;
-                functions[f.name] = &f;
-                break;
-            }
+            case IrTopLevelKind::Global: executeGlobal(cast<IrTopLevelGlobal>(item).stmt); break;
             case IrTopLevelKind::Test: tests.push_back(&cast<IrTopLevelTest>(item)); break;
             default: break;
         }
@@ -640,39 +666,7 @@ void Machine::runProgramBody(const IrProgram& program) {
 
     for (const IrTopLevel& item : program.items) {
         switch (item.kind()) {
-            case IrTopLevelKind::Global: {
-                const IrStmt& stmt = cast<IrTopLevelGlobal>(item).stmt;
-                const std::string* name = nullptr;
-                IrExpr init;
-                if (const IrStmtVarDecl* v = as<IrStmtVarDecl>(stmt)) {
-                    name = &v->name;
-                    init = v->initializer;
-                } else if (const IrStmtFinDecl* f = as<IrStmtFinDecl>(stmt)) {
-                    name = &f->name;
-                    init = f->initializer;
-                } else if (const IrStmtLetDecl* l = as<IrStmtLetDecl>(stmt)) {
-                    name = &l->name;
-                    init = l->initializer;
-                }
-                if (name && startsWith(*name, "__tl_")) {
-                    // A thread-local variable lives in each task's own state, initialized afresh per task.
-                    executeStmt(stmt);
-                    Scope& global = *state().scopes.front();
-                    const Value* found = global.find(*name);
-                    Value value = found ? *found : Value{};
-                    global.remove(*name);
-                    state().threadLocals.set(*name, value);
-                    if (init) threadLocalInits.emplace_back(*name, init);
-                } else {
-                    executeStmt(stmt);
-                }
-                break;
-            }
-            case IrTopLevelKind::Func: {
-                const IrFunction& f = cast<IrTopLevelFunc>(item).function;
-                functions[f.name] = &f;
-                break;
-            }
+            case IrTopLevelKind::Global: executeGlobal(cast<IrTopLevelGlobal>(item).stmt); break;
             case IrTopLevelKind::Test: tests.push_back(&cast<IrTopLevelTest>(item)); break;
             default: break;
         }
@@ -698,6 +692,34 @@ void Machine::runProgramBody(const IrProgram& program) {
     for (const std::shared_ptr<Job>& task : toJoin) awaitJob(task);
 }
 
+void Machine::executeGlobal(const IrStmt& stmt) {
+    const std::string* name = nullptr;
+    IrExpr init;
+    if (const IrStmtVarDecl* v = as<IrStmtVarDecl>(stmt)) {
+        name = &v->name;
+        init = v->initializer;
+    } else if (const IrStmtFinDecl* f = as<IrStmtFinDecl>(stmt)) {
+        name = &f->name;
+        init = f->initializer;
+    } else if (const IrStmtLetDecl* l = as<IrStmtLetDecl>(stmt)) {
+        name = &l->name;
+        init = l->initializer;
+    }
+    if (!name || !startsWith(*name, "__tl_")) {
+        executeStmt(stmt);
+        return;
+    }
+    // A thread-local variable lives in each task's own state, initialized afresh per task.
+    pushScope();
+    executeStmt(stmt);
+    const Variable* made = state().scopes.back()->find(*name);
+    Value value = made ? made->place.value : Value{};
+    popScope();
+    state().threadLocals->add(*name, std::move(value));
+    std::lock_guard<std::recursive_mutex> hold(sync);
+    if (init) threadLocalInits.emplace_back(*name, init);
+}
+
 void Machine::executeTest(const IrTopLevelTest& test) {
     static const std::string name = "__test";
     executeFunction(Callable{name, noParams(), IrTypes::unit(), test.body, false}, {});
@@ -705,41 +727,66 @@ void Machine::executeTest(const IrTopLevelTest& test) {
 
 // -- Scopes ------------------------------------------------------------------------------------
 
-void Machine::assignVar(const std::string& name, Value value) {
+Variable* Machine::findVar(const std::string& name, ScopeRef* holder) {
     ExecState& st = state();
-    if (startsWith(name, "__tl_") && st.threadLocals.contains(name)) {
-        st.threadLocals.set(name, std::move(value));
-        return;
+    auto in = [&](const ScopeRef& scope) {
+        Variable* found = scope->find(name);
+        if (found && holder) *holder = scope;
+        return found;
+    };
+    if (startsWith(name, "__tl_")) {
+        if (Variable* local = in(st.threadLocals)) return local;
     }
     for (size_t i = st.scopes.size(); i-- > 0;) {
-        Value* existing = st.scopes[i]->find(name);
-        if (!existing) continue;
-        switch (existing->kind()) {
-            case ValueKind::RefCell: existing->asRefCell()->value = std::move(value); break;
-            case ValueKind::Reactive: {
-                CellRef cell = existing->asReactive()->cell;
-                std::vector<std::shared_ptr<RuntimeEffect>> effects;
-                {
-                    std::lock_guard<std::recursive_mutex> hold(sync);
-                    cell->value = std::move(value);
-                    cell->version++;
-                    effects = cell->effects;
-                }
-                for (const auto& effect : effects) runReactiveEffect(effect);
-                break;
-            }
-            default: *existing = std::move(value); break;
-        }
+        if (Variable* found = in(st.scopes[i])) return found;
+    }
+    return nullptr;
+}
+
+void Machine::defineVar(const std::string& name, Value value) {
+    Scope& scope = *state().scopes.back();
+    if (Variable* existing = scope.find(name)) writePlace(existing->place, std::move(value));
+    else scope.add(name, std::move(value));
+}
+
+void Machine::assignVar(const std::string& name, Value value) {
+    Variable* variable = findVar(name);
+    if (!variable) {
+        state().scopes.back()->add(name, std::move(value));
         return;
     }
-    st.scopes.back()->set(name, std::move(value));
+    Value copy;
+    const Value& held = concurrent ? (copy = readPlace(variable->place)) : variable->place.value;
+    switch (held.kind()) {
+        case ValueKind::RefCell: {
+            RefCell& cell = *held.asRefCell();
+            writePlace(cell.place(), std::move(value));
+            cell.written = true;
+            break;
+        }
+        case ValueKind::Reactive: {
+            CellRef cell = held.asReactive()->cell;
+            std::vector<std::shared_ptr<RuntimeEffect>> effects;
+            {
+                std::lock_guard<std::recursive_mutex> hold(sync);
+                cell->value = std::move(value);
+                cell->version++;
+                effects = cell->effects;
+            }
+            for (const auto& effect : effects) runReactiveEffect(effect);
+            break;
+        }
+        default: writePlace(variable->place, std::move(value)); break;
+    }
 }
 
 std::vector<std::pair<std::string, Value>> Machine::snapshotLocals() {
     std::vector<std::pair<std::string, Value>> snapshot;
     for (const ScopeRef& scope : state().scopes) {
-        for (const auto& [name, value] : scope->entries) {
+        for (Variable* variable = scope->first(); variable; variable = variable->following()) {
+            std::string name(variable->name);
             if (startsWith(name, "__")) continue;
+            Value value = readPlace(variable->place);
             bool replaced = false;
             for (auto& entry : snapshot) {
                 if (entry.first == name) {
@@ -755,103 +802,88 @@ std::vector<std::pair<std::string, Value>> Machine::snapshotLocals() {
 }
 
 Value Machine::lookupVar(const std::string& name) {
+    Variable* found = findVar(name);
+    if (!found) return Value{};
     ExecState& st = state();
-    if (startsWith(name, "__tl_")) {
-        if (const Value* local = st.threadLocals.find(name)) return *local;
-    }
-    for (size_t i = st.scopes.size(); i-- > 0;) {
-        const Value* found = st.scopes[i]->find(name);
-        if (!found) continue;
-        Value value = *found;
-        switch (value.kind()) {
-            case ValueKind::RefCell: return value.asRefCell()->value;
-            case ValueKind::Reactive: {
-                const CellRef& cell = value.asReactive()->cell;
-                if (st.lazyDependencyCollector) addCell(*st.lazyDependencyCollector, cell);
-                if (st.effectDependencyCollector) addCell(*st.effectDependencyCollector, cell);
-                std::lock_guard<std::recursive_mutex> hold(sync);
-                return cell->value;
-            }
-            case ValueKind::Lazy: {
-                LazyBinding& lazy = *value.asLazy();
-                bool stale = false;
-                for (const auto& [cell, version] : lazy.dependencies) {
-                    std::lock_guard<std::recursive_mutex> hold(sync);
-                    if (cell->version != version) {
-                        stale = true;
-                        break;
-                    }
-                }
-                if (!lazy.initialized || stale) {
-                    if (lazy.evaluating) raiseState("cyclic lazy initialization of '" + name + "'");
-                    lazy.evaluating = true;
-                    std::vector<CellRef>* parentCollector = st.lazyDependencyCollector;
-                    std::vector<CellRef> dependencies;
-                    st.lazyDependencyCollector = &dependencies;
-                    try {
-                        lazy.value = evalExpr(lazy.initializer);
-                        std::vector<std::pair<CellRef, int64_t>> versions;
-                        for (const CellRef& cell : dependencies) {
-                            std::lock_guard<std::recursive_mutex> hold(sync);
-                            versions.emplace_back(cell, cell->version);
-                        }
-                        lazy.dependencies = std::move(versions);
-                        lazy.initialized = true;
-                    } catch (...) {
-                        st.lazyDependencyCollector = parentCollector;
-                        lazy.evaluating = false;
-                        throw;
-                    }
-                    st.lazyDependencyCollector = parentCollector;
-                    lazy.evaluating = false;
-                }
-                if (st.lazyDependencyCollector) {
-                    for (const auto& dependency : lazy.dependencies) addCell(*st.lazyDependencyCollector, dependency.first);
-                }
-                return lazy.value;
-            }
-            default: return value;
+    Value value = readPlace(found->place);
+    switch (value.kind()) {
+        case ValueKind::RefCell: return readPlace(value.asRefCell()->place());
+        case ValueKind::Reactive: {
+            const CellRef& cell = value.asReactive()->cell;
+            if (st.lazyDependencyCollector) addCell(*st.lazyDependencyCollector, cell);
+            if (st.effectDependencyCollector) addCell(*st.effectDependencyCollector, cell);
+            std::lock_guard<std::recursive_mutex> hold(sync);
+            return cell->value;
         }
+        case ValueKind::Lazy: {
+            // The first task to read it works it out; the others wait for that.
+            LazyBinding& lazy = *value.asLazy();
+            if (!takeTurn(lazy.turn)) raiseState("cyclic lazy initialization of '" + name + "'");
+            bool stale = false;
+            for (const auto& [cell, version] : lazy.dependencies) {
+                std::lock_guard<std::recursive_mutex> hold(sync);
+                if (cell->version != version) {
+                    stale = true;
+                    break;
+                }
+            }
+            if (!lazy.initialized || stale) {
+                std::vector<CellRef>* parentCollector = st.lazyDependencyCollector;
+                std::vector<CellRef> dependencies;
+                st.lazyDependencyCollector = &dependencies;
+                try {
+                    lazy.value = evalExpr(lazy.initializer);
+                    std::vector<std::pair<CellRef, int64_t>> versions;
+                    for (const CellRef& cell : dependencies) {
+                        std::lock_guard<std::recursive_mutex> hold(sync);
+                        versions.emplace_back(cell, cell->version);
+                    }
+                    lazy.dependencies = std::move(versions);
+                    lazy.initialized = true;
+                } catch (...) {
+                    st.lazyDependencyCollector = parentCollector;
+                    endTurn(lazy.turn);
+                    throw;
+                }
+                st.lazyDependencyCollector = parentCollector;
+            }
+            if (st.lazyDependencyCollector) {
+                for (const auto& dependency : lazy.dependencies) addCell(*st.lazyDependencyCollector, dependency.first);
+            }
+            Value result = lazy.value;
+            endTurn(lazy.turn);
+            return result;
+        }
+        default: return value;
     }
-    return Value{};
 }
 
 Value Machine::rawBinding(const std::string& name) {
-    ExecState& st = state();
-    for (size_t i = st.scopes.size(); i-- > 0;) {
-        if (const Value* found = st.scopes[i]->find(name)) return *found;
-    }
-    return Value{};
+    Variable* found = findVar(name);
+    return found ? readPlace(found->place) : Value{};
 }
 
 Machine::ExchangeLocation Machine::exchangeLocation(const IrExpr& place) {
     switch (place.kind()) {
         case IrExprKind::Var: {
             const std::string& name = cast<IrExprVar>(place).name;
-            ExecState& st = state();
-            Scope* scope = nullptr;
-            if (startsWith(name, "__tl_") && st.threadLocals.contains(name)) {
-                scope = &st.threadLocals;
-            } else {
-                for (size_t i = st.scopes.size(); i-- > 0;) {
-                    if (st.scopes[i]->contains(name)) {
-                        scope = st.scopes[i].get();
-                        break;
-                    }
-                }
-                if (!scope) raiseState("undefined exchange location '" + name + "'");
-            }
-            Value value = *scope->find(name);
+            ScopeRef scope;
+            Variable* variable = findVar(name, &scope);
+            if (!variable) raiseState("undefined exchange location '" + name + "'");
+            Value value = readPlace(variable->place);
             if (value.kind() == ValueKind::Reactive || value.kind() == ValueKind::Lazy) {
                 raiseState("exchange of reactive/lazy storage is not supported");
             }
             if (value.kind() == ValueKind::RefCell) {
                 std::shared_ptr<RefCell> cell = value.asRefCell();
-                return ExchangeLocation{cell.get(), std::string("value"), [cell] { return cell->value; },
-                                        [cell](Value v) { cell->value = std::move(v); }};
+                return ExchangeLocation{&cell->place(), std::string("value"), [this, cell] { return readPlace(cell->place()); },
+                                        [this, cell](Value v) {
+                                            writePlace(cell->place(), std::move(v));
+                                            cell->written = true;
+                                        }};
             }
-            return ExchangeLocation{scope, name, [scope, name] { return *scope->find(name); },
-                                    [scope, name](Value v) { scope->set(name, std::move(v)); }};
+            return ExchangeLocation{&variable->place, std::string("value"), [this, scope, variable] { return readPlace(variable->place); },
+                                    [this, scope, variable](Value v) { writePlace(variable->place, std::move(v)); }};
         }
         case IrExprKind::Member: {
             const IrExprMember& member = cast<IrExprMember>(place);
@@ -894,11 +926,29 @@ Value Machine::callLending(const Closure& closure, const std::vector<Value>& arg
                        [&](const std::vector<Value>& given) { return invokeClosure(closure, given); });
 }
 
+/** The variable [place] names, as a borrowed parameter's cell; none for any other place, and for a reactive or lazy one. */
+std::shared_ptr<RefCell> Machine::lentVariable(const IrExpr& place) {
+    const IrExprVar* var = as<IrExprVar>(place);
+    if (const IrExprCall* kept = as<IrExprCall>(place); kept && kept->name == "__held") var = as<IrExprVar>(kept->args[0]);
+    if (!var) return nullptr;
+    ScopeRef scope;
+    Variable* variable = findVar(var->name, &scope);
+    if (!variable) return nullptr;
+    Value value = readPlace(variable->place);
+    if (value.kind() == ValueKind::RefCell) return value.asRefCell();
+    if (value.kind() == ValueKind::Reactive || value.kind() == ValueKind::Lazy) return nullptr;
+    auto cell = std::make_shared<RefCell>();
+    cell->variable = variable;
+    cell->scope = std::move(scope);
+    return cell;
+}
+
 /**
  * Has [run] make a call with [args], read from [places]: a [borrowed] parameter
- * arrives in a cell, and what the call leaves there goes back to the place it
- * was lent from, a field or an element only where the parameter is [written] -
- * also when the call fails, since the writes before that happened.
+ * is the variable it was lent. Lent anything else, it arrives in a cell, and
+ * what the call wrote there goes back to the place it was lent from, a field or
+ * an element only where the parameter is [written] - also when the call fails,
+ * since the writes before that happened.
  */
 Value Machine::callLending(const OrderedSet<int32_t>& borrowed, const OrderedSet<int32_t>& written, const std::vector<Value>& args,
                            const std::vector<IrExpr>& places, const std::vector<LentElement>& elements,
@@ -908,26 +958,32 @@ Value Machine::callLending(const OrderedSet<int32_t>& borrowed, const OrderedSet
     std::vector<Value> given = args;
     for (int32_t i : borrowed) {
         if (i < 0 || (size_t)i >= given.size()) continue;
+        if (std::shared_ptr<RefCell> variable = (size_t)i < places.size() ? lentVariable(places[(size_t)i]) : nullptr) {
+            given[(size_t)i] = refCellValue(variable);
+            continue;
+        }
         auto cell = std::make_shared<RefCell>();
-        cell->value = given[(size_t)i];
+        cell->own.value = given[(size_t)i];
         cells.emplace_back(i, cell);
         given[(size_t)i] = refCellValue(cell);
     }
     auto returnPlaces = [&] {
         for (const auto& [i, cell] : cells) {
+            if (!cell->written) continue;
+            Value left = readPlace(cell->own);
             IrExpr place = (size_t)i < places.size() ? places[(size_t)i] : IrExpr{};
             const LentElement* known = nullptr;
             for (const LentElement& element : elements) {
                 if (element.argument == i) known = &element;
             }
             if (known) {
-                if (written.contains(i) && known->at < known->list->size()) known->list->set(known->at, cell->value);
+                if (written.contains(i) && known->at < known->list->size()) known->list->set(known->at, left);
             } else if (const IrExprVar* var = as<IrExprVar>(place)) {
-                assignVar(var->name, cell->value);
+                assignVar(var->name, left);
             } else if (const IrExprCall* kept = as<IrExprCall>(place); kept && kept->name == "__held") {
-                assignVar(cast<IrExprVar>(kept->args[0]).name, cell->value);
+                assignVar(cast<IrExprVar>(kept->args[0]).name, left);
             } else if (written.contains(i)) {
-                storeLent(place, cell->value);
+                storeLent(place, left);
             }
         }
     };
@@ -1044,7 +1100,11 @@ Value Machine::executeFunction(const Callable& func, const std::vector<Value>& a
         if (func.isReactive) {
             std::vector<std::shared_ptr<RuntimeEffect>> effects = std::move(st.activeReactiveEffects.back());
             st.activeReactiveEffects.pop_back();
-            for (const auto& effect : effects) unsubscribe(effect);
+            for (const auto& effect : effects) {
+                bool taken = takeTurn(effect->turn);
+                unsubscribe(effect);
+                if (taken) endTurn(effect->turn);
+            }
             st.reactiveOwners.pop_back();
         }
         if (inner) std::rethrow_exception(inner);
@@ -1408,8 +1468,7 @@ Signal Machine::executeStmt(const IrStmt& stmt) {
             const IrStmtTrace& s = cast<IrStmtTrace>(stmt);
             std::string level = uppercase(formatValue(evalExpr(s.level)));
             std::string msg = formatValue(evalExpr(s.message));
-            write("[" + level + "] " + msg + "\n");
-            if (config.outputListener) config.outputListener("[" + level + "] " + msg);
+            write("[" + level + "] " + msg + "\n", "[" + level + "] " + msg);
             break;
         }
         case IrStmtKind::None: break;
@@ -1492,11 +1551,7 @@ void Machine::runReactiveEffect(const std::shared_ptr<RuntimeEffect>& effect) {
 }
 
 void Machine::runReactiveEffect(const std::shared_ptr<RuntimeEffect>& effect, bool collectDependencies) {
-    {
-        std::lock_guard<std::recursive_mutex> hold(sync);
-        if (effect->running) raiseState("reactive cycle detected in effect #" + str(effect->id));
-        effect->running = true;
-    }
+    if (!takeTurn(effect->turn)) raiseState("reactive cycle detected in effect #" + str(effect->id));
     ExecState& st = state();
     std::vector<CellRef>* previousCollector = st.effectDependencyCollector;
     std::vector<CellRef> observed;
@@ -1508,8 +1563,7 @@ void Machine::runReactiveEffect(const std::shared_ptr<RuntimeEffect>& effect, bo
             for (const CellRef& cell : observed) addCell(effect->dependencies, cell);
         }
         subscribe(effect);
-        std::lock_guard<std::recursive_mutex> hold(sync);
-        effect->running = false;
+        endTurn(effect->turn);
     };
     try {
         if (!collectDependencies) bindExplicitDependencies(*effect);
@@ -1562,8 +1616,17 @@ void Machine::bindExplicitDependencies(RuntimeEffect& effect) {
         if (binding.kind() == ValueKind::Reactive) {
             addCell(effect.dependencies, binding.asReactive()->cell);
         } else if (binding.kind() == ValueKind::Lazy) {
-            lookupVar(name);  // Initialize or refresh its derived dependency set.
-            for (const auto& dependency : binding.asLazy()->dependencies) addCell(effect.dependencies, dependency.first);
+            // Reading it initializes it or refreshes its derived dependency set, which is what the collector is given.
+            ExecState& st = state();
+            std::vector<CellRef>* previousCollector = st.lazyDependencyCollector;
+            st.lazyDependencyCollector = &effect.dependencies;
+            try {
+                lookupVar(name);
+            } catch (...) {
+                st.lazyDependencyCollector = previousCollector;
+                throw;
+            }
+            st.lazyDependencyCollector = previousCollector;
         }
     }
 }
@@ -2183,15 +2246,11 @@ Value Machine::evalLambda(const IrExprLambda& expr) {
     if (!expr.valueCaptures.items.empty()) {
         auto snapshot = std::make_shared<Scope>();
         for (const std::string& name : expr.valueCaptures.items) {
-            Scope* holder = nullptr;
-            for (size_t i = st.scopes.size(); i-- > 0;) {
-                if (st.scopes[i]->contains(name)) {
-                    holder = st.scopes[i].get();
-                    break;
-                }
-            }
-            if (!holder) continue;
-            Value value = *holder->find(name);
+            Variable* variable = findVar(name);
+            if (!variable) continue;
+            Value value = readPlace(variable->place);
+            // A copy of a borrowed parameter is of what was lent.
+            if (value.kind() == ValueKind::RefCell) value = readPlace(value.asRefCell()->place());
             Value captured;
             if (const IrExpr* initializer = expr.captureInitializers.get(name)) {
                 captured = evalExpr(*initializer);
@@ -2200,9 +2259,9 @@ Value Machine::evalLambda(const IrExprLambda& expr) {
             } else {
                 captured = value;
             }
-            snapshot->set(name, std::move(captured));
+            snapshot->add(name, std::move(captured));
         }
-        if (!snapshot->entries.empty()) scopes.push_back(snapshot);
+        if (snapshot->first()) scopes.push_back(snapshot);
         ownedCaptures = snapshot;
     }
     auto closure = std::make_shared<Closure>();
@@ -2566,12 +2625,11 @@ void Machine::destroyOwned(const Value& value) {
                 last = --closure.lifetime->references == 0;
             }
             if (last) {
-                Scope& captures = *closure.lifetime->captures;
-                std::vector<std::string> names;
-                for (const auto& entry : captures.entries) names.push_back(entry.first);
-                for (size_t i = names.size(); i-- > 0;) {
-                    Value captured = captures.find(names[i]) ? *captures.find(names[i]) : Value{};
-                    captures.set(names[i], Value{});
+                std::vector<Variable*> captures;
+                for (Variable* v = closure.lifetime->captures->first(); v; v = v->following()) captures.push_back(v);
+                for (size_t i = captures.size(); i-- > 0;) {
+                    Value captured = readPlace(captures[i]->place);
+                    writePlace(captures[i]->place, Value{});
                     destroyOwned(captured);
                 }
             }
@@ -2986,8 +3044,7 @@ Value Machine::evalCallValue(const IrExprCall& expr) {
     if (isIntrinsic(name, "print") || isIntrinsic(name, "println")) {
         Value value = firstOrNull(args);
         std::string text = expr.args.empty() ? formatValue(value) : formatTyped(value, typeOf(expr.args.front()));
-        write(isIntrinsic(name, "println") ? text + "\n" : text);
-        if (config.outputListener) config.outputListener(text);
+        write(isIntrinsic(name, "println") ? text + "\n" : text, text);
         return Value{};
     }
     if (name == "__panic") raisePanic(formatValue(firstOrNull(args)));
@@ -3204,7 +3261,12 @@ ExecState Machine::childState() {
     ExecState child;
     child.scopes = current.scopes;
     child.reactiveOwners = current.reactiveOwners;
-    for (const auto& [name, init] : threadLocalInits) child.threadLocals.set(name, evalExpr(init));
+    std::vector<std::pair<std::string_view, IrExpr>> inits;
+    {
+        std::lock_guard<std::recursive_mutex> hold(sync);
+        inits = threadLocalInits;
+    }
+    for (const auto& [name, init] : inits) child.threadLocals->add(name, evalExpr(init));
     return child;
 }
 
@@ -3250,6 +3312,8 @@ void* taskThread(void* context) {
 }
 
 std::shared_ptr<Job> Machine::startTask(ExecState child, std::function<Value()> body) {
+    // Written once, by the run's own thread while it is the only one.
+    if (!concurrent) concurrent = true;
     auto job = std::make_shared<Job>();
     child.job = job;
     auto* start = new TaskStart{this, job, std::move(child), std::move(body)};
@@ -3274,6 +3338,63 @@ void Machine::checkCancelled() {
     }
 }
 
+namespace {
+
+/** Says, while it lives, that task [waiting] waits for another. */
+struct WaitMark {
+    WaitMark(Job& waiting, const Job* awaited) : waiting(waiting) { waiting.waitsFor = awaited; }
+    ~WaitMark() { waiting.waitsFor = nullptr; }
+    Job& waiting;
+};
+
+}  // namespace
+
+/**
+ * Waits until nobody has [turn], then takes it for this task, which ends it with
+ * endTurn. False when that would never be: this task has it already, or the one
+ * that has it waits for this task, directly or through others.
+ */
+bool Machine::takeTurn(Turn& turn) {
+    Job& mine = *state().job;
+    auto waitsForMe = [&](const Job* job) {
+        size_t longest;
+        {
+            std::lock_guard<std::recursive_mutex> hold(sync);
+            longest = tasks.size() + 1;
+        }
+        // Tasks further on may be found waiting in a ring, which this one is no part of.
+        for (size_t i = 0; job && i < longest; i++) {
+            if (job == &mine) return true;
+            job = job->waitsFor;
+        }
+        return false;
+    };
+    std::unique_lock<std::mutex> hold(turns, std::defer_lock);
+    if (concurrent) hold.lock();
+    while (turn.holder) {
+        if (waitsForMe(turn.holder)) return false;
+        // Another task has it, so the run is concurrent and the lock held.
+        WaitMark mark(mine, turn.holder);
+        turnEnded.wait_for(hold, std::chrono::milliseconds(5));
+        checkCancelled();
+    }
+    turn.holder = &mine;
+    return true;
+}
+
+void Machine::endTurn(Turn& turn) {
+    // The work may have started the run's first task.
+    if (!concurrent) {
+        turn.holder = nullptr;
+        return;
+    }
+    {
+        std::lock_guard<std::mutex> hold(turns);
+        turn.holder = nullptr;
+    }
+    turnEnded.notify_all();
+}
+
 Value Machine::awaitJob(const std::shared_ptr<Job>& job) {
     {
         std::unique_lock<std::mutex> hold(job->lock);
@@ -3281,6 +3402,7 @@ Value Machine::awaitJob(const std::shared_ptr<Job>& job) {
             hold.unlock();
             checkCancelled();
             hold.lock();
+            WaitMark mark(*state().job, job.get());
             job->finished.wait_for(hold, std::chrono::milliseconds(5));
         }
     }
@@ -3468,14 +3590,12 @@ Value Machine::deepCopy(const Value& value) {
     }
 }
 
-/** Writes program output to the sink, or keeps it for interpret to return. */
-void Machine::write(const std::string& text) {
-    if (config.outputSink) {
-        config.outputSink(text);
-        return;
-    }
-    std::lock_guard<std::recursive_mutex> hold(sync);
-    output = concatText(output, text);
+/** Writes program output, [text], to the sink, or keeps it for interpret to return; the listener is told of it as [line]. */
+void Machine::write(const std::string& text, const std::string& line) {
+    std::lock_guard<std::mutex> hold(writing);
+    if (config.outputSink) config.outputSink(text);
+    else output = concatText(output, text);
+    if (config.outputListener) config.outputListener(line);
 }
 
 /**

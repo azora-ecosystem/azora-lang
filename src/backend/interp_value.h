@@ -22,6 +22,7 @@
 #include "backend/wide_int.h"
 #include "ir/ir.h"
 
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -188,16 +189,64 @@ struct ValueVector {
     std::vector<Value> lanes;
 };
 
-/** One scope of variables: names in definition order. */
-struct Scope {
-    std::vector<std::pair<std::string, Value>> entries;
+/**
+ * Where a variable or a cell keeps its value. Once a run has tasks it is locked for as long as it takes to copy the
+ * value or to put another there, so that each task that shares it reads and writes it whole.
+ */
+struct Place {
+    Value value;
+    std::atomic<bool> busy{false};
 
-    Value* find(std::string_view name);
-    const Value* find(std::string_view name) const;
-    bool contains(std::string_view name) const { return find(name) != nullptr; }
-    /** Sets [name], adding it at the end when it is new. */
-    void set(std::string_view name, Value value);
-    void remove(std::string_view name);
+    void lock() {
+        while (busy.exchange(true, std::memory_order_acquire)) waitUntilFree();
+    }
+    void unlock() { busy.store(false, std::memory_order_release); }
+
+private:
+    void waitUntilFree() const;
+};
+
+/** A variable of a scope: it stays where it was made, under the name it was made with, as long as the scope does. */
+struct Variable {
+    /** The program's own text, which stays as long as it runs. */
+    const std::string_view name;
+    Place place;
+    /** The one declared after it. */
+    std::atomic<Variable*> next{nullptr};
+
+    Variable* following() const { return next.load(std::memory_order_acquire); }
+};
+
+/**
+ * One scope of variables, in definition order.
+ *
+ * A task sees the scopes its body was written in while the code that started it
+ * goes on declaring variables there. So a new variable is added after the
+ * others without moving them, and is whole before it can be found: a name is
+ * looked up without a lock. Only the code that opened a scope adds to it.
+ */
+struct Scope {
+    Scope() = default;
+    Scope(const Scope&) = delete;
+    Scope& operator=(const Scope&) = delete;
+    ~Scope();
+
+    Variable* first() const { return head.load(std::memory_order_acquire); }
+    /** The variable [name], or none. */
+    Variable* find(std::string_view name) const {
+        for (Variable* variable = first(); variable; variable = variable->following()) {
+            // Most names differ in their length or first character already.
+            bool alike = variable->name.size() == name.size() && (name.empty() || variable->name.front() == name.front());
+            if (alike && variable->name == name) return variable;
+        }
+        return nullptr;
+    }
+    /** Declares [name], which is new here and part of the program. */
+    void add(std::string_view name, Value value);
+
+private:
+    std::atomic<Variable*> head{nullptr};
+    Variable* last = nullptr;
 };
 using ScopeRef = std::shared_ptr<Scope>;
 
@@ -229,9 +278,28 @@ struct Pointer {
     void setValue(Value value);
 };
 
-/** A `ref`/`out` parameter's cell: reads and writes of the name go through it. */
+/**
+ * What a borrowed parameter stands for: reads and writes of its name go through
+ * it. That is the variable the caller lent, or a value of the cell's own when
+ * the caller lent something else, which goes back there once the call is done.
+ */
 struct RefCell {
-    Value value;
+    Place own;
+    /** The variable lent, and the scope that keeps it. */
+    Variable* variable = nullptr;
+    ScopeRef scope;
+    /** Whether the parameter was written to. */
+    std::atomic<bool> written{false};
+
+    Place& place() { return variable ? variable->place : own; }
+};
+
+/** A task's progress and result, in the interpreter. */
+struct Job;
+
+/** Work that one task does at a time: the task doing it, none when nobody is. */
+struct Turn {
+    const Job* holder = nullptr;
 };
 
 struct RuntimeEffect;
@@ -253,8 +321,9 @@ struct ReactiveBinding {
 struct LazyBinding {
     IrType type;
     IrExpr initializer;
+    /** Taken to evaluate it, or to read what follows. */
+    Turn turn;
     bool initialized = false;
-    bool evaluating = false;
     Value value;
     /** Each cell the last evaluation read, with the version it read. */
     std::vector<std::pair<CellRef, int64_t>> dependencies;
@@ -268,7 +337,8 @@ struct RuntimeEffect {
     /** `effect done == true { … }`; none for the dependency forms. */
     IrExpr condition;
     std::vector<CellRef> dependencies;
-    bool running = false;
+    /** Taken to run it. */
+    Turn turn;
     bool conditionWasTrue = false;
 };
 

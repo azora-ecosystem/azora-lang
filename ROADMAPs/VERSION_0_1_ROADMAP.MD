@@ -380,6 +380,9 @@ Each lets a program be silently wrong. This list must be empty to ship.
   change, not lent twice in one call, not given away with `take`; and
   `(Int!) -> Unit` is no longer taken for `(Int) -> Unit`, nor the other way
   round. `tests/runs/{closures-write,closures-write-generic,closures-write-kinds}`.
+- ⬜ **A closure captured by another does not write to its `!` parameter** under
+  `azora run` (found 2026-12-24): `fin twice = [add] { n: Int! -> add(n) }`
+  leaves the caller's variable as it was; native code is right.
 - ✅ *(2026-12-24)* **A closure in a generic function that computes with its
   type parameter had another call's types**: with `func<T> adder(step: T): (T)
   -> T = [step] { x: T -> x + step }`, using `adder(2)` and `adder(0.5)` in one
@@ -1662,6 +1665,36 @@ generation. Every form the parser accepts:
   that same eager list - not asynchronous, no suspension points. The names
   promise laziness and asynchrony, and the implementation is a list builder
 - ✅ `async { }` / `await`, real parallelism on a thread pool
+- ✅ *(2026-12-24)* **Under `azora run` and `azora test`, a task and the code
+  that started it raced on the variables they share**: `await` of an `async
+  [n.!] { n = n + 4; n }` now and then failed with `Cannot add null and 4`, or
+  the task's write was lost. A scope kept its variables in one block of memory,
+  and a declaration in the starting code moved them while the task looked one
+  up. A variable now stays where it was made and can be found only once it is
+  whole, so it is looked up without a lock; its value is read and written
+  whole, under a lock of its own that is taken only once the run has started a
+  task. The same search (ThreadSanitizer) also found and closed: a borrowed
+  parameter was a copy, written back when the call ended, so what a task or
+  another caller wrote meanwhile was lost - it is the caller's variable now; a
+  `lazy` value read by two tasks at once was evaluated twice or called cyclic,
+  and an effect two tasks set off was called a cycle - the second waits for the
+  first now, and a real cycle through a task still fails; the tasks of a `test`
+  shared its thread-local variables; and output of two tasks could mix. Programs
+  without tasks run as fast as before. `tests/runs/{tasks-share,tasks-share-lazy}`.
+- ⬜ **Two tasks that change what one array or pack holds** (found 2026-12-24):
+  two tasks may both capture `words` with `.!`, one writing `words[0]` and the
+  other reading it. The checker accepts it and the interpreter can crash.
+- ⬜ **A task may keep a `!` parameter after the call it was lent to** (found
+  2026-12-24): `func later(n: Int!) { async [n.!] { delay 5; n = n + 1 } }` is
+  accepted, and natively the task writes into a frame that is gone. A closure
+  that is returned with such a capture is refused already.
+- ⬜ **An `async func` does not write to its `!` parameter** (found
+  2026-12-24): after `await add(n)` for `async func add(n: Int!) { n = n + 4 }`
+  the caller's `n` is as it was, under `azora run` and natively. On WebAssembly
+  the same program is not valid: `await` drops a result that is not there.
+- ⬜ **WebAssembly: `async { }` does not assemble** (found 2026-12-24):
+  `unknown function '$async'` instead of a target error, or of running inline
+  as a call of an `async func` does.
 - ⬜ **`launch { }` does not parse**. *(re-checked 2026-11-19: still so, and
   the name now resolves to `std.gpu::launch`, so the error suggests importing
   a GPU dispatch.)* The `__launch` intrinsic behind it is implemented in the
@@ -1728,6 +1761,12 @@ generation. Every form the parser accepts:
   arbitrary writes hidden behind aliases, pointers, or calls
 - ⬜ Native reactive owner storage is not yet atomic, and durable `preserve`
   storage still requires a host adapter
+- ⬜ **A `lazy` value a closure captures does not compile** natively or on
+  WebAssembly (found 2026-12-24): `lazy fin value = work()`, `[value.&] { value
+  + 1 }`.
+- ⬜ **An effect on two remembered variables, one of which a closure captures
+  with `.!`, gives invalid LLVM code** (found 2026-12-24): `effect [a, b]` and
+  `[a.!] { a = a + 1 }`: `use of undefined value '@b'`.
 
 ### 3.5 Dependency injection
 
