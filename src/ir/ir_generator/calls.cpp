@@ -41,7 +41,11 @@ IrExpr IrGenerator::lowerCall(const ExprCall& expr) {
     // `Array(a, b, c)` - the compiler's own aggregate.
     if (expr.callee == Intrinsics::ARRAY && !expr.receiver) return lowerExpr(arrayCallLiteral(arena, expr));
     if (expr.callee == Intrinsics::TUPLE && !expr.receiver) {
-        if (ExprTupleLit* tuple = tupleCallLiteral(arena, expr)) return lowerExpr(tuple);
+        if (ExprTupleLit* tuple = tupleCallLiteral(arena, expr)) {
+            const std::vector<TypeRef>& parts = expr.inferredTypeArgs ? *expr.inferredTypeArgs : expr.typeArgs;
+            if (!parts.empty()) tuple->contextualType = make(arena, TypeRefTuple{parts});
+            return lowerExpr(tuple);
+        }
     }
     // `Byte(4)` - a literal read at a width: no call is made at all.
     if (IrExpr literal = literalAtWidth(expr)) return literal;

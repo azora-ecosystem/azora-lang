@@ -718,6 +718,9 @@ TEST(typesRoundTripThroughTheirText) {
     callable.isEscaping = true;
     IrTypeFunction writing = callable;
     writing.exclusive = {0, 1};
+    IrTypeTuple borrowed{{named("Box"), made(IrTypeNullable{named("Box")})}};
+    borrowed.lent.set(0, RefKind::BORROWED);
+    borrowed.lent.set(1, RefKind::MUTABLE);
     std::vector<IrType> types = {
         IrTypes::intType(),
         IrTypes::longType(),
@@ -731,6 +734,7 @@ TEST(typesRoundTripThroughTheirText) {
         made(IrTypeSet{IrTypes::charType()}),
         made(IrTypeTask{IrTypes::unit()}),
         made(IrTypeTuple{{IrTypes::boolean(), IrTypes::half()}}),
+        made(std::move(borrowed)),
         made(IrTypeVariant{{IrTypes::intType(), IrTypes::string()}}),
         made(IrTypePointer{IrTypes::intType(), true}),
         named("Vec", {IrTypes::doubleType()}, {std::nullopt, 3}),

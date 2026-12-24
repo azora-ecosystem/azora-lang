@@ -59,6 +59,34 @@ IrType TypeResolver::resolveExpr(const Expr& expr) {
     return type;
 }
 
+// Both a numeric member and a pattern read the same part. Record its borrow
+// here, while the instantiated type of the target is known.
+IrType TypeResolver::tuplePart(const Expr& access, const IrTypeTuple& tuple, int32_t index) {
+    if (index < 0 || (size_t)index >= tuple.elements.size()) {
+        errors.push_back("line " + str(lineOf(access)) + ": tuple index " + str(index) + " out of bounds (tuple has " +
+                         str((long long)tuple.elements.size()) + " elements)");
+        return IrType{};
+    }
+    const IrType& part = tuple.elements[(size_t)index];
+    if (const RefKind* kind = tuple.lent.get(index)) {
+        lentResults[nodeId(access)] = make(arena, TypeRefReference{*kind, typeRefOf(arena, part)});
+    }
+    return part;
+}
+
+bool TypeResolver::canLendTuplePart(const Expr& value, RefKind kind) {
+    if (const ExprGrouping* grouping = as<ExprGrouping>(value)) return canLendTuplePart(grouping->expr, kind);
+    if (const ExprIfExpr* choice = as<ExprIfExpr>(value)) {
+        return canLendTuplePart(choice->thenExpr, kind) && canLendTuplePart(choice->elseExpr, kind);
+    }
+    if (const ExprIsolated* written = as<ExprIsolated>(value)) {
+        if (!isBorrow(written->op) || (kind == RefKind::MUTABLE && written->op == OwnershipOp::SHARE)) return false;
+        return canLendTuplePart(written->value, kind);
+    }
+    if (const TypeRefReference* lent = lentIfThere(value)) return kind != RefKind::MUTABLE || lent->kind == RefKind::MUTABLE;
+    return is<ExprDeref>(value) || is<ExprNullLiteral>(value) || ownedPlaceSpelling(value).has_value();
+}
+
 IrType TypeResolver::resolveExprInner(const Expr& expr) {
     switch (expr.kind()) {
         // Reached with no expected type: `.Name` on its own says nothing.
@@ -120,22 +148,43 @@ IrType TypeResolver::resolveExprInner(const Expr& expr) {
             return IrTypes::string();
         }
         case ExprKind::TupleLit: {
-            const ExprTupleLit& tuple = cast<ExprTupleLit>(expr);
+            ExprTupleLit& tuple = cast<ExprTupleLit>(expr);
             // Each element is read at the width the expected tuple gives its
             // position, as a lone literal is at the width its binding gives it.
+            IrType contextual;
             const IrTypeTuple* expected = nullptr;
             if (tuple.contextualType) {
-                IrType contextual = tryResolveType(tuple.contextualType, tuple.line);
+                contextual = tryResolveType(tuple.contextualType, tuple.line);
                 expected = irAs<IrTypeTuple>(contextual);
                 if (expected && expected->elements.size() != tuple.elements.size()) expected = nullptr;
             }
-            std::vector<IrType> types;
+            IrTypeTuple result;
             for (size_t i = 0; i < tuple.elements.size(); i++) {
-                IrType own = resolveExpr(tuple.elements[i]);
+                const Expr& element = tuple.elements[i];
+                IrType own = resolveExpr(element);
                 if (!own) return IrType{};
-                types.push_back(expected ? adoptLiteralType(tuple.elements[i], own, expected->elements[i]) : own);
+                result.elements.push_back(expected ? adoptLiteralType(element, own, expected->elements[i]) : own);
+                // A literal may borrow a place implicitly, but an expectation
+                // cannot turn a fresh value into a place with an owner.
+                const RefKind* wanted = expected ? expected->lent.get((int32_t)i) : nullptr;
+                const ExprIsolated* written = as<ExprIsolated>(element);
+                const TypeRefReference* lent = lentIfThere(element);
+                if (wanted) {
+                    if (!canLendTuplePart(element, *wanted)) {
+                        errors.push_back("line " + str(lineOf(element)) + ": tuple part ." + str((int32_t)i) + " of " + shown(contextual) +
+                                         " must borrow a stable place or a value a call lends");
+                    }
+                    result.lent.set((int32_t)i, *wanted);
+                } else if (written && isBorrow(written->op)) {
+                    result.lent.set((int32_t)i, written->op == OwnershipOp::BORROW ? RefKind::MUTABLE : RefKind::BORROWED);
+                } else if (lent && ((!expected && lent->kind == RefKind::MUTABLE) || !copiedByValue(own))) {
+                    result.lent.set((int32_t)i, lent->kind);
+                }
             }
-            return make(arena, IrTypeTuple{std::move(types)});
+            IrType type = make(arena, std::move(result));
+            // Lowering needs the same borrowed positions even without an annotation.
+            if (!expected && !irCast<IrTypeTuple>(type).lent.empty()) tuple.contextualType = typeRefOf(arena, type);
+            return type;
         }
         case ExprKind::VariantLit: {
             std::vector<IrType> types;
@@ -151,12 +200,7 @@ IrType TypeResolver::resolveExprInner(const Expr& expr) {
             IrType targetType = resolveExpr(access.target);
             if (!targetType) return IrType{};
             if (const IrTypeTuple* tuple = irAs<IrTypeTuple>(targetType)) {
-                if (access.index < 0 || (size_t)access.index >= tuple->elements.size()) {
-                    errors.push_back("line " + str(access.line) + ": tuple index " + str(access.index) + " out of bounds (tuple has " +
-                                     str((long long)tuple->elements.size()) + " elements)");
-                    return IrType{};
-                }
-                return tuple->elements[(size_t)access.index];
+                return tuplePart(expr, *tuple, access.index);
             }
             if (const IrTypeNamed* named = irAs<IrTypeNamed>(targetType)) {
                 // Nominal tuple pack (`__Tuple_<types>`): `.0`/`.1` access a

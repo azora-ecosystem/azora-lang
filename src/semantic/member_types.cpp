@@ -221,7 +221,17 @@ TypeRef typeRefOf(Arena& arena, const IrType& type) {
             return make(arena, std::move(out));
         }
         case IrTypeKind::Task: return namedRef(arena, "Task", {typeRefOf(arena, irCast<IrTypeTask>(type).result)});
-        case IrTypeKind::Tuple: return make(arena, TypeRefTuple{all(irCast<IrTypeTuple>(type).elements)});
+        case IrTypeKind::Tuple: {
+            const IrTypeTuple& tuple = irCast<IrTypeTuple>(type);
+            TypeRefTuple out{all(tuple.elements)};
+            for (const auto& [index, kind] : tuple.lent) {
+                TypeRef& part = out.elements[(size_t)index];
+                TypeRefNullable* optional = as<TypeRefNullable>(part);
+                TypeRef& inner = optional ? optional->inner : part;
+                inner = make(arena, TypeRefReference{kind, inner});
+            }
+            return make(arena, std::move(out));
+        }
         case IrTypeKind::Variant: return namedRef(arena, "Var", all(irCast<IrTypeVariant>(type).elements));
         case IrTypeKind::Nullable: return make(arena, TypeRefNullable{typeRefOf(arena, irCast<IrTypeNullable>(type).inner)});
         case IrTypeKind::Pointer: {

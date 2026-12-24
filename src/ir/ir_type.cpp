@@ -243,13 +243,10 @@ bool sameTupleSlots(const IrType& held, const IrType& read) {
 IrType defaultInt() { return fromName(Literals::DEFAULT_INT); }
 IrType defaultFloat() { return fromName(Literals::DEFAULT_FLOAT); }
 
-bool borrowed(const TypeRef& ref) {
-    switch (ref.kind()) {
-        case TypeRefKind::Reference: return true;
-        case TypeRefKind::Failable: return borrowed(cast<TypeRefFailable>(ref).ok);
-        case TypeRefKind::Nullable: return borrowed(cast<TypeRefNullable>(ref).inner);
-        default: return false;
-    }
+const TypeRefReference* borrowOf(const TypeRef& ref) {
+    if (const TypeRefFailable* failable = as<TypeRefFailable>(ref)) return borrowOf(failable->ok);
+    if (const TypeRefNullable* optional = as<TypeRefNullable>(ref)) return borrowOf(optional->inner);
+    return as<TypeRefReference>(ref);
 }
 
 IrType resolve(Arena& arena, const TypeRef& ref, const OrderedSet<std::string>& typeParams) {
@@ -262,7 +259,7 @@ IrType resolve(Arena& arena, const TypeRef& ref, const OrderedSet<std::string>& 
     auto tupleOf = [&](const std::vector<TypeRef>& parts) -> IrType {
         IrTypeTuple out{each(parts), {}};
         for (size_t i = 0; i < parts.size(); i++) {
-            if (borrowed(parts[i])) out.lent.add((int32_t)i);
+            if (const TypeRefReference* ref = borrowOf(parts[i])) out.lent.set((int32_t)i, ref->kind);
         }
         return make(arena, std::move(out));
     };
@@ -429,7 +426,19 @@ std::string render(const IrType& type, const std::function<std::string(const IrT
             return prefix + context + arguments + " -> " + show(f.ret);
         }
         case IrTypeKind::Task: return "Task<" + show(irCast<IrTypeTask>(type).result) + ">";
-        case IrTypeKind::Tuple: return "(" + joined(irCast<IrTypeTuple>(type).elements, ", ", show) + ")";
+        case IrTypeKind::Tuple: {
+            const IrTypeTuple& tuple = irCast<IrTypeTuple>(type);
+            std::string out = "(";
+            for (size_t i = 0; i < tuple.elements.size(); i++) {
+                if (i) out += ", ";
+                const RefKind* kind = tuple.lent.get((int32_t)i);
+                const IrTypeNullable* optional = kind ? irAs<IrTypeNullable>(tuple.elements[i]) : nullptr;
+                out += show(optional ? optional->inner : tuple.elements[i]);
+                if (kind) out += *kind == RefKind::MUTABLE ? "!" : "&";
+                if (optional) out += "?";
+            }
+            return out + ")";
+        }
         case IrTypeKind::Variant: return "Var<" + joined(irCast<IrTypeVariant>(type).elements, ", ", show) + ">";
         case IrTypeKind::Nullable: return show(irCast<IrTypeNullable>(type).inner) + "?";
         case IrTypeKind::Pointer: {
@@ -504,7 +513,11 @@ bool irEquals(const IrType& a, const IrType& b) {
                    x.exclusive.items == y.exclusive.items;
         }
         case IrTypeKind::Task: return irEquals(irCast<IrTypeTask>(a).result, irCast<IrTypeTask>(b).result);
-        case IrTypeKind::Tuple: return all(irCast<IrTypeTuple>(a).elements, irCast<IrTypeTuple>(b).elements);
+        case IrTypeKind::Tuple: {
+            const IrTypeTuple& x = irCast<IrTypeTuple>(a);
+            const IrTypeTuple& y = irCast<IrTypeTuple>(b);
+            return x.lent == y.lent && all(x.elements, y.elements);
+        }
         case IrTypeKind::Variant: return all(irCast<IrTypeVariant>(a).elements, irCast<IrTypeVariant>(b).elements);
         case IrTypeKind::Nullable: return irEquals(irCast<IrTypeNullable>(a).inner, irCast<IrTypeNullable>(b).inner);
         case IrTypeKind::Pointer:
@@ -552,7 +565,14 @@ std::string irKey(const IrType& type) {
                    (f.isEscaping ? "e" : "") + (f.isInline ? "i" : "") + (f.isForeign ? "f" : "") + exclusive + ")";
         }
         case IrTypeKind::Task: return "T(" + irKey(irCast<IrTypeTask>(type).result) + ")";
-        case IrTypeKind::Tuple: return "U" + list(irCast<IrTypeTuple>(type).elements);
+        case IrTypeKind::Tuple: {
+            const IrTypeTuple& tuple = irCast<IrTypeTuple>(type);
+            std::string key = "U" + list(tuple.elements);
+            for (size_t i = 0; i < tuple.elements.size(); i++) {
+                if (const RefKind* kind = tuple.lent.get((int32_t)i)) key += (*kind == RefKind::MUTABLE ? "!" : "&") + str((int32_t)i);
+            }
+            return key;
+        }
         case IrTypeKind::Variant: return "V" + list(irCast<IrTypeVariant>(type).elements);
         case IrTypeKind::Nullable: return "Q(" + irKey(irCast<IrTypeNullable>(type).inner) + ")";
         case IrTypeKind::Pointer:

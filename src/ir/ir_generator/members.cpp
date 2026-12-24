@@ -142,7 +142,7 @@ IrExpr IrGenerator::lowerExprInner(const Expr& expr) {
             const ExprTupleLit& e = cast<ExprTupleLit>(expr);
             const IrTypeTuple* expected = e.contextualType ? irAs<IrTypeTuple>(resolveType(e.contextualType)) : nullptr;
             if (expected && expected->elements.size() != e.elements.size()) expected = nullptr;
-            TypeRef declared = stripRef(builtRef);
+            TypeRef declared = expected ? e.contextualType : stripRef(builtRef);
             if (const TypeRefFailable* failable = as<TypeRefFailable>(declared)) declared = failable->ok;
             if (const TypeRefNullable* optional = as<TypeRefNullable>(declared)) declared = optional->inner;
             std::vector<IrExpr> elems;
@@ -154,12 +154,11 @@ IrExpr IrGenerator::lowerExprInner(const Expr& expr) {
                 bool tuple = (bool)tuplePartRef(optional ? optional->inner : part, 0);
                 auto written = [&] { return lowerKept(e.elements[i]); };
                 IrExpr lowered = tuple ? expecting(part, written) : written();
-                // What a call lends is seen through the tuple where that part is declared a borrow
-                // (`(Int, Box&)`), and changed through one nothing declares; any other part is the tuple's own.
-                const TypeRefReference* lent = lendsResult(e.elements[i]);
-                bool viewed = part ? borrowedRef(part) : lent && lent->kind == RefKind::MUTABLE;
-                if (viewed) type.lent.add((int32_t)i);
-                if (!viewed && (lent || is<ExprIfExpr>(e.elements[i]))) lowered = withImplicitCopy(e.elements[i], lowered);
+                if (const TypeRefReference* viewed = IrTypes::borrowOf(part)) {
+                    type.lent.set((int32_t)i, viewed->kind);
+                } else if (lendsResult(e.elements[i]) || is<ExprIfExpr>(e.elements[i])) {
+                    lowered = withImplicitCopy(e.elements[i], lowered);
+                }
                 elems.push_back(expected ? coerceToFloat(lowered, expected->elements[i]) : lowered);
             }
             for (const IrExpr& el : elems) type.elements.push_back(typeOf(el));

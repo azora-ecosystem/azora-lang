@@ -144,12 +144,7 @@ IrType TypeResolver::resolveMember(const Expr& whole) {
     // `pair.0` - a tuple's components are positional.
     std::optional<int32_t> position = toIntOrNull(expr.name, 10);
     if (const IrTypeTuple* tuple = irAs<IrTypeTuple>(targetType); tuple && position) {
-        if (*position < 0 || (size_t)*position >= tuple->elements.size()) {
-            errors.push_back("line " + str(expr.line) + ": tuple index " + str(*position) + " out of bounds (tuple has " +
-                             str((long long)tuple->elements.size()) + " elements)");
-            return IrType{};
-        }
-        return tuple->elements[(size_t)*position];
+        return tuplePart(whole, *tuple, *position);
     }
     // How many an aggregate holds is native to it - the backends all know, and
     // no library declares it. An array belongs in this list as much as a map, a

@@ -1,0 +1,25 @@
+import std.io::println
+
+pack State { var rain: Double = 0.5 }
+impl State { dtor .() { println("gone ${self.rain}") } }
+
+pack Store { var states: Array<State> }
+impl Store {
+    func !.flat(i: Int): (Int, State!) = (i, self.states[i])
+    func &.read(i: Int): Tuple<Int, State&> = Tuple(i, self.states[i])
+    func !.nested(i: Int): (Int, (Int, State!)) = (i, self.flat(i))
+}
+
+func<T> same(t: T): T = t
+
+func main() {
+    let store = Store([State()])
+    println(same(store.flat(0)).1.rain)
+    let row = same(store.nested(0))
+    row.1.1.rain = 2.0
+    println(same(store.read(0)).1.rain)
+    // The same generic function may also be given a tuple that owns its state.
+    let owned = same((1, State(3.0)))
+    println(owned.1.rain)
+    println("end")
+}

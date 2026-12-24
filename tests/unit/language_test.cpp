@@ -197,3 +197,42 @@ TEST(aClosureThatWritesToItsParameterIsNotOneThatDoesNot) {
     EXPECT_IN("declared (Int) -> Unit but initializer is (Int!) -> Unit", lendingRefusalOf("fin plain: (Int) -> Unit = { x: Int! -> x = 1 }"));
     EXPECT_EQ("", lendingRefusalOf("fin same: (Int!) -> Unit = set\nfin said: (Int!) -> Unit = { x: Int -> fin y = x }"));
 }
+
+TEST(aTupleCannotGiveAwayWhatItBorrows) {
+    Arena own;
+    CompileResult result = Compiler().compile(own, R"(
+pack Box { var n: Int }
+impl Box { dtor .() {} }
+pack Store { var boxes: Array<Box> }
+impl Store { func !.flat(): (Int, Box!) = (1, self.boxes[0]) }
+func<T> same(t: T): T = t
+func keep(box: Box) {}
+func own(store: Store!): (Int, Box) = store.flat()
+func made(): (Int, Box&) = (1, Box(3))
+func named(): Tuple<Int, Box!> = Tuple(1, Box(4))
+func use(store: Store!) {
+    let owned: (Int, Box) = same(store.flat())
+    let nested: (Int, (Int, Box)) = (1, store.flat())
+    let choice = if store.boxes.size > 1 then (1, Box(1)) else store.flat()
+    keep(store.flat().1)
+    keep(take store.flat().1)
+    let pair = store.flat()
+    keep(take pair.1)
+    let (number, box) = store.flat()
+    keep(take box)
+}
+func main() {}
+)", false);
+    std::string errors;
+    for (const std::string& error : result.errors) errors += error + "\n";
+    EXPECT_IN("expected (Int, Box) but got (Int, Box!)", errors);
+    EXPECT_IN("tuple part .1 of (Int, Box&) must borrow", errors);
+    EXPECT_IN("tuple part .1 of (Int, Box!) must borrow", errors);
+    EXPECT_IN("declared (Int, Box) but initializer is (Int, Box!)", errors);
+    EXPECT_IN("declared (Int, (Int, Box)) but initializer is (Int, (Int, Box!))", errors);
+    EXPECT_IN("incompatible tuple types in 'if'", errors);
+    EXPECT_IN("cannot pass 'store.flat().1' by ownership", errors);
+    EXPECT_IN("cannot take 'store.flat().1'", errors);
+    EXPECT_IN("cannot take 'pair.1'", errors);
+    EXPECT_IN("cannot take 'box'", errors);
+}

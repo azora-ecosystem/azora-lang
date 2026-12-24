@@ -74,10 +74,12 @@ void TypeResolver::checkByValueTransfer(const Expr& arg, const IrType& argType, 
     // program that declares its own bare `Copy` - or never imports
     // `std.traits` - has no conformances to judge against, and rejecting every
     // by-value argument on that basis would be nonsense.
-    if (!aggregate && !table.conformsTo("Int", "Copy") && !(stores && pack && !pack->isBridge)) return;
+    const ExprMember* member = as<ExprMember>(value);
+    bool borrowedPart = (is<ExprTupleAccess>(value) || (member && toIntOrNull(member->name, 10))) && lentIfThere(value);
+    if (!aggregate && !table.conformsTo("Int", "Copy") && !((stores || borrowedPart) && pack && !pack->isBridge)) return;
     std::optional<std::string> place = ownedPlaceSpelling(value);
     // `find(id)` of `func find(id: Int): Mesh&?` lends what someone else owns, when it is there.
-    const TypeRefReference* lentThere = !place && !shows && (!bindTo || rebound) ? lentIfThere(value) : nullptr;
+    const TypeRefReference* lentThere = (!place || borrowedPart) && !shows && (!bindTo || rebound) ? lentIfThere(value) : nullptr;
     if (lentThere) place = lentSpelling(value);
     // One name of what a borrow shows may be given to another.
     if (!place || (shows && rootIsBorrowed(*place) && is<ExprIdentifier>(value))) return;

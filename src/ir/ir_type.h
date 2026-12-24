@@ -128,11 +128,8 @@ struct IrTypeTask {
 };
 struct IrTypeTuple {
     std::vector<IrType> elements;
-    /**
-     * The parts declared a borrow (`(Int, Box&)`): each is seen where it is, and
-     * is never the tuple's own. They tell no type from another (irEquals).
-     */
-    OrderedSet<int32_t> lent;
+    /** Borrowed parts by position. A missing position is owned by the tuple. */
+    OrderedMap<int32_t, RefKind> lent;
 
     bool lends(size_t part) const { return lent.contains((int32_t)part); }
 };
@@ -266,7 +263,8 @@ IrType defaultInt();
 IrType defaultFloat();
 
 /** Whether a value declared [ref] is a borrow somebody else owns: `T&`, a failable `T& ?! E`, or one that may be missing. */
-bool borrowed(const TypeRef& ref);
+const TypeRefReference* borrowOf(const TypeRef& ref);
+inline bool borrowed(const TypeRef& ref) { return borrowOf(ref) != nullptr; }
 /** The IrType a type reference resolves to, [typeParams] erased. */
 IrType resolve(Arena& arena, const TypeRef& ref, const OrderedSet<std::string>& typeParams = {});
 }  // namespace IrTypes

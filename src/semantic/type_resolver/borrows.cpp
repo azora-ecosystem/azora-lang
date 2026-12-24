@@ -485,7 +485,7 @@ TypeRef TypeResolver::callResultRef(const Expr& value) {
 const TypeRefReference* TypeResolver::lentIfThere(const Expr& value) {
     if (const ExprGrouping* grouping = as<ExprGrouping>(value)) return lentIfThere(grouping->expr);
     if (const ExprTryPropagate* passedOn = as<ExprTryPropagate>(value)) return lentIfThere(passedOn->expr);
-    if (is<ExprMember>(value)) {
+    if (is<ExprMember>(value) || is<ExprTupleAccess>(value)) {
         auto property = lentResults.find(nodeId(value));
         return property != lentResults.end() ? lentOrNone(property->second) : nullptr;
     }
@@ -596,7 +596,7 @@ std::string TypeResolver::lentSpelling(const Expr& value) {
     // An `inline func` reaches here as what it expands to; the call written is what to name.
     if (const ExprCall* written = table.semanticFacts.foldedCall(value)) return callSpelling(*written);
     auto base = [&](const Expr& owner) {
-        if (lentBorrow(owner)) return lentSpelling(owner);
+        if (is<ExprCall>(owner) || is<ExprMethodCall>(owner) || lentBorrow(owner)) return lentSpelling(owner);
         std::optional<std::string> place = ownedPlaceSpelling(owner);
         return place ? *place : std::string("…");
     };
@@ -604,6 +604,7 @@ std::string TypeResolver::lentSpelling(const Expr& value) {
         case ExprKind::Grouping: return lentSpelling(cast<ExprGrouping>(value).expr);
         case ExprKind::TryPropagate: return lentSpelling(cast<ExprTryPropagate>(value).expr);
         case ExprKind::Member: return base(cast<ExprMember>(value).target) + "." + cast<ExprMember>(value).name;
+        case ExprKind::TupleAccess: return base(cast<ExprTupleAccess>(value).target) + "." + str(cast<ExprTupleAccess>(value).index);
         case ExprKind::Call: return callSpelling(cast<ExprCall>(value));
         case ExprKind::MethodCall: {
             const ExprMethodCall& call = cast<ExprMethodCall>(value);

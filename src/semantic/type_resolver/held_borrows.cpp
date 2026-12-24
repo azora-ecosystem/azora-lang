@@ -22,13 +22,6 @@ bool isElement(const std::string& step) { return startsWith(step, "["); }
 /** Whether two steps may lead to one place: only two literal indices, or two fields, are known apart. */
 bool mayMeet(const std::string& a, const std::string& b) { return a == b || (isElement(a) && isElement(b) && (a == "[]" || b == "[]")); }
 
-/** [type] with the optional, and what a call may fail with, taken off. */
-TypeRef lentType(const TypeRef& type) {
-    if (const TypeRefNullable* optional = as<TypeRefNullable>(type)) return lentType(optional->inner);
-    if (const TypeRefFailable* failable = as<TypeRefFailable>(type)) return lentType(failable->ok);
-    return type;
-}
-
 bool isArray(const IrType& type) {
     if (const IrTypeNullable* optional = irAs<IrTypeNullable>(type)) return isArray(optional->inner);
     return irIs<IrTypeArray>(type);
@@ -58,7 +51,7 @@ bool TypeResolver::stepInto(HeldPlace& place, const std::string& step) {
     return true;
 }
 
-const TypeRefReference* TypeResolver::lentOrNone(const TypeRef& type) { return as<TypeRefReference>(lentType(type)); }
+const TypeRefReference* TypeResolver::lentOrNone(const TypeRef& type) { return IrTypes::borrowOf(type); }
 
 const VariableSymbol* TypeResolver::ownerOf(const VariableSymbol* symbol) {
     for (auto found = held.capturedFrom.find(symbol); found != held.capturedFrom.end(); found = held.capturedFrom.find(symbol)) symbol = found->second;

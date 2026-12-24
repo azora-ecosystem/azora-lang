@@ -52,7 +52,10 @@ IrType TypeResolver::resolveCall(ExprCall& expr) {
             }
             return stated;
         }
-        return resolveExpr(literal);
+        if (auto expected = expectedCallResults.find(&expr); expected != expectedCallResults.end()) seedExpectedValue(literal, expected->second);
+        IrType type = resolveExpr(literal);
+        if (const TypeRefTuple* inferred = as<TypeRefTuple>(literal->contextualType)) expr.inferredTypeArgs = inferred->elements;
+        return type;
     }
     // `Byte(4)` - a literal read at a width, not a call. The type says it is
     // written as a literal (`bridge pack Byte(IntLiteral)`), and `4` is already

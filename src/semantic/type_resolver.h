@@ -134,7 +134,7 @@ struct TypeResolver {
     /** Arithmetic on whole numbers in which only literals are real, by node identity: `count * 0.5`. */
     std::unordered_set<const void*> realOverWholes;
     /**
-     * Member calls whose declared result is a borrow, by node identity, and that
+     * Member calls and tuple parts that lend a borrow, by node identity, and that
      * borrow as the member instantiated for its receiver declares it.
      */
     std::unordered_map<const void*, TypeRef> lentResults;
@@ -667,6 +667,8 @@ struct TypeResolver {
     // members.cpp
     IrType resolveIndex(const ExprIndex& expr);
     IrType resolveMember(const Expr& whole);
+    IrType tuplePart(const Expr& access, const IrTypeTuple& tuple, int32_t index);
+    bool canLendTuplePart(const Expr& value, RefKind kind);
     IrType resolveNamedMember(const ExprMember& expr, const IrTypeNamed& named, const IrType& targetType);
     IrType resolveMethodCall(const ExprMethodCall& expr);
     std::optional<IrType> resolveNamedMethodCall(const ExprMethodCall& expr, const IrTypeNamed& named);

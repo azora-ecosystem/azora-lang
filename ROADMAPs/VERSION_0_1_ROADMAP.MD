@@ -430,12 +430,12 @@ Each lets a program be silently wrong. This list must be empty to ship.
   seen where it is, and an inner tuple is the outer one's, whatever it shows.
   `let t: (Int, Box!) = (1, boxes[0].!)` changes the box in the array too.
   `tests/runs/tuples-in-tuples`.
-- ⬜ **A tuple that shows a part may pass for one that owns it** (found
-  2026-12-24): the checker accepts `store.flat(1)`, an `(Int, State!)`, for a
-  result or a binding declared `(Int, State)`, and `take store.flat(1).1`; and
-  a new value for a borrowed part, `(1, Box(3))` as an `(Int, Box&)`. Handed
-  through generic code (`same(store.flat(1)).1`), it forgets the part is lent.
-  Each destroys the state twice, or reads the box after it is freed.
+- ✅ *(2026-12-24)* **A tuple that showed a part could pass for one that owned
+  it.** The checker distinguishes `(Int, State!)`, `(Int, State&)` and
+  `(Int, State)` through generic calls and package interfaces. A tuple may
+  borrow a place, but not a fresh `State()`, and `take store.flat(1).1` is
+  refused when the store owns the state. `tests/runs/tuple-borrows`,
+  `language_test.aTupleCannotGiveAwayWhatItBorrows`.
 - ⬜ **What a function reads out of a value it made leaks** (found 2026-12-24):
   `func part(): State = made().1`, or `made().sun`, given to a `&` parameter.
 - ✅ *(2026-12-24)* **What a game's frame lost.** Over the entries above, four

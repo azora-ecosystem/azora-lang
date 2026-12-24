@@ -412,13 +412,21 @@ IrType TypeResolver::literalAdopting(const Expr& branch, const IrType& type, con
     return type;
 }
 
-IrType TypeResolver::joinExpressionTypes(const IrType& first, const IrType& second, int32_t /*line*/, const std::string& /*construct*/) {
+IrType TypeResolver::joinExpressionTypes(const IrType& first, const IrType& second, int32_t line, const std::string& construct) {
     if (irIs<IrTypeNothing>(first)) return second;
     if (irIs<IrTypeNothing>(second)) return first;
     if (isNullType(first)) return irIs<IrTypeNullable>(second) ? second : IrType(make(arena, IrTypeNullable{second}));
     if (isNullType(second)) return irIs<IrTypeNullable>(first) ? first : IrType(make(arena, IrTypeNullable{first}));
     if (isCompatible(first, second)) return first;
     if (isCompatible(second, first)) return second;
+    // Once the branches meet, a single tuple type decides which parts to destroy.
+    auto tuple = [](const IrType& type) {
+        const IrTypeNullable* optional = irAs<IrTypeNullable>(type);
+        return irIs<IrTypeTuple>(optional ? optional->inner : type);
+    };
+    if (tuple(first) && tuple(second)) {
+        errors.push_back("line " + str(line) + ": incompatible tuple types in '" + construct + "': " + shown(first) + " and " + shown(second));
+    }
     return first;
 }
 

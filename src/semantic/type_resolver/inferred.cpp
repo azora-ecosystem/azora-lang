@@ -123,9 +123,11 @@ void TypeResolver::seedExpectedValue(const Expr& expr, const IrType& expected) {
         }
         case ExprKind::TupleLit: {
             ExprTupleLit& literal = cast<ExprTupleLit>(expr);
-            const IrTypeTuple* tuple = irAs<IrTypeTuple>(expected);
+            const IrTypeNullable* optional = irAs<IrTypeNullable>(expected);
+            IrType held = optional ? optional->inner : expected;
+            const IrTypeTuple* tuple = irAs<IrTypeTuple>(held);
             if (tuple && tuple->elements.size() == literal.elements.size()) {
-                literal.contextualType = typeRefOf(arena, expected);
+                literal.contextualType = typeRefOf(arena, held);
                 for (size_t i = 0; i < literal.elements.size(); i++) seedExpectedValue(literal.elements[i], tuple->elements[i]);
             }
             break;
