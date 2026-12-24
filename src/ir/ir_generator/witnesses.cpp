@@ -438,10 +438,15 @@ TypeRef IrGenerator::elementRefOf(const TypeRef& ref) {
     return TypeRef{};
 }
 
-/** What part [part] of a tuple declared [ref] was declared as; `(A, B)` and `Tuple<A, B>` name the same type. */
+/** What part [part] of a tuple declared [ref] was declared as; `(A, B)`, `Tuple<A, B>` and an alias of either name the same type. */
 TypeRef IrGenerator::tuplePartRef(const TypeRef& ref, int32_t part) {
     TypeRef whole = stripRef(ref);
     if (const TypeRefFailable* failable = as<TypeRefFailable>(whole)) whole = failable->ok;
+    if (const TypeRefNamed* alias = as<TypeRefNamed>(whole); alias && alias->name != "Tuple") {
+        const TypeRef* target = IrTypes::aliases().get(alias->name);
+        const TypeRefNamed* itself = target ? as<TypeRefNamed>(*target) : nullptr;
+        return target && !(itself && itself->name == alias->name) ? tuplePartRef(*target, part) : TypeRef{};
+    }
     const TypeRefTuple* tuple = as<TypeRefTuple>(whole);
     const TypeRefNamed* named = as<TypeRefNamed>(whole);
     const std::vector<TypeRef>* parts = tuple ? &tuple->elements : named && named->name == "Tuple" ? &named->args : nullptr;

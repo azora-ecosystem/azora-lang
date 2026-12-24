@@ -145,21 +145,23 @@ IrExpr IrGenerator::lowerExprInner(const Expr& expr) {
             TypeRef declared = stripRef(builtRef);
             if (const TypeRefFailable* failable = as<TypeRefFailable>(declared)) declared = failable->ok;
             if (const TypeRefNullable* optional = as<TypeRefNullable>(declared)) declared = optional->inner;
-            // `(A, B)` and `Tuple<A, B>` name the same type.
-            if (const TypeRefNamed* named = as<TypeRefNamed>(declared); named && named->name == "Tuple") {
-                declared = make(arena, TypeRefTuple{named->args});
-            }
             std::vector<IrExpr> elems;
+            IrTypeTuple type;
             for (size_t i = 0; i < e.elements.size(); i++) {
-                IrExpr lowered = lowerExpr(e.elements[i]);
+                TypeRef part = tuplePartRef(declared, (int32_t)i);
+                const TypeRefNullable* optional = as<TypeRefNullable>(part);
+                // A tuple in this one is declared as the part it is.
+                bool tuple = (bool)tuplePartRef(optional ? optional->inner : part, 0);
+                auto written = [&] { return lowerExpr(e.elements[i]); };
+                IrExpr lowered = tuple ? expecting(part, written) : written();
                 // What a call lends is seen through the tuple where that part is declared a borrow
                 // (`(Int, Box&)`), and changed through one nothing declares; any other part is the tuple's own.
                 const TypeRefReference* lent = lendsResult(e.elements[i]);
-                bool viewed = is<TypeRefTuple>(declared) ? lendsTuplePart(declared, i) : lent && lent->kind == RefKind::MUTABLE;
+                bool viewed = part ? borrowedRef(part) : lent && lent->kind == RefKind::MUTABLE;
+                if (viewed) type.lent.add((int32_t)i);
                 if (!viewed && (lent || is<ExprIfExpr>(e.elements[i]))) lowered = withImplicitCopy(e.elements[i], lowered);
                 elems.push_back(expected ? coerceToFloat(lowered, expected->elements[i]) : lowered);
             }
-            IrTypeTuple type;
             for (const IrExpr& el : elems) type.elements.push_back(typeOf(el));
             return make(arena, IrExprTupleLit{std::move(elems), make(arena, std::move(type))});
         }

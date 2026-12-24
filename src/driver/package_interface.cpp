@@ -1143,6 +1143,8 @@ void write(const IrType& type, std::string& out) {
             const IrTypeTuple& tuple = irCast<IrTypeTuple>(type);
             put("(");
             put(str((int32_t)tuple.elements.size()));
+            put(str((int32_t)tuple.lent.size()));
+            for (int32_t part : tuple.lent) put(str(part));
             for (const IrType& element : tuple.elements) write(element, out);
             return;
         }
@@ -1234,9 +1236,13 @@ IrType decode(Arena& arena, const std::string& text) {
         if (token == "^") return make(arena, IrTypePointer{read(), true});
         if (token == "(" || token == "V") {
             int32_t count = parseIntStrict(next(), 10);
+            OrderedSet<int32_t> lent;
+            if (token == "(") {
+                for (int32_t parts = parseIntStrict(next(), 10); parts > 0; parts--) lent.add(parseIntStrict(next(), 10));
+            }
             std::vector<IrType> elements;
             for (int32_t i = 0; i < count; i++) elements.push_back(read());
-            if (token == "(") return make(arena, IrTypeTuple{std::move(elements)});
+            if (token == "(") return make(arena, IrTypeTuple{std::move(elements), std::move(lent)});
             return make(arena, IrTypeVariant{std::move(elements)});
         }
         if (token == "fn") {

@@ -71,9 +71,10 @@ struct Copier {
             }
             case IrTypeKind::Nullable: return make(arena, IrTypeNullable{substituted(irCast<IrTypeNullable>(type).inner, params, args)});
             case IrTypeKind::Tuple: {
+                const IrTypeTuple& tuple = irCast<IrTypeTuple>(type);
                 std::vector<IrType> elements;
-                for (const IrType& e : irCast<IrTypeTuple>(type).elements) elements.push_back(substituted(e, params, args));
-                return make(arena, IrTypeTuple{std::move(elements)});
+                for (const IrType& e : tuple.elements) elements.push_back(substituted(e, params, args));
+                return make(arena, IrTypeTuple{std::move(elements), tuple.lent});
             }
             default: return type;
         }
@@ -103,6 +104,40 @@ struct Copier {
         } else if (const IrTypeTuple* tuple = irAs<IrTypeTuple>(type)) {
             for (const IrType& e : tuple->elements) mentioned(e, found);
         }
+    }
+
+    /** Adds to [out] which parts of the tuples in [type] are only seen, in order; nothing for a type without one. */
+    static void seen(const IrType& type, std::string& out) {
+        if (const IrTypeNamed* named = irAs<IrTypeNamed>(type)) {
+            for (const IrType& a : named->args) seen(a, out);
+        } else if (const IrTypeArray* array = irAs<IrTypeArray>(type)) {
+            seen(array->element, out);
+        } else if (const IrTypeNullable* nullable = irAs<IrTypeNullable>(type)) {
+            seen(nullable->inner, out);
+        } else if (const IrTypeTuple* tuple = irAs<IrTypeTuple>(type)) {
+            out += "(";
+            for (size_t i = 0; i < tuple->elements.size(); i++) {
+                if (tuple->lends(i)) out += "&" + std::to_string(i);
+                seen(tuple->elements[i], out);
+            }
+            out += ")";
+        }
+    }
+
+    /** [type] with every part of its tuples the tuple's own, as a descriptor names it. */
+    IrType allOwned(const IrType& type) {
+        if (const IrTypeNamed* named = irAs<IrTypeNamed>(type)) {
+            std::vector<IrType> args;
+            for (const IrType& a : named->args) args.push_back(allOwned(a));
+            return make(arena, IrTypeNamed{named->name, std::move(args), named->constArgs});
+        }
+        if (const IrTypeArray* array = irAs<IrTypeArray>(type)) return make(arena, IrTypeArray{allOwned(array->element), array->size});
+        if (const IrTypeNullable* nullable = irAs<IrTypeNullable>(type)) return make(arena, IrTypeNullable{allOwned(nullable->inner)});
+        const IrTypeTuple* tuple = irAs<IrTypeTuple>(type);
+        if (!tuple) return type;
+        std::vector<IrType> elements;
+        for (const IrType& e : tuple->elements) elements.push_back(allOwned(e));
+        return make(arena, IrTypeTuple{std::move(elements)});
     }
 
     /** [type] as code may name it: an unnamed argument is erased. */
@@ -238,6 +273,7 @@ struct Copier {
     /** The function that copies a [type] stored as [stored], given how to copy each of [open]; its code is made once. */
     std::string function(const IrType& type, const IrType& stored, bool cloning, const OrderedSet<std::string>& open) {
         std::string key = shown(type) + " as " + shown(stored) + (cloning ? " cloned" : "");
+        seen(type, key);
         if (const std::string* known = names.get(key)) return *known;
         std::string name = "__copy_value_" + std::to_string(names.size());
         names.set(key, name);
@@ -285,11 +321,12 @@ struct Copier {
         if (const IrTypeTuple* tuple = irAs<IrTypeTuple>(type)) {
             std::vector<IrExpr> parts;
             for (size_t i = 0; i < tuple->elements.size(); i++) {
-                parts.push_back(copy(make(arena, IrExprTupleAccess{typed, (int32_t)i, spoken(tuple->elements[i])}), tuple->elements[i], cloning));
+                IrExpr part = make(arena, IrExprTupleAccess{typed, (int32_t)i, spoken(tuple->elements[i])});
+                parts.push_back(tuple->lends(i) ? part : copy(part, tuple->elements[i], cloning));
             }
             IrExprTupleLit copied{std::move(parts), typeOf(typed)};
             for (size_t i = 0; ownsTuples && i < tuple->elements.size(); i++) {
-                if (owns(tuple->elements[i])) copied.own(i);
+                if (owns(tuple->elements[i]) && !tuple->lends(i)) copied.own(i);
             }
             body.push_back(answer(make(arena, std::move(copied)), stored));
             return;
@@ -416,7 +453,7 @@ struct Copier {
             return make(arena, IrStmtIf{same, {answer(result, IrTypes::any())}, std::nullopt});
         };
         Stmts body{when(IrBinaryOp::LT, 0, value)};
-        for (const auto& [id, type] : describedTypes) body.push_back(when(IrBinaryOp::EQ, id, copy(value, type, !copied(type))));
+        for (const auto& [id, type] : describedTypes) body.push_back(when(IrBinaryOp::EQ, id, copy(value, allOwned(type), !copied(type))));
         body.insert(body.end(), f.body.begin(), f.body.end());
         if (!known) {
             body.push_back(make(arena, IrStmtExprStmt{call("__panic", {make(arena, IrExprStringLiteral{"no Clone witness for this generic value"})},

@@ -1062,16 +1062,11 @@ IrProgram IrGenerator::generate(const Program& program) {
         const FunctionSymbol* f = table.lookupFunction(declared ? *declared : name);
         return borrowedRef(f ? f->returnTypeRef : TypeRef{});
     };
-    auto lendsPart = [this, declaredNames](const std::string& name, size_t part) {
-        const std::string* declared = declaredNames.get(name);
-        const FunctionSymbol* f = table.lookupFunction(declared ? *declared : name);
-        return lendsTuplePart(f ? f->returnTypeRef : TypeRef{}, part);
-    };
     canonical.ownsTuples = lattice;
     canonical = TupleLocals::split(arena, canonical, returnsBorrow, copied, lattice);
     SpecViews views(canonical, interfaceLookedAt, open);
     IrProgram owned = OwnershipCleanup::lower(
-        arena, canonical, views, returnsBorrow, lendsPart, transferred, copied,
+        arena, canonical, views, returnsBorrow, transferred, copied,
         [this](const std::string& name) {
             const FunctionSymbol* f = table.lookupFunction(name);
             return f && f->isVariadic;

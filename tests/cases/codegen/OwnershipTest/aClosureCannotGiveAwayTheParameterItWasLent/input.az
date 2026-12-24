@@ -1,0 +1,36 @@
+import std.container.array
+
+pack Place { var id: Int, var rows: Array<Int> }
+
+typealias Visit = (Place&) -> Unit
+
+pack Visitor { var visit: Visit }
+
+func shown(f: Visit) {
+    fin mine: Place = .(3, [1])
+    f(mine.&)
+}
+
+func changed(f: (Place!) -> Unit) {
+    let mine: Place = .(3, [1])
+    f(mine.!)
+}
+
+func listed(f: (Array<Place>!) -> Unit) {
+    let all: Array<Place> = [.(3, [1])]
+    f(all.!)
+}
+
+func eat(place: Place) {}
+
+func main() {
+    var kept: Array<Place> = []
+    shown [kept.!] { place -> kept.add(take place) }
+    shown [kept.!] { kept.add(take it) }
+    shown { place: Place -> eat(take place) }
+    shown { place -> fin rows = take place.rows }
+    changed { place -> eat(take place) }
+    fin named = { place: Place& -> eat(take place) }
+    fin visitor = Visitor({ place -> eat(take place) })
+    listed { all -> for place in all { eat(take place) } }
+}

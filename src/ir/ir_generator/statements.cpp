@@ -107,7 +107,7 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
             if (s.lazy) registerLazyReactiveDependencies(mangled, init);
             else stampDrops(mangled, type, s.initializer);
             bool owns = ownsBinding(s.type, s.initializer, init);
-            if (owns && irIs<IrTypeTuple>(type)) ownedTuples.set(mangled, takenParts(s.initializer, init));
+            if (owns && irIs<IrTypeTuple>(type)) ownedTuples.set(mangled, takenParts(init));
             else ownedTuples.remove(mangled);
             return make(arena, IrStmtFinDecl{mangled, type, init, std::nullopt, s.lazy, owns});
         }

@@ -1,0 +1,94 @@
+import std.io::println
+import std.traits::Copy
+
+// A tuple in a tuple may have a borrow in it: the outer one owns the inner one's
+// block, and neither owns what the borrow shows. Whatever a store holds goes with
+// the store, once, however deep the tuple was that showed it.
+
+pack Id derives Copy { var n: Int = 0 }
+
+pack Box derives Copy { var size: Int = 0 }
+
+pack State { var rain: Double = 0.5 }
+
+impl State {
+    dtor .() { println("state gone ${self.rain}") }
+}
+
+typealias Shown = (Int, State!)
+
+pack Store {
+    var states: Array<State>
+    var boxes: Array<Box>
+}
+
+pack Kept { var pair: (Id, (Int, State!)) }
+
+impl Store {
+    func !.pair(i: Int): (Id, (Int, State!)) = (Id(i), (i, self.states[i]))
+    func !.shown(i: Int): (Id, Shown) = (Id(i), (i, self.states[i]))
+    func &.look(i: Int): (Int, Box&) = (i, self.boxes[i].&)
+    func &.boxed(i: Int): (Id, (Int, Box&)) = (Id(i), (i, self.boxes[i].&))
+    func !.both(i: Int): ((Int, State!), (Int, Box&)) = ((i, self.states[i]), (i, self.boxes[i].&))
+    func !.deep(i: Int): (Int, (Id, (Int, (Id, State!)))) = (i, (Id(i), (i, (Id(i), self.states[i]))))
+    func !.maybe(i: Int): (Id, (Int, State!))? = if i < 0 then null else (Id(i), (i, self.states[i]))
+    func !.found(i: Int): (Id, (Int, State!)) {
+        var at = 0
+        for k in 0..<i { at += 1 }
+        return (Id(at), (at, self.states[at]))
+    }
+}
+
+func make(): Store = .([.(), .(2.0)], [.(4), .(5)])
+
+func see(row: (Id, (Int, State!))&) { println("seen ${row.1.1.rain}") }
+
+func use(row: (Id, (Int, State!))) { println("used ${row.1.1.rain}") }
+
+// Read out of what a call made, which goes once it was read.
+func read() {
+    let store = make()
+    println("${store.pair(1).1.1.rain} ${store.pair(1).0.n} ${store.pair(1).1.0}")
+    println("${store.shown(1).1.1.rain} ${store.found(1).1.1.rain}")
+    println("${store.both(1).0.1.rain} ${store.both(1).1.1.size}")
+    println("${store.deep(1).1.1.1.1.rain} ${store.deep(1).1.1.1.0.n}")
+    for i in 0..<2 { println("${store.pair(i).1.1.rain} ${store.boxed(i).1.1.size}") }
+    println("end")
+}
+
+// Kept in a local, a field, or taken apart.
+func hold() {
+    let store = make()
+    fin row = store.pair(1)
+    fin (id, part) = store.pair(0)
+    fin kept = Kept((Id(1), (1, store.states[1])))
+    println("${row.1.1.rain} ${id.n} ${part.1.rain} ${kept.pair.1.1.rain}")
+    fin some = store.maybe(1)
+    if some != null { println("${some.1.1.rain}") }
+    println("${store.maybe(-1) == null}")
+    see(store.pair(1))
+    see(row.&)
+    use(store.pair(1))
+    use(take row)
+    fin through = [store.!] { i: Int -> store.pair(i).1.1.rain }
+    println("${through(1)} ${through(0)}")
+    println("end")
+}
+
+// What is written through the borrow is written to the store.
+func write() {
+    let store = make()
+    let row = store.pair(1)
+    row.1.1.rain = 3.0
+    println("${store.states[1].rain}")
+    let box: (Int, Box!) = (1, store.boxes[1].!)
+    box.1.size = 9
+    println("${store.boxes[1].size} ${store.look(1).1.size}")
+    println("end")
+}
+
+func main() {
+    read()
+    hold()
+    write()
+}

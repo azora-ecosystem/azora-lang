@@ -172,14 +172,19 @@ void TypeResolver::placeRestored(const std::string& name) {
     emptiedArrays.remove(name);
 }
 
-void TypeResolver::checkBorrowedArraysWhole() {
+void TypeResolver::checkBorrowedArraysWhole(const OrderedSet<std::string>& borrowed) {
+    OrderedSet<std::string> others;
     for (const std::string& name : emptiedArrays) {
+        if (!borrowed.contains(substringBefore(name, "."))) {
+            others.add(name);
+            continue;
+        }
         const int32_t* line = movedBindings.get(name);
-        if (!line || !borrowedNames.contains(substringBefore(name, "."))) continue;
+        if (!line) continue;
         errors.push_back("line " + str(*line) + ": the loop takes the elements of '" + name + "', which this function only borrows; empty it with '" + name +
                          ".clear()' or give it a new value after the loop, or walk '" + name + ".clone()'");
     }
-    emptiedArrays = {};
+    emptiedArrays = std::move(others);
 }
 
 void TypeResolver::checkNotMoved(const std::string& name, int32_t line) {

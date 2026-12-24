@@ -49,10 +49,8 @@ std::string dropField(const std::string& param);
 
 /**
  * [views]: which spec parameters of [program]'s functions are only looked at.
- * [lendsPart]: whether a function returns a tuple whose part at an index is a borrow.
  */
 IrProgram lower(Arena& arena, const IrProgram& program, SpecViews& views, const std::function<bool(const std::string&)>& returnsBorrow,
-                const std::function<bool(const std::string&, size_t)>& lendsPart,
                 const std::function<bool(const IrType&)>& transferredByValue, const std::function<bool(const IrType&)>& copied,
                 const std::function<bool(const std::string&)>& variadic, const Facts& given,
                 const std::function<void(const Facts&)>& report);

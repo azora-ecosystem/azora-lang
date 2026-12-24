@@ -443,8 +443,7 @@ struct IrGenerator {
     IrExpr withImplicitCopy(const Expr& source, const IrExpr& lowered);
     bool hasOwner(const IrType& type);
     bool movedOut(const IrType& type);
-    bool lendsTuplePart(const TypeRef& ref, size_t part);
-    std::vector<bool> takenParts(const Expr& source, const IrExpr& lowered);
+    std::vector<bool> takenParts(const IrExpr& lowered);
     bool copiedByValue(const IrType& type);
     bool copiedPart(const IrType& type);
     IrStmt inPlaceCompound(const std::optional<TokenType>& compoundOp, const Expr& desugared, const IrType& targetType);

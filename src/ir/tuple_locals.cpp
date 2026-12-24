@@ -109,7 +109,8 @@ struct Splitter {
      * replaced by. [own] names the locals only [tuple] still has a use for.
      */
     bool declare(const Local& local, const IrExprTupleLit& tuple, const OrderedSet<std::string>& lent, OrderedSet<std::string> own, Parts& parts) {
-        const std::vector<IrType>& types = irCast<IrTypeTuple>(local.type).elements;
+        const IrTypeTuple& type = irCast<IrTypeTuple>(local.type);
+        const std::vector<IrType>& types = type.elements;
         if (types.size() != tuple.elements.size()) return false;
         std::vector<OrderedSet<std::string>> later(types.size());
         for (size_t i = types.size(); i-- > 0;) {
@@ -123,7 +124,12 @@ struct Splitter {
             IrExpr value = tuple.elements[i];
             if (!irEquals(typeOf(value), types[i])) return false;
             Hold hold = holdOf(value, lent);
-            const IrExprVar* var = as<IrExprVar>(value);
+            // A part declared a borrow is seen where it is.
+            if (type.lends(i) && (hold == Hold::Copied || hold == Hold::Unknown)) {
+                if (!place(value)) return false;
+                hold = Hold::Lent;
+            }
+            const IrExprVar* var = hold == Hold::Lent ? nullptr : as<IrExprVar>(value);
             // The value of a local nothing else asks for is moved out of it, not copied.
             if (var && hold != Hold::Plain && own.contains(var->name) && !(i + 1 < types.size() && later[i + 1].contains(var->name))) {
                 value = call("__take", value);

@@ -392,41 +392,19 @@ bool IrGenerator::hasOwner(const IrType& type) {
 }
 
 /**
- * Whether part [part] of a tuple declared [ref], as `(A, B!)` or `Tuple<A, B!>`,
- * is a borrow, or a tuple with one in it: what it shows is someone else's.
- */
-bool IrGenerator::lendsTuplePart(const TypeRef& ref, size_t part) {
-    TypeRef held = tuplePartRef(ref, (int32_t)part);
-    if (!held) return false;
-    if (borrowedRef(held)) return true;
-    for (int32_t i = 0; tuplePartRef(held, i); i++) {
-        if (lendsTuplePart(held, (size_t)i)) return true;
-    }
-    return false;
-}
-
-/**
  * The parts of [lowered], a tuple a pattern takes apart, that the pattern's
  * bindings take over: those the tuple owns. One declared a borrow (`(T&, Int)`)
  * and one written as a place nobody took it from stay where they are.
  */
-std::vector<bool> IrGenerator::takenParts(const Expr& source, const IrExpr& lowered) {
+std::vector<bool> IrGenerator::takenParts(const IrExpr& lowered) {
     IrType type = typeOf(lowered);
     const IrTypeTuple* tuple = irAs<IrTypeTuple>(type);
     if (!tuple) return {};
-    TypeRef declared;
-    if (const ExprCall* c = as<ExprCall>(source)) {
-        const FunctionSymbol* f = table.lookupFunction(c->callee);
-        if (f) declared = f->returnTypeRef;
-    } else if (const ExprMethodCall* c = as<ExprMethodCall>(source)) {
-        declared = memberRefOf(c->target, c->name);
-    }
     const IrExprTupleLit* literal = as<IrExprTupleLit>(lowered);
     std::vector<bool> taken;
     for (size_t i = 0; i < tuple->elements.size(); i++) {
         const IrType& part = tuple->elements[i];
-        // An optional borrow is seen where it is, however the tuple's type is written.
-        bool lent = lendsTuplePart(declared, i) || (irIs<IrTypeNullable>(part) && lentRef(tuplePartRef(declared, (int32_t)i)));
+        bool lent = tuple->lends(i);
         if (literal && leavesPlace(literal->elements[i]) && !copiedByValue(part)) lent = true;
         taken.push_back(!lent && (hasOwner(part) || irIs<IrTypeAny>(part)));
     }
@@ -527,18 +505,8 @@ const TypeRefReference* IrGenerator::lendsResult(const Expr& source) {
     return nullptr;
 }
 
-/**
- * Whether a declared result type hands back a borrow rather than a value the
- * caller owns: `T&`, a failable `T& ?! E`, or an optional borrow.
- */
-bool IrGenerator::borrowedRef(const TypeRef& ref) {
-    switch (ref.kind()) {
-        case TypeRefKind::Reference: return true;
-        case TypeRefKind::Failable: return borrowedRef(cast<TypeRefFailable>(ref).ok);
-        case TypeRefKind::Nullable: return borrowedRef(cast<TypeRefNullable>(ref).inner);
-        default: return false;
-    }
-}
+/** Whether a declared result type hands back a borrow rather than a value the caller owns. */
+bool IrGenerator::borrowedRef(const TypeRef& ref) { return IrTypes::borrowed(ref); }
 
 IrExpr IrGenerator::withImplicitCopy(const Expr& source, const IrExpr& lowered) {
     // A conditional binds whichever branch it took, so each branch is bound as it would be on its own.

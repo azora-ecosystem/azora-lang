@@ -243,12 +243,28 @@ bool sameTupleSlots(const IrType& held, const IrType& read) {
 IrType defaultInt() { return fromName(Literals::DEFAULT_INT); }
 IrType defaultFloat() { return fromName(Literals::DEFAULT_FLOAT); }
 
+bool borrowed(const TypeRef& ref) {
+    switch (ref.kind()) {
+        case TypeRefKind::Reference: return true;
+        case TypeRefKind::Failable: return borrowed(cast<TypeRefFailable>(ref).ok);
+        case TypeRefKind::Nullable: return borrowed(cast<TypeRefNullable>(ref).inner);
+        default: return false;
+    }
+}
+
 IrType resolve(Arena& arena, const TypeRef& ref, const OrderedSet<std::string>& typeParams) {
     auto each = [&](const std::vector<TypeRef>& refs) {
         std::vector<IrType> out;
         out.reserve(refs.size());
         for (const TypeRef& r : refs) out.push_back(resolve(arena, r, typeParams));
         return out;
+    };
+    auto tupleOf = [&](const std::vector<TypeRef>& parts) -> IrType {
+        IrTypeTuple out{each(parts), {}};
+        for (size_t i = 0; i < parts.size(); i++) {
+            if (borrowed(parts[i])) out.lent.add((int32_t)i);
+        }
+        return make(arena, std::move(out));
     };
     switch (ref.kind()) {
         case TypeRefKind::Named: {
@@ -298,7 +314,7 @@ IrType resolve(Arena& arena, const TypeRef& ref, const OrderedSet<std::string>& 
                         fail("a tuple has at least two elements, so 'Tuple<" + join(shownArgs, ", ") +
                              ">' is not a tuple type; write the element type itself");
                     }
-                    return make(arena, IrTypeTuple{each(named.args)});
+                    return tupleOf(named.args);
                 }
             }
             if (named.args.empty() && isPrimitiveName(named.name)) return fromName(named.name);
@@ -328,9 +344,17 @@ IrType resolve(Arena& arena, const TypeRef& ref, const OrderedSet<std::string>& 
             out.isEscaping = f.isEscaping;
             out.isInline = f.isInline;
             out.isForeign = f.isForeign;
+            auto lent = [&](const TypeRef& parameter, size_t index) {
+                const TypeRefReference* reference = as<TypeRefReference>(parameter);
+                if (!reference) return;
+                if (reference->kind == RefKind::MUTABLE) out.exclusive.add((int32_t)index);
+                if (reference->kind == RefKind::BORROWED) out.shared.add((int32_t)index);
+            };
+            for (size_t i = 0; i < f.params.size(); i++) lent(f.params[i], i);
+            for (size_t i = 0; i < f.receivers.size(); i++) lent(f.receivers[i], f.params.size() + i);
             return make(arena, std::move(out));
         }
-        case TypeRefKind::Tuple: return make(arena, IrTypeTuple{each(cast<TypeRefTuple>(ref).elements)});
+        case TypeRefKind::Tuple: return tupleOf(cast<TypeRefTuple>(ref).elements);
         case TypeRefKind::Nullable: return make(arena, IrTypeNullable{resolve(arena, cast<TypeRefNullable>(ref).inner, typeParams)});
         case TypeRefKind::Pointer:
             return make(arena, IrTypePointer{resolve(arena, cast<TypeRefPointer>(ref).inner, typeParams), cast<TypeRefPointer>(ref).mutable_});

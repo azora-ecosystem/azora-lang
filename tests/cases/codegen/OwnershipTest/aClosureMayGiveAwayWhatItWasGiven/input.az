@@ -1,0 +1,39 @@
+import std.io::println
+import std.container.array
+
+pack Place { var id: Int, var rows: Array<Int> }
+
+func given(f: (Place) -> Unit) { f(.(3, [1])) }
+
+func shown(f: (Place&) -> Unit) {
+    fin mine: Place = .(4, [1])
+    f(mine.&)
+}
+
+func changed(f: (Place!) -> Unit) {
+    let mine: Place = .(5, [1])
+    f(mine.!)
+}
+
+func listed(f: (Array<Place>!) -> Unit) {
+    let all: Array<Place> = [.(6, [1])]
+    f(all.!)
+}
+
+// The closure's own `place` is not the one this function borrows.
+func beside(place: Place&) { given { place -> eat(take place) } }
+
+func eat(place: Place) { println(place.id) }
+
+func main() {
+    given { place -> eat(take place) }
+    shown { place -> given { place -> eat(take place) } }
+    changed { place -> fin rows = take place.rows }
+    listed { all ->
+        for place in all { eat(take place) }
+        all.clear()
+    }
+    fin place: Place = .(7, [1])
+    beside(place.&)
+    eat(take place)
+}

@@ -115,12 +115,23 @@ struct IrTypeFunction {
     bool isEscaping = false;
     bool isInline = false;
     bool isForeign = false;
+    /** Indices of the `T!` parameters, the receivers counted after the ordinary ones. */
+    OrderedSet<int32_t> exclusive;
+    /** Those of the `T&` ones. Neither tells a type from another (irEquals): they say whose a parameter's value is. */
+    OrderedSet<int32_t> shared;
 };
 struct IrTypeTask {
     IrType result;
 };
 struct IrTypeTuple {
     std::vector<IrType> elements;
+    /**
+     * The parts declared a borrow (`(Int, Box&)`): each is seen where it is, and
+     * is never the tuple's own. They tell no type from another (irEquals).
+     */
+    OrderedSet<int32_t> lent;
+
+    bool lends(size_t part) const { return lent.contains((int32_t)part); }
 };
 struct IrTypeVariant {
     std::vector<IrType> elements;
@@ -251,6 +262,8 @@ int32_t laneBytes(const IrType& vector);
 IrType defaultInt();
 IrType defaultFloat();
 
+/** Whether a value declared [ref] is a borrow somebody else owns: `T&`, a failable `T& ?! E`, or one that may be missing. */
+bool borrowed(const TypeRef& ref);
 /** The IrType a type reference resolves to, [typeParams] erased. */
 IrType resolve(Arena& arena, const TypeRef& ref, const OrderedSet<std::string>& typeParams = {});
 }  // namespace IrTypes

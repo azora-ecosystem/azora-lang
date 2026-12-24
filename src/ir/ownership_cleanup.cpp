@@ -320,8 +320,6 @@ struct Context {
     std::function<bool(const IrType&)> copied;
     OrderedSet<std::string> fresh;
     std::function<bool(const std::string&)> returnsBorrow;
-    /** Whether the tuple a function returns only shows its part at an index, which stays someone else's. */
-    std::function<bool(const std::string&, size_t)> lendsPart;
     std::function<bool(const IrType&)> transferredByValue;
     std::function<bool(const std::string&)> variadic;
     IndexSets returnedOnly;
@@ -413,8 +411,8 @@ struct Context {
 
     /**
      * Whether a value of [type] may show something it does not own: a pack with
-     * a borrow field, an enum with such a payload, a closure with what it
-     * captured, or anything with one of these inside.
+     * a borrow field, a tuple with a borrowed part, an enum with such a payload,
+     * a closure with what it captured, or anything with one of these inside.
      */
     bool mayShow(const IrType& type) const {
         OrderedSet<std::string> seen;
@@ -425,7 +423,7 @@ struct Context {
         if (const IrTypeNullable* optional = irAs<IrTypeNullable>(type)) return mayShow(optional->inner, seen);
         if (const IrTypeArray* array = irAs<IrTypeArray>(type)) return !erased(array->element) && mayShow(array->element, seen);
         if (const IrTypeTuple* tuple = irAs<IrTypeTuple>(type)) {
-            return std::any_of(tuple->elements.begin(), tuple->elements.end(), [&](const IrType& part) { return mayShow(part, seen); });
+            return !tuple->lent.empty() || std::any_of(tuple->elements.begin(), tuple->elements.end(), [&](const IrType& part) { return mayShow(part, seen); });
         }
         const IrTypeNamed* named = irAs<IrTypeNamed>(type);
         return named ? mayShow(named->name, seen) : isClosure(type);
@@ -454,11 +452,6 @@ struct Context {
     /** Whether what [function] answers may show a part of what it was lent. */
     bool lends(const IrFunction& function) const {
         if (returnsBorrow(function.name)) return true;
-        if (const IrTypeTuple* tuple = irAs<IrTypeTuple>(function.returnType)) {
-            for (size_t i = 0; i < tuple->elements.size(); i++) {
-                if (lendsPart(function.name, i)) return true;
-            }
-        }
         return mayShow(function.returnType);
     }
 
@@ -2427,14 +2420,16 @@ struct Body {
                 for (IrExpr& e : c.elements) e = isolatedPlace(expression(e));
                 return make(arena, std::move(c));
             }
-            // A tuple of borrow parameters is a view of them, and a part a call lends may be declared
-            // one (`Tuple<Id, Box!>`); anything else a tuple holds, it owns.
+            // A tuple of borrow parameters is a view of them, a part declared a borrow is seen where it is,
+            // and what a call lends may be such a part; anything else a tuple holds, it owns.
             case IrExprKind::TupleLit: {
                 IrExprTupleLit c = cast<IrExprTupleLit>(expr);
-                for (IrExpr& e : c.elements) {
-                    IrExpr value = expression(e);
+                const IrTypeTuple* tuple = irAs<IrTypeTuple>(c.type);
+                for (size_t i = 0; i < c.elements.size(); i++) {
+                    IrExpr value = expression(c.elements[i]);
                     const IrExprVar* var = as<IrExprVar>(value);
-                    e = var && borrowParameters.contains(var->name) ? value : isolatedPlace(value, true);
+                    bool viewed = (tuple && tuple->lends(i)) || (var && borrowParameters.contains(var->name));
+                    c.elements[i] = viewed ? value : isolatedPlace(value, true);
                 }
                 if (context.fields.tuples) {
                     for (size_t i = 0; i < c.elements.size(); i++) {
@@ -3102,9 +3097,9 @@ struct Body {
             return make(arena, std::move(part));
         }
         IrType type = part.type;
-        const IrExprCall* made = as<IrExprCall>(part.target);
         const IrExprTupleLit* written = as<IrExprTupleLit>(part.target);
-        bool lent = (made && !made->receiver && context.lendsPart(made->name, (size_t)part.index)) || (written && !written->owns((size_t)part.index));
+        const IrTypeTuple* tuple = irAs<IrTypeTuple>(typeOf(part.target));
+        bool lent = (tuple && tuple->lends((size_t)part.index)) || (written && !written->owns((size_t)part.index));
         part.target = readOnce(part.target);
         IrExpr read = make(arena, std::move(part));
         return lent || context.keepsNothing(type) ? read : call("__take", {read}, type);
@@ -3217,7 +3212,6 @@ std::optional<size_t> storedParameter(const IrType& shape, const std::vector<std
 std::string dropField(const std::string& param) { return "__drop_" + param; }
 
 IrProgram lower(Arena& arena, const IrProgram& source, SpecViews& views, const std::function<bool(const std::string&)>& returnsBorrow,
-                const std::function<bool(const std::string&, size_t)>& lendsPart,
                 const std::function<bool(const IrType&)>& transferredByValue, const std::function<bool(const IrType&)>& copied,
                 const std::function<bool(const std::string&)>& variadic, const Facts& given,
                 const std::function<void(const Facts&)>& report) {
@@ -3261,7 +3255,7 @@ IrProgram lower(Arena& arena, const IrProgram& source, SpecViews& views, const s
     std::deque<Closure> closures = closuresOf(program, views);
     for (const Closure& closure : closures) functions.set(closure.function.name, &closure.function);
     // What a function is lent rather than given, read before anything is known to be kept.
-    Context lending{functions, {}, fields, copied, {}, returnsBorrow, lendsPart, transferredByValue, variadic, {}};
+    Context lending{functions, {}, fields, copied, {}, returnsBorrow, transferredByValue, variadic, {}};
     lending.ownedSlots = program.ownedSlots;
     for (const IrSpecTable& table : program.specTables) lending.specs.set(table.specName, &table);
     for (const IrVariantShape& shape : program.variants) lending.variants.set(shape.name, &shape);
@@ -3282,8 +3276,7 @@ IrProgram lower(Arena& arena, const IrProgram& source, SpecViews& views, const s
     Context context{functions,      retainedParameters(functions, kept, returned),
                     fields,         copied,
                     fresh,          returnsBorrow,
-                    lendsPart,      transferredByValue,
-                    variadic,
+                    transferredByValue, variadic,
                     returnedOnlyParameters(functions, kept, returned)};
     context.views = &views;
     context.emptied = emptied;

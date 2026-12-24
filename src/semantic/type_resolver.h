@@ -403,8 +403,8 @@ struct TypeResolver {
     void markMoved(const std::string& place, const std::string& root, int32_t line);
     /** [name], a place taken from, is whole again. */
     void placeRestored(const std::string& name);
-    /** Refuses to give back, at the end of a body, an array of the caller's whose elements a loop took. */
-    void checkBorrowedArraysWhole();
+    /** Refuses to give back, at the end of a body, an array of the caller's, one of [borrowed], whose elements a loop took. */
+    void checkBorrowedArraysWhole(const OrderedSet<std::string>& borrowed);
     /** Refuses a change ([verb]: "add to") of how many elements the array [changed] has, while a loop around it walks it. */
     void checkNotWalked(const Expr& changed, const std::string& verb, int32_t line);
     void checkNotWalked(const std::vector<std::string>& place, const std::string& verb, int32_t line);

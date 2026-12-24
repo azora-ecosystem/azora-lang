@@ -971,8 +971,9 @@ IrType LlvmCodegen::ownershipFieldType(const IrTopLevelStruct& def, int32_t inde
         }
         case IrTypeKind::Nullable: return make(arena, IrTypeNullable{substitute(irCast<IrTypeNullable>(type).inner)});
         case IrTypeKind::Tuple: {
-            IrTypeTuple tuple;
-            for (const IrType& part : irCast<IrTypeTuple>(type).elements) tuple.elements.push_back(substitute(part));
+            const IrTypeTuple& declared = irCast<IrTypeTuple>(type);
+            IrTypeTuple tuple{{}, declared.lent};
+            for (const IrType& part : declared.elements) tuple.elements.push_back(substitute(part));
             return make(arena, std::move(tuple));
         }
         case IrTypeKind::Pointer: {

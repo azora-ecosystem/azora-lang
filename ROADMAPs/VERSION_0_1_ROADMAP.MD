@@ -401,9 +401,24 @@ Each lets a program be silently wrong. This list must be empty to ship.
   query's is: `world.named(i).1.rain` ran the `dtor` of a state the world still
   owns, natively and in the interpreter. It is read like `(Id, State!)` now.
   `tests/runs/query-rows-lent`.
-- ⬜ **A borrow in a tuple inside a tuple is destroyed with the row** (found
-  2026-12-24): `store.deep(1).1.1.rain` for `func !.deep(i: Int): (Int, (Int,
-  State!))` destroys the state it shows.
+- ✅ *(2026-12-24)* **A borrow in a tuple inside a tuple was destroyed with
+  it.** `store.deep(1).1.1.rain` for `func !.deep(i: Int): (Int, (Int,
+  State!))` freed the inner tuple with the outer one and read it afterwards.
+  The type of a tuple did not say which of its parts are borrows, so that was
+  asked of the function by its name; a closure, an alias, a field or a pattern
+  had nobody to ask, and a `Box&` part of a `Copy` pack was a copy, read once
+  it was freed. The type says so now (`IrTypeTuple::lent`): a borrowed part is
+  seen where it is, and an inner tuple is the outer one's, whatever it shows.
+  `let t: (Int, Box!) = (1, boxes[0].!)` changes the box in the array too.
+  `tests/runs/tuples-in-tuples`.
+- ⬜ **A tuple that shows a part may pass for one that owns it** (found
+  2026-12-24): the checker accepts `store.flat(1)`, an `(Int, State!)`, for a
+  result or a binding declared `(Int, State)`, and `take store.flat(1).1`; and
+  a new value for a borrowed part, `(1, Box(3))` as an `(Int, Box&)`. Handed
+  through generic code (`same(store.flat(1)).1`), it forgets the part is lent.
+  Each destroys the state twice, or reads the box after it is freed.
+- ⬜ **What a function reads out of a value it made leaks** (found 2026-12-24):
+  `func part(): State = made().1`, or `made().sun`, given to a `&` parameter.
 - ✅ *(2026-12-24)* **What a game's frame lost.** Over the entries above, four
   more ways a value made for one use was never destroyed:
   - `using place.inside(node) { … }` made its value again for every call in the
@@ -432,9 +447,21 @@ Each lets a program be silently wrong. This list must be empty to ship.
     (`eat(loud(1).mesh)`): the `dtor` has no whole pack to run on;
   - the array, and its other elements, when one is taken out of an array a call
     made (`eat(take row()[0])`): one block a round, and what the others hold.
-- ⬜ **A closure may `take` what it was only lent** (found 2026-12-24): given to
-  a `Place&.() -> Unit`, `{ kept.add(take self) }` is accepted, and the place
-  is then destroyed by its owner and by `kept`.
+- ✅ *(2026-12-24)* **A closure could `take` what it was only lent.** Given to
+  a `Place&.() -> Unit`, `{ kept.add(take self) }` was accepted, and the place
+  was then destroyed by its owner and by `kept`. A closure's `&` and `!`
+  parameters and receivers are borrowed as a named function's are now, whether
+  the closure writes the borrow or the place it is given to does: it may not
+  take or lend them on, take a field out of a `&` one, or leave an array it was
+  lent without its elements. A by-value parameter that has the name of a
+  borrowed one around the closure can be taken.
+  `codegen/OwnershipTest/{aClosureCannotGiveAwayTheReceiverItWasLent,
+  aClosureCannotGiveAwayTheParameterItWasLent,aClosureMayGiveAwayWhatItWasGiven}`.
+- ⬜ **Other ways a closure gets hold of what it was lent** (found 2026-12-24):
+  one that owns its parameter may stand for one that is lent it (`fin f:
+  (Place) -> Unit` given as a `(Place&) -> Unit`), and `{ p -> p }` as a
+  `(Place&) -> Place` hands the caller's place out; both destroy it twice. And
+  `{ p -> p.id = 5 }` changes a place lent with `&`.
 - ⬜ **A closure assigned to a field is never freed** (found 2026-12-24):
   `late.call = [n.&] { … }` leaks what it captured, natively.
 - ⬜ **On WebAssembly a closure's body does not destroy what it makes to lend**

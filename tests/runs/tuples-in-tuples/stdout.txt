@@ -1,0 +1,25 @@
+2.0 1 1
+2.0 2.0
+2.0 5
+2.0 1
+0.5 4
+2.0 5
+end
+state gone 2.0
+state gone 0.5
+2.0 0 0.5 2.0
+2.0
+true
+seen 2.0
+seen 2.0
+used 2.0
+used 2.0
+2.0 0.5
+end
+state gone 2.0
+state gone 0.5
+3.0
+9 9
+end
+state gone 3.0
+state gone 0.5

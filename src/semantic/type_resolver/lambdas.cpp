@@ -251,6 +251,33 @@ IrType TypeResolver::resolveLambda(const ExprLambda& expr) {
     } else {
         resolvedBody = expr.body;
     }
+    // What the caller only lends stays the caller's, as it does for a named function's borrowed parameter. The position
+    // says so for a parameter written without `&` or `!` too: its name is the lambda's to choose, whose it is is not.
+    OrderedSet<int32_t> exclusive;
+    OrderedSet<int32_t> shared;
+    OrderedSet<std::string> lent;
+    OrderedSet<std::string> savedBorrowed = borrowedNames;
+    OrderedSet<std::string> savedShared = sharedBorrowedNames;
+    auto bindParameter = [&](const Param& param, size_t index, size_t expectedIndex) {
+        // It hides what the code around the lambda calls so.
+        borrowedNames.remove(param.name);
+        sharedBorrowedNames.remove(param.name);
+        const TypeRefReference* written = as<TypeRefReference>(param.type);
+        bool changed = param.modifier == ParamModifier::EXCLUSIVE || (written && written->kind == RefKind::MUTABLE) ||
+                       (expectedFunction && expectedFunction->exclusive.contains((int32_t)expectedIndex));
+        bool shown = isSharedBorrow(param) || (expectedFunction && expectedFunction->shared.contains((int32_t)expectedIndex));
+        if (changed) exclusive.add((int32_t)index);
+        if (shown) shared.add((int32_t)index);
+        if (changed || shown) lent.add(param.name), borrowedNames.add(param.name);
+        if (shown) sharedBorrowedNames.add(param.name);
+    };
+    for (size_t i = 0; i < effectiveParams.size(); i++) bindParameter(effectiveParams[i], i, i);
+    for (size_t i = 0; i < receiverTypes.size(); i++) {
+        Param inherited;
+        inherited.name = receiverTypes.size() == 1 ? std::string("self") : lambdaReceiverName(expr.line, expr.column, (int32_t)i);
+        bindParameter(inheritsReceivers ? inherited : azora::at(bracketReceivers, (int64_t)i), effectiveParams.size() + i,
+                      (expectedFunction ? expectedFunction->params.size() : 0) + i);
+    }
     openLambdas.push_back(OpenLambda{expr.site, expectedFunction && expectedFunction->isInline, 0, {}});
     // What the lambda returns from is itself, and the loops around it are not its own.
     bool endsBefore = std::exchange(pathEnds, false);
@@ -263,6 +290,9 @@ IrType TypeResolver::resolveLambda(const ExprLambda& expr) {
     endBorrows(ended, held.ended);
     pathEnds = endsBefore;
     openLambdas.pop_back();
+    checkBorrowedArraysWhole(lent);
+    borrowedNames = std::move(savedBorrowed);
+    sharedBorrowedNames = std::move(savedShared);
     reactiveContext = savedReactive;
     LambdaFrame frame = std::move(lambdaFrames.back());
     lambdaFrames.pop_back();
@@ -280,6 +310,8 @@ IrType TypeResolver::resolveLambda(const ExprLambda& expr) {
     function.variadic = expr.variadic;
     function.receivers = receiverTypes;
     function.kind = contextualKind;
+    function.exclusive = std::move(exclusive);
+    function.shared = std::move(shared);
     IrType type = make(arena, std::move(function));
     table.defineLambdaType(expr, type);
     OrderedMap<std::string, CaptureMode> resolvedCaptures;

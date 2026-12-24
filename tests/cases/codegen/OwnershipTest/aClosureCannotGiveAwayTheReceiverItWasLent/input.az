@@ -1,0 +1,26 @@
+import std.container.array
+
+pack Place { var id: Int }
+
+func each(f: Place&.() -> Unit) {
+    fin mine: Place = .(3)
+    using mine then f()
+}
+
+func edited(f: Place!.() -> Unit) {
+    let mine: Place = .(3)
+    using mine then f()
+}
+
+func both(f: (Place&, Int).() -> Unit) {
+    fin mine: Place = .(3)
+    using (mine, 1) { f() }
+}
+
+func main() {
+    var kept: Array<Place> = []
+    each [kept.!] { kept.add(take self) }
+    edited [kept.!] { kept.add(take self) }
+    each [kept.!] place { kept.add(take place) }
+    both [kept.!] (place, count) { kept.add(take place) }
+}

@@ -596,7 +596,8 @@ void TypeResolver::resolveMethod(const TopLevelImpl& item, const FuncDecl& metho
     nonNullGenericReturn = savedGenericReturn;
     currentFuncTypeParams = savedMethodTypeParams;
     currentTypeParamBounds = savedMethodBounds;
-    checkBorrowedArraysWhole();
+    checkBorrowedArraysWhole(borrowedNames);
+    emptiedArrays = {};
     movedBindings = savedMethodMoves;
     activeBorrows = std::move(savedBorrows);
     held = std::move(savedHeld);
@@ -782,7 +783,8 @@ void TypeResolver::resolveFunction(const FuncDecl& func) {
     resolveBody(func.body, symbol->returnType);
     returnsBorrow = savedReturnsBorrow;
     nonNullGenericReturn = savedGenericReturn;
-    checkBorrowedArraysWhole();
+    checkBorrowedArraysWhole(borrowedNames);
+    emptiedArrays = {};
     borrowedNames = savedBorrowed;
     sharedBorrowedNames = savedShared;
     lentNames = savedLent;
