@@ -1,0 +1,81 @@
+/**
+ * An array or a pack of a type parameter's values, moved into generic code that
+ * only looks at it: the callee cannot tell what it holds and leaves it to the
+ * caller, which destroys it after the call, with whatever nobody took out of it.
+ * One the callee keeps, or hands back, stays.
+ */
+import std.io
+import std.traits
+
+/** Holds memory of its own. */
+pack Row { var cells: Array<Int> = [] }
+/** So does a copy of this one, a copy of its own. */
+pack Path derives (Copy, Clone) { var steps: Array<Int> = [] }
+pack Box<T> { var item: T }
+pack Held<T> { var box: Box<T> }
+
+/** Its constructor is given an array it only counts, or none: the default is made for the call. */
+pack Tally<T> {
+    var kept: Array<T>
+    var given: Int
+}
+impl Tally<T> {
+    ctor .(first: Array<T> = []) {
+        self.kept = []
+        self.given = countDown<T>(first.size, 3)
+    }
+}
+
+/** [n], through calls of its own: no array it was read from is optimized away. */
+func<T> countDown(n: Int, times: Int): Int = if times == 0 then n else countDown<T>(n, times - 1)
+
+func<T> count(xs: Array<T>): Int = countDown<T>(xs.size, 3)
+func<T> countIfAny(xs: Array<T>?): Int = if xs == null then 0 else countDown<T>(1, 3)
+func<T> relay(xs: Array<T>): Int = count<T>(take xs)
+func<T> countFilled(n: Int): Int = count<T>(.() * n)
+func<T> first(xs: Array<T>): T where T: Copy = xs[0]
+func<T> same(xs: Array<T>): Array<T> = xs
+
+func<T> look(box: Box<T>): Int = countDown<T>(1, 3)
+func<T> open(box: Box<T>): T = take box.item
+func<T> hold(box: Box<T>): Held<T> = .(take box)
+
+func rows(n: Int): Array<Row> = [Row([n]), Row([n, n])]
+
+func arrays(n: Int): Int {
+    var looked = rows(n)
+    var passed = rows(n)
+    var maybe: Array<Row>? = rows(n)
+    var back = rows(n)
+    fin again = same(take back)
+    return count(take looked) + relay(take passed) + relay(rows(n)) + countIfAny(take maybe) + countFilled<Row>(n) +
+        again[1].cells.size
+}
+
+func copies(n: Int): Int {
+    var paths: Array<Path> = [Path([n]), Path([2])]
+    fin path = first(take paths)
+    return path.steps[0]
+}
+
+func boxes(n: Int): Int {
+    var looked = Box<Row>(Row([n]))
+    var opened = Box<Row>(Row([n, n]))
+    var kept = Box<Row>(Row([n, n, n]))
+    fin row = open(take opened)
+    fin held = hold(take kept)
+    return look(take looked) + row.cells.size + held.box.item.cells.size
+}
+
+func tallies(n: Int): Int {
+    var some = rows(n)
+    fin none = Tally<Row>()
+    fin two = Tally<Row>(take some)
+    return none.given + two.given + two.kept.size
+}
+
+func main() {
+    var total = 0
+    for n: Int in 1..<51 { total += arrays(n) + copies(n) + boxes(n) + tallies(n) }
+    println(total)
+}

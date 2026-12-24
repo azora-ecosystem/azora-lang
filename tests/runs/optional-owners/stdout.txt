@@ -1,0 +1,9 @@
+largest: 9 -1 5
+scopes: -1 2 2002 -97
+given: 7 6 4 -1
+left early: 0 6
+shown: 2 3 4
+put: 2
+taken: 2 -1
+arrays: 2 1 -1
+chain: 3

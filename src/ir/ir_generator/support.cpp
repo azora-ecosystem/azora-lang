@@ -548,7 +548,7 @@ std::vector<IrExpr> IrGenerator::loweredFieldValues(const StructType& structType
         IrExpr held = given ? expecting(builtWith(structType.name, built, field.typeRef), [&] { return lowerExpr(source); })
                             : defaulting(field.typeRef, drops, [&] { return lowerExpr(source); });
         IrExpr lowered = coerceToFloat(held, type);
-        IrExpr value = is<TypeRefReference>(field.typeRef) ? lowered : withImplicitCopy(source, lowered);
+        IrExpr value = lentRef(field.typeRef) ? lowered : withImplicitCopy(source, lowered);
         // So does one declared as a borrow of a type parameter: either is a pack's view where the argument is a spec.
         int32_t bound = field.typeParamIndex;
         if (const TypeRefNamed* named = as<TypeRefNamed>(stripRef(field.typeRef)); bound < 0 && named && named->args.empty()) {

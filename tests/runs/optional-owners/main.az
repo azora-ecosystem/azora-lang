@@ -1,0 +1,107 @@
+/**
+ * An optional of a type that is not `Copy` owns what it is given after it
+ * started as `null`: the value goes when it is replaced, when it is moved out
+ * and used up, and at the end of the scope - once, however the scope is left.
+ * So does a parameter declared `Mesh?`, while one declared `Mesh&?` only shows
+ * what stays the caller's.
+ */
+import std.container.array
+import std.io
+
+pack Mesh {
+    var name: Int = 0
+    var points: Array<Int> = [1, 2, 3]
+}
+pack Slot { var held: Mesh? = null }
+pack Shelf { var items: Array<Mesh> }
+pack Node {
+    var at: Int = 0
+    var next: Node? = null
+}
+
+impl Shelf { func &.find(i: Int): Mesh&? = if i < self.items.size then self.items[i] else null }
+impl Slot { func !.put(mesh: Mesh?) { self.held = take mesh } }
+
+func made(n: Int): Mesh = .(n)
+func mayMake(n: Int): Mesh? = if n > 0 then made(n) else null
+func shelf(): Shelf = .([made(1), made(5), made(3)])
+
+func nameOf(mesh: Mesh&?): Int {
+    fin there = mesh
+    return if there != null then there.name else -1
+}
+func used(mesh: Mesh?): Int = nameOf(mesh)
+func usedUnless(mesh: Mesh?, early: Bool): Int {
+    if early then return 0
+    return nameOf(mesh)
+}
+func handedOn(mesh: Mesh?): Mesh? = mesh
+func counted(meshes: Array<Mesh>?): Int {
+    fin there = meshes
+    return if there != null then there.size else -1
+}
+
+/** The one of the largest name, moved from hand to hand. */
+func largest(names: Array<Int>&): Mesh? {
+    var best: Mesh? = null
+    for name in names {
+        let next = made(name)
+        if next.name > nameOf(best) then best = take next
+    }
+    return best
+}
+
+/** The same without a copy or a move: the name shows each where it is. */
+func largestShown(shelf: Shelf&): Mesh&? {
+    var best: Mesh&? = null
+    for i: Int in 0..<shelf.items.size {
+        let next = shelf.find(i)
+        if nameOf(next) > nameOf(best) then best = shelf.find(i)
+    }
+    return best
+}
+
+func inScopes(ways: Int): Int {
+    var best: Mesh? = null
+    if ways == 0 then return nameOf(best)
+    for i: Int in 0..<4 {
+        var inner: Mesh? = null
+        inner = made(i)
+        if i == 3 then break
+        best = take inner
+        inner = made(i * 10)
+    }
+    if ways == 1 then return nameOf(best)
+    best = null
+    best = if ways == 2 then made(20) else null
+    let moved = take best
+    best = mayMake(ways)
+    return nameOf(moved) * 100 + nameOf(best)
+}
+
+func main() {
+    let shelf = shelf()
+    println("largest: ${nameOf(largest([4, 9, 2]))} ${nameOf(largest([]))} ${nameOf(largestShown(shelf))}")
+    println("scopes: ${inScopes(0)} ${inScopes(1)} ${inScopes(2)} ${inScopes(3)}")
+    let given = made(7)
+    let other = made(8)
+    println("given: ${used(take given)} ${used(made(6))} ${used(mayMake(4))} ${used(null)}")
+    println("left early: ${usedUnless(take other, true)} ${usedUnless(made(6), false)}")
+    let back = handedOn(made(4))
+    println("shown: ${nameOf(made(2))} ${nameOf(mayMake(3))} ${nameOf(back)}")
+    var slot: Slot = .()
+    slot.put(made(1))
+    slot.put(mayMake(2))
+    println("put: ${nameOf(slot.held)}")
+    var taken: Mesh? = take slot.held
+    slot.held = null
+    println("taken: ${nameOf(taken)} ${nameOf(slot.held)}")
+    var meshes: Array<Mesh>? = null
+    meshes = [made(1)]
+    meshes = [made(1), made(2)]
+    println("arrays: ${counted(take meshes)} ${counted([made(3)])} ${counted(null)}")
+    var chain: Node? = null
+    for i: Int in 0..<4 then chain = Node(i, take chain)
+    let top = chain
+    if top != null then println("chain: ${top.at}")
+}

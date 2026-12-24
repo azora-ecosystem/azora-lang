@@ -392,8 +392,8 @@ WasmCodegen::TextPiece WasmCodegen::joinText(const TextPiece& left, const TextPi
     if (a.built.empty() && b.built.empty()) return TextPiece{joined, true};
     std::string t = newTemp("i32");
     std::string frees;
-    for (const std::string* built : {&a.built, &b.built}) {
-        if (!built->empty()) frees += " (call $__free " + *built + ")";
+    for (const TextPiece* piece : {&a, &b}) {
+        if (!piece->built.empty()) frees += " " + freeText(*piece);
     }
     return TextPiece{cat({"(block (result i32) (local.set ", t, " ", joined, ")", frees, " (local.get ", t, "))"}), true, "(local.get " + t + ")"};
 }
@@ -402,7 +402,7 @@ WasmCodegen::TextPiece WasmCodegen::joinText(const TextPiece& left, const TextPi
 WasmCodegen::TextPiece WasmCodegen::heldText(const TextPiece& piece) {
     if (!piece.fresh || !piece.built.empty()) return piece;
     std::string t = newTemp("i32");
-    return TextPiece{"(local.tee " + t + " " + piece.text + ")", true, "(local.get " + t + ")"};
+    return TextPiece{"(local.tee " + t + " " + piece.text + ")", true, "(local.get " + t + ")", piece.mayBeConstant};
 }
 
 /** Whether [expr] joins two texts with the concat helper: the binary operations emitBinary's String ADD writes. */
@@ -427,14 +427,17 @@ WasmCodegen::TextPiece WasmCodegen::textOf(const IrExpr& expr) {
     if (const IrExprStringTemplate* t = as<IrExprStringTemplate>(expr)) return templateText(*t);
     if (const IrExprBinary* b = as<IrExprBinary>(expr); b && concatenates(*b)) return joinText(textOf(b->left), textOf(b->right));
     if (TextCleanup::buildsText(expr)) return TextPiece{emitExpr(expr), true};
+    // One the program built for this use, on some path at least.
+    bool loose = TextCleanup::looseText(expr);
     IrType type = typeOf(expr);
-    if (!irIs<IrTypeNullable>(type)) return textOfValue(emitExpr(expr), type);
+    if (!irIs<IrTypeNullable>(type)) return loose ? TextPiece{emitExpr(expr), true, "", true} : textOfValue(emitExpr(expr), type);
     // A nullable renders as what it holds, or as `null`, as it prints.
     OpenNullable opened = openNullable(emitExpr(expr), type);
     TextPiece text = textOfValue(opened.held, nullableInner(irCast<IrTypeNullable>(type)));
     std::string absent = "(i32.const " + str(internString("null")) + ")";
     if (!text.fresh) {
-        return TextPiece{cat({"(block (result i32) ", opened.set, " (if (result i32) ", opened.present, " (then ", text.text, ") (else ", absent, ")))"})};
+        std::string shown = cat({"(block (result i32) ", opened.set, " (if (result i32) ", opened.present, " (then ", text.text, ") (else ", absent, ")))"});
+        return loose ? TextPiece{shown, true, opened.held, true} : TextPiece{shown};
     }
     // `null` is a constant: nothing was built on that path.
     std::string built = newTemp("i32");

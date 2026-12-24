@@ -426,12 +426,24 @@ struct TypeResolver {
     bool isComputedMember(const ExprMember& member);
     std::string borrowSpelling(const Expr& value);
     bool rootIsBorrowed(const std::string& spelling);
+    /** Whether [func] only borrows what its parameter [index] is given: `p: T&`, `p: T!`, or either as an optional. */
+    bool borrowsParameter(const FunctionSymbol& func, int32_t index);
+    /** Refuses a value just made as what the `var` [name], [declared] an optional borrow, is to show: nothing would own it. */
+    void checkOnlyShown(const Expr& value, const TypeRef& declared, const std::string& name, int32_t line);
     /**
      * The borrow [value] lends when it is a call whose declared result is one
      * (`view()` of `func view(): Box&`) or a reference cast (`x as Box&`): what
      * someone else owns, to read or change in place, never to own.
      */
     const TypeRefReference* lentBorrow(const Expr& value);
+    /** The borrow a call or a computed property lends where that may also be absent or fail: `find(id)` of `func find(id: Int): Mesh&?`. */
+    const TypeRefReference* lentIfThere(const Expr& value);
+    /** The place an optional [value] of [type] is seen in when a fixed name is bound to it, which leaves it there; none for a value of its own. */
+    std::optional<std::string> shownBy(const Expr& value, const IrType& type);
+    /** Why the name [name] has nothing to give away: it only shows what someone else owns. */
+    std::optional<std::string> showsOnly(const std::string& name);
+    /** The declared result of the call [value] is; none for anything else. */
+    TypeRef callResultRef(const Expr& value);
     /** The call or cast at the root of [target]'s path that lends a borrow; none when nothing does. */
     Expr lendingRoot(const Expr& target);
     /** `view()`, `holder.peek()`, `shared as Box&`: a lending expression as a message shows it. */
@@ -557,8 +569,8 @@ struct TypeResolver {
     /** Checks that what [name] borrows, if it does, is still where it was. */
     void checkHeldBorrow(const std::string& name, int32_t line);
     void reportEnded(const std::string& name, const EndedBorrow& ended, int32_t line);
-    /** Whether [change] may move or free the [type] at [place]. */
-    bool endsBorrowOf(const HeldPlace& place, const IrType& type, const PlaceChanged& change);
+    /** Whether [change] may move or free the [type] at [place]; with [whereItIs] the borrow is of the place an array is held in, which stays when the array moves. */
+    bool endsBorrowOf(const HeldPlace& place, const IrType& type, const PlaceChanged& change, bool whereItIs = false);
     void placeChanged(ChangeKind kind, const Expr& place, const IrType& type, const std::string& what, int32_t line);
     void collectionChanged(const ExprMethodCall& call, const IrType& element);
     void variableReplaced(const std::string& name, const IrType& type, int32_t line);
@@ -569,10 +581,12 @@ struct TypeResolver {
     void placeChanged(PlaceChanged change);
     /** An argument is borrowed where it is written, and the ones after it are worked out before the call begins: checks that none of those moved it. */
     void checkArgumentsStillThere(const std::vector<CallBorrow>& borrows, int32_t line);
+    /** `list.edit(0).x = value`: checks that [value], which changed all after the first [since] changes, left where it is what a call lent for [target]. */
+    void checkLentTarget(const Expr& target, const IrType& type, size_t since, int32_t line);
     /** What a call of the function value [name] with [args] may change: what it is given to change, and what [closure] captured so. */
     void closureChanges(const VariableSymbol* closure, const std::string& name, const std::vector<Expr>& args, int32_t line);
     /** Checks that no change after the first [since] ones moved or freed [value], a [type] borrowed before them. */
-    void checkStillThere(const Expr& value, const IrType& type, size_t since, int32_t line);
+    void checkStillThere(const Expr& value, const IrType& type, size_t since, int32_t line, bool whereItIs = false);
     /** Whether an [outer] may have an [inner] in it. */
     bool mayHold(const IrType& outer, const IrType& inner);
     /** Whether the type [outer] tells of an array, a set or a map of [inner] values in it. */
@@ -659,7 +673,7 @@ struct TypeResolver {
                                      Bindings bindings, const std::vector<TypeRef>& paramRefs, const std::vector<Expr>& args,
                                      const std::vector<IrType>& argTypes, int32_t line);
     // ownership.cpp
-    void checkByValueTransfer(const Expr& arg, const IrType& argType, int32_t line, bool construction = false, const std::optional<std::string>& storeInto = std::nullopt, const std::optional<std::string>& bindTo = std::nullopt, bool returned = false, bool annotated = false);
+    void checkByValueTransfer(const Expr& arg, const IrType& argType, int32_t line, bool construction = false, const std::optional<std::string>& storeInto = std::nullopt, const std::optional<std::string>& bindTo = std::nullopt, bool returned = false, bool annotated = false, bool rebound = false, bool shows = false);
     /** An [argument] of [func] given by value: a parameter `p: T&?` only borrows what an optional holds, any other owns it. */
     void checkArgumentTransfer(const Expr& argument, const IrType& type, const FunctionSymbol& func, int32_t parameter, int32_t line, bool construction = false);
     /** A `return` of [branch] by value: an owned local or parameter is given away; any other place is checked as a by-value transfer. */

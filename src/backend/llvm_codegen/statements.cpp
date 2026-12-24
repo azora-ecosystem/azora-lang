@@ -137,7 +137,10 @@ void LlvmCodegen::emitStmt(const IrStmt& stmt) {
         }
         break;
     }
-    case IrStmtKind::ExprStmt: emitExpr(cast<IrStmtExprStmt>(stmt).expr); break;
+    case IrStmtKind::ExprStmt:
+        if (const IrExprIndex* emptied = discardedElement(cast<IrStmtExprStmt>(stmt).expr)) emitDiscardedElement(*emptied);
+        else if (!discardsPlacedField(cast<IrStmtExprStmt>(stmt).expr)) emitExpr(cast<IrStmtExprStmt>(stmt).expr);
+        break;
     case IrStmtKind::Scope: emitScope(cast<IrStmtScope>(stmt)); break;
     case IrStmtKind::If: emitIf(cast<IrStmtIf>(stmt)); break;
     case IrStmtKind::Assert: emitAssert(cast<IrStmtAssert>(stmt)); break;
@@ -674,7 +677,7 @@ std::optional<std::string> LlvmCodegen::emitStdlibCollectionInitializer(const Ir
         const IrExprArrayLiteral& literal = cast<IrExprArrayLiteral>(initializer);
         const IrTypeArray* arrayType = irAs<IrTypeArray>(literal.type);
         IrType element = arrayType ? arrayType->element : IrTypes::any();
-        std::string packed = emitArrayLiteral(literal);
+        std::string packed = emitArrayLiteral(literal, true);
         return emitStdlibSequenceFromPacked(n, packed, element);
     }
     if ((n == "Set" || n == "MutableSet") && is<IrExprSetLit>(initializer)) {
@@ -871,6 +874,7 @@ void LlvmCodegen::emitForEach(const IrStmtForEach& stmt) {
     std::string data = nextTmp();
     emit("  " + data + " = bitcast i8* " + dataRaw + " to " + et + "*");
     emit("  store i64 0, i64* " + iterationAlloca);
+    ElementLayout layout = irIs<IrTypeArray>(iterable) ? elementLayout(raw, elemType) : ElementLayout{};
     std::optional<std::string> userIndexAlloca;
     if (stmt.indexName) {
         const std::string& name = *stmt.indexName;
@@ -903,10 +907,15 @@ void LlvmCodegen::emitForEach(const IrStmtForEach& stmt) {
     emitTerminator("  br i1 " + cmp + ", label %" + bodyLabel + ", label %" + endLabel);
 
     startBlock(bodyLabel);
-    std::string ep = nextTmp();
-    emit("  " + ep + " = getelementptr " + et + ", " + et + "* " + data + ", i64 " + idx);
-    std::string value = nextTmp();
-    emit("  " + value + " = load " + et + ", " + et + "* " + ep + ", align 1");
+    std::string value;
+    if (layout.asked()) {
+        value = emitElement(raw, idx, elemType, layout);
+    } else {
+        std::string ep = nextTmp();
+        emit("  " + ep + " = getelementptr " + et + ", " + et + "* " + data + ", i64 " + idx);
+        value = nextTmp();
+        emit("  " + value + " = load " + et + ", " + et + "* " + ep + ", align 1");
+    }
     emit("  store " + et + " " + value + ", " + et + "* " + elemAlloca);
     if (userIndexAlloca) {
         std::string ordinal32 = nextTmp();
@@ -1180,7 +1189,7 @@ void LlvmCodegen::emitTrace(const IrStmtTrace& stmt) {
     std::string fmtPtr = gepString(fmtRef);
     std::string unused = nextTmp();
     emit("  " + unused + " = call i32 (i8*, ...) @printf(i8* " + fmtPtr + ", i8* " + displayLevel + ", i8* " + msg.text + ")");
-    freeBuilt(msg.built);
+    freeBuilt(msg);
 }
 
 }  // namespace azora

@@ -41,6 +41,9 @@ std::string LlvmCodegen::emitMemberValue(const IrExprMember& expr) {
         return t;
     }
     if (expr.name == "data" && irIs<IrTypeArray>(targetType)) {
+        if (inlineBytes(irCast<IrTypeArray>(targetType).element) > 0) {
+            fail("LLVM has no pointer to the elements of " + shown(targetType) + ": they stand in the array, not in a slot each; read them by index");
+        }
         std::string raw = emitExpr(expr.target);
         std::string data = nextTmp();
         emit("  " + data + " = getelementptr i8, i8* " + raw + ", i64 8");
@@ -59,8 +62,9 @@ std::string LlvmCodegen::emitMemberValue(const IrExprMember& expr) {
     }
     // Struct field read.
     if (std::optional<FieldPtr> fieldPtr = emitFieldPtr(expr.target, expr.name)) {
+        if (fieldPtr->inPlace) return fieldPtr->address;
         std::string tmp = nextTmp();
-        emit("  " + tmp + " = load " + fieldPtr->llvm + ", " + fieldPtr->llvm + "* " + fieldPtr->address);
+        emit("  " + tmp + " = load " + fieldPtr->llvm + ", " + fieldPtr->llvm + "* " + fieldPtr->address + fieldPtr->tag);
         // A substituted generic field is stored erased; convert back.
         if (mapType(fieldPtr->type) != fieldPtr->llvm) return coerceNumeric(tmp, IrTypes::any(), fieldPtr->type);
         return tmp;
@@ -91,8 +95,18 @@ std::string LlvmCodegen::emitMemberValue(const IrExprMember& expr) {
 }
 
 void LlvmCodegen::emitMemberAssign(const IrStmtMemberAssign& stmt) {
-    if (std::optional<FieldPtr> fieldPtr = emitFieldPtr(stmt.target, stmt.name)) {
+    // What the value runs may move an array the field is in: its place is then looked up again.
+    bool moves = throughElement(stmt.target) && runsCode(stmt.value);
+    IrExpr target = moves ? steadyPlace(stmt.target) : stmt.target;
+    if (std::optional<FieldPtr> fieldPtr = emitFieldPtr(target, stmt.name)) {
+        if (fieldPtr->inPlace) {
+            KeptElement kept = emitKept(stmt.value, fieldPtr->type);
+            if (moves) fieldPtr = emitFieldPtr(target, stmt.name);
+            emitFieldContents(*fieldPtr, kept);
+            return;
+        }
         std::string raw = emitExpr(stmt.value);
+        if (moves) fieldPtr = emitFieldPtr(target, stmt.name);
         std::string value = coerceToField(raw, typeOf(stmt.value), fieldPtr->type, fieldPtr->llvm);
         const IrExprCall* call = as<IrExprCall>(stmt.value);
         if (irIs<IrTypePointer>(fieldPtr->type) && call && (call->name == "__take" || call->name == "__alloc" || call->name == "__allocBuffer") &&
@@ -101,7 +115,7 @@ void LlvmCodegen::emitMemberAssign(const IrStmtMemberAssign& stmt) {
             emit("  " + previous + " = load i8*, i8** " + fieldPtr->address);
             inheritPointerDrop(value, previous);
         }
-        emit("  store " + fieldPtr->llvm + " " + value + ", " + fieldPtr->llvm + "* " + fieldPtr->address);
+        emit("  store " + fieldPtr->llvm + " " + value + ", " + fieldPtr->llvm + "* " + fieldPtr->address + fieldPtr->tag);
         return;
     }
     fail("LLVM cannot assign member '." + stmt.name + "' of " + shown(typeOf(stmt.target)) + " yet");
@@ -238,7 +252,9 @@ std::string LlvmCodegen::renderSpecDispatcher(const IrSpecTable& t, const IrSpec
 
 /** Lowers a method call, checking the error slot when the method can fail. */
 std::string LlvmCodegen::emitMethodCall(const IrExprMethodCall& expr) {
+    size_t mark = pendingTemporaries.size();
     std::string result = emitMethodCallValue(expr);
+    releaseTemporaries(mark);
     IrType targetType = typeOf(expr.target);
     if (const IrTypeNamed* owner = irAs<IrTypeNamed>(targetType); owner && failableFunctions.count(owner->name + "_" + expr.name)) {
         emitErrorCheck();
@@ -380,13 +396,25 @@ std::string LlvmCodegen::emitMethodCallValue(const IrExprMethodCall& expr) {
     fail("LLVM cannot call '." + expr.name + "' on " + shown(typeOf(expr.target)) + " yet");
 }
 
-/** `[a, b, c]` -> malloc(8 + n*elemSize), i64 length header, packed elements. */
-std::string LlvmCodegen::emitArrayLiteral(const IrExprArrayLiteral& expr) {
-    for (const IrExpr& e : expr.elements) {
-        if (is<IrExprSpread>(e)) return emitSpreadArrayLiteral(expr);
-    }
+/** `[a, b, c]` -> malloc(8 + n*elemSize), i64 length header, packed elements; [slots]: each in a slot, whatever it is. */
+std::string LlvmCodegen::emitArrayLiteral(const IrExprArrayLiteral& expr, bool slots /*= false*/) {
     const IrTypeArray* arrayType = irAs<IrTypeArray>(expr.type);
     IrType elemType = arrayType ? arrayType->element : IrTypes::any();
+    int32_t inPlace = slots ? 0 : inlineBytes(elemType);
+    for (const IrExpr& e : expr.elements) {
+        if (is<IrExprSpread>(e)) return inPlace > 0 ? emitPlainSpreadLiteral(expr, elemType) : emitSpreadArrayLiteral(expr);
+    }
+    if (inPlace > 0) {
+        std::vector<KeptElement> values;
+        for (const IrExpr& e : expr.elements) values.push_back(emitKept(e, elemType));
+        std::string raw = emitHeapAlloc(str(8 + (int32_t)values.size() * inPlace));
+        emitElementWidth(raw, str(inPlace));
+        std::string lengthSlot = nextTmp();
+        emit("  " + lengthSlot + " = bitcast i8* " + raw + " to i64*");
+        emit("  store i64 " + str((int)values.size()) + ", i64* " + lengthSlot);
+        for (size_t i = 0; i < values.size(); i++) emitContents(elementAddress(raw, str((int)i), str(inPlace)), elemType, str(inPlace), values[i]);
+        return raw;
+    }
     std::string et = mapType(elemType);
     int32_t elemSize = sizeOfScalar(elemType);
     int32_t total = 8 + (int32_t)expr.elements.size() * elemSize;
@@ -466,6 +494,25 @@ std::string LlvmCodegen::emitSpreadArrayLiteral(const IrExprArrayLiteral& expr) 
             emit("  " + sourceData + " = getelementptr i8, i8* " + value + ", i64 8");
             std::string source = nextTmp();
             emit("  " + source + " = bitcast i8* " + sourceData + " to " + st + "*");
+            if (ElementLayout layout = elementLayout(value, sourceType); layout.asked()) {
+                emitCountedLoop("spread", count, [&](const std::string& index) {
+                    // A slot of the new array holds an address, and one inside the source would not outlive it.
+                    std::string loaded = perLayout(layout, st, [&] { return emitBoxed(elementAddress(value, index, layout.bytes), layout.bytes, st); }, [&] {
+                        std::string held = nextTmp();
+                        emit("  " + held + " = load " + st + ", " + st + "* " + slotAddress(value, index, st) + ", align 1");
+                        return held;
+                    });
+                    std::string converted = coerceNumeric(loaded, sourceType, element);
+                    std::string offset = nextTmp();
+                    emit("  " + offset + " = add i64 " + oldLength + ", " + index);
+                    std::string slot = nextTmp();
+                    emit("  " + slot + " = getelementptr " + et + ", " + et + "* " + destination + ", i64 " + offset);
+                    emit("  store " + et + " " + converted + ", " + et + "* " + slot + ", align 1");
+                });
+                emit("  call void @__azora_free(i8* " + raw + ")");
+                raw = grown;
+                continue;
+            }
             std::string condition = nextLabel("spread_cond");
             std::string body = nextLabel("spread_body");
             std::string end = nextLabel("spread_end");
@@ -592,6 +639,7 @@ std::string LlvmCodegen::emitArrayRemoveAt(const IrExpr& target, const IrExpr& i
     std::string length = emitArrayLengthI64(raw);
     std::string indexValue = emitExpr(indexExpr);
     std::string index = indexToI64(indexValue, typeOf(indexExpr));
+    if (inlineBytes(elementType) > 0 || erasedElement(elementType)) return emitRemovedElement(raw, index, elementType, transfer);
     std::string lenPtr = nextTmp();
     emit("  " + lenPtr + " = bitcast i8* " + raw + " to i64*");
     std::string dataRaw = nextTmp();
@@ -1143,7 +1191,8 @@ std::string LlvmCodegen::emitArrayLengthI64(const std::string& raw) {
     std::string lenPtr = nextTmp();
     emit("  " + lenPtr + " = bitcast i8* " + raw + " to i64*");
     std::string len = nextTmp();
-    emit("  " + len + " = load i64, i64* " + lenPtr);
+    // `size` is an `Int`, and a bounds check made of it is dropped where LLVM knows so.
+    emit("  " + len + " = load i64, i64* " + lenPtr + shapeTag() + ", !range !11");
     return len;
 }
 
@@ -1162,7 +1211,7 @@ std::optional<std::pair<std::string, std::string>> LlvmCodegen::variableStorage(
         return std::make_pair("@" + v->name, mapType(v->type));
     }
     if (const IrExprMember* m = as<IrExprMember>(target)) {
-        if (std::optional<FieldPtr> field = emitFieldPtr(m->target, m->name)) return std::make_pair(field->address, field->llvm);
+        if (std::optional<FieldPtr> field = emitFieldPtr(m->target, m->name); field && !field->inPlace) return std::make_pair(field->address, field->llvm);
         return std::nullopt;
     }
     return std::nullopt;
@@ -1215,10 +1264,16 @@ void LlvmCodegen::emitArrayAdd(const IrExpr& target, const IrExpr& valueExpr, co
     usesArrayGrow = true;
     std::string et = mapType(elemType);
     GrowingPlace place = growingPlace(target, "an array");
-    std::string rawValue = emitExpr(valueExpr);
-    std::string value = coerceNumeric(rawValue, typeOf(valueExpr), elemType);
+    KeptElement kept = emitKept(valueExpr, elemType);
+    const std::string& value = kept.value;
     std::string raw = heldAt(place);
     std::string oldLen = emitArrayLengthI64(raw);
+    if (ElementLayout layout = elementLayout(raw, elemType); layout.asked()) {
+        std::string longer = emitGrownArray(raw, elemType, layout);
+        emitStoreElement(longer, oldLen, elemType, layout, kept, false);
+        emitHold(place, longer);
+        return;
+    }
     std::string grown = nextTmp();
     emit("  " + grown + " = call i8* @__azora_array_grow(i8* " + raw + ", i64 " + str(sizeOfScalar(elemType)) + ")");
     registerArrayDrop(grown, elemType);
@@ -1255,10 +1310,20 @@ void LlvmCodegen::emitArrayInsert(const IrExpr& target, const IrExpr& indexExpr,
     emit("  call void @__azora_index_fail(i64 " + index + ", i64 " + oldLen + ")");
     emitTerminator("  unreachable");
     startBlock(okLabel);
-    std::string rawValue = emitExpr(valueExpr);
-    std::string value = coerceNumeric(rawValue, typeOf(valueExpr), elemType);
+    KeptElement kept = emitKept(valueExpr, elemType);
+    const std::string& value = kept.value;
     raw = heldAt(place);
     oldLen = emitArrayLengthI64(raw);
+    if (ElementLayout layout = elementLayout(raw, elemType); layout.asked()) {
+        std::string longer = emitGrownArray(raw, elemType, layout);
+        std::string stride = nextTmp();
+        emit("  " + stride + " = select i1 " + layout.inPlace + ", i64 " + layout.bytes + ", i64 8");
+        usesElements = true;
+        emit("  call void @__azora_elements_open(i8* " + longer + ", i64 " + index + ", i64 " + oldLen + ", i64 " + stride + ")");
+        emitStoreElement(longer, index, elemType, layout, kept, false);
+        emitHold(place, longer);
+        return;
+    }
     std::string grown = nextTmp();
     emit("  " + grown + " = call i8* @__azora_array_grow(i8* " + raw + ", i64 " + str(sizeOfScalar(elemType)) + ")");
     registerArrayDrop(grown, elemType);
@@ -1309,6 +1374,8 @@ std::string LlvmCodegen::emitArrayContains(const IrExpr& target, const IrExpr& n
     std::string data = nextTmp();
     emit("  " + data + " = bitcast i8* " + dataRaw + " to " + et + "*");
 
+    ElementLayout layout = elementLayout(raw, elemType);
+
     std::string condLabel = nextLabel("contains_cond");
     std::string cmpLabel = nextLabel("contains_cmp");
     std::string nextBlock = nextLabel("contains_next");
@@ -1327,10 +1394,15 @@ std::string LlvmCodegen::emitArrayContains(const IrExpr& target, const IrExpr& n
     emitTerminator("  br i1 " + inRange + ", label %" + cmpLabel + ", label %" + missLabel);
 
     startBlock(cmpLabel);
-    std::string ep = nextTmp();
-    emit("  " + ep + " = getelementptr " + et + ", " + et + "* " + data + ", i64 " + idx);
-    std::string item = nextTmp();
-    emit("  " + item + " = load " + et + ", " + et + "* " + ep + ", align 1");
+    std::string item;
+    if (layout.asked()) {
+        item = emitElement(raw, idx, elemType, layout);
+    } else {
+        std::string ep = nextTmp();
+        emit("  " + ep + " = getelementptr " + et + ", " + et + "* " + data + ", i64 " + idx);
+        item = nextTmp();
+        emit("  " + item + " = load " + et + ", " + et + "* " + ep + ", align 1");
+    }
     std::string eq = emitArrayElementEq(elemType, et, item, needle);
     emitTerminator("  br i1 " + eq + ", label %" + foundLabel + ", label %" + nextBlock);
 
@@ -1388,9 +1460,16 @@ std::string LlvmCodegen::emitIndexRead(const IrExprIndex& expr) {
     IrType tt = typeOf(expr.target);
     if (const IrTypeArray* array = irAs<IrTypeArray>(tt)) {
         std::string et = mapType(array->element);
+        if (inlineBytes(array->element) > 0 || erasedElement(array->element)) {
+            std::string raw = emitExpr(expr.target);
+            std::string indexValue = emitExpr(expr.index);
+            std::string index = indexToI64(indexValue, typeOf(expr.index));
+            emitBoundsCheck(raw, index);
+            return emitElement(raw, index, array->element, elementLayout(raw, array->element));
+        }
         std::string ep = emitArrayElemPtr(expr.target, expr.index, array->element);
         std::string tmp = nextTmp();
-        emit("  " + tmp + " = load " + et + ", " + et + "* " + ep + ", align 1");
+        emit("  " + tmp + " = load " + et + ", " + et + "* " + ep + ", align 1" + dataTag(array->element));
         return tmp;
     }
     if (const IrTypePointer* pointer = irAs<IrTypePointer>(tt)) {
@@ -1421,6 +1500,13 @@ std::string LlvmCodegen::emitIndexRead(const IrExprIndex& expr) {
 }
 
 void LlvmCodegen::emitExchange(const IrStmtExchange& stmt) {
+    // Where an element may stand in its array, the two values trade contents rather than blocks.
+    struct Side {
+        std::string layout;
+        std::string bytes;
+        std::string value;
+    };
+    std::vector<Side> inArrays;
     auto location = [&](const IrExpr& place) -> std::pair<std::string, std::string> {
         switch (place.kind()) {
         case IrExprKind::Var: {
@@ -1436,6 +1522,10 @@ void LlvmCodegen::emitExchange(const IrStmtExchange& stmt) {
             std::optional<FieldPtr> field = emitFieldPtr(m.target, m.name);
             if (!field) fail("exchange requires a stored pack field");
             if (field->llvm != mapType(m.type)) fail("exchange of erased generic fields requires typed storage lowering");
+            if (field->inPlace) {
+                inArrays.push_back(Side{"true", str(inlineBytes(field->type)), field->address});
+                return {"null", field->llvm};
+            }
             return {field->address, field->llvm};
         }
         case IrExprKind::Index: {
@@ -1446,6 +1536,11 @@ void LlvmCodegen::emitExchange(const IrStmtExchange& stmt) {
             std::string index = indexToI64(indexValue, typeOf(ix.index));
             emitBoundsCheck(raw, index);
             std::string type = mapType(ix.type);
+            const IrType& held = irCast<IrTypeArray>(typeOf(ix.target)).element;
+            if (ElementLayout layout = elementLayout(raw, held); layout.asked()) {
+                inArrays.push_back(Side{layout.inPlace, layout.bytes, emitElement(raw, index, held, layout)});
+                return {slotAddress(raw, index, type), type};
+            }
             std::string data = nextTmp();
             emit("  " + data + " = getelementptr i8, i8* " + raw + ", i64 8");
             std::string typed = nextTmp();
@@ -1459,28 +1554,69 @@ void LlvmCodegen::emitExchange(const IrStmtExchange& stmt) {
         }
     };
     auto [left, type] = location(stmt.left);
+    size_t before = inArrays.size();
     auto [right, rightType] = location(stmt.right);
     if (type != rightType) fail("exchange storage types differ");
+    std::string traded;
+    if (!inArrays.empty()) {
+        std::string inPlace = inArrays[0].layout;
+        std::string bytes = inArrays[0].bytes;
+        if (inArrays.size() == 2) {
+            inPlace = nextTmp();
+            emit("  " + inPlace + " = or i1 " + inArrays[0].layout + ", " + inArrays[1].layout);
+            if (inArrays[1].bytes != bytes) {
+                bytes = nextTmp();
+                emit("  " + bytes + " = select i1 " + inArrays[0].layout + ", i64 " + inArrays[0].bytes + ", i64 " + inArrays[1].bytes);
+            }
+        }
+        std::string contents = nextLabel("exchange_contents");
+        std::string blocks = nextLabel("exchange_blocks");
+        traded = nextLabel("exchange_done");
+        emitTerminator("  br i1 " + inPlace + ", label %" + contents + ", label %" + blocks);
+        startBlock(contents);
+        auto address = [&](bool first, const std::string& place) {
+            bool element = first ? before == 1 : inArrays.size() > before;
+            std::string value = element ? inArrays[first ? 0 : before].value : nextTmp();
+            if (!element) emit("  " + value + " = load " + type + ", " + type + "* " + place + ", align 1");
+            if (type == "i8*") return value;
+            std::string raw = nextTmp();
+            emit("  " + raw + " = bitcast " + type + " " + value + " to i8*");
+            return raw;
+        };
+        std::string first = address(true, left);
+        std::string second = address(false, right);
+        usesElements = true;
+        emit("  call void @__azora_elements_exchange(i8* " + first + ", i8* " + second + ", i64 " + bytes + ")");
+        emitTerminator("  br label %" + traded);
+        startBlock(blocks);
+    }
     std::string a = nextTmp();
     std::string b = nextTmp();
     emit("  " + a + " = load " + type + ", " + type + "* " + left + ", align 1");
     emit("  " + b + " = load " + type + ", " + type + "* " + right + ", align 1");
     emit("  store " + type + " " + b + ", " + type + "* " + left + ", align 1");
     emit("  store " + type + " " + a + ", " + type + "* " + right + ", align 1");
+    if (traded.empty()) return;
+    emitTerminator("  br label %" + traded);
+    startBlock(traded);
 }
 
 void LlvmCodegen::emitIndexAssign(const IrStmtIndexAssign& stmt) {
     IrType tt = typeOf(stmt.target);
     if (const IrTypeArray* array = irAs<IrTypeArray>(tt)) {
-        std::string et = mapType(array->element);
-        std::string ep = emitArrayElemPtr(stmt.target, stmt.index, array->element);
-        std::string raw = emitExpr(stmt.value);
-        std::string value = coerceNumeric(raw, typeOf(stmt.value), array->element);
-        std::string old = nextTmp();
-        emit("  " + old + " = load " + et + ", " + et + "* " + ep + ", align 1");
-        std::string arrayValue = emitExpr(stmt.target);
-        emitArrayElementDrop(arrayValue, old, array->element, value);
-        emit("  store " + et + " " + value + ", " + et + "* " + ep + ", align 1");
+        // What the value runs may move the array, or make it shorter: its place is then looked up again.
+        bool moves = runsCode(stmt.value);
+        IrExpr target = moves ? steadyPlace(stmt.target) : stmt.target;
+        std::string held = emitExpr(target);
+        std::string indexValue = emitExpr(stmt.index);
+        std::string index = indexToI64(indexValue, typeOf(stmt.index));
+        emitBoundsCheck(held, index);
+        KeptElement kept = emitKept(stmt.value, array->element);
+        if (moves) {
+            held = emitExpr(target);
+            emitBoundsCheck(held, index);
+        }
+        emitStoreElement(held, index, array->element, elementLayout(held, array->element), kept, true);
         return;
     }
     if (const IrTypePointer* pointer = irAs<IrTypePointer>(tt)) {

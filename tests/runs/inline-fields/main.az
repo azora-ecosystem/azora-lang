@@ -1,0 +1,206 @@
+/**
+ * A pack that owns nothing stands in the packs that have it as a field, not in
+ * a block of its own. Every way to read, change, move and copy such a field is
+ * taken here, by code that names its type and by generic code that does not.
+ */
+import std.container.array
+import std.io
+import std.traits::{Clone, Copy, Equal, Hash}
+
+enum Kind { Rock  Sand }
+
+pack Vec derives (Copy, Clone) {
+    var x: Double = 0
+    var y: Double = 0
+    var z: Double = 0
+}
+impl Vec {
+    func &.plus(other: Vec): Vec = .(self.x + other.x, self.y + other.y, self.z + other.z)
+    func !.shift(step: Double) { self.x += step }
+    func !.reset() { self.x = 0
+        self.y = 0
+        self.z = 0 }
+}
+/** Fields of every width around the packs that stand among them. */
+pack Place derives (Copy, Clone) {
+    var fixed: Bool = false
+    var position: Vec = .()
+    var small: Byte = 0
+    var scale: Vec = .(1, 1, 1)
+    var kind: Kind = .Rock
+    var maybe: Int? = null
+}
+impl Place {
+    func &.whereIs(): Vec = self.position
+    func &.at(): Vec& = self.position
+    func !.edit(): Vec! = self.position
+    func !.moveOut(): Vec = take self.position
+    func !.put(position: Vec) { self.position = position }
+    func !.trade(other: Place!) {
+        fin held = self.position
+        self.position = other.position
+        other.position = held
+    }
+}
+/** Three packs deep. */
+pack Body derives (Copy, Clone) {
+    var name: String = ""
+    var place: Place = .()
+    var speed: Vec = .()
+}
+/** Not plain: its trail is somewhere else. */
+pack Car derives Clone {
+    var body: Body
+    var trail: Array<Vec>
+    var last: Vec?
+}
+impl Car {
+    /** It sets its own fields, none of which has a value before. */
+    ctor .(name: String) {
+        self.body = .(name, .(position: .(1, 2, 3)))
+        self.trail = []
+        self.last = null
+    }
+}
+pack Cell derives (Copy, Clone, Equal, Hash) { var column: Int = 0
+    var row: Int = 0 }
+pack Tile derives (Copy, Clone, Equal, Hash) { var cell: Cell = .()
+    var kind: Int = 0 }
+/** Not `Copy`: moved, never copied unasked. */
+pack Seat { var x: Int = 0
+    var y: Int = 0 }
+pack Bus { var first: Seat = .()
+    var second: Seat = .(1, 1) }
+pack Box<T> { var value: T
+    var origin: Vec = .() }
+impl Box<T> {
+    func !.replace(value: T): T {
+        fin old = take self.value
+        self.value = take value
+        return old
+    }
+}
+
+func show(v: Vec&) scope println("${v.x} ${v.y} ${v.z}")
+func bump(v: Vec!) { v.x += 100 }
+func renew(v: Vec!) { v = Vec(7, 8, 9) }
+func sum(v: Vec): Double = v.x + v.y + v.z
+
+func readAndWritten() {
+    var place: Place = .(position: .(1, 2, 3))
+    place.position.x = 5
+    place.position.y += 0.5
+    place.scale = place.position
+    place.scale.z = 9
+    show(place.position)
+    show(place.scale)
+    let kept = place.position
+    place.position = .(4, 4, 4)
+    place.position.z = 6
+    show(kept)
+    show(place.at())
+    place.position = place.position.plus(place.scale)
+    show(place.whereIs())
+    place.edit().x = 1
+    bump(place.position)
+    show(place.position)
+    renew(place.scale)
+    show(place.scale)
+    place.scale.shift(0.5)
+    place.put(place.scale)
+    place.scale.reset()
+    println("${sum(place.position)} ${sum(place.scale) + 1} ${place.small} ${place.fixed}")
+}
+
+func movedAndTraded() {
+    var a: Place = .(position: .(1, 1, 1), kind: .Sand)
+    var b: Place = .(position: .(2, 2, 2), maybe: 4)
+    a.trade(b)
+    let gone = b.moveOut()
+    println("${a.position.x} ${gone.x} ${b.maybe ?? 0} ${a.kind == .Sand}")
+    a.position = if gone.x > 5 then b.scale else gone
+    println("${a.position.x}")
+    var bus: Bus = .(.(3, 4))
+    bus.second = take bus.first
+    bus.first = .(8, 8)
+    let seat = take bus.second
+    println("${bus.first.x} ${seat.y}")
+}
+
+func deep() {
+    var body: Body = .("car", .(position: .(1, 2, 3)), .(0, 0, 1))
+    var other = body
+    other.place.position.x = 50
+    other.speed = other.place.position
+    other.place = body.place
+    body.place.position.y = 20
+    show(body.place.position)
+    show(other.place.position)
+    show(other.speed)
+    var car = Car("one")
+    car.body.speed = .(0, 0, 2)
+    for i: Int in 0..<3 {
+        car.body.place.position = car.body.place.position.plus(car.body.speed)
+        car.trail.add(car.body.place.position)
+    }
+    car.last = car.body.place.position
+    var twin = car.clone()
+    twin.body.place.position.z = 1
+    twin.trail[0].z = 1
+    let last = car.last
+    println("${car.trail[2].z} ${twin.body.place.position.z} ${car.body.place.position.z} ${car.trail[0].z} ${if last != null then last.z else 0} ${twin.body.name}")
+}
+
+func inArrays() {
+    var bodies: Array<Body> = []
+    for i: Int in 0..<20 then bodies.add(.("b", .(position: .(i as Double, 0, 0)), .(1, 0, 0)))
+    for i: Int in 0..<20 then bodies[i].place.position = bodies[i].place.position.plus(bodies[i].speed)
+    bodies[3].place.position.y = 5
+    bodies[4].place = bodies[3].place
+    bodies[5] = bodies[4]
+    bodies[5].speed.z = 2
+    var total: Double = 0
+    for body in bodies then total += body.place.position.x + body.place.position.y + body.speed.z
+    println("${total} ${bodies[4].name} ${bodies[5].place.position.y}")
+    let first = bodies.removeAt(0)
+    var copy = bodies.clone()
+    copy[0].place.position.x = -1
+    println("${first.place.position.x} ${bodies[0].place.position.x} ${copy[0].place.position.x}")
+}
+
+func generic() {
+    var held: Box<Place> = .(.(position: .(1, 2, 3)), .(9, 9, 9))
+    held.value.position.x = 4
+    let old = held.replace(.(position: .(6, 6, 6)))
+    held.origin = held.value.position
+    held.origin.z = 0
+    println("${old.position.x} ${held.value.position.x} ${held.origin.x} ${held.value.position.z}")
+    var texts: Box<String> = .("a")
+    texts.origin = .(1, 1, 1)
+    println("${texts.replace("b")} ${texts.value} ${texts.origin.y}")
+}
+
+func compared() {
+    var a: Tile = .(.(1, 2), 3)
+    var b = a
+    println("${a == b} ${a.cell == b.cell} ${a.hash == b.hash}")
+    b.cell.row = 5
+    println("${a == b} ${a.cell == b.cell} ${a.hash == b.hash} ${a.cell == Cell(1, 2)}")
+}
+
+func inClosures() {
+    var place: Place = .(position: .(1, 2, 3))
+    let read: () -> Double = [place.&]{ place.position.x + place.position.y }
+    place.position.x = 10
+    println("${read()}")
+}
+
+func main() {
+    readAndWritten()
+    movedAndTraded()
+    deep()
+    inArrays()
+    generic()
+    compared()
+    inClosures()
+}

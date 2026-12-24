@@ -1,0 +1,23 @@
+import std.io
+pack Sound { var mix: Int = 0 }
+pack Desk { var sound: Sound = .() }
+pack Frame { var sound: Sound! }
+pack Look { var sound: Sound& }
+
+func takenAfter(desk: Desk!): Int {
+    if desk.sound.mix == 0 then desk.sound = Sound(4)
+    var frame: Frame = .(desk.sound)
+    frame.sound.mix += 1
+    return desk.sound.mix
+}
+func lentAfter(desk: Desk!): Int {
+    desk.sound = Sound(6)
+    let look: Look = .(desk.sound.&)
+    return look.sound.mix
+}
+func takenBefore(desk: Desk!) {
+    var frame: Frame = .(desk.sound)
+    desk.sound = Sound(5)
+    frame.sound.mix += 1
+}
+func main() {}

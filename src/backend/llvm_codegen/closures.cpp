@@ -40,7 +40,7 @@ std::string LlvmCodegen::emitExpr(const IrExpr& expr) {
         return floatConst(e.value, e.type, e.text);
     }
     case IrExprKind::BoolLiteral: return cast<IrExprBoolLiteral>(expr).value ? "1" : "0";
-    case IrExprKind::StringLiteral: return gepString(addStringConstant(cast<IrExprStringLiteral>(expr).value));
+    case IrExprKind::StringLiteral: return addTextConstant(cast<IrExprStringLiteral>(expr).value);
     case IrExprKind::EnumLiteral: return gepString(addStringConstant(cast<IrExprEnumLiteral>(expr).variant));
     case IrExprKind::EnumToString: return emitExpr(cast<IrExprEnumToString>(expr).value);
     case IrExprKind::Var: {
@@ -456,6 +456,7 @@ std::string LlvmCodegen::isolatedCopy(const std::string& value, const IrType& ty
     const IrTopLevelStruct& def = **structDefs.get(named->name);
     for (size_t i = 0; i < def.fields.size(); i++) {
         const IrField& field = def.fields[i];
+        if (standsInPack(def, field)) continue;
         IrType concrete = concreteFieldType(def, (int32_t)i, *named);
         if (field.ownsValue && heldInCell(concrete, field.type)) {
             // The copy gets a cell of its own: each frees the one it holds.
@@ -517,6 +518,18 @@ bool LlvmCodegen::copiesOnIsolation(const IrType& type) { return irIs<IrTypeArra
 
 /** A copy of the array at [raw]: its length, its slots, and copies of what they own; without [elements], the slots as they are. */
 std::string LlvmCodegen::isolatedArrayCopy(const std::string& raw, const IrType& element, bool elements /*= true*/) {
+    ElementLayout layout = elementLayout(raw, element);
+    if (!layout.asked()) return isolatedSlotsCopy(raw, element, elements);
+    return perLayout(layout, "i8*", [&] {
+        usesElements = true;
+        std::string copy = nextTmp();
+        emit("  " + copy + " = call i8* @__azora_elements_copy(i8* " + raw + ", i64 " + layout.bytes + ")");
+        return copy;
+    }, [&] { return isolatedSlotsCopy(raw, element, elements); });
+}
+
+/** The same for an array of slots. */
+std::string LlvmCodegen::isolatedSlotsCopy(const std::string& raw, const IrType& element, bool elements) {
     std::string len = emitArrayLengthI64(raw);
     std::string bytes = nextTmp();
     emit("  " + bytes + " = mul i64 " + len + ", " + str(sizeOfScalar(element)));
@@ -583,7 +596,13 @@ std::string LlvmCodegen::emitOwnershipTake(const IrExpr& place) {
     }
     case IrExprKind::Member: {
         const IrExprMember& m = cast<IrExprMember>(place);
-        if (std::optional<FieldPtr> field = emitFieldPtr(m.target, m.name)) location = std::make_pair(field->address, field->llvm);
+        std::optional<FieldPtr> field = emitFieldPtr(m.target, m.name);
+        if (field && field->inPlace) {
+            std::string raw = nextTmp();
+            emit("  " + raw + " = bitcast " + field->llvm + " " + field->address + " to i8*");
+            return emitBoxed(raw, str(inlineBytes(field->type)), field->llvm);
+        }
+        if (field) location = std::make_pair(field->address, field->llvm);
         break;
     }
     case IrExprKind::Index: {
@@ -593,6 +612,12 @@ std::string LlvmCodegen::emitOwnershipTake(const IrExpr& place) {
         std::string index = indexToI64(indexValue, typeOf(ix.index));
         bool array = irIs<IrTypeArray>(typeOf(ix.target));
         if (array) emitBoundsCheck(raw, index);
+        if (array) {
+            const IrType& held = irCast<IrTypeArray>(typeOf(ix.target)).element;
+            if (ElementLayout layout = elementLayout(raw, held); layout.asked()) {
+                return coerceNumeric(emitTakenElement(raw, index, held, layout), held, placeType);
+            }
+        }
         std::string data = raw;
         if (array) {
             data = nextTmp();
@@ -660,7 +685,7 @@ bool LlvmCodegen::isOwnedBlock(const IrType& type) {
 std::vector<size_t> LlvmCodegen::ownedFields(const IrTopLevelStruct& def, const IrTypeNamed& type, bool hasDtor) {
     std::vector<size_t> fields;
     for (size_t i = 0; i < def.fields.size(); i++) {
-        if (!def.fields[i].ownsValue) continue;
+        if (!def.fields[i].ownsValue || standsInPack(def, def.fields[i])) continue;
         IrType field = ownershipFieldType(def, (int32_t)i, type);
         const IrTypeNullable* nullable = irAs<IrTypeNullable>(field);
         IrType inner = nullable ? nullable->inner : field;
@@ -882,12 +907,20 @@ void LlvmCodegen::registerArrayDrop(const std::string& raw, const IrType& elemen
     IrType inner = nullable ? nullable->inner : element;
     // An erased array's slots hold a 16-byte element in a cell each: the same drop frees them.
     if (!(cells && heldInCell(element, IrTypes::any())) && !isOwnedBlock(inner)) return;
-    std::string name;
-    if (const std::string* existing = ownershipDrops.get("owned-array")) {
-        name = *existing;
-    } else {
-        std::string symbol = "__azora_drop_array_" + str((int)ownershipDrops.size());
-        deferredFunctions.push_back(trimIndent(R"LL(
+    if (inlineBytes(element) > 0) {
+        // Only an array of slots has anything to destroy but its block.
+        usesElements = true;
+        emit("  call void @__azora_set_slots_drop(i8* " + raw + ", void (i8*, i64)* @" + ownedArrayDrop() + ")");
+        return;
+    }
+    emit("  call void @__azora_set_array_drop(i8* " + raw + ", void (i8*, i64)* @" + ownedArrayDrop() + ")");
+}
+
+/** The function that destroys what an array's slots hold, each a pointer to an allocation of the array's own, or null. */
+std::string LlvmCodegen::ownedArrayDrop() {
+    if (const std::string* existing = ownershipDrops.get("owned-array")) return *existing;
+    std::string symbol = "__azora_drop_array_" + str((int)ownershipDrops.size());
+    deferredFunctions.push_back(trimIndent(R"LL(
 define void @)LL" + symbol + R"LL((i8* %raw, i64 %unused) {
 entry:
   %len.ptr = bitcast i8* %raw to i64*
@@ -911,10 +944,8 @@ end:
   ret void
 }
 )LL"));
-        ownershipDrops.set("owned-array", symbol);
-        name = symbol;
-    }
-    emit("  call void @__azora_set_array_drop(i8* " + raw + ", void (i8*, i64)* @" + name + ")");
+    ownershipDrops.set("owned-array", symbol);
+    return symbol;
 }
 
 IrType LlvmCodegen::ownershipFieldType(const IrTopLevelStruct& def, int32_t index, const IrTypeNamed& referring) {
@@ -984,7 +1015,7 @@ void LlvmCodegen::qualifyConcreteOwnership(const std::string& value, const IrTyp
     registerNamedDrop(raw, *named);
     for (size_t i = 0; i < def.fields.size(); i++) {
         const IrField& field = def.fields[i];
-        if (!field.ownsValue) continue;
+        if (!field.ownsValue || standsInPack(def, field)) continue;
         IrType concrete = ownershipFieldType(def, (int32_t)i, *named);
         if (!irIs<IrTypeArray>(concrete) && !irIs<IrTypePointer>(concrete) && !irIs<IrTypeNamed>(concrete)) continue;
         std::string stored = mapType(field.type);

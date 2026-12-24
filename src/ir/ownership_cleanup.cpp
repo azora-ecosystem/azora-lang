@@ -80,6 +80,17 @@ bool erasedTuple(const IrType& type) {
     });
 }
 
+/**
+ * Whether [type] is an array, a tuple or a pack with a type parameter's values
+ * in it: a callee given one leaves destroying it to its caller, who may know
+ * what they are.
+ */
+bool leftToCaller(const IrType& type) {
+    if (const IrTypeArray* array = irAs<IrTypeArray>(type)) return erased(array->element);
+    const IrTypeNamed* named = irAs<IrTypeNamed>(type);
+    return named ? std::any_of(named->args.begin(), named->args.end(), erased) : erasedTuple(type);
+}
+
 /** The variable a part of a tuple is read from, through the tuples between: `t` in `t.1` and `t.1.0`. */
 const IrExprVar* wholeOf(const IrExpr& part) {
     const IrExprTupleAccess* access = as<IrExprTupleAccess>(part);
@@ -197,10 +208,8 @@ struct Context {
     /** The enums: values that own nothing. */
     OrderedSet<std::string> choices;
 
-    /** Whether a value of [type] nobody owns is a block to free: one that [allocates], or a `Copy` pack that may be missing. */
-    bool loose(const IrType& type) const {
-        return allocates(type, fields) || (irIs<IrTypeNullable>(type) && copied(type) && allocates(presentType(type), fields));
-    }
+    /** Whether a value of [type] nobody owns is a block to free, when it is there. */
+    bool loose(const IrType& type) const { return allocates(presentType(type), fields); }
 
     /** Whether a value of [type] is a block of its own: a pack, one seen as its spec, an array, or a variant enum's case with what it holds. */
     bool holdsBlock(const IrType& type) const {
@@ -257,23 +266,14 @@ struct Context {
 
     /** Whether [function] owns its by-value parameter [index] and destroys it. */
     bool ownsParameter(const IrFunction& function, int32_t index) const {
-        if (function.refParams.contains(index)) return false;
+        if (function.refParams.contains(index) || function.shownParams.contains(index)) return false;
         if ((function.variadicParam && index == *function.variadicParam) ||
             (index == (int32_t)function.params.size() - 1 && variadic(function.name))) {
             return false;
         }
         if (index < 0 || index >= (int32_t)function.params.size()) return false;
-        const IrType& type = function.params[(size_t)index].second;
-        if (!allocates(type, fields) || !transferredByValue(type)) return false;
-        if (const IrTypeArray* a = irAs<IrTypeArray>(type)) return !erased(a->element);
-        if (irIs<IrTypeTuple>(type)) return !erasedTuple(type);
-        if (const IrTypeNamed* n = irAs<IrTypeNamed>(type)) {
-            for (const IrType& arg : n->args) {
-                if (erased(arg)) return false;
-            }
-            return true;
-        }
-        return false;
+        const IrType& type = presentType(function.params[(size_t)index].second);
+        return allocates(type, fields) && transferredByValue(type) && !leftToCaller(type);
     }
 };
 
@@ -369,21 +369,35 @@ OrderedSet<std::string> handedResults(const Functions& functions, const IndexSet
 }
 
 /**
- * Functions whose every result is a new allocation the caller then owns. A
- * place of a `Copy` type counts: a `return` hands the caller a copy of it.
+ * What makes a new array without a body that says so: `.() * n`, and a bridge
+ * function that returns one (`toChars`), unless it returns a borrow.
  */
-OrderedSet<std::string> freshResults(const Functions& functions, const Fields& fields,
+OrderedSet<std::string> arrayMakers(const IrProgram& program, const std::function<bool(const std::string&)>& returnsBorrow) {
+    OrderedSet<std::string> makers;
+    makers.add(Intrinsics::ARRAY_FILL);
+    for (const IrTopLevel& item : program.items) {
+        const IrTopLevelExtern* e = as<IrTopLevelExtern>(item);
+        if (e && irIs<IrTypeArray>(presentType(e->returnType)) && !returnsBorrow(e->name)) makers.add(e->name);
+    }
+    return makers;
+}
+
+/**
+ * Functions whose every result is a new allocation the caller then owns, the
+ * [makers] among them. A place of a `Copy` type counts: a `return` hands the
+ * caller a copy of it.
+ */
+OrderedSet<std::string> freshResults(const Functions& functions, const Fields& fields, const OrderedSet<std::string>& makers,
                                      const std::function<bool(const std::string&)>& returnsBorrow,
                                      const std::function<bool(const IrType&)>& copied, const Facts& given) {
     std::vector<const IrFunction*> candidates;
     for (const auto& [name, f] : functions) {
-        const IrType& result = copied(f->returnType) ? presentType(f->returnType) : f->returnType;
-        if ((allocates(result, fields) || irIs<IrTypeTuple>(f->returnType)) && !returnsBorrow(f->name) && !given.kept.contains(f->name)) {
+        if ((allocates(presentType(f->returnType), fields) || irIs<IrTypeTuple>(f->returnType)) && !returnsBorrow(f->name) && !given.kept.contains(f->name)) {
             candidates.push_back(f);
         }
     }
     // Optimistic: recursion is assumed fresh until a return says otherwise.
-    OrderedSet<std::string> fresh;
+    OrderedSet<std::string> fresh = makers;
     for (const IrFunction* f : candidates) fresh.add(f->name);
     for (const std::string& name : given.fresh) {
         if (functions.contains(name)) fresh.add(name);
@@ -819,7 +833,7 @@ OrderedSet<std::string> borrowedCopies(const IrFunction& function, const Context
     for (size_t i = 0; i < function.params.size(); i++) {
         const auto& [name, type] = function.params[i];
         // A constructor is given the value itself: a copy would leave what its fields hold with two owners.
-        if (function.refParams.contains((int32_t)i) || (i == 0 && function.fillsFirst)) continue;
+        if (function.refParams.contains((int32_t)i) || function.shownParams.contains((int32_t)i) || (i == 0 && function.fillsFirst)) continue;
         if (!context.ownsParameter(function, (int32_t)i) && lentByValue(type, context.copied)) out.add(name);
     }
     return out;
@@ -1661,6 +1675,8 @@ struct Body {
                         if (shared && parameter && irIs<IrTypeAny>(parameter) && IrTypes::crossesInCell(argumentType)) {
                             // So is the cell a 16-byte value crosses an erased borrow in.
                             args.push_back(call("__temporary", {make(arena, IrExprNumCast{argument, parameter})}, parameter));
+                        } else if (shared && mayMake(argument)) {
+                            args.push_back(call("__temporary", {isolatedPlace(argument)}, argumentType));
                         } else if (shared && freshArgument(argument)) {
                             args.push_back(call("__temporary", {argument}, argumentType));
                         } else {
@@ -1685,6 +1701,8 @@ struct Body {
                     } else if (context.ownsParameter(*callee, at)) {
                         // The callee owns what it was given and destroys it.
                         args.push_back(argument);
+                    } else if (parameter && lentByValue(parameter, context.copied) && mayMake(argument)) {
+                        args.push_back(call("__temporary", {isolatedPlace(argument)}, argumentType));
                     } else if (orEmpty(context.returnedOnly, c.name).contains(at) && c.name != "async" && c.name != "__launch" &&
                                (freshArgument(argument) || movedOut(argument, parameter))) {
                         args.push_back(call("__temporaryUnlessReturned", {argument}, argumentType));
@@ -2100,7 +2118,8 @@ struct Body {
                 if (coalescing(value)) return someoneElses(c.args[0]) || someoneElses(c.args[1]);
                 // What a function returns is its caller's, unless it returns a borrow.
                 if (c.receiver || c.name == "__take" || c.name == "__isolated") return false;
-                return !context.functions.contains(c.name) || context.returnsBorrow(c.name);
+                if (!context.functions.contains(c.name)) return !context.fresh.contains(c.name);
+                return context.returnsBorrow(c.name);
             }
             case IrExprKind::MethodCall: {
                 const IrExprMethodCall& m = cast<IrExprMethodCall>(value);
@@ -2295,16 +2314,16 @@ struct Body {
 
     /**
      * A value moved out of its place (`take x`) into a parameter the callee
-     * does not own, an erased one or a `Copy` pack it is lent: no owner is left
-     * behind, so the call site destroys it unless the callee keeps it or hands
-     * it back.
+     * does not own, an erased one, one with such values in it (leftToCaller) or a
+     * `Copy` pack it is lent: no owner is left behind, so the call site destroys
+     * it unless the callee keeps it or hands it back.
      */
     bool movedOut(const IrExpr& value, const IrType& parameter) {
         const IrExprCall* c = as<IrExprCall>(value);
         if (!c || !parameter || !context.loose(typeOf(value))) return false;
         // Taking a lent `Copy` pack makes a copy of it, which is as loose.
         if (lentByValue(parameter, context.copied)) return c->name == "__take" || c->name == "__isolated";
-        return c->name == "__take" && (erased(parameter) || erasedTuple(parameter));
+        return c->name == "__take" && (erased(parameter) || leftToCaller(presentType(parameter)));
     }
 
     /** A value nothing owns yet: constructed, or returned new by a call. */
@@ -2312,15 +2331,30 @@ struct Body {
         IrType type = typeOf(value);
         if (!context.loose(type)) return false;
         const IrExprArrayLiteral* literal = as<IrExprArrayLiteral>(value);
-        if (const IrTypeArray* a = irAs<IrTypeArray>(type); a && erased(a->element)) {
-            // Its block goes; what its slots hold is the callee's.
-            return literal != nullptr;
+        if (const IrTypeArray* a = irAs<IrTypeArray>(presentType(type)); a && erased(a->element)) {
+            // Its block goes; what its slots hold is the callee's. One just filled holds nothing yet.
+            const IrExprCall* made = as<IrExprCall>(value);
+            return literal != nullptr || (made && made->name == Intrinsics::ARRAY_FILL);
         }
         if (is<IrExprStructCtor>(value) || is<IrExprArrayLiteral>(value) || is<IrExprTupleLit>(value) || takenOut(value)) return true;
         // `Point(3)` given as a `Point?`.
         if (const IrExprNumCast* seen = as<IrExprNumCast>(value)) return irEquals(presentType(typeOf(seen->value)), presentType(type)) && freshArgument(seen->value);
         if (const IrExprCall* c = as<IrExprCall>(value)) return context.fresh.contains(c->name);
         return false;
+    }
+
+    /**
+     * Whether [value] is a choice between a value made for it and one held
+     * elsewhere: whoever only looks at it is given a copy of the latter, so
+     * that either can be freed afterwards.
+     */
+    bool mayMake(const IrExpr& value) {
+        if (!context.copied(typeOf(value))) return false;
+        auto made = [this](const IrExpr& one) { return freshArgument(one) || mayMake(one); };
+        if (const IrExprIfExpr* e = as<IrExprIfExpr>(value)) return made(e->thenExpr) || made(e->elseExpr);
+        if (const IrExprCatchExpr* e = as<IrExprCatchExpr>(value)) return made(e->expr) || made(e->fallback);
+        const IrExprCall* e = coalescing(value);
+        return e && (made(e->args[0]) || made(e->args[1]));
     }
 
     /**
@@ -2459,7 +2493,7 @@ IrProgram lower(Arena& arena, const IrProgram& source, SpecViews& views, const s
     for (const auto& [name, f] : functions) lent.set(name, borrowedCopies(*f, lending));
     IndexSets emptied;
     auto [kept, returned] = keptAndReturned(functions, given, lent, copied, emptied);
-    OrderedSet<std::string> fresh = freshResults(functions, fields, returnsBorrow, copied, given);
+    OrderedSet<std::string> fresh = freshResults(functions, fields, arrayMakers(program, returnsBorrow), returnsBorrow, copied, given);
     if (report) report(Facts{kept, returned, fresh});
     Context context{functions,      retainedParameters(functions, kept, returned),
                     fields,         copied,
@@ -2495,7 +2529,7 @@ IrProgram lower(Arena& arena, const IrProgram& source, SpecViews& views, const s
             const IrFunction& function = f->function;
             OrderedSet<std::string> borrowParameters;
             for (size_t i = 0; i < function.params.size(); i++) {
-                if (function.refParams.contains((int32_t)i)) borrowParameters.add(function.params[i].first);
+                if (function.refParams.contains((int32_t)i) || function.shownParams.contains((int32_t)i)) borrowParameters.add(function.params[i].first);
             }
             Body body(arena, context, returnsBorrow(function.name), borrowedCopies(function, context), borrowParameters);
             for (int32_t i : function.exclusiveParams) {

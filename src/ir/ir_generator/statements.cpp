@@ -41,8 +41,8 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
             if (IrExprEnumLiteral* e = as<IrExprEnumLiteral>(init)) knownEnumValues.set(mangled, e);
             else knownEnumValues.remove(mangled);
             if (!s.lazy) stampDrops(mangled, type, s.initializer);
-            // `var best: Entity? = null` owns what it is given later, a copy where the type is `Copy`.
-            bool owns = is<ExprNullLiteral>(s.initializer) ? copiedByValue(type) : ownsBinding(s.type, s.initializer, init);
+            // `var best: Mesh? = null` owns what it is given later; a `var best: Mesh&?` shows it where it is.
+            bool owns = is<ExprNullLiteral>(s.initializer) ? !lentRef(s.type.ref) && (hasOwner(type) || copiedByValue(type)) : ownsBinding(s.type, s.initializer, init);
             return make(arena, IrStmtVarDecl{mangled, type, init, std::nullopt, s.valueMutable, s.lazy, owns});
         }
         case StmtKind::FinDecl: {
@@ -155,7 +155,8 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
             else if (const IrTypePointer* p = irAs<IrTypePointer>(tt)) element = p->inner;
             else if (const IrTypeMap* m = irAs<IrTypeMap>(tt)) element = m->value;
             // Storing a place of a `Copy` type stores a copy of it, as binding one does.
-            IrExpr value = withImplicitCopy(s.value, coerceToFloat(lowerExpr(s.value), element));
+            TypeRef held = elementRefOf(declaredRefOf(s.target));
+            IrExpr value = withImplicitCopy(s.value, coerceToFloat(expecting(held, [&] { return lowerExpr(s.value); }), element));
             return make(arena, IrStmtIndexAssign{target, index, value});
         }
         case StmtKind::DerefAssign: {
@@ -176,9 +177,9 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
             const StructField* field = structType ? structType->field(s.name) : nullptr;
             // A field declared as a type parameter holds the target's argument for it.
             IrType fieldType = field ? instantiateField(arena, *structType, *owner, *field) : IrType{};
-            // As for an element: a field given a place of a `Copy` type gets a copy.
-            IrExpr value = withImplicitCopy(
-                s.value, coerceToFloat(expecting(fieldRefOf(s.target, s.name), [&] { return lowerExpr(s.value); }), fieldType ? fieldType : IrTypes::any()));
+            // As for an element: a field given a place of a `Copy` type gets a copy, unless it is declared a borrow.
+            IrExpr value = coerceToFloat(expecting(fieldRefOf(s.target, s.name), [&] { return lowerExpr(s.value); }), fieldType ? fieldType : IrTypes::any());
+            if (!field || !lentRef(field->typeRef)) value = withImplicitCopy(s.value, value);
             if (field && fieldType) value = seenAsBound(value, field->type, fieldType);
             return make(arena, IrStmtMemberAssign{target, s.name, value});
         }
@@ -499,6 +500,11 @@ IrStmt IrGenerator::lowerFor(const StmtFor& stmt) {
             scope.push_back(make(arena, IrStmtVarDecl{walked, iterableType, iterable, std::nullopt, true, false, owned}));
             iterable = var(walked, iterableType);
         }
+        const TypeRef* outerRef = declaredRefs.get(stmt.name);
+        TypeRef savedRowRef = outerRef ? *outerRef : TypeRef{};
+        TypeRef rowRef = memberRefOf(stmt.iterable, "next");
+        if (rowRef) declaredRefs.set(stmt.name, rowRef);
+        else declaredRefs.remove(stmt.name);
         std::string row = registerLocal(stmt.name);
         table.defineVariable(variable(stmt.name, iteratorElement, false));
         std::optional<std::string> index;
@@ -509,6 +515,8 @@ IrStmt IrGenerator::lowerFor(const StmtFor& stmt) {
         IrStmt bind = make(arena, IrStmtVarDecl{row, iteratorElement, iteratorCall(iterable, "next", iteratorElement)});
         std::vector<IrStmt> body = lowerBody(stmt.body);
         if (index) body = rewriteContinuesForIndex(body, *index, stmt.label);
+        if (savedRowRef) declaredRefs.set(stmt.name, savedRowRef);
+        else declaredRefs.remove(stmt.name);
         popNameScope();
         table.popScope();
         IrStmt reset = make(arena, IrStmtExprStmt{iteratorCall(iterable, "reset", IrTypes::unit())});

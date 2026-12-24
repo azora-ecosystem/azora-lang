@@ -235,11 +235,21 @@ struct IrExprIncDec {
     bool prefix = false;
 };
 /** A call; non-null [receiver] makes it an indirect value call and [name] is unused. */
+/** What TextCleanup found of the text a call answers with; not part of a dump. */
+enum class IrAnsweredText : uint8_t {
+    /** Something may hold it. */
+    HELD,
+    /** A constant. */
+    CONSTANT,
+    /** Built for the caller, or a constant. */
+    LOOSE,
+};
 struct IrExprCall {
     std::string name;
     std::vector<IrExpr> args;
     IrType type;
     IrExpr receiver;
+    IrAnsweredText text = IrAnsweredText::HELD;
 };
 struct IrExprArrayLiteral {
     std::vector<IrExpr> elements;
@@ -268,6 +278,7 @@ struct IrExprMethodCall {
     std::string name;
     std::vector<IrExpr> args;
     IrType type;
+    IrAnsweredText text = IrAnsweredText::HELD;
 };
 struct IrExprStructCtor {
     std::string name;
@@ -531,6 +542,8 @@ struct IrFunction {
     std::vector<IrStmt> body;
     /** Indices of borrowed parameters. */
     OrderedSet<int32_t> refParams;
+    /** Indices of parameters declared an optional borrow (`x: Mesh&?`): given as values, they show what stays the caller's. */
+    OrderedSet<int32_t> shownParams;
     bool isTask = false;
     bool isUnsafe = false;
     /** Declared `T ?! E`. */

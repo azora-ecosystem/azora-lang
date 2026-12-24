@@ -74,6 +74,8 @@ struct VariableSymbol {
     bool receiver = false;
     bool nonNullGeneric = false;
     TypeRef declaredRef;
+    /** What a fixed name shows without owning it: `c.maybe` of `fin seen = c.maybe`, `find(…)` of `fin seen = find(id)`. */
+    std::optional<std::string> shownPlace;
 };
 
 /** Two symbols with every field equal (identity aside). */

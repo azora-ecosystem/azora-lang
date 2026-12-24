@@ -1,0 +1,29 @@
+import std.container.array
+import std.io
+import std.traits
+pack Mesh { var points: Array<Int> }
+pack Case { var held: Mesh? = null }
+pack Seen { var at: Mesh&? = null }
+pack Shelf { var items: Array<Mesh> }
+impl Shelf {
+    prop &.first: Mesh&? = if self.items.size > 0 then self.items[0] else null
+    func &.at(i: Int): Mesh& = self.items[i]
+    func &.find(i: Int): Mesh&? = if i < self.items.size then self.items[i] else null
+}
+func shelf(): Shelf = .([Mesh([1]), Mesh([2])])
+func used(mesh: Mesh?): Bool = mesh == null
+func seen(mesh: Mesh&?): Bool = mesh == null
+func mayMake(n: Int): Mesh? = if n > 0 then Mesh([n]) else null
+func main() {
+    let s = shelf()
+    var shown: Mesh&? = Mesh([1])
+    shown = Mesh([2])
+    shown = mayMake(3)
+    shown = if s.items.size > 1 then s.find(1) else mayMake(3)
+    shown = s.find(1) ?? Mesh([4])
+    // A fixed name is never pointed elsewhere, so it can hold what it starts with.
+    fin fixed: Mesh&? = mayMake(3)
+    var owned: Mesh? = Mesh([1])
+    owned = mayMake(3)
+    shown = owned.&
+}

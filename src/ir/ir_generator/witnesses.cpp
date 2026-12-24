@@ -3,6 +3,7 @@
 #include "ir/ir_generator.h"
 
 #include "base/failure.h"
+#include "base/numbers.h"
 #include "base/text.h"
 #include "frontend/ast_util.h"
 #include "ir/mangling.h"
@@ -437,6 +438,16 @@ TypeRef IrGenerator::elementRefOf(const TypeRef& ref) {
     return TypeRef{};
 }
 
+/** What part [part] of a tuple declared [ref] was declared as; `(A, B)` and `Tuple<A, B>` name the same type. */
+TypeRef IrGenerator::tuplePartRef(const TypeRef& ref, int32_t part) {
+    TypeRef whole = stripRef(ref);
+    if (const TypeRefFailable* failable = as<TypeRefFailable>(whole)) whole = failable->ok;
+    const TypeRefTuple* tuple = as<TypeRefTuple>(whole);
+    const TypeRefNamed* named = as<TypeRefNamed>(whole);
+    const std::vector<TypeRef>* parts = tuple ? &tuple->elements : named && named->name == "Tuple" ? &named->args : nullptr;
+    return parts && part >= 0 && (size_t)part < parts->size() ? (*parts)[(size_t)part] : TypeRef{};
+}
+
 /** The type [expr] was declared with, as far as declarations say. */
 TypeRef IrGenerator::declaredRefOf(const Expr& expr) {
     switch (expr.kind()) {
@@ -447,7 +458,13 @@ TypeRef IrGenerator::declaredRefOf(const Expr& expr) {
         case ExprKind::Grouping: return declaredRefOf(cast<ExprGrouping>(expr).expr);
         // `take x`, `lend x`, `x.&`: the value is still `x`'s, of `x`'s type.
         case ExprKind::Isolated: return declaredRefOf(cast<ExprIsolated>(expr).value);
-        case ExprKind::Member: return fieldRefOf(cast<ExprMember>(expr).target, cast<ExprMember>(expr).name);
+        case ExprKind::Member: {
+            const ExprMember& m = cast<ExprMember>(expr);
+            // `row.1` is written as a member.
+            if (std::optional<int32_t> part = toIntOrNull(m.name, 10)) return tuplePartRef(declaredRefOf(m.target), *part);
+            return fieldRefOf(m.target, m.name);
+        }
+        case ExprKind::TupleAccess: return tuplePartRef(declaredRefOf(cast<ExprTupleAccess>(expr).target), cast<ExprTupleAccess>(expr).index);
         // An array's element; through any other type, what its `oper[]` declares it answers.
         case ExprKind::Index: {
             const Expr& target = cast<ExprIndex>(expr).target;
@@ -650,8 +667,8 @@ IrTopLevel IrGenerator::cloneAllDispatch() {
     IrExpr copied = var("copied", array);
     IrExpr at = var("at", number);
     IrExpr slot = make(arena, IrExprIndex{copied, at, IrTypes::any()});
-    // Taken out first: what a slot held before belongs to [items].
-    IrExpr clone = call("__witness_clone", {var("__descriptor", number), call("__take", {slot}, IrTypes::any())}, IrTypes::any());
+    // Lifted out first: what a slot held before belongs to [items].
+    IrExpr clone = call("__witness_clone", {var("__descriptor", number), call("__lift", {slot}, IrTypes::any())}, IrTypes::any());
     std::vector<IrStmt> each{
         make(arena, IrStmtIndexAssign{copied, at, clone}),
         make(arena, IrStmtAssignment{"at", make(arena, IrExprBinary{at, IrBinaryOp::ADD, make(arena, IrExprIntLiteral{1}), number})})};
@@ -1118,6 +1135,7 @@ std::vector<IrTopLevel> IrGenerator::witnessDispatchPass() {
         return returning(make(arena, std::move(c)));
     }));
     all.push_back(dropDispatch());
+    all.push_back(elementsDispatch());
     // Built only when lowered code calls it: it lowers the `==` of every type it describes.
     if (witnessDispatchers.contains("__witness_same")) all.push_back(sameDispatch(false));
     if (witnessDispatchers.contains("__witness_same_optional")) all.push_back(sameDispatch(true));

@@ -309,12 +309,78 @@ Each lets a program be silently wrong. This list must be empty to ship.
   arrays beside `??` and `catch`, and for the elements of an array literal.
   That refuses programs accepted before, which had two owners for one value
   (`listDirectory(dir) catch empty`; `catch []` is the answer there).
-  `tests/runs/{kept-loop-values,optional-copies,optional-moves}`,
+  What is declared an optional borrow (`Dot&?`, `Dot!?`) still shows the value
+  where it is, in a name, a field, a parameter or a part of a row.
+  `tests/runs/{kept-loop-values,optional-copies,optional-moves,optional-borrows}`,
   `codegen/ByValueTransferTest/anOptionalIsGivenAwayAsWhatItHoldsIs`.
-- ⬜ **An optional of a type that is not `Copy`, started as `null`, is never
-  destroyed** (found 2026-12-23): `var best: Mesh? = null` does not own what it
-  is given, so each value it held leaks natively. `var best: Mesh = ::none`
-  still names the constant, and changing it changes the constant.
+- ✅ *(2026-12-24)* **Plain packs are stored in place natively.** An array of
+  packs made only of numbers, `Bool`, `Char`, `String`, enums, optionals of
+  these and other such packs, at most 128 bytes, holds them beside one another
+  instead of the address of a heap block each; so does a pack's field of such
+  a type (`Vec3` in a `Transform`). A generic array does it by the type its
+  descriptor names. Other packs, and every pack in the interpreter and on
+  WebAssembly, are stored as before. Blocks up to 256 bytes come from the
+  runtime's own allocator (`AZORA_ALLOCATOR=system` takes every block from the
+  C library, for leak checks). An array may hold at most 2,147,483,647 elements
+  natively. Growing an array now moves its elements, so a borrow of one ends
+  there (OWNERSHIP_BORROWING_DIP §12). `tests/runs/{inline-elements,
+  inline-fields,pages,choices-kept,optional-fields}`, `semantic/HeldBorrowTest`.
+- ⬜ **A borrow that starts at a place is copied into a tuple** (found
+  2026-12-24): `Tuple(i, xs[i].!)` returned as a `Tuple<Int, Point!>` holds a
+  copy of a `Copy` pack, so a write through the part is lost, in every
+  backend. What a call declared `Point!` lends is held as a borrow.
+- ✅ *(2026-12-24)* **An optional of a type that is not `Copy`, started as
+  `null`, was never destroyed.** `var best: Mesh? = null` did not own what it
+  was given, so each value it held leaked natively, and so did what a
+  parameter `mesh: Mesh?` was given with `take`. Both own it now and destroy
+  it once. What only shows a value is therefore no longer taken for an owner:
+  the checker refuses to keep what a call or a property lends as a `Mesh&?`
+  (in an owning `var`, a field, an element, a by-value argument, a result), to
+  `take` it or a name that shows it, and to give a `var` declared `Mesh&?` a
+  value just made. Those programs compiled before; most crashed natively or
+  leaked, and a few that only looked worked. `tests/runs/optional-owners`,
+  `codegen/ByValueTransferTest/{whatACallMayLendIsNotKept,
+  aNameThatOnlyShowsGivesNothingAway,aVarThatShowsHoldsNoNewValue}`.
+- ✅ *(2026-12-24)* **A filled array, and what is moved into generic code, was
+  never destroyed.** `s.xs = .() * n` left behind the array the field held,
+  because the pass that frees values did not know that a fill, `[]` of a type
+  parameter or a bridge function (`toChars`) makes a new one; so did one lent
+  to a call, read from (`made(n).size`) or put in a tuple. An `Array<T>` or a
+  `Box<T>` moved into generic code that only looks at it (`count(take xs)`, a
+  constructor's `xs: Array<T> = []`, a list literal's elements) was left by the
+  callee to its caller, which left it too: a block for every list literal and
+  every ECS storage. The caller destroys it now, with what nobody took out of
+  it. Found on the way: a fill in generic code reserved four bytes for each
+  slot on WebAssembly and wrote eight. `tests/runs/{filled-arrays,generic-given}`.
+- ⬜ **An array generic code keeps on one path only leaks on the other** (found
+  2026-12-24): `func !.maybe(xs: Array<T>, yes: Bool) { if yes then self.held =
+  take xs }`. A `T` given so is destroyed.
+- ✅ *(2026-12-24)* **A text nothing holds was never freed.** One handed
+  straight to a function (`f("x${i}")`, `toChars("line ${n}")`), compared,
+  measured, looked up by, answered by a function that built it, written over
+  (`s = s + "y"`), bound inside a closure, looked at by a `when` or read from
+  the system (`envVar`, `readText`) is freed once it was used, natively
+  and on WebAssembly; so is the text of a local something keeps only further
+  down, on the ways out before that. The compiler works out which
+  functions only read a text and which always answer with a new one
+  (`src/ir/text_cleanup.cpp`), and a package interface records both. A
+  literal lies at an odd address natively, and below the heap on WebAssembly,
+  so text that may be either is told apart when it is freed. Five million
+  rounds of `size(label(i))`: 484 MB before, 1.7 MB after, in the same time.
+  `tests/runs/{texts-freed,texts-system,texts-heap,texts-kept}`.
+- ⬜ **A closure does not write to its `!` parameter** (found 2026-12-24):
+  `fin g: (Int!) -> Unit = { x -> x = 2 }`, `g(n!)` leaves `n` as it was, in
+  the interpreter and natively.
+- ⬜ **`runCommand("a && b")` captures only what `b` wrote natively** (found
+  2026-12-24): the redirection is added to the command without a group.
+- ⬜ **`var best: Mesh = ::none` names the constant** (found 2026-12-23) when
+  `Mesh` is not `Copy`, and changing it changes the constant.
+- ⬜ **Some values a call makes are never destroyed natively** (found
+  2026-12-24): one a statement drops (`made(4)` alone), one given by value to a
+  closure, one a borrow field is built with (`Shown(made(5))`), one handed back
+  by the function it was given to and then lent (`name(same(made(4)))`), and
+  one a call lends a part of (`name(first(shelf()))`). A variant enum or a spec
+  that holds a pack, kept in a `var`, leaks too.
 - ⬜ **A closure that assigns to a pack it captured with `.!` does not compile
   natively** (found 2026-12-23): "Assignment target 'a' has no local or global
   storage". The interpreter runs it.
@@ -790,15 +856,14 @@ Each lets a program be silently wrong. This list must be empty to ship.
   characters it prints. `tests/runs/templates` (leak checker),
   `templates-heap` (WebAssembly's heap stays put) and `templates-kept` (text
   something still holds is not freed).
-- ⬜ **Other text has no owner and leaks**, since a `String` is `Copy` and
-  shares its pointer (M3: native `String`s freed). Measured 2026-12-16, 1000
-  rounds: text handed straight to a function, a `.length` or an `==`
-  (`f("x${i}")`), returned by a function, stored in a field, added to an
-  `Array<String>` (measured 2026-12-18; 1000 adds: 999 blocks, the last stays
-  reachable), assigned over
-  (`s = s + "y"`), or bound inside a closure; also the digits of a printed
-  `Cent` or `UCent` natively. A `throw` or a failing call leaves a block
-  without freeing its text.
+- ⬜ **Text something holds has no owner and leaks**, since a `String` is
+  `Copy` and shares its pointer (M3: native `String`s freed). What is left
+  after 2026-12-24: text kept in a field, an array, a list, a tuple or as a
+  `T`, captured by a closure or given to one; answered by a function that may
+  hand back what it was given (`envOr(name, fallback)`); written through a
+  `String!` parameter; read in a `defer`; given to a `bridge .C` function,
+  which may keep it. A `throw` or a failing call leaves a block without
+  freeing its text.
 - ✅ *(2026-12-16)* **A pack given to a parameter of spec type leaked the view
   it was seen through**, natively and on WebAssembly: `a == b` on two
   `ArrayList`s left 48 bytes (8 on WebAssembly) each time, since `oper

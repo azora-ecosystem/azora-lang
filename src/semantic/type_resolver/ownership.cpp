@@ -22,7 +22,7 @@ namespace azora {
 void TypeResolver::checkByValueTransfer(const Expr& arg, const IrType& argType, int32_t line, bool construction /*= false*/,
                                         const std::optional<std::string>& storeInto /*= std::nullopt*/,
                                         const std::optional<std::string>& bindTo /*= std::nullopt*/, bool returned /*= false*/,
-                                        bool annotated /*= false*/) {
+                                        bool annotated /*= false*/, bool rebound /*= false*/, bool shows /*= false*/) {
     Expr value = arg;
     if (const ExprNamedArg* namedArg = as<ExprNamedArg>(arg)) {
         value = namedArg->value;
@@ -34,7 +34,7 @@ void TypeResolver::checkByValueTransfer(const Expr& arg, const IrType& argType, 
     // judged as if it were written there alone, at its own type.
     if (is<ExprIfExpr>(value)) {
         for (const auto& [branch, type] : typedBranches(value, argType)) {
-            checkByValueTransfer(branch, type, line, construction, storeInto, bindTo, returned, annotated);
+            checkByValueTransfer(branch, type, line, construction, storeInto, bindTo, returned, annotated, rebound, shows);
         }
         return;
     }
@@ -44,7 +44,7 @@ void TypeResolver::checkByValueTransfer(const Expr& arg, const IrType& argType, 
     if (coalesce || caught) {
         std::vector<Expr> sides = coalesce ? std::vector<Expr>{coalesce->left, coalesce->right} : std::vector<Expr>{caught->expr, caught->fallback};
         for (const Expr& given : sides) {
-            checkByValueTransfer(given, argType, line, construction, storeInto, bindTo, returned, annotated);
+            checkByValueTransfer(given, argType, line, construction, storeInto, bindTo, returned, annotated, rebound, shows);
         }
         return;
     }
@@ -62,8 +62,9 @@ void TypeResolver::checkByValueTransfer(const Expr& arg, const IrType& argType, 
         return;
     }
     // An optional owns the value it holds, so it is given away as that value
-    // is. Only a name bound to one views it where it is.
-    const IrTypeNullable* optional = bindTo ? nullptr : irAs<IrTypeNullable>(argType);
+    // is. Only a fixed name bound to one views it where it is: a `var` owns
+    // what it holds later, so it owns what it starts with.
+    const IrTypeNullable* optional = bindTo && !rebound ? nullptr : irAs<IrTypeNullable>(argType);
     const IrType& held = optional ? optional->inner : argType;
     bool aggregate = irIs<IrTypeArray>(held) || irIs<IrTypeSet>(held) || irIs<IrTypeMap>(held) || ownedTuple(argType);
     const IrTypeNamed* named = irAs<IrTypeNamed>(held);
@@ -75,7 +76,11 @@ void TypeResolver::checkByValueTransfer(const Expr& arg, const IrType& argType, 
     // by-value argument on that basis would be nonsense.
     if (!aggregate && !table.conformsTo("Int", "Copy") && !(stores && pack && !pack->isBridge)) return;
     std::optional<std::string> place = ownedPlaceSpelling(value);
-    if (!place) return;
+    // `find(id)` of `func find(id: Int): Mesh&?` lends what someone else owns, when it is there.
+    const TypeRefReference* lentThere = !place && !shows && (!bindTo || rebound) ? lentIfThere(value) : nullptr;
+    if (lentThere) place = lentSpelling(value);
+    // One name of what a borrow shows may be given to another.
+    if (!place || (shows && rootIsBorrowed(*place) && is<ExprIdentifier>(value))) return;
     std::string shownType;
     bool clonable;
     std::optional<std::string> uncopiedParam;
@@ -92,6 +97,8 @@ void TypeResolver::checkByValueTransfer(const Expr& arg, const IrType& argType, 
         if (!typeName) return;
         if (currentFuncTypeParams.contains(*typeName)) {
             if (typeParamBoundBy(*typeName, "Copy")) return;
+            // Generic code destroys no value of its type parameter, so one a property shows may be kept.
+            if (lentThere && is<ExprMember>(value)) return;
             clonable = typeParamBoundBy(*typeName, "Clone");
             uncopiedParam = typeName;
         } else {
@@ -110,9 +117,16 @@ void TypeResolver::checkByValueTransfer(const Expr& arg, const IrType& argType, 
     std::string orNull = mayBeNull ? "?" : "";
     // `view()` of `func view(): Box&` lends a value someone else owns: it can
     // be copied or held, never given away.
-    Expr lender = lendingRoot(value);
+    Expr lender = lentThere ? value : lendingRoot(value);
+    const TypeRefReference* lent = lentThere ? lentThere : lender ? lentBorrow(lender) : nullptr;
     bool borrowedRoot = lender || rootIsBorrowed(*place);
-    if (!borrowedRoot) fixes.push_back("transfer ownership with 'take " + *place + "'");
+    // A name that only shows a value has nothing to give; the place it shows may have.
+    const VariableSymbol* shownName = is<ExprIdentifier>(value) ? table.lookupVariable(*place) : nullptr;
+    std::string owner = shownName && shownName->shownPlace ? *shownName->shownPlace : *place;
+    std::string root = substringBefore(substringBefore(owner, "."), "[");
+    if (!borrowedRoot || (owner != *place && !contains(owner, "(") && table.lookupVariable(root) && !rootIsBorrowed(root))) {
+        fixes.push_back("transfer ownership with 'take " + owner + "'");
+    }
     if (clonable && mayBeNull) {
         const VariableSymbol* variable = table.lookupVariable(*place);
         bool fixed = variable && OptionalNarrowing::narrowable(variable);
@@ -127,20 +141,22 @@ void TypeResolver::checkByValueTransfer(const Expr& arg, const IrType& argType, 
         // in a borrow can be handed back as one.
         if (lender) {
             fixes.push_back("return the borrow by declaring the result '" + shownType + "&" + orNull + "'");
-        } else if (borrowedRoot) {
-            fixes.push_back("return a borrow by declaring the result '" + shownType + "&|" + substringBefore(substringBefore(*place, "."), "[") + "|" + orNull + "'");
+        } else if (borrowedRoot && rootIsBorrowed(root)) {
+            fixes.push_back("return a borrow by declaring the result '" + shownType + "&|" + root + "|" + orNull + "'");
         }
-    } else if (bindTo && lender && !lentBorrow(value)) {
+    } else if (bindTo && rebound && mayBeNull) {
+        if (optional) fixes.push_back("declare it '" + *bindTo + ": " + shownType + (lentThere && lentThere->kind == RefKind::MUTABLE ? "!" : "&") + "?' to see it where it is");
+    } else if (bindTo && lender && !lentThere && !lentBorrow(value)) {
         // A part of what a call lends: the part is what is borrowed.
-        fixes.push_back("borrow it with '" + *place + (lentBorrow(lender)->kind == RefKind::MUTABLE ? ".!'" : ".&'"));
+        fixes.push_back("borrow it with '" + *place + (lent->kind == RefKind::MUTABLE ? ".!'" : ".&'"));
     } else if (bindTo && lender) {
         // A borrow is never rebound: only the fixed names hold one, and a
         // declared type that owns its value has to become the borrow's.
-        if (annotated && lentBorrow(lender)->kind == RefKind::MUTABLE) {
+        if (annotated && lent->kind == RefKind::MUTABLE) {
             fixes.push_back("hold the borrow it lends with 'let " + *bindTo + ": " + shownType + "!'");
         } else if (annotated) {
             fixes.push_back("hold the borrow it lends with 'fin " + *bindTo + ": " + shownType + "&' or 'let " + *bindTo + ": " + shownType + "&'");
-        } else if (lentBorrow(lender)->kind == RefKind::MUTABLE) {
+        } else if (lent->kind == RefKind::MUTABLE) {
             fixes.push_back("hold the borrow it lends with 'let " + *bindTo + "'");
         } else {
             fixes.push_back("hold the borrow it lends with 'fin " + *bindTo + "' or 'let " + *bindTo + "'");
@@ -420,6 +436,8 @@ IrType TypeResolver::resolveOwnershipOp(const ExprIsolated& expr) {
                 borrowed = "'" + *name + "' is borrowed, so this function does not own it";
             } else if (const ActiveBorrow* active = borrowHeldBy(*name)) {
                 borrowed = "'" + *name + "' is a borrow of '" + active->owner + "', which owns nothing";
+            } else {
+                borrowed = showsOnly(*name);
             }
             if (borrowed) {
                 std::string op = spelling(expr.op);
@@ -427,6 +445,11 @@ IrType TypeResolver::resolveOwnershipOp(const ExprIsolated& expr) {
                                  " the owner instead, or declare '" + *name + "' by ownership so there is something to give away");
                 return type;
             }
+        }
+        if (lentIfThere(expr.value)) {
+            errors.push_back("line " + str(expr.line) + ": cannot " + spelling(expr.op) + " '" + lentSpelling(expr.value) +
+                             "' - it lends a borrow, which owns nothing; take what it is a part of, or give away a copy made with '.clone()'");
+            return type;
         }
         // A lent parameter goes back to the caller when the call ends, so all of
         // it must still be there: lending it on brings it back, taking it, or a
@@ -552,7 +575,8 @@ void TypeResolver::resolveBinding(const std::string& name, const TypeAnnotation&
         errors.push_back("line " + str(line) + ": '" + spelled + "' lends a mutable borrow ('" + lentTypeSpelling(value) +
                          "'), which only 'let' holds - " + why + "; " + fixes);
     } else if (!synthesized && !borrowTyped && !holdsLent) {
-        checkByValueTransfer(initializer, initType, line, false, std::nullopt, name, false, typeAnn.isExplicit());
+        checkByValueTransfer(initializer, initType, line, false, std::nullopt, name, false, typeAnn.isExplicit(), mutable_ && !lentOrNone(typeAnn.ref),
+                             (bool)lentOrNone(typeAnn.ref));
     }
     if (borrowTyped) {
         Expr value = initializer;
@@ -579,6 +603,8 @@ void TypeResolver::resolveBinding(const std::string& name, const TypeAnnotation&
     symbol.valueMutable = valueMutable;
     symbol.hasStorageEffects = hasStorageEffects;
     symbol.sharedBorrow = lent && lent->kind != RefKind::MUTABLE && (holdsLent || borrowTyped);
+    if (!mutable_ && !synthesized) symbol.shownPlace = shownBy(initializer, initType);
+    if (mutable_ && !borrowTyped && lentOrNone(typeAnn.ref)) checkOnlyShown(initializer, typeAnn.ref, name, line);
     if (typeAnn.isExplicit()) {
         const IrType& wanted = declaredType;
         if ((isNonNullGenericPosition(typeAnn.ref) && irIs<IrTypeNullable>(initType)) ||

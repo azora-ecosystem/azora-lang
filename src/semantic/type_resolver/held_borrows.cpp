@@ -29,6 +29,11 @@ TypeRef lentType(const TypeRef& type) {
     return type;
 }
 
+bool isArray(const IrType& type) {
+    if (const IrTypeNullable* optional = irAs<IrTypeNullable>(type)) return isArray(optional->inner);
+    return irIs<IrTypeArray>(type);
+}
+
 /** What [argument] borrows, with a written `.&` or `.!` taken off. */
 Expr borrowedPlace(const Expr& argument) {
     const ExprIsolated* written = as<ExprIsolated>(argument);
@@ -210,7 +215,8 @@ void TypeResolver::reportEnded(const std::string& name, const EndedBorrow& ended
                      "; use '" + name + "' before that, borrow it again after it, or keep a copy made with '.clone()'");
 }
 
-bool TypeResolver::endsBorrowOf(const HeldPlace& place, const IrType& type, const PlaceChanged& change) {
+bool TypeResolver::endsBorrowOf(const HeldPlace& place, const IrType& type, const PlaceChanged& change, bool whereItIs) {
+    bool array = isArray(type) && !whereItIs;
     for (const HeldPlace& changed : change.places) {
         if (changed.inside || changed.root != place.root) continue;
         // Another value in the place of one that only holds a borrow leaves what that borrows as it is.
@@ -222,15 +228,16 @@ bool TypeResolver::endsBorrowOf(const HeldPlace& place, const IrType& type, cons
         // Lent by a call: anything of its type that changes there may be what it borrows. What another call is given to change
         // counts where its type tells of an array of such values.
         if (place.inside) {
-            if (change.kind == ChangeKind::PASSED ? keepsArrayOf(change.type, type) : mayHold(change.type, type)) return true;
+            if (change.kind == ChangeKind::PASSED && !array ? keepsArrayOf(change.type, type) : mayHold(change.type, type)) return true;
             continue;
         }
         if (changed.steps.size() > place.steps.size()) continue;
         switch (change.kind) {
             case ChangeKind::RESIZED:
             case ChangeKind::REPLACED: return true;
-            // What the call is given it may change, but not where that is; an array inside it may move its elements.
+            // What the call is given it may change, but not where that is; an array inside it may move, and its elements with it.
             case ChangeKind::PASSED:
+                if (array && place.steps.size() > changed.steps.size()) return true;
                 if (std::any_of(place.steps.begin() + (std::ptrdiff_t)changed.steps.size(), place.steps.end(), isElement)) return true;
                 break;
         }
@@ -280,8 +287,15 @@ void TypeResolver::fieldReplaced(const Expr& target, const std::string& field, c
 
 void TypeResolver::checkArgumentsStillThere(const std::vector<CallBorrow>& borrows, int32_t line) {
     for (const CallBorrow& borrow : borrows) {
-        if (!borrow.gives) checkStillThere(borrowedPlace(borrow.value), storedPlaceType(borrowedPlace(borrow.value)), borrow.changesBefore, line);
+        if (!borrow.gives) checkStillThere(borrowedPlace(borrow.value), storedPlaceType(borrowedPlace(borrow.value)), borrow.changesBefore, line, borrow.exclusive);
     }
+}
+
+void TypeResolver::checkLentTarget(const Expr& target, const IrType& type, size_t since, int32_t line) {
+    if (since >= held.changes.size()) return;
+    // A place the code spells out is found once the value is there; what a call lent was found before.
+    std::vector<HeldPlace> places = placesOf(target);
+    if (std::any_of(places.begin(), places.end(), [](const HeldPlace& place) { return place.inside; })) checkStillThere(target, type, since, line);
 }
 
 void TypeResolver::closureChanges(const VariableSymbol* closure, const std::string& name, const std::vector<Expr>& args, int32_t line) {
@@ -324,12 +338,12 @@ void TypeResolver::placeChanged(PlaceChanged change) {
     held.changes.push_back(std::move(change));
 }
 
-void TypeResolver::checkStillThere(const Expr& value, const IrType& type, size_t since, int32_t line) {
+void TypeResolver::checkStillThere(const Expr& value, const IrType& type, size_t since, int32_t line, bool whereItIs) {
     if (since >= held.changes.size()) return;
     std::vector<HeldPlace> places = placesOf(value);
     for (size_t i = since; i < held.changes.size(); i++) {
         for (const HeldPlace& place : places) {
-            if (!endsBorrowOf(place, type, held.changes[i])) continue;
+            if (!endsBorrowOf(place, type, held.changes[i], whereItIs)) continue;
             reportEnded(borrowSpelling(value), held.changes[i].ended, line);
             return;
         }

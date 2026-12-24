@@ -298,12 +298,12 @@ pack Version {
 derive Equal for Version         // Order requires Equal
 
 impl Order for Version {
-    oper<=> &.(rhs: Self&): Compare {
-        if self.major < rhs.major { return Compare.Less }
-        if self.major > rhs.major { return Compare.Greater }
-        if self.minor < rhs.minor { return Compare.Less }
-        if self.minor > rhs.minor { return Compare.Greater }
-        return Compare.Equal
+    oper<=> &.(rhs: Self&): Compare = when {
+        self.major < rhs.major -> .Less
+        self.major > rhs.major -> .Greater
+        self.minor < rhs.minor -> .Less
+        self.minor > rhs.minor -> .Greater
+        else -> .Equal
     }
 }
 ```
@@ -435,7 +435,7 @@ which unrolls. There is no `inline while`, `inline loop` or `inline when`.
 generates a declaration:
 
 ```azora
-inline for Ty in [A, B] {
+inline for Ty in (A, B) {
     derive Equal for Ty
 }
 ```

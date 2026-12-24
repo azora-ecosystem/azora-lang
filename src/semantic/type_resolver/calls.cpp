@@ -442,7 +442,7 @@ IrType TypeResolver::resolveConstruction(ExprCall& expr, const StructType& struc
         }
         if (!argType) return IrType{};
         argTypes[i] = argType;
-        if (!defaulted.count(i) && !is<TypeRefReference>(fields[i].typeRef)) checkByValueTransfer(argument, argType, expr.line, true);
+        if (!defaulted.count(i) && !lentOrNone(fields[i].typeRef)) checkByValueTransfer(argument, argType, expr.line, true);
         // A field declared `T!` or `T&` borrows what it is given, as a
         // parameter does, and for as long as the value it is part of lives.
         const TypeRefReference* reference = as<TypeRefReference>(fields[i].typeRef);
@@ -450,11 +450,11 @@ IrType TypeResolver::resolveConstruction(ExprCall& expr, const StructType& struc
         bool writtenBorrow = written && isBorrow(written->op);
         bool borrowingField = reference && (reference->kind == RefKind::MUTABLE || reference->kind == RefKind::BORROWED);
         if (!defaulted.count(i) && written && (written->op == OwnershipOp::TAKE || written->op == OwnershipOp::LEND)) {
-            borrows.push_back(CallBorrow{argument, fields[i].name, false, written->op});
+            borrows.push_back(CallBorrow{argument, fields[i].name, false, written->op, held.changes.size()});
         } else if (!defaulted.count(i) && (writtenBorrow || borrowingField)) {
             bool exclusive = (writtenBorrow && written->op == OwnershipOp::BORROW) || (reference && reference->kind == RefKind::MUTABLE) ||
                              lendsMutably(writtenBorrow ? written->value : argument);
-            borrows.push_back(CallBorrow{argument, fields[i].name, exclusive});
+            borrows.push_back(CallBorrow{argument, fields[i].name, exclusive, std::nullopt, held.changes.size()});
         }
         if (structType.typeParams.empty() && !isCompatible(fieldType, adoptLiteralType(argument, argType, fieldType))) {
             errors.push_back("line " + str(expr.line) + ": field '" + fields[i].name + "' of '" + expr.callee + "': expected " + shown(fieldType) +
@@ -789,7 +789,7 @@ IrType TypeResolver::resolveFunctionCall(ExprCall& expr) {
         int32_t index = (int32_t)i;
         // `f(x)` where the parameter is `p!` borrows x exclusively, so the
         // callee may write through it - which a `val`/`fin` binding does not permit.
-        if (func->exclusiveParams.contains(index) || func->sharedParams.contains(index)) {
+        if (borrowsParameter(*func, index)) {
             checkNotGivenToBorrow(arg, index, *func, expr.callee, expr.line);
         }
         if (func->exclusiveParams.contains(index)) {

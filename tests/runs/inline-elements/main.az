@@ -1,0 +1,244 @@
+/**
+ * An array holds packs that own nothing side by side, not each in a block of
+ * its own. Every way to read, change, move and copy its elements is taken here,
+ * by code that names their type and by generic code that does not.
+ */
+import std.container.array
+import std.container.list
+import std.io
+
+enum Kind { Rock  Sand }
+
+pack Point {
+    var x: Double = 0
+    var y: Double = 0
+}
+impl Point {
+    func &.length2(): Double = self.x * self.x + self.y * self.y
+    func !.shift(step: Double) { self.x += step }
+}
+/** Fields of every width, with room left between them. */
+pack Mixed {
+    var flag: Bool = false
+    var wide: Long = 0
+    var small: Byte = 0
+    var name: String = ""
+    var kind: Kind = .Rock
+    var ratio: Float = 0
+    var maybe: Int? = null
+}
+/** Not plain: its own array is somewhere else. */
+pack Path {
+    var name: String = ""
+    var points: Array<Point> = []
+}
+/** Too wide to be worth moving about. */
+pack Table {
+    var a: Point? = null
+    var n: Int = 0
+}
+pack Store<T> { var items: Array<T> = [] }
+impl Store<T> {
+    func !.put(value: T) scope self.items.add(take value)
+    func !.putFirst(value: T) scope self.items.insert(0, take value)
+    func &.at(i: Int): T& = self.items[i]
+    func !.edit(i: Int): T! = self.items[i]
+    func !.set(i: Int, value: T) { self.items[i] = take value }
+    func !.takeAt(i: Int): T = self.items.removeAt(i)
+    func !.drop(i: Int) scope self.items.remove(i)
+    func !.trade(a: Int, b: Int) {
+        var held = take self.items[a]
+        self.items[a] = take self.items[b]
+        self.items[b] = take held
+    }
+    func !.clear() scope self.items.clear()
+}
+/** Values in arrays of one length, which never move. */
+pack Pages<T> {
+    var pages: Array<Store<T>> = []
+    var size: Int = 0
+}
+impl Pages<T> {
+    func !.add(value: T) {
+        if self.size % 8 == 0 then self.pages.add(Store<T>(.() * 8))
+        self.pages[self.size / 8].items[self.size % 8] = take value
+        self.size++
+    }
+    func &.at(i: Int): T& = self.pages[i / 8].items[i % 8]
+    func !.edit(i: Int): T! = self.pages[i / 8].items[i % 8]
+}
+func<T: Clone> doubled(xs: Array<T>&): Array<T> {
+    var all: Array<T> = []
+    for x in xs then all.add(x.clone())
+    for x in xs then all.add(x.clone())
+    return all
+}
+func<T: Clone> sameAs(store: Store<T>&): Store<T> = store.clone()
+
+func show(points: Array<Point>&) {
+    for p in points then print("${p.x},${p.y} ")
+    println("")
+}
+
+func byType() {
+    var points = [Point(1, 2), Point(3, 4)]
+    points.add(Point(5, 6))
+    points.insert(1, Point(points[2].x, points[0].y))
+    show(points)
+    points[0].x = 10
+    points[1].shift(0.5)
+    points[2] = points[0]
+    points[2].y += 1
+    points[3] = Point(points[3].y, points[3].x)
+    show(points)
+    let kept = points[0]
+    let gone = points.removeAt(0)
+    points.remove(0)
+    println("${kept.x} ${gone.y} ${points.size} ${points[0].length2()}")
+    let last = points.removeLast()
+    var others = points.clone()
+    others[0].x = -1
+    println("${last.x}")
+    show(points)
+    show(others)
+    for i: Int in 0..<40 then points.add(Point(i as Double, 0))
+    var sum: Double = 0
+    for p in points {
+        if p.x == 7 then continue
+        if p.x == 30 then break
+        sum += p.x
+    }
+    println("${points.size} ${sum}")
+    points.clear()
+    var blank: Array<Point> = .() * 3
+    blank[2] = Point(8, 9)
+    println("${points.size} ${blank.size} ${blank[2].y}")
+}
+
+func ofEveryWidth() {
+    var all: Array<Mixed> = [Mixed(true, 5000000000, 7, "one", .Sand, 1.5, 3)]
+    all.add(Mixed(name: "two", ratio: 2.5))
+    all[1].wide = all[0].wide + 1
+    all[1].maybe = all[0].maybe
+    all[1].kind = .Sand
+    all.add(all[0])
+    all[0].name = "changed"
+    all[0].maybe = null
+    for m in all then println("${m.flag} ${m.wide} ${m.small} ${m.name} ${m.kind == .Sand} ${m.ratio} ${m.maybe ?? -1}")
+}
+
+func amongOthers() {
+    var paths = [Path("a", [Point(1, 1)])]
+    paths.add(paths[0].clone())
+    paths[1].points.add(Point(2, 2))
+    paths[1].points[0].x = 5
+    show(paths[0].points)
+    show(paths[1].points)
+    var grid: Array<Array<Point>> = [[Point(1, 2)], []]
+    grid[1].add(grid[0][0])
+    grid[1][0].y = 7
+    show(grid[0])
+    show(grid[1])
+    var maybe: Array<Point?> = [Point(1, 2), null]
+    maybe[1] = grid[1][0]
+    let second = maybe[1]
+    if second != null then println("${second.y} ${maybe.size}")
+    var tables = [Table(Point(3, 3), 1)]
+    tables.add(Table(null, 2))
+    println("${tables[0].n + tables[1].n}")
+    var list: ArrayList<Point> = [Point(1, 0), Point(2, 0)]
+    list.add(Point(3, 0))
+    var total: Double = 0
+    for p in list then total += p.x
+    println("${total} ${list[1].x}")
+}
+
+func byGenericCode() {
+    var store: Store<Point> = .()
+    for i: Int in 1..<7 then store.put(Point(i as Double, 1))
+    store.putFirst(Point(9, 9))
+    store.edit(2).y = 5
+    store.set(3, Point(33, 3))
+    store.trade(0, 6)
+    let gone = store.takeAt(1)
+    store.drop(0)
+    println("${gone.x}")
+    show(store.items)
+    var other = sameAs(store)
+    other.edit(0).x = 50
+    println("${store.at(0).x} ${other.at(0).x}")
+    show(doubled(store.items))
+    store.clear()
+    var numbers: Store<Int> = .()
+    for i: Int in 0..<4 then numbers.put(i * i)
+    numbers.trade(0, 3)
+    numbers.drop(1)
+    println("${numbers.at(0)} ${numbers.at(1)} ${numbers.at(2)}")
+    var pages: Pages<Point> = .()
+    for i: Int in 0..<20 then pages.add(Point(i as Double, 2))
+    pages.edit(11).x = 100
+    var sum: Double = 0
+    for i: Int in 0..<20 then sum += pages.at(i).x
+    println("${sum} ${pages.at(19).x}")
+}
+
+pack World { var points: Array<Point> = [] }
+impl World {
+    /** Moves the array, as every growth past its room does. */
+    func !.grow(): Double {
+        for i: Int in 0..<50 then self.points.add(Point(7, 7))
+        return self.points.size as Double
+    }
+}
+pack Counter { var n: Int = 0 }
+impl Counter { func !.next(): Int { self.n++
+        return self.n - 1 } }
+func plus(p: Point, n: Double): Double = p.x + n
+
+/** The array moves while a value for one of its elements is computed. */
+func whileItGrows() {
+    var world = World([Point(1, 2), Point(3, 4), Point(5, 6), Point(8, 8)])
+    var counter: Counter = .()
+    world.points[counter.next()].x = world.grow()
+    world.points[counter.next()] = Point(world.grow(), 0)
+    world.points[2].x += world.grow()
+    println("${plus(world.points[3], world.grow())} ${counter.n}")
+    println("${world.points[0].x} ${world.points[1].x} ${world.points[2].x} ${world.points.size}")
+}
+
+pack Shelf<T> {
+    var items: Array<T>
+    var spare: Array<T>
+    var room: Int
+}
+impl Shelf<T> {
+    /** Its lists are made here, and are none until then. */
+    ctor .(items: Array<T>) {
+        self.items = take items
+        self.spare = []
+        self.room = self.items.size + 1
+    }
+}
+func<T> put(shelves: Array<Shelf<T>>!, shelf: Shelf<T>) scope shelves.add(take shelf)
+
+/** A pack that makes its lists itself is given away before anybody else sees them. */
+func madeByConstructors() {
+    var shelves: Array<Shelf<Point>> = []
+    put<Point>(shelves, Shelf<Point>([Point(1, 2), Point(3, 4)]))
+    put<Point>(shelves, .([Point(5, 6)]))
+    shelves[1] = Shelf<Point>([Point(7, 8), Point(9, 9), Point(0.5, 0.25)])
+    shelves[1].spare.add(Point(2, 2))
+    println("${shelves[0].items[1].x} ${shelves[1].items[2].y} ${shelves[1].spare[0].x} ${shelves[1].room}")
+    var names: Array<Shelf<String>> = []
+    put<String>(names, Shelf<String>(["one", "two"]))
+    println("${names[0].items[1]} ${names[0].room}")
+}
+
+func main() {
+    byType()
+    ofEveryWidth()
+    amongOthers()
+    byGenericCode()
+    whileItGrows()
+    madeByConstructors()
+}

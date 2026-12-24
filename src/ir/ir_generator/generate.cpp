@@ -732,7 +732,7 @@ IrProgram IrGenerator::generate(const Program& program) {
                 for (const std::string& tp : p.typeParams) tpSet.add(tp);
                 std::vector<IrField> fields;
                 for (const PackField& f : p.fields) {
-                    fields.push_back(IrField{f.name, resolveType(f.type, tpSet), f.mutable_, !is<TypeRefReference>(f.type), IrTypes::resolve(arena, f.type)});
+                    fields.push_back(IrField{f.name, resolveType(f.type, tpSet), f.mutable_, !lentRef(f.type), IrTypes::resolve(arena, f.type)});
                 }
                 std::vector<int32_t> slots;
                 for (const PackField& f : p.fields) {
@@ -762,7 +762,7 @@ IrProgram IrGenerator::generate(const Program& program) {
             case TopLevelKind::Solo: {
                 const TopLevelSolo& s = cast<TopLevelSolo>(item);
                 std::vector<IrField> fields;
-                for (const PackField& f : s.fields) fields.push_back(IrField{f.name, resolveType(f.type), f.mutable_, !is<TypeRefReference>(f.type), IrType{}});
+                for (const PackField& f : s.fields) fields.push_back(IrField{f.name, resolveType(f.type), f.mutable_, !lentRef(f.type), IrType{}});
                 const std::string* ns = program.scopeTypeNamespaces.get(s.name);
                 items.push_back(make(arena, IrTopLevelStruct{s.name, std::move(fields), ns ? std::optional<std::string>(*ns) : std::nullopt}));
                 // Lower methods as free functions Name_method (like impl); the receiver type is in scope.
@@ -903,6 +903,7 @@ IrProgram IrGenerator::generate(const Program& program) {
             // The factory hands each argument on in the mode the ctor declared it.
             for (size_t i = 0; i < ctor.params.size(); i++) {
                 if (ctor.params[i].modifier != ParamModifier::NONE) factory.refParams.add(bounded ? (int32_t)i + 1 : (int32_t)i);
+                if (lentRef(ctor.params[i].type)) factory.shownParams.add(bounded ? (int32_t)i + 1 : (int32_t)i);
             }
             if (variadic) factory.variadicParam = bounded ? *variadic + 1 : *variadic;
             factory.fillsFirst = bounded;
@@ -1038,7 +1039,9 @@ IrProgram IrGenerator::generate(const Program& program) {
     auto copied = [this](const IrType& type) { return copiedByValue(type); };
     // A value the checker made the caller give away when it was passed by value.
     bool lattice = table.conformsTo("Int", "Copy");
-    auto transferred = [this, lattice, copied](const IrType& type) {
+    auto transferred = [this, lattice, copied](const IrType& given) {
+        const IrTypeNullable* optional = irAs<IrTypeNullable>(given);
+        const IrType& type = optional ? optional->inner : given;
         if (irIs<IrTypeArray>(type)) return true;
         if (irIs<IrTypeTuple>(type)) return lattice && !copied(type);
         if (const IrTypeNamed* n = irAs<IrTypeNamed>(type)) {
@@ -1388,6 +1391,7 @@ IrFunction IrGenerator::lowerFunction(const FuncDecl& func) {
     out.isReactive = func.isReactive;
     for (size_t i = 0; i < func.params.size(); i++) {
         if (func.params[i].modifier == ParamModifier::EXCLUSIVE || func.params[i].returnsOwnership) out.exclusiveParams.add((int32_t)i);
+        if (lentRef(func.params[i].type)) out.shownParams.add((int32_t)i);
     }
     std::vector<IrType> paramTypes;
     for (const IrParam& p : out.params) paramTypes.push_back(p.second);

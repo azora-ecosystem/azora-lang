@@ -1,0 +1,158 @@
+import std.io
+import std.container.list::*
+import std.container.map::{HashMap}
+
+// Text nothing holds once it was used, freed there: given to a function that
+// only reads it, looked up by, compared, measured, answered by a function that
+// built it, or held by a variable that is then given another. Some of it is a
+// constant on one path, which stays.
+
+error Refused { Even }
+
+spec Speaks {
+    func &.say(word: String): String
+    func &.weigh(word: String): Int
+}
+pack Loud { var times: Int }
+pack Calm { var name: String }
+impl Speaks for Loud {
+    func &.say(word: String): String = "${word}!${self.times}"
+    func &.weigh(word: String): Int = word.length + self.times
+}
+impl Speaks for Calm {
+    func &.say(word: String): String = "${self.name} says ${word}"
+    func &.weigh(word: String): Int = word.length
+}
+
+func label(n: Int): String = if n == 0 then "none" else "n${n}"
+func found(n: Int): String? = if n % 3 == 0 then null else "f${n}"
+func shown(text: String): Int = text.length
+func depth(n: Int): String = if n == 0 then "." else "(${depth(n - 1)})"
+func joined(a: String, b: String): String = a + b
+func<T: Equal> alike(a: T, b: T): Bool = a == b
+
+func counted(n: Int): String {
+    var text = ""
+    for i: Int in 0..<n {
+        if i == 7 { break }
+        text = text + "${i},"
+    }
+    return text
+}
+func early(n: Int): String {
+    fin head = "head ${n}"
+    if n == 1 { return head }
+    fin tail = "${head} tail"
+    if n == 2 { return tail }
+    if n == 3 { return "third ${tail}" }
+    return "fixed"
+}
+func handedOn(n: Int): String {
+    fin text = joined("hands ${n}", "on")
+    fin other = text
+    if n % 2 == 0 { return other }
+    return text
+}
+func kind(text: String): Int = when text {
+    "n1" -> 10
+    "n2" -> 20
+    else -> 1
+}
+func odd(text: String): Int ?! Refused {
+    if text.length % 2 == 0 { return .Even }
+    return text.length
+}
+func words(n: Int): String ?! Refused {
+    if n % 2 == 0 { return .Even }
+    return "words ${n}"
+}
+func through(n: Int): Int {
+    fin a = "through ${n}"
+    fin b = a
+    var c = b
+    c = c + "!"
+    fin d = if n % 2 == 0 then a else b
+    return a.length + c.length + d.length
+}
+func optional(n: Int): Int {
+    var text: String? = null
+    if n % 2 == 0 { text = "found ${n}" }
+    if n % 4 == 0 { text = null }
+    return (text ?? "").length
+}
+func stepped(n: Int): Int {
+    var total = 0
+    outer: for i: Int in 0..<4 {
+        fin row = "row ${i}"
+        for j: Int in 0..<4 {
+            fin cell = "${row} cell ${j}"
+            if j == 2 { continue:outer }
+            if i == n { break:outer }
+            total += cell.length
+        }
+    }
+    return total
+}
+
+// Kept only where nothing equal was: on the way out before that, the one taken here, it goes.
+func indexOf(names: ArrayList<String>!, i: Int): Int {
+    fin key = "n${i % 2 + 1}"
+    for k: Int in 0..<names.size {
+        if names[k] == key { return k }
+    }
+    names.add(key)
+    return names.size - 1
+}
+
+func round(i: Int, ages: HashMap<String, Int>&, names: ArrayList<String>&, speakers: Array<Speaks>&): Int {
+    var sum = ages.get("k${i}") ?? 0
+    if names.contains("n${i}") { sum += 1000 }
+    if label(i) == "n${i}" { sum += 1 }
+    sum += shown("shown ${i}") + shown(label(i)) + label(i).length
+    sum += kind(label(i)) + toChars("chars ${i}").size
+    sum += counted(i).length + early(i % 5).length + handedOn(i).length
+    sum += through(i) + optional(i) + stepped(i) + depth(i % 4).length
+    fin text = found(i)
+    if text != null { sum += text.length }
+    sum += (found(i) ?? "nothing").length
+    if found(i) == "f4" { sum += 5000 }
+    sum += odd("odd ${i}") catch 1
+    sum += (words(i) catch "failed ${i}").length
+    for s: Speaks in speakers {
+        sum += s.say("word ${i}").length + s.weigh("word ${i}")
+    }
+    if alike("t${i}", "t4") { sum += 7 }
+    if "a${i}" < "b" { sum += 1 }
+    sum += ("ab" * 2 + "${i}").length + substring("part ${i}", 1, 3).length + trim(" ${i} ").length
+    if "x${i}"[0] == 'x' { sum += 1 }
+    label(i)
+    when "case ${i}" {
+        "case 3" -> sum += 100
+        else -> sum += 1
+    }
+    return sum
+}
+
+func main() {
+    var ages = HashMap<String, Int>()
+    ages.put("k1", 1)
+    ages.put("k2", 2)
+    var names = ArrayList<String>()
+    names.add("n1")
+    names.add("n2")
+    fin speakers: Array<Speaks> = [Loud(3), Calm("Ana")]
+    var sum = 0
+    var last = ""
+    for i: Int in 0..<50 {
+        sum += round(i, ages, names, speakers)
+        sum += indexOf(names!, i)
+        last = "last ${i}"
+    }
+    println(sum)
+    println(last)
+    println(label(4))
+    println(found(4))
+    println(found(3))
+    println("${found(4)} ${found(3)} ${label(0)} ${label(1)}")
+    println(early(3) + handedOn(1))
+}

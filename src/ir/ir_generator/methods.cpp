@@ -181,6 +181,11 @@ IrFunction IrGenerator::lowerMethodInternal(const std::string& typeName, const F
     for (int32_t i : symbol->exclusiveParams) out.refParams.add(i);
     for (int32_t i : symbol->returnedParams) out.refParams.add(i);
     out.refParams.add(0);
+    for (const Param& p : method.params) {
+        for (size_t i = 0; i < symbol->params.size() && lentRef(p.type); i++) {
+            if (symbol->params[i].first == p.name) out.shownParams.add((int32_t)i);
+        }
+    }
     out.isFailable = declaredFailable(method);
     if (!receiverTupleType) {
         out.resultParam = droppedResult(typeName, method.returnType.ref);
@@ -320,6 +325,18 @@ std::vector<IrStmt> IrGenerator::ctorResultBody(IrStmtVarDecl* fresh, IrExprVar*
     return body;
 }
 
+/** Whether [source] is `x.&` or `x.!`, or an `if`, a `??` or a `catch` with one on some side: what it gives is seen where it is. */
+bool IrGenerator::choosesBorrow(const Expr& source) {
+    switch (source.kind()) {
+        case ExprKind::Grouping: return choosesBorrow(cast<ExprGrouping>(source).expr);
+        case ExprKind::Isolated: return isBorrow(cast<ExprIsolated>(source).op);
+        case ExprKind::IfExpr: return choosesBorrow(cast<ExprIfExpr>(source).thenExpr) || choosesBorrow(cast<ExprIfExpr>(source).elseExpr);
+        case ExprKind::NullCoalesce: return choosesBorrow(cast<ExprNullCoalesce>(source).left) || choosesBorrow(cast<ExprNullCoalesce>(source).right);
+        case ExprKind::CatchExpr: return choosesBorrow(cast<ExprCatchExpr>(source).expr) || choosesBorrow(cast<ExprCatchExpr>(source).fallback);
+        default: return false;
+    }
+}
+
 bool IrGenerator::ownsBinding(const TypeAnnotation& annotation, const Expr& source, const IrExpr& lowered) {
     if (is<TypeRefReference>(annotation.ref)) return false;
     if (const ExprIsolated* iso = as<ExprIsolated>(source); iso && isBorrow(iso->op)) return false;
@@ -334,7 +351,7 @@ bool IrGenerator::ownsBinding(const TypeAnnotation& annotation, const Expr& sour
     // `if c then held else made()` and `held ?? made()` own their value only
     // when each side does, or when what a place holds is copied for them.
     bool chosen = is<IrExprIfExpr>(lowered) || (loweredCall && loweredCall->name == Intrinsics::NULL_COALESCE);
-    if (chosen && leavesPlace(lowered) && !copiedByValue(typeOf(lowered))) return false;
+    if (chosen && leavesPlace(lowered) && (!copiedByValue(typeOf(lowered)) || lentRef(annotation.ref) || choosesBorrow(source))) return false;
     if (borrowsResult(lowered)) return false;
     if (const IrExprMethodCall* m = as<IrExprMethodCall>(lowered)) {
         if (const IrTypeNamed* n = irAs<IrTypeNamed>(typeOf(m->target))) {
@@ -362,10 +379,11 @@ bool IrGenerator::hasOwner(const IrType& type) {
             return true;
         case IrTypeKind::Tuple: return table.conformsTo("Int", "Copy");
         case IrTypeKind::Nullable: {
-            if (irIs<IrTypeTuple>(irCast<IrTypeNullable>(type).inner)) return table.conformsTo("Int", "Copy");
-            const IrTypeNamed* inner = irAs<IrTypeNamed>(irCast<IrTypeNullable>(type).inner);
-            if (!inner) return false;
-            const StructType* st = table.lookupStruct(inner->name);
+            const IrType& inner = irCast<IrTypeNullable>(type).inner;
+            if (irIs<IrTypeArray>(inner) || irIs<IrTypeTuple>(inner)) return hasOwner(inner);
+            const IrTypeNamed* named = irAs<IrTypeNamed>(inner);
+            if (!named) return false;
+            const StructType* st = table.lookupStruct(named->name);
             return st && !st->isBridge;
         }
         default:
@@ -408,7 +426,8 @@ std::vector<bool> IrGenerator::takenParts(const Expr& source, const IrExpr& lowe
     std::vector<bool> taken;
     for (size_t i = 0; i < tuple->elements.size(); i++) {
         const IrType& part = tuple->elements[i];
-        bool lent = lendsTuplePart(declared, i);
+        // An optional borrow is seen where it is, however the tuple's type is written.
+        bool lent = lendsTuplePart(declared, i) || (irIs<IrTypeNullable>(part) && lentRef(tuplePartRef(declared, (int32_t)i)));
         if (literal && leavesPlace(literal->elements[i]) && !copiedByValue(part)) lent = true;
         taken.push_back(!lent && (hasOwner(part) || irIs<IrTypeAny>(part)));
     }
@@ -456,15 +475,17 @@ bool IrGenerator::leavesPlace(const IrExpr& expr) {
 
 IrExpr IrGenerator::withBindingCopy(const TypeAnnotation& annotation, const Expr& source, const IrExpr& lowered, bool holdsShared /*= false*/,
                                     bool holdsMutable /*= false*/) {
-    if (is<TypeRefReference>(annotation.ref)) return lowered;
+    if (lentRef(annotation.ref)) return lowered;
     // `fin a = view()` and `let m = counterOf(bag)` hold the borrow the call
     // lends; only a binding of its own value copies it.
     const TypeRefReference* lent = annotation.isExplicit() ? nullptr : lentResult(lowered);
     if (!lent && !annotation.isExplicit()) lent = lendsResult(source);
+    // `let seen = found` names what a `found: Box&?` borrows.
+    if (!lent && !annotation.isExplicit() && irIs<IrTypeNullable>(typeOf(lowered))) lent = lentRef(declaredRefOf(source));
     // One that may be missing (`T!?`) is looked at through a `fin` too.
     bool exclusive = lent && lent->kind == RefKind::MUTABLE && !irIs<IrTypeNullable>(typeOf(lowered));
     if (lent && (exclusive ? holdsMutable : holdsShared)) return lowered;
-    if (const ExprIsolated* iso = as<ExprIsolated>(source); iso && isBorrow(iso->op)) return lowered;
+    if (choosesBorrow(source)) return lowered;
     return withImplicitCopy(source, lowered);
 }
 
@@ -529,6 +550,19 @@ IrExpr IrGenerator::withImplicitCopy(const Expr& source, const IrExpr& lowered) 
         IrExprIfExpr c = *loweredIf;
         c.thenExpr = withImplicitCopy(sourceIf->thenExpr, loweredIf->thenExpr);
         c.elseExpr = withImplicitCopy(sourceIf->elseExpr, loweredIf->elseExpr);
+        return make(arena, std::move(c));
+    }
+    // `a ?? b` is one of two values too, and an optional borrow lends the first.
+    const ExprNullCoalesce* sourceOr = as<ExprNullCoalesce>(source);
+    if (const IrExprCall* choice = as<IrExprCall>(lowered); sourceOr && choice && choice->name == Intrinsics::NULL_COALESCE) {
+        IrExprCall c = *choice;
+        const IrTypeNullable* optional = irAs<IrTypeNullable>(c.type);
+        bool copies = copiedByValue(optional ? optional->inner : c.type);
+        for (size_t i = 0; i < c.args.size(); i++) {
+            IrExpr own = withImplicitCopy(i == 0 ? sourceOr->left : sourceOr->right, c.args[i]);
+            bool shared = copies && same(own, c.args[i]) && leavesPlace(own);
+            c.args[i] = shared ? call("__isolated", {own}, typeOf(own)) : own;
+        }
         return make(arena, std::move(c));
     }
     // A place is someone else's value, and so is what a call lends (`view()`

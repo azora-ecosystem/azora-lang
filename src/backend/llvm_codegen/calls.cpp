@@ -52,6 +52,7 @@ void LlvmCodegen::releaseTemporaries(size_t mark) {
         auto [value, type] = pendingTemporaries.back();
         pendingTemporaries.pop_back();
         unlessReturned.erase(value);
+        if (freeLentText(value)) continue;
         std::string raw = value;
         if (mapType(type) != "i8*") {
             raw = nextTmp();
@@ -59,6 +60,24 @@ void LlvmCodegen::releaseTemporaries(size_t mark) {
         }
         usesAllocatorRuntime = true;
         emit("  call void @__azora_free(i8* " + raw + ")");
+    }
+}
+
+/** Frees [value] when it is a text lent to an operation, which is done with it. */
+bool LlvmCodegen::freeLentText(const std::string& value) {
+    auto lent = lentTexts.find(value);
+    if (lent == lentTexts.end()) return false;
+    bool mayBeConstant = lent->second;
+    lentTexts.erase(lent);
+    if (mayBeConstant) freeText(value);
+    else freeBuilt(value);
+    return true;
+}
+
+/** Frees the texts lent since there were [mark] temporaries, and leaves the others for later. */
+void LlvmCodegen::releaseTexts(size_t mark) {
+    for (size_t k = pendingTemporaries.size(); k-- > mark;) {
+        if (freeLentText(pendingTemporaries[k].first)) pendingTemporaries.erase(pendingTemporaries.begin() + (std::ptrdiff_t)k);
     }
 }
 
@@ -78,6 +97,20 @@ std::string LlvmCodegen::emitCall(const IrExprCall& expr) {
         if (expr.name == "__temporaryUnlessReturned") unlessReturned.insert(value);
         return value;
     }
+    if (expr.name == TextCleanup::LENT_TEXT) {
+        const IrExpr& text = single(expr.args);
+        std::string value = emitExpr(text);
+        pendingTemporaries.emplace_back(value, expr.type);
+        lentTexts[value] = !TextCleanup::buildsText(text);
+        return value;
+    }
+    if (expr.name == TextCleanup::COPY_TEXT) {
+        std::string value = emitExpr(single(expr.args));
+        usesTextCopy = true;
+        std::string copy = nextTmp();
+        emit("  " + copy + " = call i8* @__azora_text_copy(i8* " + value + ")");
+        return copy;
+    }
     if (expr.name == "__cellResult") {
         const IrExprCall* inner = as<IrExprCall>(single(expr.args));
         if (!inner) fail("'__cellResult' wraps a call");
@@ -95,6 +128,8 @@ std::string LlvmCodegen::emitCall(const IrExprCall& expr) {
         emit("  call void @__azora_free(i8* " + value + ")");
         return "0";
     }
+    // How an array keeps values of the type the argument, which nothing reads, stands for.
+    if (expr.name == "__elementBytes") return str(elementBytes(typeOf(single(expr.args))));
     bool ownsCell = std::exchange(cellResultPending, false);
     size_t mark = pendingTemporaries.size();
     lastPhysicalResult.clear();
@@ -103,6 +138,8 @@ std::string LlvmCodegen::emitCall(const IrExprCall& expr) {
     // caller now owns (`__cellResult`).
     std::string cell = ownsCell && !lastPhysicalResult.empty() ? resultCell(lastPhysicalResult, lastPhysicalType) : "";
     lastPhysicalResult.clear();
+    // The callee is done with a text it was lent, whether it failed or not.
+    releaseTexts(mark);
     if (failableFunctions.count(expr.name)) emitErrorCheck();
     if (pendingTemporaries.size() > mark) {
         std::vector<std::pair<std::string, IrType>> lent(pendingTemporaries.begin() + (std::ptrdiff_t)mark, pendingTemporaries.end());
@@ -301,11 +338,22 @@ std::string LlvmCodegen::emitCallValue(const IrExprCall& expr) {
         return swapped;
     }
     // `Array::fill<T>(count)` allocates `[ i64 length, T×count ]`, every slot
-    // holding the element's default.
+    // holding the element's default. In generic code the second argument
+    // tells how the array keeps its elements (elementBytes).
+    if (callDenotesBuiltin(expr.name, "Array_fill") && expr.args.size() == 2) {
+        std::string count = emitExpr(expr.args[0]);
+        std::string kept = emitExpr(expr.args[1]);
+        usesArrayFill = true;
+        usesAllocatorRuntime = true;
+        std::string made = nextTmp();
+        emit("  " + made + " = call i8* @__azora_array_fill(i32 " + count + ", i32 " + kept + ", void (i8*, i64)* @" + ownedArrayDrop() + ")");
+        return made;
+    }
     if (callDenotesBuiltin(expr.name, "Array_fill")) {
         const IrTypeArray* arrayType = irAs<IrTypeArray>(expr.type);
         IrType elemType = arrayType ? arrayType->element : IrTypes::any();
-        int32_t elemSize = sizeOfScalar(elemType);
+        int32_t inPlace = inlineBytes(elemType);
+        int32_t elemSize = inPlace > 0 ? inPlace : sizeOfScalar(elemType);
         std::string count = emitExpr(at(expr.args, 0));
         std::string count64 = nextTmp();
         emit("  " + count64 + " = sext i32 " + count + " to i64");
@@ -322,6 +370,8 @@ std::string LlvmCodegen::emitCallValue(const IrExprCall& expr) {
         emit("  " + data + " = getelementptr i8, i8* " + raw + ", i64 8");
         std::string zeroed = nextTmp();
         emit("  " + zeroed + " = call i8* @memset(i8* " + data + ", i32 0, i64 " + bytes + ")");
+        if (inPlace > 0) emitElementWidth(raw, str(inPlace));
+        else registerArrayDrop(raw, elemType);
         return raw;
     }
     if (callDenotesBuiltin(expr.name, "println")) return emitPrintln(expr);
@@ -409,6 +459,7 @@ std::string LlvmCodegen::emitCallValue(const IrExprCall& expr) {
         IrExprStructCtor* ctor = make(arena, IrExprStructCtor{named.name, std::move(fields), std::move(args), expr.type});
         return emitStructCtor(*ctor);
     }
+    if (expr.name == "__lift") return emitLiftedElement(cast<IrExprIndex>(single(expr.args)));
     if (expr.name == "__take") {
         // What was taken out of a value made only for that outlives it.
         size_t mark = pendingTemporaries.size();
@@ -417,13 +468,16 @@ std::string LlvmCodegen::emitCallValue(const IrExprCall& expr) {
         return taken;
     }
     if (expr.name == TextCleanup::FREE_TEXT) {
-        std::string text = emitExpr(single(expr.args));
-        freeBuilt(text);
+        const IrExpr& text = single(expr.args);
+        std::string value = emitExpr(text);
+        if (TextCleanup::buildsText(text)) freeBuilt(value);
+        else freeText(value);
         return "void";
     }
     if (expr.name == "__replace") return emitReplace(expr);
     if (expr.name == "__purge") {
         const IrExpr& value = single(expr.args);
+        if (isPlacedField(value)) return "void";
         IrType type = typeOf(value);
         const IrTypeNullable* nullable = irAs<IrTypeNullable>(type);
         IrType inner = nullable ? nullable->inner : type;
@@ -498,6 +552,17 @@ std::string LlvmCodegen::emitCallValue(const IrExprCall& expr) {
             const IrExpr& given = view ? view->value : arg;
             IrType givenType = typeOf(given);
             std::string emitted = emitExpr(given);
+            if (!native && inlineBytes(givenType) > 0 && throughElement(given) &&
+                std::any_of(expr.args.begin() + (std::ptrdiff_t)i + 1, expr.args.end(), [this](const IrExpr& e) { return runsCode(e); })) {
+                // Lent as it is now: an argument after it may move the array it stands in.
+                std::string pointer = mapType(givenType);
+                std::string pack = pointer.substr(0, pointer.size() - 1);
+                std::string slot = emitEntrySlot(pack);
+                std::string contents = nextTmp();
+                emit("  " + contents + " = load " + pack + ", " + pointer + " " + emitted);
+                emit("  store " + pack + " " + contents + ", " + pointer + " " + slot);
+                emitted = slot;
+            }
             // Who only looks at a value neither frees it nor puts anything else in it: it needs no drop for that.
             auto shared = sharedParams.find(expr.name);
             bool looked = shared != sharedParams.end() && shared->second.contains((int32_t)i);
@@ -583,7 +648,32 @@ std::string LlvmCodegen::emitArgumentSlot(const IrExpr& arg, const IrType& param
     }
     case IrExprKind::Member: {
         const IrExprMember& m = cast<IrExprMember>(arg);
-        if (std::optional<FieldPtr> field = emitFieldPtr(m.target, m.name)) direct = std::make_pair(field->address, field->llvm);
+        std::optional<FieldPtr> field = emitFieldPtr(m.target, m.name);
+        if (field && field->inPlace) {
+            // As an element that stands in its array: a copy is replaced, and its contents go back.
+            usesStackSave = true;
+            std::string mark = nextTmp();
+            emit("  " + mark + " = call i8* @llvm.stacksave()");
+            std::string spill = nextTmp();
+            emit("  " + spill + " = alloca " + field->llvm);
+            std::string raw = nextTmp();
+            emit("  " + raw + " = bitcast " + field->llvm + " " + field->address + " to i8*");
+            std::string box = emitBoxed(raw, str(inlineBytes(field->type)), field->llvm);
+            emit("  store " + field->llvm + " " + box + ", " + field->llvm + "* " + spill);
+            FieldPtr place = *field;
+            writeBacks.push_back([this, place, spill, mark] {
+                KeptElement left;
+                left.value = nextTmp();
+                left.owned = true;
+                emit("  " + left.value + " = load " + place.llvm + ", " + place.llvm + "* " + spill);
+                left.contents = nextTmp();
+                emit("  " + left.contents + " = load " + removeSuffix(place.llvm, "*") + ", " + place.llvm + " " + left.value);
+                emitFieldContents(place, left);
+                emit("  call void @llvm.stackrestore(i8* " + mark + ")");
+            });
+            return spill;
+        }
+        if (field) direct = std::make_pair(field->address, field->llvm);
         break;
     }
     case IrExprKind::Index: {
@@ -594,6 +684,35 @@ std::string LlvmCodegen::emitArgumentSlot(const IrExpr& arg, const IrType& param
         std::string index = indexToI64(indexValue, typeOf(ix.index));
         emitBoundsCheck(raw, index);
         std::string element = mapType(argType);
+        const IrType& held = irCast<IrTypeArray>(typeOf(ix.target)).element;
+        if (ElementLayout layout = elementLayout(raw, held); layout.asked() && element == type) {
+            // An element that stands in its array has no slot to be replaced in: a copy is, and its contents go back.
+            usesStackSave = true;
+            std::string mark = nextTmp();
+            emit("  " + mark + " = call i8* @llvm.stacksave()");
+            std::string spill = nextTmp();
+            emit("  " + spill + " = alloca " + type);
+            std::string given = perLayout(layout, type + "*", [&] {
+                emit("  store " + type + " " + emitBoxed(elementAddress(raw, index, layout.bytes), layout.bytes, type) + ", " + type + "* " + spill);
+                return spill;
+            }, [&] { return slotAddress(raw, index, type); });
+            writeBacks.push_back([this, raw, index, held, type, spill, mark, layout] {
+                perLayout(layout, "", [&]() -> std::string {
+                    KeptElement left;
+                    left.value = nextTmp();
+                    left.owned = true;
+                    emit("  " + left.value + " = load " + type + ", " + type + "* " + spill);
+                    if (inlineBytes(held) > 0) {
+                        left.contents = nextTmp();
+                        emit("  " + left.contents + " = load " + type.substr(0, type.size() - 1) + ", " + type + " " + left.value);
+                    }
+                    emitContents(elementAddress(raw, index, layout.bytes), held, layout.bytes, left);
+                    return "";
+                }, [&]() -> std::string { return ""; });
+                emit("  call void @llvm.stackrestore(i8* " + mark + ")");
+            });
+            return given;
+        }
         std::string data = nextTmp();
         emit("  " + data + " = getelementptr i8, i8* " + raw + ", i64 8");
         std::string typed = nextTmp();
@@ -879,11 +998,24 @@ std::string LlvmCodegen::emitPointerAlloc(const IrExpr& valueExpr, const IrType&
         std::string bytes = nextTmp();
         emit("  " + bytes + " = mul i64 " + length + ", " + str(width));
         std::string buffer = emitHeapAlloc(bytes);
-        std::string data = nextTmp();
-        emit("  " + data + " = getelementptr i8, i8* " + value + ", i64 8");
         usesMemcpy = true;
-        std::string copied = nextTmp();
-        emit("  " + copied + " = call i8* @memcpy(i8* " + buffer + ", i8* " + data + ", i64 " + bytes + ")");
+        auto slots = [&]() -> std::string {
+            std::string data = nextTmp();
+            emit("  " + data + " = getelementptr i8, i8* " + value + ", i64 8");
+            std::string copied = nextTmp();
+            emit("  " + copied + " = call i8* @memcpy(i8* " + buffer + ", i8* " + data + ", i64 " + bytes + ")");
+            return "";
+        };
+        if (ElementLayout layout = elementLayout(value, arrayType->element); layout.asked()) {
+            // The buffer's slots hold addresses: each element that stands in the array gets a block.
+            perLayout(layout, "", [&]() -> std::string {
+                usesElements = true;
+                emit("  call void @__azora_elements_apart(i8* " + value + ", i64 " + layout.bytes + ", i8* " + buffer + ")");
+                return "";
+            }, slots);
+        } else {
+            slots();
+        }
         registerPointerDrop(buffer, arrayType->element, length);
         // The array itself is still its owner's, with nothing to destroy but its block.
         if (irIs<IrTypeAny>(arrayType->element) || copiesOnIsolation(arrayType->element) || irIs<IrTypeNamed>(arrayType->element) ||
@@ -963,7 +1095,7 @@ std::string LlvmCodegen::emitPrintln(const IrExprCall& expr, bool newline /*= tr
         } else {
             printfFmt("%s", {"i8* " + v.text});
         }
-        freeBuilt(v.built);
+        freeBuilt(v);
     } else if (irIs<IrTypeChar>(argType)) {
         printChar(emitExpr(arg), nl);
     } else if (isIntegerOf(argType, 32, true) || isIntegerOf(argType, 8, true) || isIntegerOf(argType, 16, true)) {
@@ -985,6 +1117,7 @@ std::string LlvmCodegen::emitPrintln(const IrExprCall& expr, bool newline /*= tr
         std::string emitted = emitExpr(arg);
         std::string text = wideToString(emitted, argType);
         printfFmt("%s" + nl, {"i8* " + text});
+        freeBuilt(text);
     } else if (irIs<IrTypeDouble>(argType) || irIs<IrTypeFloat>(argType) || irIs<IrTypeQuad>(argType)) {
         std::string v = emitExpr(arg);
         printReal(v, argType, nl);
@@ -1190,11 +1323,13 @@ LlvmCodegen::TextPiece LlvmCodegen::textOf(const IrExpr& expr) {
         std::string text = emitExpr(expr);
         return TextPiece{text, text};
     }
+    // One the program built for this use, on some path at least.
+    bool loose = TextCleanup::looseText(expr);
     IrType exprType = typeOf(expr);
     const IrTypeNullable* nullable = irAs<IrTypeNullable>(exprType);
     if (!nullable) {
         std::string value = emitExpr(expr);
-        return textOfValue(value, exprType);
+        return loose ? TextPiece{value, value, true} : textOfValue(value, exprType);
     }
     IrType inner = nullableInner(*nullable);
     std::string value = emitExpr(expr);
@@ -1221,6 +1356,7 @@ LlvmCodegen::TextPiece LlvmCodegen::textOf(const IrExpr& expr) {
     startBlock(done);
     std::string result = nextTmp();
     emit("  " + result + " = phi i8* [ " + text.text + ", %" + textBlock + " ], [ " + nullText + ", %" + nullBlock + " ]");
+    if (loose) return TextPiece{result, value, true};
     if (text.built.empty()) return TextPiece{result, ""};
     // `null` is a constant: nothing was built on that path.
     std::string built = nextTmp();
@@ -1273,6 +1409,17 @@ void LlvmCodegen::freeBuilt(const std::string& built) {
     if (built.empty()) return;
     usesAllocatorRuntime = true;
     emit("  call void @__azora_free(i8* " + built + ")");
+}
+
+void LlvmCodegen::freeBuilt(const TextPiece& piece) {
+    if (piece.mayBeConstant) freeText(piece.built);
+    else freeBuilt(piece.built);
+}
+
+/** Frees [text] unless it is a constant (addTextConstant), or none. */
+void LlvmCodegen::freeText(const std::string& text) {
+    usesTextFree = true;
+    emit("  call void @__azora_free_text(i8* " + text + ")");
 }
 
 /** A `Cent`'s or `UCent`'s decimal text, written by the runtime. */

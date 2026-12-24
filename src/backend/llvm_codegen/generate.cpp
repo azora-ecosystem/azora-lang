@@ -72,13 +72,18 @@ std::optional<std::string> LlvmCodegen::stringIntrinsicOf(const std::string& sym
 }
 
 std::string LlvmCodegen::generate(const IrProgram& source) {
-    const IrProgram program = TextCleanup::lower(arena, source);
+    TextCleanup::Lowered cleaned = TextCleanup::lower(arena, source, interfaceTexts, open);
+    texts = std::move(cleaned.facts);
+    const IrProgram program = std::move(cleaned.program);
     out.clear();
     tmpCounter = 0;
     labelCounter = 0;
     stringCounter = 0;
     stringConstants.clear();
     stringConstantNames.clear();
+    textConstants.clear();
+    textConstantNames.clear();
+    lentTexts.clear();
     usesPuts = false;
     usesPrintf = false;
     usesAbort = false;
@@ -103,10 +108,15 @@ std::string LlvmCodegen::generate(const IrProgram& source) {
     usesSnprintf = false;
     usesStrConcat = false;
     usesStrCopy = false;
+    usesTextFree = false;
+    usesTextCopy = false;
     usesStrRepeat = false;
     usesNullableStrEq = false;
     usesStrHash = false;
     usesArrayGrow = false;
+    usesArrayFill = false;
+    usesElements = false;
+    usesTags = false;
     usesMapGrow = false;
     usesIntToStr = false;
     usesUintToStr = false;
@@ -123,6 +133,8 @@ std::string LlvmCodegen::generate(const IrProgram& source) {
     taskContextCounter = 0;
 
     structDefs.clear();
+    enumNames.clear();
+    inlineLayouts.clear();
     funcParamTypes.clear();
     sharedParams.clear();
     funcReturnTypes.clear();
@@ -150,6 +162,7 @@ std::string LlvmCodegen::generate(const IrProgram& source) {
     usesMemset = false;
     for (const IrTopLevel& item : program.items) {
         if (const IrTopLevelStruct* s = as<IrTopLevelStruct>(item)) structDefs.set(s->name, s);
+        if (const IrTopLevelEnum* e = as<IrTopLevelEnum>(item)) enumNames.add(e->name);
     }
 
     // Spec dynamic dispatch: index the tables and assign each concrete
@@ -248,7 +261,8 @@ std::string LlvmCodegen::generate(const IrProgram& source) {
             } else {
                 for (size_t i = 0; i < s->fields.size(); i++) {
                     if (i > 0) fieldTypes += ", ";
-                    fieldTypes += mapType(s->fields[i].type);
+                    std::string held = mapType(s->fields[i].type);
+                    fieldTypes += standsInPack(*s, s->fields[i]) ? removeSuffix(held, "*") : held;
                 }
             }
             body += "%struct." + sanitizeName(s->name) + " = type { " + fieldTypes + " }\n";
@@ -504,6 +518,13 @@ std::string LlvmCodegen::generate(const IrProgram& source) {
             strConsts += name + " = private unnamed_addr constant [" + str(len) + " x i8] c\"" + escaped + "\\00\"\n";
         }
     }
+    if (!textConstants.empty()) {
+        strConsts += "; String literals, each at an odd address\n";
+        for (const auto& [name, value] : textConstants) {
+            std::string array = "[" + str((long long)utf8BytesReplacingLoneSurrogates(value).size() + 1) + " x i8]";
+            strConsts += name + " = private unnamed_addr constant <{ i8, " + array + " }> <{ i8 0, " + array + " c\"" + escapeForLlvm(value) + "\\00\" }>, align 2\n";
+        }
+    }
 
     // Assemble final output.
     out.clear();
@@ -574,6 +595,7 @@ std::string LlvmCodegen::generate(const IrProgram& source) {
     if (!helpers.empty()) out += helpers;
     out += errSlot;
     out += strConsts;
+    if (usesTags) buildTags(out);
 
     // Trailing whitespace is dropped (by UTF-16 unit).
     size_t end = out.size();
@@ -632,11 +654,7 @@ void LlvmCodegen::emitGlobalVar(const std::string& name, const IrType& type, con
     case IrExprKind::BoolLiteral:
         value = cast<IrExprBoolLiteral>(initializer).value ? "1" : "0";
         break;
-    case IrExprKind::StringLiteral: {
-        StringRef ref = addStringConstant(cast<IrExprStringLiteral>(initializer).value);
-        value = "getelementptr ([" + str(ref.byteLen) + " x i8], [" + str(ref.byteLen) + " x i8]* " + ref.name + ", i64 0, i64 0)";
-        break;
-    }
+    case IrExprKind::StringLiteral: value = addTextConstant(cast<IrExprStringLiteral>(initializer).value); break;
     case IrExprKind::EnumLiteral: {
         StringRef ref = addStringConstant(cast<IrExprEnumLiteral>(initializer).variant);
         value = "getelementptr ([" + str(ref.byteLen) + " x i8], [" + str(ref.byteLen) + " x i8]* " + ref.name + ", i64 0, i64 0)";

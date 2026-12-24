@@ -230,12 +230,21 @@ IrExpr IrGenerator::lowerExprInner(const Expr& expr) {
 IrExpr IrGenerator::lowerArrayLiteral(const ExprArrayLiteral& expr) {
     if (expr.literalFactory) return lowerFactoryLiteral(expr, *expr.literalFactory);
     const IrTypeArray* target = expr.contextualType ? irAs<IrTypeArray>(resolveType(expr.contextualType)) : nullptr;
+    TypeRef built = stripRef(builtRef);
+    if (const TypeRefNullable* optional = as<TypeRefNullable>(built)) built = optional->inner;
+    TypeRef held = elementRefOf(built);
     std::vector<IrExpr> elems;
     for (const Expr& value : expr.elements) {
-        IrExpr lowered = lowerExpr(value);
+        IrExpr lowered = expecting(held, [&] { return lowerExpr(value); });
         elems.push_back(target ? coerceToFloat(lowered, target->element) : lowered);
     }
     IrType elemType = target ? target->element : elems.empty() ? IrTypes::any() : typeOf(elems.front());
+    if (elems.empty()) {
+        if (IrExpr described = describedElements(held)) {
+            return call(Intrinsics::ARRAY_FILL, {make(arena, IrExprIntLiteral{0, IrTypes::intType()}), described},
+                        make(arena, IrTypeArray{elemType, std::nullopt}));
+        }
+    }
     // A literal carries its compile-time element count as the array's size.
     int64_t size = (int64_t)elems.size();
     return make(arena, IrExprArrayLiteral{std::move(elems), make(arena, IrTypeArray{elemType, size})});
@@ -633,10 +642,12 @@ IrExpr IrGenerator::lowerMethodCall(const ExprMethodCall& expr) {
         for (const Expr& a : expr.args) args.push_back(lowerExpr(a));
         return call(*infixMangled, std::move(args), func->returnType);
     }
-    std::vector<IrExpr> args;
-    for (const Expr& a : expr.args) args.push_back(lowerExpr(a));
-    // What a collection is given is held as its element: `reals.add(1)` adds 1.0.
     const IrTypeArray* array = irAs<IrTypeArray>(typeOf(target));
+    // `pages.add(.(…))` builds what the array was declared to hold.
+    TypeRef held = array ? elementRefOf(declaredRefOf(expr.target)) : TypeRef{};
+    std::vector<IrExpr> args;
+    for (const Expr& a : expr.args) args.push_back(expecting(held, [&] { return lowerExpr(a); }));
+    // What a collection is given is held as its element: `reals.add(1)` adds 1.0.
     const IrTypeSet* set = irAs<IrTypeSet>(typeOf(target));
     if (IrType element = array ? array->element : set ? set->element : IrType{}; element && !args.empty()) {
         bool given = expr.name == "add" || expr.name == "insert" || expr.name == "contains" || (set && expr.name == "remove");

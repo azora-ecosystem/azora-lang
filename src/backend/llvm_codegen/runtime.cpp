@@ -28,9 +28,12 @@ std::string LlvmCodegen::buildRuntimeHelpers() {
         usesAbort = true;
     }
 
+    if (usesTextCopy) usesStrCopy = true;
+    if (usesTextFree) usesAllocatorRuntime = true;
+
     // Values created by language helpers follow the active allocation scope.
     // Runtime bookkeeping is handled separately with __azora_alloc_raw.
-    if (usesStrConcat || usesStrCopy || usesStrRepeat || usesArrayGrow || usesMapGrow || usesIntToStr || usesUintToStr ||
+    if (usesStrConcat || usesStrCopy || usesStrRepeat || usesArrayGrow || usesArrayFill || usesElements || usesMapGrow || usesIntToStr || usesUintToStr ||
         usesUtf8) {
         usesAllocatorRuntime = true;
     }
@@ -437,6 +440,43 @@ allocate:
         sb += "\n";
     }
 
+    // Text built at run time starts at a multiple of 16, a constant at an odd address (addTextConstant).
+    if (usesTextFree) {
+        sb += "; runtime: frees text, unless it is a constant\n";
+        sb += "define void @__azora_free_text(i8* %s) {\n";
+        sb += "entry:\n";
+        sb += "  %address = ptrtoint i8* %s to i64\n";
+        sb += "  %low = and i64 %address, 1\n";
+        sb += "  %constant = icmp ne i64 %low, 0\n";
+        sb += "  br i1 %constant, label %end, label %built\n";
+        sb += "built:\n";
+        sb += "  call void @__azora_free(i8* %s)\n";
+        sb += "  br label %end\n";
+        sb += "end:\n";
+        sb += "  ret void\n";
+        sb += "}\n";
+        sb += "\n";
+    }
+
+    if (usesTextCopy) {
+        sb += "; runtime: a text of one's own: a copy, or the constant or the null given\n";
+        sb += "define i8* @__azora_text_copy(i8* %s) {\n";
+        sb += "entry:\n";
+        sb += "  %address = ptrtoint i8* %s to i64\n";
+        sb += "  %low = and i64 %address, 1\n";
+        sb += "  %constant = icmp ne i64 %low, 0\n";
+        sb += "  %none = icmp eq i64 %address, 0\n";
+        sb += "  %same = or i1 %constant, %none\n";
+        sb += "  br i1 %same, label %given, label %built\n";
+        sb += "given:\n";
+        sb += "  ret i8* %s\n";
+        sb += "built:\n";
+        sb += "  %copy = call i8* @__azora_str_copy(i8* %s)\n";
+        sb += "  ret i8* %copy\n";
+        sb += "}\n";
+        sb += "\n";
+    }
+
     if (usesStrHash) {
         // 64-bit FNV-1a over the bytes; the interpreter and Wasm use the same.
         sb += "; runtime: string content hash\n";
@@ -542,13 +582,53 @@ allocate:
         sb += "\n";
     }
 
+    buildElementRuntime(sb);
+    if (usesArrayFill) {
+        // An array generic code makes. [kept] is what `__witness_elements`
+        // answers for its elements' type: the bytes of one that stands in the
+        // array itself, -1 for one in an allocation of its own, which the
+        // array's drop then frees, or 0 for one its slot holds.
+        usesMemset = true;
+        sb += "; runtime: an array of zeroed elements, kept as their type's descriptor tells\n";
+        sb += trimIndent(R"LL(
+define i8* @__azora_array_fill(i32 %count, i32 %kept, void (i8*, i64)* %destroy) {
+entry:
+  %inside = icmp sgt i32 %kept, 0
+  %width = select i1 %inside, i32 %kept, i32 8
+  %width64 = zext i32 %width to i64
+  %count64 = sext i32 %count to i64
+  %bytes = mul i64 %count64, %width64
+  %total = add i64 %bytes, 8
+  %raw = call i8* @__azora_alloc(i64 %total)
+  %lenPtr = bitcast i8* %raw to i64*
+  store i64 %count64, i64* %lenPtr
+  %data = getelementptr i8, i8* %raw, i64 8
+  %zeroed = call i8* @memset(i8* %data, i32 0, i64 %bytes)
+  %step = select i1 %inside, i32 %kept, i32 0
+  %step16 = trunc i32 %step to i16
+  %step.raw = getelementptr i8, i8* %raw, i64 -2
+  %step.ptr = bitcast i8* %step.raw to i16*
+  store i16 %step16, i16* %step.ptr
+  %apart = icmp slt i32 %kept, 0
+  br i1 %apart, label %owning, label %end
+owning:
+  call void @__azora_set_array_drop(i8* %raw, void (i8*, i64)* %destroy)
+  br label %end
+end:
+  ret i8* %raw
+}
+)LL");
+        sb += "\n\n";
+    }
+
     if (usesArrayGrow) {
         // The buffer grows to a power-of-two size, so appending n elements
         // copies O(n) bytes in all rather than O(n²). An array's drop takes no
         // count, so its header holds the size of the block it was last grown
         // to: while the next element fits that, the block stays as it is. One
         // that was never grown holds less there than any block takes. The
-        // 16-byte header moves with the block.
+        // 16-byte header moves with the block, which has no room for more
+        // elements than an `Int` counts.
         usesMemcpy = true;
         sb += "; runtime: append one element to a packed array buffer\n";
         sb += runtimeDeclaration("declare i8* @realloc(i8*, i64)") + "\n";
@@ -576,6 +656,9 @@ grow:
 }
 define i8* @__azora_array_move(i8* %old, i64 %newLen, i64 %needed) noinline {
 entry:
+  %countable = icmp ule i64 %newLen, 2147483647
+  br i1 %countable, label %measure, label %oom
+measure:
   %base = getelementptr i8, i8* %old, i64 -16
   %wordRaw = getelementptr i8, i8* %base, i64 8
   %wordPtr = bitcast i8* %wordRaw to i64*
@@ -588,7 +671,13 @@ entry:
   %shift = sub i64 64, %zeros
   %rounded = shl i64 1, %shift
   %tiny = icmp ult i64 %rounded, 64
-  %larger = select i1 %tiny, i64 64, i64 %rounded
+  %doubled = select i1 %tiny, i64 64, i64 %rounded
+  %newBytes = sub i64 %needed, 24
+  %elemSize = udiv i64 %newBytes, %newLen
+  %mostBytes = mul i64 %elemSize, 2147483647
+  %most = add i64 %mostBytes, 24
+  %over = icmp ugt i64 %doubled, %most
+  %larger = select i1 %over, i64 %most, i64 %doubled
   %small = icmp ne i64 %class, 0
   br i1 %small, label %own, label %system
 own:

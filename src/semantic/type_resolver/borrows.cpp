@@ -304,11 +304,17 @@ void TypeResolver::checkLeavesLoop(const std::string& word, const std::optional<
                      "write 'return' to leave the lambda");
 }
 
+bool TypeResolver::borrowsParameter(const FunctionSymbol& func, int32_t index) {
+    if (func.exclusiveParams.contains(index) || func.sharedParams.contains(index)) return true;
+    return index >= 0 && (size_t)index < func.paramTypeRefs.size() && lentOrNone(func.paramTypeRefs[(size_t)index]);
+}
+
 void TypeResolver::checkNotGivenToBorrow(const Expr& arg, int32_t index, const FunctionSymbol& func, const std::string& callee, int32_t line) {
     const ExprIsolated* isolated = as<ExprIsolated>(arg);
     if (!isolated || (isolated->op != OwnershipOp::TAKE && isolated->op != OwnershipOp::LEND)) return;
     std::string name = index >= 0 && (size_t)index < func.paramNames.size() ? func.paramNames[(size_t)index] : str(index + 1);
-    std::string sigil = func.exclusiveParams.contains(index) ? "!" : "&";
+    const TypeRefReference* shown = index >= 0 && (size_t)index < func.paramTypeRefs.size() ? lentOrNone(func.paramTypeRefs[(size_t)index]) : nullptr;
+    std::string sigil = func.exclusiveParams.contains(index) || (shown && shown->kind == RefKind::MUTABLE) ? "!" : "&";
     const ExprIdentifier* operand = as<ExprIdentifier>(isolated->value);
     std::string fix = operand ? "'" + operand->name + "." + sigil + "'" : "it with '." + sigil + "'";
     errors.push_back("line " + str(line) + ": cannot " + spelling(isolated->op) + " " + (operand ? "'" + operand->name + "'" : std::string("a value")) +
@@ -462,21 +468,61 @@ std::optional<std::string> TypeResolver::ownedPlaceSpelling(const Expr& value) {
     }
 }
 
+TypeRef TypeResolver::callResultRef(const Expr& value) {
+    if (const ExprCall* call = as<ExprCall>(value)) {
+        const FunctionSymbol* func = table.lookupFunction(call->callee);
+        return func ? func->returnTypeRef : TypeRef{};
+    }
+    // The member the call resolved to, when it has; until then, the one
+    // the receiver's declared type names.
+    if (const ExprMethodCall* call = as<ExprMethodCall>(value)) {
+        auto found = lentResults.find(nodeId(value));
+        return found != lentResults.end() ? found->second : memberReturnRef(call->target, call->name, call->args);
+    }
+    return TypeRef{};
+}
+
+const TypeRefReference* TypeResolver::lentIfThere(const Expr& value) {
+    if (const ExprGrouping* grouping = as<ExprGrouping>(value)) return lentIfThere(grouping->expr);
+    if (const ExprTryPropagate* passedOn = as<ExprTryPropagate>(value)) return lentIfThere(passedOn->expr);
+    if (is<ExprMember>(value)) {
+        auto property = lentResults.find(nodeId(value));
+        return property != lentResults.end() ? lentOrNone(property->second) : nullptr;
+    }
+    return lentOrNone(callResultRef(value));
+}
+
+std::optional<std::string> TypeResolver::shownBy(const Expr& value, const IrType& type) {
+    if (const ExprGrouping* grouping = as<ExprGrouping>(value)) return shownBy(grouping->expr, type);
+    auto either = [&](const Expr& a, const Expr& b) {
+        std::optional<std::string> first = shownBy(a, type);
+        return first ? first : shownBy(b, type);
+    };
+    if (const ExprIfExpr* choice = as<ExprIfExpr>(value)) return either(choice->thenExpr, choice->elseExpr);
+    if (const ExprNullCoalesce* coalesce = as<ExprNullCoalesce>(value)) return either(coalesce->left, coalesce->right);
+    if (const ExprCatchExpr* caught = as<ExprCatchExpr>(value)) return either(caught->expr, caught->fallback);
+    if (lentIfThere(value)) return lentSpelling(value);
+    // What is copied where it is kept is the name's own; so is a type parameter's value, which generic code never destroys.
+    const IrTypeNullable* optional = irAs<IrTypeNullable>(type);
+    if (!optional || placeTypeParam(value)) return std::nullopt;
+    std::optional<std::string> held = conformanceName(optional->inner);
+    if (held ? table.conformsTo(*held, "Copy") || currentFuncTypeParams.contains(*held) : !irIs<IrTypeArray>(optional->inner)) return std::nullopt;
+    return ownedPlaceSpelling(value);
+}
+
+std::optional<std::string> TypeResolver::showsOnly(const std::string& name) {
+    const VariableSymbol* variable = table.lookupVariable(name);
+    if (!variable) return std::nullopt;
+    if (variable->shownPlace) return "'" + name + "' shows '" + *variable->shownPlace + "', which it does not own";
+    if (lentOrNone(variable->declaredRef)) return "'" + name + "' is a borrow, which owns nothing";
+    return std::nullopt;
+}
+
 const TypeRefReference* TypeResolver::lentBorrow(const Expr& value) {
     switch (value.kind()) {
         case ExprKind::Grouping: return lentBorrow(cast<ExprGrouping>(value).expr);
-        case ExprKind::Call: {
-            const FunctionSymbol* func = table.lookupFunction(cast<ExprCall>(value).callee);
-            return func ? as<TypeRefReference>(func->returnTypeRef) : nullptr;
-        }
-        // The member the call resolved to, when it has; until then, the one
-        // the receiver's declared type names.
-        case ExprKind::MethodCall: {
-            auto found = lentResults.find(nodeId(value));
-            if (found != lentResults.end()) return as<TypeRefReference>(found->second);
-            const ExprMethodCall& call = cast<ExprMethodCall>(value);
-            return as<TypeRefReference>(memberReturnRef(call.target, call.name, call.args));
-        }
+        case ExprKind::Call:
+        case ExprKind::MethodCall: return as<TypeRefReference>(callResultRef(value));
         case ExprKind::Cast: {
             const ExprCast& c = cast<ExprCast>(value);
             return c.kind == CastKind::STATIC ? as<TypeRefReference>(c.targetType) : nullptr;
@@ -543,6 +589,8 @@ std::string TypeResolver::lentSpelling(const Expr& value) {
     };
     switch (value.kind()) {
         case ExprKind::Grouping: return lentSpelling(cast<ExprGrouping>(value).expr);
+        case ExprKind::TryPropagate: return lentSpelling(cast<ExprTryPropagate>(value).expr);
+        case ExprKind::Member: return base(cast<ExprMember>(value).target) + "." + cast<ExprMember>(value).name;
         case ExprKind::Call: return callSpelling(cast<ExprCall>(value));
         case ExprKind::MethodCall: {
             const ExprMethodCall& call = cast<ExprMethodCall>(value);
@@ -640,6 +688,33 @@ std::string TypeResolver::borrowSpelling(const Expr& value) {
     }
 }
 
+void TypeResolver::checkOnlyShown(const Expr& value, const TypeRef& declared, const std::string& name, int32_t line) {
+    if (const ExprGrouping* grouping = as<ExprGrouping>(value)) return checkOnlyShown(grouping->expr, declared, name, line);
+    if (const ExprIfExpr* choice = as<ExprIfExpr>(value)) {
+        checkOnlyShown(choice->thenExpr, declared, name, line);
+        return checkOnlyShown(choice->elseExpr, declared, name, line);
+    }
+    if (const ExprNullCoalesce* coalesce = as<ExprNullCoalesce>(value)) {
+        checkOnlyShown(coalesce->left, declared, name, line);
+        return checkOnlyShown(coalesce->right, declared, name, line);
+    }
+    if (const ExprCatchExpr* caught = as<ExprCatchExpr>(value)) {
+        checkOnlyShown(caught->expr, declared, name, line);
+        return checkOnlyShown(caught->fallback, declared, name, line);
+    }
+    bool called = is<ExprCall>(value) || is<ExprMethodCall>(value);
+    if ((!called && !is<ExprArrayLiteral>(value)) || lentIfThere(value)) return;
+    IrType type = resolveExpr(value);
+    const IrTypeNullable* optional = irAs<IrTypeNullable>(type);
+    const IrType& made = optional ? optional->inner : type;
+    const IrTypeNamed* named = irAs<IrTypeNamed>(made);
+    if (!irIs<IrTypeArray>(made) && !(named && table.lookupStruct(named->name))) return;
+    TypeRef owning = lentOrNone(declared)->inner;
+    errors.push_back("line " + str(line) + ": cannot store " + (called ? "'" + lentSpelling(value) + "'" : std::string("a new array")) + " in '" + name +
+                     "' - '" + unqualified(declared) + "' only shows a value, and nothing would own this one; declare '" + name + ": " + unqualified(owning) +
+                     "?' to own it, or name the value first and borrow it with '.&'");
+}
+
 bool TypeResolver::rootIsBorrowed(const std::string& spelling) {
     std::string root = substringBefore(substringBefore(spelling, "."), "[");
     const VariableSymbol* variable = table.lookupVariable(root);
@@ -647,7 +722,7 @@ bool TypeResolver::rootIsBorrowed(const std::string& spelling) {
     // `p: T&?` holds a borrow or nothing.
     const TypeRefNullable* optional = as<TypeRefNullable>(variable->declaredRef);
     if (optional && is<TypeRefReference>(optional->inner)) return true;
-    return borrowedNames.contains(root) || variable->sharedBorrow;
+    return borrowedNames.contains(root) || variable->sharedBorrow || variable->shownPlace;
 }
 
 }  // namespace azora

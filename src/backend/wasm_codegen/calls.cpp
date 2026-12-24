@@ -73,6 +73,40 @@ std::string WasmCodegen::emitCall(const IrExprCall& expr) { return emitCall(expr
  * the cell and every lent cell that is not it are freed.
  */
 std::string WasmCodegen::emitCall(const IrExprCall& expr, bool cellResult) {
+    if (expr.name == TextCleanup::LENT_TEXT) {
+        const IrExpr& text = single(expr.args);
+        std::string t = newTemp("i32");
+        std::string value = "(local.tee " + t + " " + emitExpr(text) + ")";
+        lentTexts.push_back(freeText("(local.get " + t + ")", !TextCleanup::buildsText(text)));
+        return value;
+    }
+    size_t mark = lentTexts.size();
+    std::string value = emitCallValue(expr, cellResult);
+    return freeLentTexts(value, expr.type, mark);
+}
+
+/** The instruction that frees [text], which stays when it [mayBeConstant] and is. */
+std::string WasmCodegen::freeText(const std::string& text, bool mayBeConstant) {
+    usesAlloc = true;
+    if (mayBeConstant) usesTextFree = true;
+    return (mayBeConstant ? "(call $__free_text " : "(call $__free ") + text + ")";
+}
+
+std::string WasmCodegen::freeText(const TextPiece& piece) { return freeText(piece.built, piece.mayBeConstant); }
+
+/** The frees of the texts lent since there were [mark] of them. */
+std::vector<std::string> WasmCodegen::takeLentTexts(size_t mark) {
+    std::vector<std::string> frees(lentTexts.begin() + (std::ptrdiff_t)mark, lentTexts.end());
+    lentTexts.resize(mark);
+    return frees;
+}
+
+/** [value], of [type], with each text lent to compute it since there were [mark] of them freed after it. */
+std::string WasmCodegen::freeLentTexts(const std::string& value, const IrType& type, size_t mark) {
+    return lentTexts.size() == mark ? value : freeLent(value, type, takeLentTexts(mark));
+}
+
+std::string WasmCodegen::emitCallValue(const IrExprCall& expr, bool cellResult) {
     if (Intrinsics::isSimd(expr.name)) return emitVectorCall(expr);
     if (expr.name == Intrinsics::BIT_CAST) return emitBitCast(expr);
     for (const char* atomic : {"_atomicLoad", "_atomicStore", "_atomicAdd", "_atomicCas"}) {
@@ -107,6 +141,8 @@ std::string WasmCodegen::emitCall(const IrExprCall& expr, bool cellResult) {
         usesAlloc = true;
         return "(block (result i32) (call $__free (i32.wrap_i64 " + bits + ")) (i32.const 0))";
     }
+    // An array here keeps every element in a slot, and what the slots hold is not given back.
+    if (expr.name == "__elementBytes") return "(i32.const 0)";
     if (expr.name == "__panic") {
         // The message is evaluated even though the target has no host panic
         // reporter. `unreachable` is Wasm's bottom instruction.
@@ -153,10 +189,15 @@ std::string WasmCodegen::emitCall(const IrExprCall& expr, bool cellResult) {
         std::string stored = coerceWasm(emitExpr(value), typeOf(value), pointee);
         return wrapCallResult(expr.type, cat({"(", wasmStore(pointee), " ", emitExpr(pointer), " ", stored, ")"}));
     }
-    if (expr.name == "__take") return emitOwnershipTake(single(expr.args));
+    if (expr.name == "__take" || expr.name == "__lift") return emitOwnershipTake(single(expr.args));
     if (expr.name == TextCleanup::FREE_TEXT) {
+        const IrExpr& text = single(expr.args);
+        return wrapCallResult(expr.type, freeText(emitExpr(text), !TextCleanup::buildsText(text)));
+    }
+    if (expr.name == TextCleanup::COPY_TEXT) {
         usesAlloc = true;
-        return wrapCallResult(expr.type, "(call $__free " + emitExpr(single(expr.args)) + ")");
+        usesTextCopy = true;
+        return "(call $__text_copy " + emitExpr(single(expr.args)) + ")";
     }
     if (expr.name == "__replace") return wrapCallResult(expr.type, emitReplace(expr));
     if (expr.name == "__purge") return wrapCallResult(expr.type, emitPurge(single(expr.args)));
@@ -254,6 +295,7 @@ std::string WasmCodegen::emitCall(const IrExprCall& expr, bool cellResult) {
     bool readOut = crossesInCell(expr.type) && !(optional && !IrTypes::optionalInCell(optional->inner));
     std::vector<std::string> lentCells;
     std::vector<std::string> lent;
+    size_t texts = lentTexts.size();
     std::vector<LentPlace> places;
     auto exclusive = placeParams.find(expr.name);
     std::string args;
@@ -290,6 +332,8 @@ std::string WasmCodegen::emitCall(const IrExprCall& expr, bool cellResult) {
         if (i > 0) args += " ";
         args += emitted;
     }
+    // Freed before a failure is passed on.
+    for (std::string& freed : takeLentTexts(texts)) lent.push_back(std::move(freed));
     std::string called = "(call $" + expr.name + (args.empty() ? "" : " " + args) + ")";
     // A host import's `String` is copied into Azora's memory where the call
     // returns: the host wrote it wherever it chose, and Azora owns it from
@@ -446,8 +490,7 @@ std::string WasmCodegen::printText(const std::string& operation, const TextPiece
     TextPiece held = heldText(text);
     std::string print = "(call $" + operation + "_str " + held.text + ")";
     if (held.built.empty()) return print;
-    usesAlloc = true;
-    return "(block " + print + " (call $__free " + held.built + "))";
+    return "(block " + print + " " + freeText(held) + ")";
 }
 
 /**

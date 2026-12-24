@@ -19,7 +19,7 @@
 | §20 capabilities as generic constraints | **done** |
 | §21 derivation rules | **done** for packs, enums and tagged unions |
 | §22 diagnostics | **done** for the take / implicit-copy / rebind / mutate cases |
-| §17 optional `take` | **done** - `take opt.require()` and the `opt.take()` shorthand yield the value and leave the optional `null`; taking out of an empty optional is caught |
+| §17 optional `take` | **done** - `take opt.require()` and the `opt.take()` shorthand yield the value and leave the optional `null`; taking out of an empty optional is caught. An optional started as `null` owns what it is given, and what a `T&?` shows is neither kept nor taken (2026-12-24) |
 | §18 smart pointers | **partial** - shared counter storage and atomic reference operations are implemented; automatic scope cleanup, owned pointee destruction and safe weak promotion remain unqualified |
 | §15 async ownership | **done** - a borrowed parameter still read after an `await` or `delay` is rejected, with the three fixes named; a borrow that ends before the suspension is an ordinary borrow |
 | §16 closure captures | **done** for what a body shows - borrow and clone captures are accepted, and a `take` inside a closure moves the outer binding, in an `async` closure as much as a plain one. Which closures *escape* is not analysed, so an escaping capture is not yet required to be explicit |
@@ -832,6 +832,31 @@ While shared borrows are active:
 - no mutable borrow may be created;
 - the owner may not be moved or destroyed if the borrow would outlive the operation.
 
+### A borrow of an element ends when its array changes
+
+*(Implemented 2026-12-24.)* An array holds the elements of a plain pack beside
+one another, so growing it moves them. While a borrowed element is still used,
+its array may not be added to, removed from, cleared, replaced, or given to a
+call that may change it:
+
+```azora
+let first = points[0].!
+points.add(Point(1, 2))
+first.x = 5              // refused: 'first' borrows something that may be gone
+```
+
+The message names what ended the borrow and the ways out: use the borrow
+before that, borrow again after it, or keep a copy made with `.clone()`. The
+rule is the same for every pack, whichever way its elements are stored. It
+follows borrows through calls that lend, tuples, packs and closures that hold
+them, and both ways through an `if` or a loop
+(`tests/cases/semantic/HeldBorrowTest`).
+
+Two ways of changing an array are not seen: through another value that holds
+the same array, and from inside a walk over a value that lends its rows (an
+ECS world changed directly while a query walks it; `Commands` is the way
+there).
+
 ---
 
 ## 13. Borrow origins and inferred lifetimes
@@ -1314,6 +1339,19 @@ for each in shared then best = if each != null then each.clone() else null
 
 A name bound to an optional (`fin mesh = holder.mesh`) views it where it is, and
 a parameter `mesh: Mesh&?` borrows what it holds, so neither asks for either.
+Neither owns the value, so neither can give it away: `take mesh` is refused. A
+`var` is given other values later, so it owns what it starts with, unless it is
+declared to show it:
+
+```azora
+var best: Mesh? = null       // owns what it is given, and destroys it
+best = made(5)
+best = shelf.find(1)         // error: `find` lends a `Mesh&?`
+
+var seen: Mesh&? = null      // shows a value where it is
+seen = shelf.find(1)
+seen = made(5)               // error: nothing would own it
+```
 
 ---
 

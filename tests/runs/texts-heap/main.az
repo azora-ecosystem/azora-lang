@@ -1,0 +1,44 @@
+import std.io
+import std.container.list::*
+
+// The texts-freed/ program's kinds of text under WebAssembly: after a hundred
+// thousand rounds the heap is still the size it started at.
+
+bridge .C {
+    func heapPages(): Int
+}
+
+error Refused { Even }
+
+func label(n: Int): String = if n % 10 == 0 then "none" else "n${n % 10}"
+func found(n: Int): String? = if n % 3 == 0 then null else "f${n % 10}"
+func odd(text: String): Int ?! Refused {
+    if text.length % 2 == 0 { return .Even }
+    return text.length
+}
+func counted(n: Int): String {
+    var text = ""
+    for i: Int in 0..<n { text = text + "${i}," }
+    return text
+}
+
+func round(i: Int, names: ArrayList<String>&): Int {
+    var sum = label(i).length + counted(i % 5).length + (found(i) ?? "nothing").length
+    if names.contains("n${i % 10}") { sum += 10 }
+    if label(i) == "n${i % 10}" { sum += 1 }
+    if found(i) == "f4" { sum += 5 }
+    sum += odd("odd ${i % 100}") catch 1
+    fin chosen = if i % 2 == 0 then "even" else "odd ${i % 10}"
+    return sum + chosen.length
+}
+
+func main() {
+    var names = ArrayList<String>()
+    names.add("n1")
+    var total = round(0, names) + round(1, names)
+    println(total)
+    fin start = heapPages()
+    for i: Int in 0..<100000 { total += round(i, names) }
+    println(total)
+    println(heapPages() == start)
+}

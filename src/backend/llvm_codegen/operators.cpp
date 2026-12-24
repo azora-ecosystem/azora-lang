@@ -114,7 +114,15 @@ std::string LlvmCodegen::emitFlaggedEquality(const IrExprBinary& expr) {
     return result;
 }
 
+/** What [expr] computes, freeing the text built only to be an operand of it. */
 std::string LlvmCodegen::emitBinary(const IrExprBinary& expr) {
+    size_t mark = pendingTemporaries.size();
+    std::string value = emitBinaryValue(expr);
+    releaseTemporaries(mark);
+    return value;
+}
+
+std::string LlvmCodegen::emitBinaryValue(const IrExprBinary& expr) {
     IrType leftType = typeOf(expr.left);
     IrType rightType = typeOf(expr.right);
     if (irIs<IrTypeVector>(leftType) && irIs<IrTypeVector>(rightType)) return emitVectorBinary(expr);
@@ -507,8 +515,8 @@ LlvmCodegen::TextPiece LlvmCodegen::concatText(const IrExprBinary& expr) {
     TextPiece right = textOf(expr.right);
     std::string joined = nextTmp();
     emit("  " + joined + " = call i8* @__azora_str_concat(i8* " + left.text + ", i8* " + right.text + ")");
-    freeBuilt(left.built);
-    freeBuilt(right.built);
+    freeBuilt(left);
+    freeBuilt(right);
     return TextPiece{joined, joined};
 }
 
@@ -527,8 +535,8 @@ LlvmCodegen::TextPiece LlvmCodegen::templateText(const IrExprStringTemplate& exp
         }
         std::string joined = nextTmp();
         emit("  " + joined + " = call i8* @__azora_str_concat(i8* " + acc->text + ", i8* " + piece.text + ")");
-        freeBuilt(acc->built);
-        freeBuilt(piece.built);
+        freeBuilt(*acc);
+        freeBuilt(piece);
         acc = TextPiece{joined, joined};
     }
     if (!acc) return TextPiece{gepString(addStringConstant("")), ""};

@@ -1885,6 +1885,7 @@ void dumpValue(Dumper& d, const IrFunction& v, int ind) {
     d.field("returnType", ind), dumpValue(d, v.returnType, in);
     d.field("body", ind), dumpValue(d, v.body, in);
     d.field("refParams", ind), dumpValue(d, v.refParams, in);
+    d.field("shownParams", ind), dumpValue(d, v.shownParams, in);
     d.field("isTask", ind), dumpValue(d, v.isTask, in);
     d.field("isUnsafe", ind), dumpValue(d, v.isUnsafe, in);
     d.field("isFailable", ind), dumpValue(d, v.isFailable, in);

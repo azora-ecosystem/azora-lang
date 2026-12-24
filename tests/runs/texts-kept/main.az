@@ -1,0 +1,151 @@
+import std.io
+import std.container.list::*
+
+// Text something still holds when the variable it was built for is given
+// another, or when the call it was built for returns: a list, a field, another
+// variable, a function that keeps its argument or hands it back. None of it may
+// be freed. (Such text has no owner yet: this program is not one for the leak
+// checker.)
+
+pack Named { var name: String }
+
+spec Sink {
+    func !.take(text: String)
+    func &.last(): String
+}
+pack Log { var lines: ArrayList<String> }
+pack Last { var line: String }
+impl Sink for Log {
+    func !.take(text: String) { self.lines.add(text) }
+    func &.last(): String = self.lines[self.lines.size - 1]
+}
+impl Sink for Last {
+    func !.take(text: String) { self.line = text }
+    func &.last(): String = self.line
+}
+
+func grown(names: ArrayList<String>!, i: Int): String {
+    var text = "grown ${i}"
+    names.add(text)
+    text = text + "!"
+    names.add(text)
+    fin before = text
+    text = if i % 2 == 0 then "even" else "odd ${i}"
+    names.add(before)
+    names.add(text)
+    return text
+}
+func swapped(i: Int): String {
+    var a = "a${i}"
+    var b = "b${i}"
+    fin c = a
+    a = b
+    b = c
+    return "${a} ${b}"
+}
+func changed(given: String, i: Int): String {
+    var text = given
+    if i % 2 == 0 { text = "changed ${i}" }
+    return text
+}
+func either(a: String, b: String, first: Bool): String = if first then a else b
+func nameOf(named: Named&, i: Int): String = if i % 2 == 0 then named.name else "own ${i}"
+func fed(sink: Sink!, i: Int): Int {
+    sink.take("fed ${i}")
+    return sink.last().length
+}
+func written(text: String!, i: Int) { text = "${text}${i}" }
+func asked(ask: (String) -> String, i: Int): String {
+    var text = "asked ${i}"
+    fin first = ask(text)
+    text = "again ${i}"
+    return first + ask(text)
+}
+
+// Text kept at the end, but not on the ways out before that.
+func added(names: ArrayList<String>!, i: Int): Int {
+    fin key = "key ${i % 5}"
+    fin same = key
+    for k: Int in 0..<names.size {
+        if names[k] == same { return k }
+    }
+    if i > 1000 { return key.length }
+    names.add(key)
+    if i > 1000 { return -1 }
+    return names.size - 1
+}
+func looped(names: ArrayList<String>!, i: Int): Int {
+    var skipped = 0
+    outer: for j: Int in 0..<6 {
+        fin cell = "cell ${i} ${j}"
+        if j == 1 { continue }
+        for k: Int in 0..<3 {
+            if k == j { skipped += cell.length  continue:outer }
+        }
+        if j == 5 { break }
+        names.add(cell)
+        skipped += 1
+    }
+    return skipped
+}
+// Kept on an earlier turn of a loop around the way out: not to be freed there.
+func late(names: ArrayList<String>!, i: Int): Int {
+    fin text = "late ${i}"
+    for j: Int in 0..<3 {
+        if j == 2 { return text.length }
+        names.add(text)
+    }
+    return 0
+}
+func given(names: ArrayList<String>!, i: Int): String {
+    fin text = "given ${i}"
+    if i % 2 == 0 { return text }
+    names.add(text)
+    return "other ${i}"
+}
+func changedLater(names: ArrayList<String>!, i: Int): Int {
+    var text = "changed ${i}"
+    if i % 2 == 0 { return text.length }
+    text = names[0]
+    names.add(text)
+    return 0
+}
+
+func main() {
+    var names = ArrayList<String>()
+    var named = Named("start")
+    var log = Log(ArrayList<String>())
+    var line = Last("")
+    var total = 0
+    for i: Int in 0..<200 {
+        names.add(grown(names!, i))
+        names.add(swapped(i))
+        names.add(changed("given ${i}", i))
+        names.add(either("one ${i}", "two ${i}", i % 2 == 0))
+        named.name = "named ${i}"
+        names.add(nameOf(named, i))
+        total += fed(log!, i) + fed(line!, i)
+        var text = "written"
+        written(text!, i)
+        written(text!, i)
+        names.add(text)
+        names.add(asked({ word -> word }, i))
+        total += added(names!, i)
+        total += looped(names!, i)
+        total += late(names!, i)
+        total += given(names!, i).length
+        total += changedLater(names!, i)
+        // New text, the size of what was let go: it would land on anything freed too early.
+        for j: Int in 0..<4 {
+            fin noise = "#### ${j}"
+            if noise.length == 0 { println("never") }
+        }
+        if named.name != "named ${i}" { println("lost ${named.name}") }
+        if line.line != "fed ${i}" { println("lost ${line.line}") }
+    }
+    for name: String in names { total += name.length }
+    println(total)
+    for i: Int in 0..<11 { println(names[i]) }
+    for i: Int in 1..11 { println(names[names.size - i]) }
+    println("${log.lines[0]} ${log.lines[199]}")
+}

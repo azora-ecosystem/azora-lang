@@ -1,0 +1,41 @@
+import std.container.array
+import std.io
+import std.traits
+pack Mesh { var points: Array<Int> }
+pack Case { var held: Mesh? = null }
+pack Seen { var at: Mesh&? = null }
+pack Shelf { var items: Array<Mesh> }
+impl Shelf {
+    prop &.first: Mesh&? = if self.items.size > 0 then self.items[0] else null
+    func &.at(i: Int): Mesh& = self.items[i]
+    func &.find(i: Int): Mesh&? = if i < self.items.size then self.items[i] else null
+}
+func shelf(): Shelf = .([Mesh([1]), Mesh([2])])
+func used(mesh: Mesh?): Bool = mesh == null
+func seen(mesh: Mesh&?): Bool = mesh == null
+func kept(s: Shelf&): Mesh? = s.find(0)
+func main() {
+    let s = shelf()
+    var best: Mesh? = null
+    best = s.find(1)
+    best = s.first
+    best = if s.items.size > 1 then s.find(1) else null
+    var one: Mesh = s.find(1) ?? Mesh([])
+    one = s.find(0) ?? Mesh([])
+    var started: Mesh? = s.find(1)
+    var guessed = s.find(1)
+    var case: Case = .()
+    case.held = s.find(1)
+    fin whole = Case(s.find(1))
+    var list: Array<Mesh?> = [s.find(1)]
+    list.add(s.find(0))
+    used(s.find(1))
+    // Shown, not kept.
+    fin there = s.find(1)
+    var shown: Mesh&? = s.find(0)
+    shown = s.find(1)
+    shown = there
+    var view: Seen = .()
+    view.at = s.find(1)
+    seen(s.find(1))
+}

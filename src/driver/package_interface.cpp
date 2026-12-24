@@ -274,6 +274,8 @@ std::string PackageInterface::render() const {
     }
     for (const auto& [name, reads] : sortedByKey(elementReads)) record({"reads", name, joinInts(reads)});
     for (const auto& [name, looks] : sortedByKey(lookedAt)) record({"looks", name, joinInts(looks)});
+    for (const auto& [name, reads] : sortedByKey(texts.reads)) record({"text", name, joinInts(reads)});
+    for (const std::string& name : sortedNames(texts.gives)) record({"gives", name, texts.makes.contains(name) ? "built" : "constant"});
     for (const auto& [type, id] : sortedByKey(typeIds)) record({"typeid", type, str(id)});
     for (const SpecImpl& impl : specImpls) {
         std::vector<std::string> fields = {"spec", impl.spec, impl.type};
@@ -336,6 +338,11 @@ std::optional<PackageInterface> PackageInterface::parse(Arena& arena, const std:
             out.elementReads.set(at(1), ints(at(2)));
         } else if (kind == "looks") {
             out.lookedAt.set(at(1), ints(at(2)));
+        } else if (kind == "text") {
+            out.texts.reads.set(at(1), ints(at(2)));
+        } else if (kind == "gives") {
+            out.texts.gives.add(at(1));
+            if (at(2) == "built") out.texts.makes.add(at(1));
         } else if (kind == "typeid") {
             out.typeIds.set(at(1), parseIntStrict(at(2), 10));
         } else if (kind == "spec") {
@@ -436,6 +443,8 @@ std::optional<OrderedSet<int32_t>> InterfaceContext::lookedAt(const std::string&
     if (!codegen) return std::nullopt;
     return codegen->lookedAtOf(name);
 }
+
+TextCleanup::Facts InterfaceContext::texts() const { return codegen ? codegen->textFacts() : TextCleanup::Facts{}; }
 
 // -- The build ----------------------------------------------------------------------------
 
@@ -547,6 +556,20 @@ struct Build {
             std::optional<OrderedSet<int32_t>> here = context.lookedAt(name);
             for (int32_t index : looks) {
                 if (!here || !here->contains(index)) return refused("@" + name + " may keep a view the interface's code takes back");
+            }
+        }
+        const TextCleanup::Facts texts = context.texts();
+        for (const auto& [name, reads] : iface.texts.reads) {
+            if (!iface.imports.contains(name)) continue;
+            const OrderedSet<int32_t>* here = texts.reads.get(name);
+            for (int32_t index : reads) {
+                if (!here || !here->contains(index)) return refused("@" + name + " may keep a text the interface's code frees");
+            }
+        }
+        for (const std::string& name : iface.texts.gives) {
+            if (!iface.imports.contains(name)) continue;
+            if (!texts.gives.contains(name) || texts.makes.contains(name) != iface.texts.makes.contains(name)) {
+                return refused("@" + name + " may answer with a text the interface's code takes for its own");
             }
         }
 
@@ -710,6 +733,18 @@ struct Build {
             std::optional<OrderedSet<int32_t>> found = context.lookedAt(function->name);
             if (found && !found->empty()) looks.set(function->name, *found);
         }
+        const TextCleanup::Facts found = context.texts();
+        TextCleanup::Facts texts;
+        auto described = [&](const std::string& name) { return precompiled.contains(name) || imports.contains(name); };
+        for (const auto& [name, reads] : found.reads) {
+            if (!reads.empty() && described(name)) texts.reads.set(name, reads);
+        }
+        for (const std::string& name : found.gives) {
+            if (described(name)) texts.gives.add(name);
+        }
+        for (const std::string& name : found.makes) {
+            if (described(name)) texts.makes.add(name);
+        }
         std::vector<PackageInterface::SpecImpl> specImpls;
         for (const IrSpecTable& table : result.optimizedIr->specTables) {
             for (const IrSpecImpl& impl : table.impls) specImpls.push_back({table.specName, impl.typeName, impl.methodFuncs});
@@ -728,6 +763,7 @@ struct Build {
         iface.demands = demands;
         iface.elementReads = reads;
         iface.lookedAt = looks;
+        iface.texts = texts;
         iface.typeIds = context.typeIds;
         iface.specImpls = specImpls;
         iface.witnesses = context.witnessTable;

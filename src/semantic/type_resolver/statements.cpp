@@ -213,7 +213,10 @@ void TypeResolver::resolveStmtInner(const Stmt& stmt, const IrType& returnType) 
                                  std::find(borrowBindings.begin(), borrowBindings.end(), varSym) != borrowBindings.end();
             if (borrowedNames.contains(s.name)) checkReplacedParameter(s, varSym->type);
             if (!walkedArrays.empty() && !s.compoundOp) checkNotWalked(std::vector<std::string>{s.name}, "replace", s.line);
-            if (!s.compoundOp && !borrowBinding) checkByValueTransfer(s.value, valueType, s.line, false, s.name);
+            if (!s.compoundOp && !borrowBinding) {
+                if (lentOrNone(varSym->declaredRef)) checkOnlyShown(s.value, varSym->declaredRef, s.name, s.line);
+                checkByValueTransfer(s.value, valueType, s.line, false, s.name, std::nullopt, false, false, false, lentOrNone(varSym->declaredRef));
+            }
             rememberClosureBorrows(varSym, s.value, true);
             // A borrow binding borrows something else from here on; any other place is given another value.
             if (!borrowBinding) variableReplaced(s.name, varSym->type, s.line);
@@ -709,8 +712,10 @@ void TypeResolver::resolveIndexAssign(const StmtIndexAssign& stmt) {
         errors.push_back("line " + str(stmt.line) + ": array index must be Int, got " + toString(indexType));
         return;
     }
+    size_t changesBefore = held.changes.size();
     IrType valueType = resolveElement(stmt.value, array->element, "assign", "to array", stmt.line);
     if (!valueType) return;
+    checkLentTarget(stmt.target, targetType, changesBefore, stmt.line);
     // The array owns its elements: storing one gives it away.
     std::optional<std::string> place = ownedPlaceSpelling(stmt.target);
     checkByValueTransfer(stmt.value, valueType, stmt.line, false, (place ? *place : std::string("the array")) + "[…]");
@@ -723,8 +728,10 @@ void TypeResolver::resolveIndexAssign(const StmtIndexAssign& stmt) {
 void TypeResolver::resolveMemberAssign(const StmtMemberAssign& stmt) {
     if (std::optional<std::string> unionName = unionNameOf(inferredTargetType(stmt.target))) requireUnsafeForUnion(*unionName, stmt.line);
     if (!checkValueMutable(stmt.target, stmt.line, "assign to member '" + stmt.name + "'")) return;
+    size_t changesAtFirst = held.changes.size();
     IrType resolvedTarget = resolveExpr(stmt.target);
     if (!resolvedTarget) return;
+    size_t changesByTarget = held.changes.size() - changesAtFirst;
     if (!walkedArrays.empty() && !stmt.compoundOp) {
         for (std::vector<std::string> place : borrowedPlaces(stmt.target)) {
             place.push_back("." + stmt.name);
@@ -762,6 +769,8 @@ void TypeResolver::resolveMemberAssign(const StmtMemberAssign& stmt) {
     if (!valueType) return;
     // `p.x = grown(xs)`: the value is worked out before it is stored through `p`.
     if (std::optional<std::string> root = borrowRoot(stmt.target); root && held.changes.size() > changesBefore) checkHeldBorrow(*root, stmt.line);
+    // The value of `list.edit(0).x += n` begins with the target, read once more.
+    checkLentTarget(stmt.target, resolvedTarget, changesBefore + (stmt.compoundOp ? changesByTarget : 0), stmt.line);
     const IrTypeNamed* named = irAs<IrTypeNamed>(targetType);
     if (!named) {
         errors.push_back("line " + str(stmt.line) + ": cannot assign member '" + stmt.name + "' on " + toString(targetType) + " (not a struct)");
@@ -806,7 +815,7 @@ void TypeResolver::resolveMemberAssign(const StmtMemberAssign& stmt) {
                          shown(declared));
     }
     // A field that owns its value takes it over (§10 "moving into an existing mutable field").
-    if (!is<TypeRefReference>(field->typeRef)) {
+    if (!lentOrNone(field->typeRef)) {
         fieldReplaced(stmt.target, stmt.name, declared, stmt.line);
         std::optional<std::string> owner = ownedPlaceSpelling(stmt.target);
         checkByValueTransfer(stmt.value, valueType, stmt.line, false, (owner ? *owner : std::string("the value")) + "." + stmt.name);

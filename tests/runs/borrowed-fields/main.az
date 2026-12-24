@@ -1,0 +1,37 @@
+/** A pack that holds a borrow, or may hold one, never frees what was lent to it. */
+import std.container.array
+import std.io
+
+pack Book { var pages: Array<Array<Int>> = [] }
+/** Reads a book page by page, keeping the page it is on. */
+pack Reader {
+    var book: Book!
+    var at: Int = 0
+    var page: Array<Int>!? = null
+}
+impl Reader {
+    func !.next(): Int {
+        if self.at % 4 == 0 then self.page = self.book.pages[self.at / 4].!
+        let page = self.page
+        fin place = self.at % 4
+        self.at++
+        return if page != null then page[place] else -1
+    }
+}
+pack Shelf<T> {
+    var all: Array<T>&
+    var first: Array<Int>&? = null
+}
+
+func main() {
+    var book: Book = .([[1, 2, 3, 4], [10, 20, 30, 40]])
+    var sum = 0
+    for turn: Int in 0..<3 {
+        var reader: Reader = .(book)
+        for i: Int in 0..<8 then sum += reader.next()
+    }
+    var shelf: Shelf<Array<Int>> = .(book.pages)
+    println("${sum} ${book.pages[0][3]} ${shelf.first == null} ${shelf.all.size}")
+    shelf.first = book.pages[1].&
+    println("${shelf.first == null} ${book.pages[1].size}")
+}

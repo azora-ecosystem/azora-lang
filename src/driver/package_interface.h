@@ -32,6 +32,7 @@
 #include "ir/ir_optimizer.h"
 #include "ir/ir_type.h"
 #include "ir/ownership_cleanup.h"
+#include "ir/text_cleanup.h"
 #include "stdlib/stdlib_injector.h"
 
 #include <functional>
@@ -52,7 +53,7 @@ struct PackageInterface {
     };
 
     static constexpr const char* FORMAT = "azora-package-interface";
-    static constexpr int32_t VERSION = 1;
+    static constexpr int32_t VERSION = 2;
 
     std::string key;
     /** The packages' declarations compiled, as `module::name`. */
@@ -73,6 +74,8 @@ struct PackageInterface {
      * functions it calls.
      */
     OrderedMap<std::string, OrderedSet<int32_t>> lookedAt;
+    /** What each precompiled function does with text and, as its code assumed them, the program's functions it calls. */
+    TextCleanup::Facts texts;
     /** The spec type ids its code stores in dynamic values. */
     OrderedMap<std::string, int32_t> typeIds;
     /** The spec implementations its code may hand to dynamic dispatch. */
@@ -157,6 +160,8 @@ struct InterfaceContext {
     std::optional<OrderedSet<int32_t>> elementReads(const std::string& name) const;
     /** Which spec parameters the function [name] only looks at, as the compile's code generator found. */
     std::optional<OrderedSet<int32_t>> lookedAt(const std::string& name) const;
+    /** What the compile's functions do with text, as its code generator found. */
+    TextCleanup::Facts texts() const;
 };
 
 /**

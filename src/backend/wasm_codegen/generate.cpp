@@ -31,7 +31,7 @@ std::string WasmCodegen::cat(std::initializer_list<std::string_view> pieces) {
 }
 
 std::string WasmCodegen::generate(const IrProgram& source) {
-    const IrProgram program = TextCleanup::lower(arena, source);
+    const IrProgram program = TextCleanup::lower(arena, source).program;
     out.clear();
     indent = 0;
     structs.clear();
@@ -45,6 +45,9 @@ std::string WasmCodegen::generate(const IrProgram& source) {
     usesAlloc = false;
     usesConcat = false;
     usesOwnForeign = false;
+    usesTextFree = false;
+    usesTextCopy = false;
+    lentTexts.clear();
     usesStrEq = false;
     usesNullableStrEq = false;
     usesOptionalCell = false;
@@ -318,6 +321,8 @@ std::string WasmCodegen::generate(const IrProgram& source) {
     if (usesAlloc) sb += wasmAllocatorRuntime();
     if (usesConcat) sb += rtConcat();
     if (usesOwnForeign) sb += rtOwnForeign();
+    if (usesTextFree) sb += rtTextFree();
+    if (usesTextCopy) sb += rtTextCopy();
     if (usesIsCheck) usesStrEq = true;
     if (usesStrEq) sb += rtStrEq();
     if (usesNullableStrEq) sb += rtNullableStrEq();

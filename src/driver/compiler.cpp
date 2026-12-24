@@ -800,7 +800,7 @@ CompileResult Compiler::compile(Arena& arena, const std::string& source, bool re
                                                  use ? use->typeIds : OrderedMap<std::string, int32_t>{},
                                                  use ? use->elementReads : OrderedMap<std::string, OrderedSet<int32_t>>{},
                                                  use ? use->lookedAt : OrderedMap<std::string, OrderedSet<int32_t>>{},
-                                                 context && context->packages);
+                                                 use ? use->texts : TextCleanup::Facts{}, context && context->packages);
     try {
         result.llvm = codegen->generate(*lowered.optimizedIr);
     } catch (const CompileFailure& failure) {

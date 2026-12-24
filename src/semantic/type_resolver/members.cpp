@@ -216,6 +216,7 @@ IrType TypeResolver::resolveNamedMember(const ExprMember& expr, const IrTypeName
     if (const IrType* specProp = table.lookupSpecProp(named.name, expr.name)) {
         table.stability.specMember(named.name, expr.name, expr.line, expr.column);
         if (const SpecMethodSig* sig = table.lookupSpecMethod(named.name, expr.name)) {
+            if (lentOrNone(sig->returnTypeRef)) lentResults[static_cast<const void*>(&expr)] = sig->returnTypeRef;
             return instantiateSpecMember(arena, table, named, *sig).returnType;
         }
         return *specProp;
@@ -256,6 +257,7 @@ IrType TypeResolver::resolveNamedMember(const ExprMember& expr, const IrTypeName
             // A property is available where its bounds on the type's
             // parameters hold, as a method is.
             checkOwnerBound(expr.name, named, *func, expr.target, expr.line);
+            if (lentOrNone(func->returnTypeRef)) lentResults[static_cast<const void*>(&expr)] = func->returnTypeRef;
             return instantiateMember(arena, table, named, *func).returnType;
         }
         errors.push_back("line " + str(expr.line) + ": member '" + expr.name + "' on " + named.name + " requires a method call");
@@ -350,7 +352,7 @@ IrType TypeResolver::resolveMethodCall(const ExprMethodCall& expr) {
                 for (size_t i = 0; i < expr.args.size(); i++) {
                     IrType resolved = resolveContextualArgument(expr.args[i], variant->second[i]);
                     if (!resolved) return IrType{};
-                    bool borrowing = declared && i < declared->payloadTypes.size() && is<TypeRefReference>(declared->payloadTypes[i]);
+                    bool borrowing = declared && i < declared->payloadTypes.size() && lentOrNone(declared->payloadTypes[i]);
                     if (!borrowing) checkByValueTransfer(expr.args[i], resolved, expr.line, true);
                     // `Shape.Circle(2.0)` - an unsuffixed literal takes the
                     // payload's width, as it does a field's or a parameter's.
@@ -472,8 +474,8 @@ std::optional<IrType> TypeResolver::resolveNamedMethodCall(const ExprMethodCall&
         if (!declaredFunc) failWith(FailureKind::NullPointer, "");
         FunctionSymbol func = instantiateMember(arena, table, named, *declaredFunc);
         table.semanticFacts.callable(Expr(const_cast<ExprMethodCall*>(&expr)), func, IrType(const_cast<IrTypeNamed*>(&named)));
-        // `holder.peek()` lends what `peek` declares it returns.
-        if (is<TypeRefReference>(func.returnTypeRef)) lentResults[static_cast<const void*>(&expr)] = func.returnTypeRef;
+        // `holder.peek()` lends what `peek` declares it returns, and so does a `find(id)` that may find nothing.
+        if (lentOrNone(func.returnTypeRef)) lentResults[static_cast<const void*>(&expr)] = func.returnTypeRef;
         table.stability.member(*mangled, named.name, expr.name, expr.line, expr.column);
         if (!requireReactiveCaller(func, expr.line)) return IrType{};
         if (!requireTestCaller(func.name, expr.line, named.name + "." + expr.name)) return IrType{};
@@ -548,7 +550,7 @@ std::optional<IrType> TypeResolver::resolveNamedMethodCall(const ExprMethodCall&
                                  ", got " + shown(argType));
             }
             // A method's borrowed parameters ask what a function's do.
-            if (func.exclusiveParams.contains(parameter) || func.sharedParams.contains(parameter)) {
+            if (borrowsParameter(func, parameter)) {
                 checkNotGivenToBorrow(argument, parameter, func, expr.name, expr.line);
             }
             if (func.exclusiveParams.contains(parameter)) {

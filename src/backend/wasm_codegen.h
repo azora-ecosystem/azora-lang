@@ -129,6 +129,8 @@ struct WasmCodegen {
         std::string text;
         bool fresh = false;
         std::string built;
+        /** The text is a constant on some path, where nothing is freed (freeText). */
+        bool mayBeConstant = false;
     };
     /** One side of a flagged equality: its set-up, if it needs any, its presence, its value and the value's type. */
     struct EqualitySide {
@@ -193,6 +195,11 @@ struct WasmCodegen {
     bool usesConcat = false;
     /** A host import returns a `String`, which `__str_own_foreign` copies. */
     bool usesOwnForeign = false;
+    /** Text that may be a constant is freed, or copied, somewhere. */
+    bool usesTextFree = false;
+    bool usesTextCopy = false;
+    /** What frees each text built for the operation being written, which has yet to read it (TextCleanup's `__lentText`). */
+    std::vector<std::string> lentTexts;
     bool usesStrEq = false;
     /** `__nullable_str_eq`, text equality where a side may be null, is referenced. */
     bool usesNullableStrEq = false;
@@ -314,6 +321,11 @@ struct WasmCodegen {
     bool callDenotesBuiltin(const std::string& name, const std::string& local);
     std::string emitCall(const IrExprCall& expr);
     std::string emitCall(const IrExprCall& expr, bool cellResult);
+    std::string emitCallValue(const IrExprCall& expr, bool cellResult);
+    std::string freeText(const std::string& text, bool mayBeConstant);
+    std::string freeText(const TextPiece& piece);
+    std::vector<std::string> takeLentTexts(size_t mark);
+    std::string freeLentTexts(const std::string& value, const IrType& type, size_t mark);
     bool isLentCell(const IrExpr& arg, bool readOut);
     bool isLentTuple(const IrExpr& arg) const;
     std::string freeLent(const std::string& value, const IrType& type, const std::vector<std::string>& lent);
@@ -343,6 +355,7 @@ struct WasmCodegen {
     std::string sidesEqual(const EqualitySide& l, const EqualitySide& r);
     std::string emitFlaggedEquality(const IrExprBinary& expr);
     std::string emitBinary(const IrExprBinary& expr);
+    std::string emitBinaryValue(const IrExprBinary& expr);
     static bool isWide(const IrType& type);
     std::string emitShiftCount(const IrExpr& count, const IrType& countType, const IrType& opType, int32_t width);
     std::string emitWideBinary(IrBinaryOp op, const IrExpr& l, const IrExpr& r, const IrType& resultType);
@@ -364,6 +377,7 @@ struct WasmCodegen {
     std::string emitBranchViews(const IrExpr& value, const IrType& to, const std::string& box);
     std::optional<std::pair<const IrSpecTable*, const IrSpecMethod*>> specMember(const IrType& type, const std::string& name);
     std::string emitMethodCall(const IrExprMethodCall& expr);
+    std::string emitMethodCallValue(const IrExprMethodCall& expr);
     std::string emitDispatch(const IrExpr& target, const std::string& name, const std::vector<IrExpr>& args, const IrType& type);
     std::string renderDispatcher(const std::string& name, const IrSpecTable& table, const IrSpecMethod& method);
     std::string emitAs(const IrExpr& expr, const IrType& type);
@@ -377,6 +391,8 @@ struct WasmCodegen {
     static bool endsWithTerminator(const std::vector<IrStmt>& body);
     // runtime.cpp
     static const std::string& rtOwnForeign();
+    static const std::string& rtTextFree();
+    static const std::string& rtTextCopy();
     static const std::string& rtConcat();
     static const std::string& rtStrHash();
     static const std::string& rtStrCmp();

@@ -1,0 +1,127 @@
+/**
+ * A value chosen by `if`, `when`, `??` or lent by a call is copied by who keeps
+ * it, exactly as one read straight from its place: neither shares it with the
+ * place it came from, and each is destroyed once.
+ */
+import std.container.array
+import std.io
+
+pack Point {
+    var x: Double = 0
+    var y: Double = 0
+}
+pack Holder { var at: Point = .() }
+pack Pair { var first: Point? = null }
+pack Shelf { var items: Array<Point> }
+impl Shelf {
+    func &.at(i: Int): Point& = self.items[i]
+    func &.find(i: Int): Point&? = if i < self.items.size then self.items[i] else null
+}
+
+func made(): Point = Point(6, 7)
+func handedBack(p: Point): Point = p
+func seen(p: Point&): Double = p.x + p.y
+func given(p: Point): Double = p.x * p.y
+
+func inArrays(n: Int, points: Array<Point>!, shelf: Shelf&, spare: Point?) {
+    let own = Point(4, 5)
+    var kept: Array<Point> = [
+        if n > 0 then points[0] else made(),
+        if n > 0 then shelf.at(0) else made(),
+        if n > 0 then own else made(),
+        when n { 1 -> points[1]  else -> made() },
+        shelf.find(0) ?? made(),
+        shelf.find(9) ?? points[0],
+        spare ?? made(),
+        shelf.at(0),
+    ]
+    for i: Int in 0..<kept.size then kept[i].x += 100
+    kept[0] = if n > 0 then points[1] else made()
+    kept[1] = shelf.find(0) ?? made()
+    kept[2] = spare ?? points[0]
+    kept[3] = shelf.at(0)
+    for p in kept then print("${p.x} ")
+    println("")
+    println("${own.x} ${points[0].x} ${points[1].x} ${shelf.at(0).x}")
+}
+
+func inPacksAndTuples(n: Int, points: Array<Point>!, shelf: Shelf&, spare: Point?) {
+    var a = Holder(if n > 0 then points[0] else made())
+    var b = Holder(shelf.find(0) ?? made())
+    var c = Holder(spare ?? made())
+    a.at.x = 50
+    b.at.x = 51
+    c.at.x = 52
+    println("${a.at.x} ${b.at.x} ${c.at.x}")
+    a.at = if n > 5 then points[0] else made()
+    b.at = shelf.at(0)
+    c.at = when n { 1 -> points[0]  else -> made() }
+    println("${a.at.x} ${b.at.x} ${c.at.x}")
+    var t = (if n > 0 then points[0] else made(), shelf.find(0) ?? made(), spare ?? made())
+    t.0.x = 60
+    t.1.x = 61
+    t.2.x = 62
+    println("${t.0.x} ${t.1.x} ${t.2.x} ${points[0].x} ${shelf.at(0).x}")
+}
+
+func chosen(n: Int, points: Array<Point>&, shelf: Shelf&): Point {
+    if n == 0 then return shelf.find(0) ?? made()
+    return if n > 0 then points[0] else made()
+}
+
+func inLocals(n: Int, points: Array<Point>!, shelf: Shelf&, spare: Point?) {
+    var a = if n > 0 then points[0] else made()
+    var b: Point = shelf.find(0) ?? made()
+    var c = spare ?? made()
+    a.x = 70
+    b.x = 71
+    c.x = 72
+    println("${a.x} ${b.x} ${c.x}")
+    a = if n > 5 then points[0] else made()
+    b = spare ?? made()
+    c = shelf.at(0)
+    println("${a.x} ${b.x} ${c.x}")
+    var d = chosen(n, points, shelf)
+    var e = chosen(0, points, shelf)
+    d.x = 73
+    e.x = 74
+    println("${d.x} ${e.x} ${points[0].x} ${shelf.at(0).x}")
+}
+
+func onlyLookedAt(n: Int, points: Array<Point>&, shelf: Shelf&, spare: Point?) {
+    println("${seen(if n > 5 then points[0] else made())} ${given(if n > 0 then points[0] else made())}")
+    println("${seen(shelf.find(9) ?? made())} ${given(spare ?? made())}")
+    var back = handedBack(if n > 5 then points[0] else made())
+    var same = handedBack(points[0])
+    back.x += 1
+    same.x += 1
+    println("${back.x} ${same.x} ${points[0].x}")
+}
+
+func optional(n: Int, spare: Point?) {
+    var kept: Array<Point?> = [spare, if n > 0 then spare else null, null]
+    kept[2] = kept[0]
+    var pair = Pair(spare)
+    var other: Pair = .()
+    other.first = kept[1]
+    let a = kept[2]
+    let b = pair.first
+    let c = other.first
+    if a != null then println("${a.x}")
+    if b != null then println("${b.x}")
+    if c != null then println("${c.x}")
+    let still = spare
+    if still != null then println("${still.x}")
+}
+
+func main() {
+    var points = [Point(1, 2), Point(3, 4)]
+    let shelf = Shelf([Point(10, 20)])
+    let spare: Point? = Point(8, 9)
+    inArrays(1, points, shelf, spare)
+    inPacksAndTuples(1, points, shelf, spare)
+    inLocals(1, points, shelf, spare)
+    onlyLookedAt(1, points, shelf, spare)
+    optional(1, spare)
+    println("${points[0].x} ${points[1].x} ${shelf.at(0).x}")
+}

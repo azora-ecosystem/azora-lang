@@ -499,6 +499,22 @@ LlvmCodegen::StringRef LlvmCodegen::addStringConstant(const std::string& value) 
     return StringRef{name, byteLen};
 }
 
+/**
+ * The address of the constant a `String` literal of [value] is, made on first
+ * use. It is odd, where text built at run time starts at a multiple of 16: that
+ * is how text which may be either is told apart before it is freed (freeText).
+ */
+std::string LlvmCodegen::addTextConstant(const std::string& value) {
+    auto found = textConstantNames.find(value);
+    if (found == textConstantNames.end()) {
+        std::string name = "@.text." + str((long long)textConstants.size());
+        textConstants.emplace_back(name, value);
+        found = textConstantNames.emplace(value, name).first;
+    }
+    std::string type = "<{ i8, [" + str((long long)utf8BytesReplacingLoneSurrogates(value).size() + 1) + " x i8] }>";
+    return "getelementptr (" + type + ", " + type + "* " + found->second + ", i64 0, i32 1, i64 0)";
+}
+
 /** [s]'s UTF-8 bytes as an LLVM `c"..."` body: `\`, `"` and bytes outside 32..126 as `\XX`. */
 std::string LlvmCodegen::escapeForLlvm(const std::string& s) {
     static const char* const digits = "0123456789ABCDEF";
@@ -565,8 +581,12 @@ bool vectorAccessWithoutAlignment(const std::string& text) {
 }  // namespace
 
 void LlvmCodegen::emit(const std::string& text) {
-    out += text;
-    if (vectorAccessWithoutAlignment(text)) out += ", align 8";
+    // What the access is tagged with comes last.
+    bool unaligned = vectorAccessWithoutAlignment(text);
+    size_t tag = unaligned ? std::min(text.find(", !"), text.size()) : text.size();
+    out.append(text, 0, tag);
+    if (unaligned) out += ", align 8";
+    out.append(text, tag, std::string::npos);
     out += '\n';
 }
 

@@ -1,0 +1,29 @@
+/** A field that may hold a pack is copied with what it holds, not with where it stands. */
+import std.container.array
+import std.io
+import std.traits::{Clone, Copy}
+pack Vec derives (Copy, Clone) { var x: Double = 1 }
+pack Path derives Clone { var points: Array<Vec> = [] }
+pack Car derives Clone { var last: Vec? = null
+    var path: Path? = null }
+pack Van derives (Copy, Clone) { var last: Vec? = null }
+func at(v: Vec?): Double {
+    let held = v
+    return if held != null then held.x else -1
+}
+func main() {
+    var car: Car = .()
+    car.last = Vec(2)
+    car.path = Path([Vec(3)])
+    var twin = car.clone()
+    twin.last = Vec(5)
+    println("${at(car.last)} ${at(twin.last)}")
+    var van: Van = .(Vec(3))
+    var other = van
+    other.last = Vec(9)
+    println("${at(van.last)} ${at(other.last)}")
+    var vans: Array<Van> = [van, other]
+    var more = vans.clone()
+    more[0].last = null
+    println("${vans[0].last == null} ${more[0].last == null} ${more[1].last == null}")
+}

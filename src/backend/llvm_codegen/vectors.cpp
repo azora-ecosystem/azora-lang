@@ -379,8 +379,8 @@ std::string LlvmCodegen::emitVectorCall(const IrExprCall& expr) {
         auto join = [&](const TextPiece& piece) {
             std::string joined = nextTmp();
             emit("  " + joined + " = call i8* @__azora_str_concat(i8* " + text.text + ", i8* " + piece.text + ")");
-            freeBuilt(text.built);
-            freeBuilt(piece.built);
+            freeBuilt(text);
+            freeBuilt(piece);
             text = TextPiece{joined, joined};
         };
         for (int32_t i = 0; i < shape.lanes; i++) {

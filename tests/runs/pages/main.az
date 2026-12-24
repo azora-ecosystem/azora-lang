@@ -1,0 +1,101 @@
+import std.io
+import std.container.array
+import std.traits::Clone
+
+pack Point derives Clone {
+    var x: Double = 0
+    var y: Double = 0
+}
+pack Trail { var points: Array<Point> = [] }
+
+/** Values that never move once put down: arrays of one length, in an array that grows. */
+pack Pages<T> { var pages: Array<Array<T>> = [] }
+impl Pages<T> {
+    func !.reach(count: Int)
+    scope while self.pages.size << 3 < count then self.pages.add(.() * 8)
+    func !.reachInFront() scope self.pages.insert(0, .() * 8)
+    func !.startOver() scope self.pages = [.() * 8, .() * 8]
+    func !.renew(page: Int) scope self.pages[page] = .() * 8
+    oper[] &.(cell: Int): T& = self.pages[cell >> 3][cell & 7]
+    oper[]= !.(cell: Int, value: T) scope self.pages[cell >> 3][cell & 7] = take value
+    /** Destroys what is in [cell], if anything is. */
+    func !.clear(cell: Int) scope take self.pages[cell >> 3][cell & 7]
+    func !.takeFrom(cell: Int): T = take self.pages[cell >> 3][cell & 7]
+    /** What it answers is thrown away. */
+    func !.throwAway(cell: Int) scope self.takeFrom(cell)
+}
+
+/** One of any type, by code that knows none. */
+func<T> put(pages: Pages<T>!, cell: Int, value: T) scope pages[cell] = take value
+func clearAny(pages: Pages<Any>!, cell: Int) scope pages.clear(cell)
+
+func ofPlainPacks() {
+    var points: Pages<Point> = .()
+    points.reach(20)
+    for i: Int in 0..<20 then put(points, i, Point(i as Double + 1, 2))
+    points[3].x = 33
+    points[4].x += 0.5
+    points[5] = Point(55, 5)
+    points.clear(6)
+    points.throwAway(7)
+    clearAny(points as Pages<Any>!, 8)
+    let kept = points.takeFrom(9)
+    println("${points[2].x} ${points[3].x} ${points[4].x} ${points[5].y} ${kept.x} ${points[19].x}")
+    points.renew(0)
+    points[0] = Point(7, 7)
+    points.reachInFront()
+    points[1] = Point(8, 8)
+    println("${points[1].x} ${points[8].x} ${points[27].x} ${points.pages.size}")
+    points.startOver()
+    points[15] = Point(9, 9)
+    println("${points[15].y} ${points.pages.size}")
+}
+
+func ofPacksThatOwn() {
+    var trails: Pages<Trail> = .()
+    trails.reach(12)
+    for i: Int in 0..<12 then put(trails, i, Trail([Point(i as Double + 1, 2), Point(3, 4)]))
+    trails[1].points.add(Point(5, 6))
+    trails[2] = Trail([Point(7, 8)])
+    trails.clear(3)
+    trails.clear(3)
+    trails.throwAway(4)
+    clearAny(trails as Pages<Any>!, 5)
+    let kept = trails.takeFrom(6)
+    println("${trails[1].points.size} ${trails[2].points[0].x} ${kept.points[0].x} ${trails[11].points[0].x}")
+    trails.renew(0)
+    trails[0] = Trail([Point(4, 4)])
+    println("${trails[0].points[0].x} ${trails.pages.size}")
+}
+
+func ofOthers() {
+    var words: Pages<String> = .()
+    words.reach(8)
+    put(words, 0, "one" + "s")
+    put(words, 1, "two" + "s")
+    words.clear(0)
+    println(words[1])
+    var numbers: Pages<Int> = .()
+    numbers.reach(8)
+    put(numbers, 1, 5)
+    numbers[1] += 2
+    numbers.throwAway(0)
+    println("${numbers[1]}")
+}
+
+/** The same where the type is known. */
+func byType() {
+    var trails: Array<Trail> = [Trail([Point(1, 1)]), Trail([Point(2, 2)]), Trail([Point(3, 3)])]
+    take trails[1]
+    let last = take trails[2]
+    var points: Array<Point> = [Point(1, 2), Point(3, 4)]
+    take points[0]
+    println("${trails[0].points[0].x} ${last.points[0].x} ${points[1].x}")
+}
+
+func main() {
+    ofPlainPacks()
+    ofPacksThatOwn()
+    ofOthers()
+    byType()
+}

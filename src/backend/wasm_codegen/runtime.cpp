@@ -116,6 +116,31 @@ const std::string& WasmCodegen::rtOwnForeign() {
     return text;
 }
 
+/** Frees a text unless it is a constant, or none: those lie below the heap. */
+// static
+const std::string& WasmCodegen::rtTextFree() {
+    static const std::string text = R"WAT(
+  (func $__free_text (param $s i32)
+    (if (i32.ge_u (local.get $s) (global.get $__free_lists)) (then (call $__free (local.get $s)))))
+)WAT";
+    return text;
+}
+
+/** A text of one's own like the one given: a copy, or that very text when it is a constant, or none. */
+// static
+const std::string& WasmCodegen::rtTextCopy() {
+    static const std::string text = R"WAT(
+  (func $__text_copy (param $s i32) (result i32)
+    (local $size i32) (local $p i32)
+    (if (i32.lt_u (local.get $s) (global.get $__free_lists)) (then (return (local.get $s))))
+    (local.set $size (i32.add (i32.const 4) (i32.load (local.get $s))))
+    (local.set $p (call $__alloc (local.get $size)))
+    (memory.copy (local.get $p) (local.get $s) (local.get $size))
+    (local.get $p))
+)WAT";
+    return text;
+}
+
 // static
 const std::string& WasmCodegen::rtConcat() {
     static const std::string text = R"WAT(

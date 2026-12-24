@@ -48,7 +48,7 @@ void IrGenerator::initPackDrops(const Program& program) {
             for (const std::string& tp : pack->typeParams) {
                 for (const PackField& f : pack->fields) {
                     // A borrow owns nothing.
-                    if (is<TypeRefReference>(f.type)) continue;
+                    if (borrowedRef(f.type)) continue;
                     std::optional<size_t> stored = OwnershipCleanup::storedParameter(IrTypes::resolve(arena, f.type), pack->typeParams);
                     if ((!stored || pack->typeParams[*stored] != tp) && !heldInside(f.type, tp)) continue;
                     carried.push_back(tp);
@@ -63,7 +63,11 @@ void IrGenerator::initPackDrops(const Program& program) {
     }
 }
 
-/** Whether a value of type [ref] holds a pack with a drop field for type parameter [param]. */
+/**
+ * Whether a value of type [ref] holds a pack with a drop field for type
+ * parameter [param], or an array of it inside another collection: whoever adds
+ * to `Array<Array<T>>` makes arrays of `T`.
+ */
 bool IrGenerator::heldInside(const TypeRef& ref, const std::string& param) {
     if (const TypeRefNullable* n = as<TypeRefNullable>(ref)) return heldInside(n->inner, param);
     if (const TypeRefPointer* p = as<TypeRefPointer>(ref)) return heldInside(p->inner, param);
@@ -75,6 +79,8 @@ bool IrGenerator::heldInside(const TypeRef& ref, const std::string& param) {
     for (size_t i = 0; i < n->args.size(); i++) {
         if (heldInside(n->args[i], param)) return true;
         const TypeRefNamed* arg = as<TypeRefNamed>(n->args[i]);
+        bool bare = arg && arg->name == param;
+        if (!bare && !is<TypeRefReference>(n->args[i]) && OwnershipCleanup::storedParameter(IrTypes::resolve(arena, n->args[i]), {param})) return true;
         if (!arg || arg->name != param || dropped == packDropParams.end() || params == packTypeParams.end() || i >= params->second.size()) continue;
         if (std::find(dropped->second.begin(), dropped->second.end(), params->second[i]) != dropped->second.end()) return true;
     }
@@ -253,6 +259,21 @@ IrExpr IrGenerator::dropOf(const TypeRef& written) {
         return source ? *source : make(arena, IrExprIntLiteral{0, IrTypes::intType()});
     }
     return dropDescriptor(resolveType(ref, currentGenericTypeParams));
+}
+
+/**
+ * How an array built here keeps its elements, declared as [element], where
+ * that is a type parameter: it is the type argument's to say, asked of its
+ * drop descriptor (`__witness_elements`). None for anything else, or where
+ * nobody describes the parameter.
+ */
+IrExpr IrGenerator::describedElements(const TypeRef& element) {
+    const TypeRefNamed* param = as<TypeRefNamed>(element);
+    const IrExpr* source = param && param->args.empty() ? dropSources.get(param->name) : nullptr;
+    if (!source) return IrExpr{};
+    if (const IrExprIntLiteral* known = as<IrExprIntLiteral>(*source); known && known->value <= 0) return IrExpr{};
+    witnessDispatchers.add("__witness_elements");
+    return call("__witness_elements", {*source}, IrTypes::intType());
 }
 
 /** What each type parameter [pack] has a drop field for is described with, given the type arguments [args]. */
@@ -696,6 +717,30 @@ IrTopLevel IrGenerator::dropDispatch() {
         body.push_back(make(arena, IrStmtIf{same, std::move(branch), std::nullopt}));
     }
     IrFunction function{"__witness_drop", {{"__descriptor", IrTypes::intType()}, {"__slot0", optional}}, IrTypes::unit(), std::move(body)};
+    return make(arena, IrTopLevelFunc{std::move(function)});
+}
+
+/**
+ * `__witness_elements(d)`: how an array keeps values of the type drop
+ * descriptor [d] describes. The bytes each takes where they stand side by side
+ * in it, -1 where a slot holds the allocation a value is, which goes with the
+ * array, and 0 where a slot holds the value itself or [d] tells nothing.
+ */
+IrTopLevel IrGenerator::elementsDispatch() {
+    IrExpr descriptor = var("__descriptor", IrTypes::intType());
+    std::vector<IrStmt> body;
+    for (size_t id = 0; id < witnessTypes.size(); id++) {
+        auto needs = witnessNeeds.find((int32_t)id);
+        if (needs == witnessNeeds.end() || !needs->second.contains(Witnesses::DROP)) continue;
+        const IrType& type = witnessTypes.entries[id].second;
+        if (dropKind(type) == DropKind::None) continue;
+        IrExpr described = make(arena, IrExprIntLiteral{(int64_t)id + 1, IrTypes::intType(), std::nullopt, true});
+        IrExpr same = make(arena, IrExprBinary{descriptor, IrBinaryOp::EQ, described, IrTypes::boolean()});
+        IrExpr kept = call("__elementBytes", {var("__null", type)}, IrTypes::intType());
+        body.push_back(make(arena, IrStmtIf{same, {make(arena, IrStmtReturn{kept})}, std::nullopt}));
+    }
+    body.push_back(make(arena, IrStmtReturn{make(arena, IrExprIntLiteral{0, IrTypes::intType()})}));
+    IrFunction function{"__witness_elements", {{"__descriptor", IrTypes::intType()}}, IrTypes::intType(), std::move(body)};
     return make(arena, IrTopLevelFunc{std::move(function)});
 }
 

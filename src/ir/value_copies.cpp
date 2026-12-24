@@ -139,7 +139,11 @@ struct Copier {
     bool needs(const IrType& type, bool cloning, OrderedSet<std::string>& within) {
         switch (type.kind()) {
             case IrTypeKind::Array: return needs(irCast<IrTypeArray>(type).element, cloning, within);
-            case IrTypeKind::Nullable: return needs(irCast<IrTypeNullable>(type).inner, cloning, within);
+            // Nor do the backends copy a pack that may be missing.
+            case IrTypeKind::Nullable: {
+                const IrType& inner = irCast<IrTypeNullable>(type).inner;
+                return (irIs<IrTypeNamed>(inner) && owns(inner)) || needs(inner, cloning, within);
+            }
             // The backends see a tuple as the address of its block, which a copy must not share.
             case IrTypeKind::Tuple: {
                 const std::vector<IrType>& elements = irCast<IrTypeTuple>(type).elements;
@@ -330,8 +334,8 @@ struct Copier {
         IrExpr index = var("index", number);
         body.push_back(make(arena, IrStmtVarDecl{"items", typeOf(value), call("__blockCopy", {value}, typeOf(value))}));
         body.push_back(make(arena, IrStmtVarDecl{"index", number, whole(0)}));
-        // Taken out first: a slot's new value destroys the one it finds there, which is the first array's.
-        IrExpr at = call("__take", {make(arena, IrExprIndex{items, index, slot})}, slot);
+        // Lifted out first: a slot's new value destroys the one it finds there, which is the first array's.
+        IrExpr at = call("__lift", {make(arena, IrExprIndex{items, index, slot})}, slot);
         IrExpr size = make(arena, IrExprMember{items, "size", number});
         Stmts loop{make(arena, IrStmtIndexAssign{items, index, copy(at, element, cloning)}),
                    make(arena, IrStmtAssignment{"index", make(arena, IrExprBinary{index, IrBinaryOp::ADD, whole(1), number})})};
@@ -429,9 +433,7 @@ struct Copier {
             if (c->name != "__isolated" || c->args.size() != 1) return {};
             IrType type = typeOf(c->args[0]);
             bool cloning = !copied(type);
-            // Nor do the backends copy a pack that may be missing.
-            const IrTypeNullable* optional = irAs<IrTypeNullable>(type);
-            if (!needs(type, cloning) && !(optional && irIs<IrTypeNamed>(optional->inner) && owns(type))) return {};
+            if (!needs(type, cloning)) return {};
             return copy(all.expr(c->args[0]), type, cloning);
         }
         if (const IrExprLambda* l = as<IrExprLambda>(expr)) {

@@ -141,6 +141,8 @@ struct Splitter {
     OrderedMap<std::string, Item> shared;
     /** `private`/`internal` constants: copied into each part that uses them. */
     OrderedMap<std::string, Item> constants;
+    /** What the accesses of every part are tagged with. */
+    std::string metadata;
     /** Set while splitting only some functions out (splitOnly). */
     bool partial = false;
     /** Functions written the same for any program: kept as `linkonce_odr` copies by splitOnly's parts. */
@@ -187,6 +189,8 @@ Splitter::Splitter(const std::string& module) : module(module) {
             std::string name = definedName(line);
             if (functions.contains(name)) fail("cannot split the LLVM module: @" + name + " is defined twice");
             functions.set(name, Item{name, text, uses(text)});
+        } else if (startsWith(line, "!")) {
+            metadata += line + "\n";
         } else if (startsWith(line, "declare ")) {
             declarations.set(definedName(line), line + "\n");
         } else if (startsWith(line, "%") && contains(line, " = type ")) {
@@ -477,6 +481,7 @@ std::string Splitter::render(const std::string& title, const std::vector<std::st
         out += '\n';
     }
     for (const std::string& name : usedConstants) out += written(*constants.get(name));
+    out += metadata;
     return out;
 }
 

@@ -1,0 +1,33 @@
+import std.io
+pack Point { var x: Int }
+pack Trail { var points: Array<Point> = [] }
+impl Trail {
+    func !.grow(): Int {
+        self.points.add(Point(7))
+        return self.points.size
+    }
+    func !.edit(i: Int): Point! = self.points[i]
+}
+
+func lent(trail: Trail!) {
+    trail.edit(0).x = trail.grow()
+}
+func lentAndRead(trail: Trail!) {
+    trail.edit(0).x += trail.grow()
+}
+/** The target of a compound assignment is read once more, and that changes nothing. */
+func compound(trail: Trail!) {
+    trail.edit(0).x += trail.points.size
+}
+/** What the code spells out is found once the value is there. */
+func spelledOut(trail: Trail!) {
+    trail.points[0].x = trail.grow()
+}
+func firstTheValue(trail: Trail!) {
+    let n = trail.grow()
+    trail.edit(0).x = n
+}
+func fromAnother(trail: Trail!, other: Trail!) {
+    trail.edit(0).x = other.grow()
+}
+func main() {}

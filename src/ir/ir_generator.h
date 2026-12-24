@@ -315,6 +315,7 @@ struct IrGenerator {
     bool implemented(const std::string& spec);
     int64_t describedAs(int32_t id, const IrType& type);
     IrExpr dropOf(const TypeRef& written);
+    IrExpr describedElements(const TypeRef& element);
     OrderedMap<std::string, IrExpr> packDrops(const std::string& pack, const std::vector<TypeRef>& args);
     OrderedMap<std::string, IrExpr> declaredDrops(const Expr& value, const std::string& pack);
     std::vector<TypeRef> constructionArgs(const std::string& pack, const std::vector<TypeRef>& written, const std::optional<std::vector<TypeRef>>& inferred);
@@ -335,6 +336,7 @@ struct IrGenerator {
     IrExpr describedEqual(const Expr& left, const Expr& right, const IrExpr& l, const IrExpr& r);
     IrTopLevel sameDispatch(bool optional);
     IrTopLevel dropDispatch();
+    IrTopLevel elementsDispatch();
     // variants.cpp
     const IrTypeNamed* variantEnumOf(const IrType& type);
     std::string typeKey(const IrType& type);
@@ -427,6 +429,8 @@ struct IrGenerator {
                            bool holdsMutable = false);
     bool borrowsResult(const IrExpr& expr);
     static const TypeRefReference* lentRef(const TypeRef& ref);
+    static bool choosesBorrow(const Expr& source);
+    TypeRef tuplePartRef(const TypeRef& ref, int32_t part);
     /** Whether [expr] is a call whose declared result is a shared borrow (`T&`): a value someone else owns, to read. */
     const TypeRefReference* lentResult(const IrExpr& expr);
     /** The borrow [source] lends when it is a call declared to (`view()`, `list.get(i)`), or null. */

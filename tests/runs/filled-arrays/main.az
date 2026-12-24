@@ -1,0 +1,101 @@
+/**
+ * `.() * n` makes a new array. So does `[]` where the element is a type
+ * parameter, and a library function without a body (`toChars`). Whoever is
+ * given one owns it: what the place held before goes, one that is only lent to
+ * a call or read from goes afterwards, and none goes twice.
+ */
+import std.core::toChars
+import std.io
+
+pack Slots { var xs: Array<Int> = [] }
+pack Shelf { var slots: Slots = .() }
+pack Maybe { var xs: Array<Int>? = null }
+pack Text { var letters: Array<Char> = [] }
+/** Holds memory of its own, so an array of these owns what its slots hold. */
+pack Row { var cells: Array<Int> = [] }
+pack Table { var rows: Array<Row> = [] }
+pack Bag<T> { var items: Array<T> = [] }
+
+impl Bag<T> {
+    func !.room(n: Int) { self.items = .() * n }
+    func !.empty() { self.items = [] }
+    func !.grow() { self.items = .() * (self.items.size + 1) }
+    func !.put(i: Int, item: T) { self.items[i] = take item }
+    func &.at(i: Int): T& = self.items[i]
+    func &.size(): Int = self.items.size
+}
+
+func fill(s: Slots!, n: Int) { s.xs = .() * n }
+/** Its size is read from the array it replaces. */
+func grow(s: Slots!) { s.xs = .() * (s.xs.size + 1) }
+func fillShelf(s: Shelf!, n: Int) { s.slots.xs = .() * n }
+func fillMaybe(m: Maybe!, n: Int) { m.xs = if n % 3 == 0 then null else .() * n }
+func fillEither(s: Slots!, n: Int) { s.xs = if n % 2 == 0 then .() * n else [n] }
+func write(t: Text!) { t.letters = toChars("letters") }
+
+func fillTable(t: Table!, n: Int) {
+    t.rows = .() * n
+    for i: Int in 0..<n { t.rows[i] = Row([i, i + 1]) }
+}
+
+func made(n: Int): Array<Int> = .() * n
+func madeOr(n: Int): Array<Int> {
+    if n % 2 == 0 { return .() * n }
+    return [n]
+}
+func sizeOf(xs: Array<Int>&): Int = xs.size
+func lettersIn(xs: Array<Char>&): Int = xs.size
+
+func lent(n: Int): Int = sizeOf(made(n)) + sizeOf(madeOr(n)) + lettersIn(toChars("text"))
+func readFrom(n: Int): Int = made(n).size
+func paired(n: Int): Int {
+    fin pair: (Array<Int>, Int) = (.() * n, 1)
+    return pair.0.size + pair.1
+}
+
+func main() {
+    var slots: Slots = .()
+    var shelf: Shelf = .()
+    var maybe: Maybe = .()
+    var text: Text = .()
+    var table: Table = .()
+    var numbers: Bag<Int> = .()
+    var rows: Bag<Row> = .()
+    var words: Bag<String> = .()
+    var total = 0
+    for n: Int in 1..<51 {
+        fill(slots!, n)
+        slots.xs[n - 1] = n
+        total += slots.xs[n - 1]
+        grow(slots!)
+        total += slots.xs.size + slots.xs[n - 1]
+        fillEither(slots!, n)
+        fillShelf(shelf!, n)
+        fillMaybe(maybe!, n)
+        write(text!)
+        fillTable(table!, 3)
+        total += table.rows[2].cells[1]
+        numbers.room(n)
+        numbers.put(0, n)
+        numbers.grow()
+        rows.empty()
+        rows.room(2)
+        rows.put(0, Row([n, n]))
+        rows.put(1, Row([n]))
+        total += rows.at(0).cells.size
+        words.room(2)
+        words.put(1, "word")
+        total += lent(n) + readFrom(n) + paired(n)
+    }
+    println("${total} ${slots.xs.size} ${shelf.slots.xs.size} ${text.letters.size}")
+    println("${numbers.size()} ${rows.at(0).cells[1]} ${words.at(1)}")
+    fin last = maybe.xs
+    println(if last != null then last.size else -1)
+    // A copy of what a field held outlives it.
+    fin seen = slots.xs.clone()
+    fill(slots!, 2)
+    println("${seen.size} ${slots.xs.size}")
+    words.empty()
+    rows.empty()
+    println(words.size() + rows.size())
+}

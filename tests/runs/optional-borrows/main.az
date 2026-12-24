@@ -1,0 +1,103 @@
+/**
+ * What is declared an optional borrow (`Dot&?`, `Dot!?`) shows a value where it
+ * is, whether a name, a field, a parameter or a part of a row holds it: a write
+ * through it reaches the value, and a later change of the value is seen.
+ */
+import std.container.array
+import std.io
+import std.traits.core::Iterator
+
+pack Dot { var x: Int }
+pack Editing { var at: Dot!? = null }
+pack Seeing { var at: Dot&? = null }
+
+func find(dots: Array<Dot>&, i: Int): Dot&? = if i < dots.size then dots[i] else null
+func edit(dots: Array<Dot>!, i: Int): Dot!? = if i < dots.size then dots[i] else null
+func row(dots: Array<Dot>!, i: Int): (Int, Dot!?) = (i, edit(dots, i))
+func rowNamed(dots: Array<Dot>!, i: Int): Tuple<Int, Dot!?> = (i, edit(dots, i))
+
+func grow(dot: Dot!?) {
+    let there = dot
+    if there != null then there.x += 10
+}
+func read(dot: Dot&?): Int {
+    fin there = dot
+    if there != null then return there.x
+    return -1
+}
+
+pack Walk {
+    var dots: Array<Dot>
+    var at: Int = 0
+}
+func dotAt(walk: Walk!, at: Int): Dot!? = if at < walk.dots.size then walk.dots[at] else null
+impl Iterator for Walk assoc Item = (Int, Dot!?) {
+    func !.reset() { self.at = 0 }
+    func !.hasNext(): Bool = self.at < self.dots.size
+    func !.next(): (Int, Dot!?) {
+        self.at++
+        return (self.at, dotAt(self, self.at - 1))
+    }
+}
+
+func inNames(dots: Array<Dot>!) {
+    var found: Dot!? = null
+    for i: Int in 0..<dots.size then if dots[i].x == 2 then found = dots[i].!
+    grow(found)
+    found = edit(dots, 0)
+    grow(found)
+    var started: Dot!? = if dots.size > 1 then dots[1].! else null
+    grow(started)
+    let named = started
+    if named != null then named.x += 10
+    let either = edit(dots, 9) ?? dots[1].!
+    either.x += 10
+    println("names: ${dots[0].x} ${dots[1].x}")
+    var seen: Dot&? = null
+    seen = find(dots, 1)
+    dots[1].x = 5
+    println("seen: ${read(seen)}")
+    let own = Dot(1)
+    var held: Dot? = own
+    let copy = held
+    if copy != null then copy.x = 9
+    println("a value of its own: ${own.x} ${read(held)}")
+}
+
+func inFields(dots: Array<Dot>!) {
+    var editing: Editing = .()
+    editing.at = dots[0].!
+    grow(editing.at)
+    editing.at = edit(dots, 1)
+    grow(editing.at)
+    grow(Editing(dots[1].!).at)
+    var seeing = Seeing(dots[0].&)
+    dots[0].x += 1
+    println("fields: ${dots[0].x} ${dots[1].x} ${read(seeing.at)}")
+}
+
+func inRows(dots: Array<Dot>!) {
+    let whole = row(dots, 0)
+    grow(whole.1)
+    let part = whole.1
+    if part != null then part.x += 10
+    let (first, dot) = row(dots, 1)
+    if dot != null then dot.x += 10
+    let (second, other) = rowNamed(dots, 1)
+    if other != null then other.x += 10
+    println("rows: ${first} ${second} ${dots[0].x} ${dots[1].x}")
+    var walk: Walk = .([Dot(1), Dot(2)])
+    for each in walk {
+        let there = each.1
+        if there != null then there.x += 10
+    }
+    for (i, there) in walk then grow(there)
+    println("walked: ${walk.dots[0].x} ${walk.dots[1].x}")
+}
+
+func main() {
+    var dots = [Dot(1), Dot(2)]
+    inNames(dots)
+    inFields(dots)
+    inRows(dots)
+}

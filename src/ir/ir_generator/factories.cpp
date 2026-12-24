@@ -111,14 +111,13 @@ IrExpr IrGenerator::lowerRepeatedConstruction(const Expr& construct, const Expr&
     IrExpr loweredCount = lowerExpr(count);
     if (structType->name == "Array") {
         // `var xs: Array<Int> = .() * 4` writes the element on the declaration, not on the call.
-        TypeRef elementRef;
-        if (!callExpr->typeArgs.empty()) {
-            elementRef = callExpr->typeArgs[0];
-        } else if (const TypeRefNamed* n = as<TypeRefNamed>(stripRef(builtRef)); n && n->name == "Array" && !n->args.empty()) {
-            elementRef = n->args[0];
-        }
-        IrType element = elementRef ? resolveType(elementRef) : IrTypes::any();
-        return call(Intrinsics::ARRAY_FILL, {loweredCount}, make(arena, IrTypeArray{element, std::nullopt}));
+        std::vector<TypeRef> written = constructionArgs("Array", callExpr->typeArgs, std::nullopt);
+        TypeRef elementRef = written.empty() ? TypeRef{} : written[0];
+        // A type parameter's slot is as wide as generic code reads and writes it.
+        IrType element = elementRef ? resolveType(elementRef, scopeTypeParams) : IrTypes::any();
+        std::vector<IrExpr> args{loweredCount};
+        if (IrExpr described = describedElements(elementRef)) args.push_back(described);
+        return call(Intrinsics::ARRAY_FILL, std::move(args), make(arena, IrTypeArray{element, std::nullopt}));
     }
     std::vector<IrExpr> args;
     for (const Expr& a : callExpr->args) args.push_back(lowerExpr(a));

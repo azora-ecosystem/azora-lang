@@ -14,6 +14,7 @@
 #include "ir/element_reads.h"
 #include "ir/ir.h"
 #include "ir/spec_views.h"
+#include "ir/text_cleanup.h"
 
 #include <cstdint>
 #include <deque>
@@ -32,12 +33,14 @@ struct LlvmCodegen {
     explicit LlvmCodegen(bool library = false, OrderedMap<std::string, std::string> exports = {},
                          OrderedMap<std::string, int32_t> interfaceTypeIds = {},
                          OrderedMap<std::string, OrderedSet<int32_t>> interfaceElementReads = {},
-                         OrderedMap<std::string, OrderedSet<int32_t>> interfaceLookedAt = {}, bool open = false)
+                         OrderedMap<std::string, OrderedSet<int32_t>> interfaceLookedAt = {}, TextCleanup::Facts interfaceTexts = {},
+                         bool open = false)
         : library(library),
           exports(std::move(exports)),
           interfaceTypeIds(std::move(interfaceTypeIds)),
           interfaceElementReads(std::move(interfaceElementReads)),
           interfaceLookedAt(std::move(interfaceLookedAt)),
+          interfaceTexts(std::move(interfaceTexts)),
           open(open) {}
     LlvmCodegen(const LlvmCodegen&) = delete;
     LlvmCodegen& operator=(const LlvmCodegen&) = delete;
@@ -52,6 +55,8 @@ struct LlvmCodegen {
     OrderedMap<std::string, OrderedSet<int32_t>> interfaceElementReads;
     /** The spec parameters each of a package interface's functions only looks at (see SpecViews). */
     OrderedMap<std::string, OrderedSet<int32_t>> interfaceLookedAt;
+    /** What each of a package interface's functions does with text. */
+    TextCleanup::Facts interfaceTexts;
     /** The program is packages alone, compiled for any program that uses them. */
     bool open = false;
 
@@ -66,6 +71,9 @@ struct LlvmCodegen {
     std::vector<std::pair<std::string, std::string>> stringConstants;
     /** value -> its @name (the first, and only, constant holding it). */
     std::unordered_map<std::string, std::string> stringConstantNames;
+    /** The program's `String` literals (addTextConstant): each one's global and its value, and by value. */
+    std::vector<std::pair<std::string, std::string>> textConstants;
+    std::unordered_map<std::string, std::string> textConstantNames;
 
     /** A local's storage: its address, its LLVM element type, and its declared type where known. */
     struct LocalVar {
@@ -211,11 +219,17 @@ struct LlvmCodegen {
     bool usesStrConcat = false;
     /** A template of one `String` part: it still builds a string of its own. */
     bool usesStrCopy = false;
+    /** Text that may be a constant is freed, or copied, somewhere. */
+    bool usesTextFree = false;
+    bool usesTextCopy = false;
     bool usesStrRepeat = false;
     /** `__azora_nullable_str_eq`, text equality where a side may be null, is referenced. */
     bool usesNullableStrEq = false;
     bool usesStrHash = false;
     bool usesArrayGrow = false;
+    bool usesArrayFill = false;
+    bool usesElements = false;
+    bool usesTags = false;
     bool usesMapGrow = false;
     bool usesIntToStr = false;
     bool usesUintToStr = false;
@@ -271,6 +285,9 @@ struct LlvmCodegen {
 
     std::unordered_map<std::string, const IrFunction*> dispatchedSignatures;
     std::vector<std::pair<std::string, IrType>> pendingTemporaries;
+    TextCleanup::Facts texts;
+    /** The pendingTemporaries that are text (TextCleanup's `__lentText`), and whether each may be a constant, which stays. */
+    std::unordered_map<std::string, bool> lentTexts;
     /** The pendingTemporaries the call may hand back, freed only when it does not. */
     std::unordered_set<std::string> unlessReturned;
     /** Set by `__cellResult` for the call it wraps: that call hands back a cell the caller frees once it is read. */
@@ -316,6 +333,8 @@ struct LlvmCodegen {
     struct TextPiece {
         std::string text;
         std::string built;
+        /** `built` is a constant on some path, where nothing is freed (freeText). */
+        bool mayBeConstant = false;
     };
 
     /** One side of a flagged equality: whether it holds a value, that value and its type. */
@@ -330,6 +349,10 @@ struct LlvmCodegen {
         std::string address;
         IrType type;
         std::string llvm;
+        /** What an access to it is told to LLVM as: see [dataTag]. */
+        std::string tag;
+        /** The field is a pack that stands there itself: [address] is that pack. */
+        bool inPlace = false;
     };
 
     // generate(program): the LLVM IR text (`.ll` format) of an IR program (declared below).
@@ -339,6 +362,9 @@ struct LlvmCodegen {
 
     /** What the last generate()'s function [name] reads of its array parameters; none for one it did not define. */
     std::optional<OrderedSet<int32_t>> elementReadsOf(const std::string& name) { return elementReads.readersOf(name); }
+
+    /** What the last generate()'s functions do with text. */
+    const TextCleanup::Facts& textFacts() const { return texts; }
 
     /** The spec parameters the last generate()'s function [name] only looks at; none for one without any. */
     std::optional<OrderedSet<int32_t>> lookedAtOf(const std::string& name) const { return specViews.lookedAt(name); }
@@ -444,6 +470,10 @@ struct LlvmCodegen {
     TextPiece textOf(const IrExpr& expr);
     TextPiece textOfValue(const std::string& raw, const IrType& type);
     void freeBuilt(const std::string& built);
+    void freeBuilt(const TextPiece& piece);
+    void freeText(const std::string& text);
+    bool freeLentText(const std::string& value);
+    void releaseTexts(size_t mark);
     std::string wideToString(const std::string& value, const IrType& type);
     std::string widenToI64(const std::string& value, const IrType& type);
     std::string boolToStr(const std::string& value);
@@ -465,6 +495,7 @@ struct LlvmCodegen {
     std::string isolatedCopy(const std::string& value, const IrType& type);
     bool copiesOnIsolation(const IrType& type);
     std::string isolatedArrayCopy(const std::string& raw, const IrType& element, bool elements = true);
+    std::string isolatedSlotsCopy(const std::string& raw, const IrType& element, bool elements);
     std::string emitOwnershipTake(const IrExpr& place);
     void registerSpecDrop(const std::string& raw);
     std::vector<size_t> ownedFields(const IrTopLevelStruct& def, const IrTypeNamed& type, bool hasDtor);
@@ -474,6 +505,7 @@ struct LlvmCodegen {
     std::string erasedSlotsDrop();
     void registerPointerDrop(const std::string& raw, const IrType& element, const std::string& count, bool cells = false);
     void registerArrayDrop(const std::string& raw, const IrType& element, bool cells = false);
+    std::string ownedArrayDrop();
     IrType ownershipFieldType(const IrTopLevelStruct& def, int32_t index, const IrTypeNamed& referring);
     void qualifyConcreteOwnership(const std::string& value, const IrType& type, int32_t depth = 0);
     void inheritPointerDrop(const std::string& value, const std::string& previous);
@@ -496,7 +528,7 @@ struct LlvmCodegen {
     std::string renderSpecDispatcher(const IrSpecTable& t, const IrSpecMethod& m);
     std::string emitMethodCall(const IrExprMethodCall& expr);
     std::string emitMethodCallValue(const IrExprMethodCall& expr);
-    std::string emitArrayLiteral(const IrExprArrayLiteral& expr);
+    std::string emitArrayLiteral(const IrExprArrayLiteral& expr, bool slots = false);
     std::string emitSpreadArrayLiteral(const IrExprArrayLiteral& expr);
     std::string emitSetLiteral(const IrExprSetLit& expr);
     std::string emitSetAdd(const IrExpr& target, const IrExpr& valueExpr, const IrType& elementType);
@@ -540,6 +572,66 @@ struct LlvmCodegen {
     std::string emitIndexRead(const IrExprIndex& expr);
     void emitExchange(const IrStmtExchange& stmt);
     void emitIndexAssign(const IrStmtIndexAssign& stmt);
+    // elements.cc
+    /** How an array holds its elements, asked of its header; nothing was asked where [inPlace] is empty: they are in slots. */
+    struct ElementLayout {
+        /** An i1: they stand in the array itself. */
+        std::string inPlace;
+        /** An i16, as the header has it, and an i64: the bytes from one to the next, where they do. */
+        std::string width;
+        std::string bytes;
+        bool asked() const { return !inPlace.empty(); }
+    };
+    /** A value on its way into an array: in a block or as a slot holds it ([value]), or as a pack's fields ([contents]), or both. */
+    struct KeptElement {
+        std::string value;
+        std::string contents;
+        /** The block at [value] goes with this use of it. */
+        bool owned = false;
+    };
+    /** The bytes of each plain pack known so far, and what it is aligned to; no bytes for one that is not plain. */
+    std::unordered_map<std::string, std::pair<int32_t, int32_t>> inlineLayouts;
+    OrderedSet<std::string> enumNames;
+    std::optional<std::pair<int32_t, int32_t>> plainFieldLayout(const IrField& field);
+    std::pair<int32_t, int32_t> inlineLayout(const IrType& type);
+    int32_t inlineBytes(const IrType& type) { return inlineLayout(type).first; }
+    bool standsInPack(const IrTopLevelStruct& def, const IrField& field);
+    bool isPlacedField(const IrExpr& value);
+    void emitFieldContents(const FieldPtr& field, const KeptElement& kept);
+    void releaseKept(const KeptElement& kept, const IrType& element);
+    bool erasedElement(const IrType& element);
+    std::string shapeTag();
+    std::string dataTag(const IrType& type);
+    void buildTags(std::string& sb);
+    int32_t elementBytes(const IrType& type);
+    ElementLayout elementLayout(const std::string& raw, const IrType& element);
+    void emitElementWidth(const std::string& raw, const std::string& bytes);
+    std::string elementAddress(const std::string& raw, const std::string& index, const std::string& bytes);
+    std::string slotAddress(const std::string& raw, const std::string& index, const std::string& type);
+    std::string typedAddress(const std::string& address, const std::string& type);
+    std::string perLayout(const ElementLayout& layout, const std::string& type, const std::function<std::string()>& inPlace,
+                          const std::function<std::string()>& apart);
+    std::string emitElement(const std::string& raw, const std::string& index, const IrType& element, const ElementLayout& layout);
+    bool readInPlace(const IrExpr& value);
+    bool runsCode(const IrExpr& value);
+    bool throughElement(const IrExpr& place);
+    IrExpr steadyPlace(const IrExpr& place);
+    std::string emitPackContents(const IrExprStructCtor& expr);
+    void emitContents(const std::string& address, const IrType& element, const std::string& bytes, const KeptElement& kept);
+    std::string emitBoxed(const std::string& address, const std::string& bytes, const std::string& type);
+    KeptElement emitKept(const IrExpr& value, const IrType& element);
+    void emitStoreElement(const std::string& raw, const std::string& index, const IrType& element, const ElementLayout& layout,
+                          const KeptElement& kept, bool replaces);
+    std::string emitLiftedElement(const IrExprIndex& place);
+    std::string emitTakenElement(const std::string& raw, const std::string& index, const IrType& element, const ElementLayout& layout);
+    const IrExprIndex* discardedElement(const IrExpr& statement);
+    void emitDiscardedElement(const IrExprIndex& place);
+    bool discardsPlacedField(const IrExpr& statement);
+    std::string emitGrownArray(const std::string& raw, const IrType& element, const ElementLayout& layout);
+    std::string emitRemovedElement(const std::string& raw, const std::string& index, const IrType& element, bool transfer);
+    std::string emitPlainSpreadLiteral(const IrExprArrayLiteral& expr, const IrType& element);
+    void emitCountedLoop(const std::string& name, const std::string& count, const std::function<void(const std::string&)>& body);
+    void buildElementRuntime(std::string& sb);
     // generate.cc
     OrderedSet<int32_t> slotsOf(const IrFunction& function);
     std::string emitReplace(const IrExprCall& expr);
@@ -581,6 +673,7 @@ struct LlvmCodegen {
     std::string emitSidesEqual(const EqualitySide& left, const EqualitySide& right);
     std::string emitFlaggedEquality(const IrExprBinary& expr);
     std::string emitBinary(const IrExprBinary& expr);
+    std::string emitBinaryValue(const IrExprBinary& expr);
     std::string emitIfExpr(const IrExprIfExpr& expr);
     std::string ownForeignString(const std::string& returned, const std::string& bridge);
     std::string emitInject(const IrExprCall& expr);
@@ -662,6 +755,7 @@ struct LlvmCodegen {
     std::string fp128Const(double value);
     std::string fp128Hex(int64_t high, int64_t low);
     std::string gepString(const StringRef& ref);
+    std::string addTextConstant(const std::string& value);
     std::string sanitizeName(const std::string& name);
     std::string nextTmp();
     std::string nextLabel(const std::string& prefix);

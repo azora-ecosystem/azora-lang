@@ -2753,7 +2753,7 @@ Value Machine::evalCallValue(const IrExprCall& expr) {
         }
         return Value{};
     }
-    if (expr.name == "__take" || expr.name == "__purge") {
+    if (expr.name == "__take" || expr.name == "__lift" || expr.name == "__purge") {
         if (expr.args.size() != 1) raise(Throwable::IllegalArgument, expr.args.empty() ? "List is empty." : "List has more than one element.");
         Value value = takeOwnedPlace(expr.args.front());
         if (expr.name == "__purge") {
@@ -2898,6 +2898,8 @@ Value Machine::evalCallValue(const IrExprCall& expr) {
     if (name == "__cellResult") return arg(args, 0);
     // A heap cell the interpreter never made: nothing to give up.
     if (name == "__dropCell") return unitValue();
+    // Every element of a list here is a value of its own.
+    if (name == "__elementBytes") return longValue(0);
     if (name == "__inject") {
         std::string typeName = expectString(arg(args, 0));
         {

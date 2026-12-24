@@ -1,0 +1,48 @@
+import std.io
+pack Point { var x: Int }
+pack Trail {
+    var points: Array<Point> = []
+    var name: Int = 0
+}
+impl Trail {
+    func !.grow(): Int {
+        self.points.add(Point(7))
+        return self.points.size
+    }
+    func !.all(): Array<Point>! = self.points
+}
+func look(points: Array<Point>&, n: Int): Int = points[0].x + n
+func shorten(points: Array<Point>!, n: Int) {
+    points[0].x = n
+    points.removeLast()
+}
+
+func held(trail: Trail!) {
+    let all = trail.points.!
+    trail.grow()
+    print(all[0].x)
+}
+func lent(trail: Trail!) {
+    let all = trail.all()
+    trail.grow()
+    print(all[0].x)
+}
+func lentAndWritten(trail: Trail!) {
+    trail.all()[0] = Point(trail.grow())
+}
+func read(trail: Trail!): Int = look(trail.points, trail.grow())
+/** Given where the array is held, which stays. */
+func changed(trail: Trail!) {
+    shorten(trail.points, trail.grow())
+}
+func ofAnother(trail: Trail!, other: Trail!) {
+    let all = trail.points.!
+    other.grow()
+    print(all[0].x)
+}
+func takenAgain(trail: Trail!) {
+    trail.grow()
+    let all = trail.points.!
+    print(all[0].x)
+}
+func main() {}
