@@ -381,9 +381,10 @@ Each lets a program be silently wrong. This list must be empty to ship.
   change, not lent twice in one call, not given away with `take`; and
   `(Int!) -> Unit` is no longer taken for `(Int) -> Unit`, nor the other way
   round. `tests/runs/{closures-write,closures-write-generic,closures-write-kinds}`.
-- ⬜ **A closure captured by another does not write to its `!` parameter** under
-  `azora run` (found 2026-12-24): `fin twice = [add] { n: Int! -> add(n) }`
-  leaves the caller's variable as it was; native code is right.
+- ✅ *(2026-12-24)* **A captured closure lost writes to its `!` parameters
+  under `azora run`.** The interpreter now copies the parameter positions
+  that refer to the caller's variables with the closure. Two calls to a
+  captured `add` take `1` to `9` on all three targets. `tests/runs/closures-write`.
 - ✅ *(2026-12-24)* **A closure in a generic function that computes with its
   type parameter had another call's types**: with `func<T> adder(step: T): (T)
   -> T = [step] { x: T -> x + step }`, using `adder(2)` and `adder(0.5)` in one

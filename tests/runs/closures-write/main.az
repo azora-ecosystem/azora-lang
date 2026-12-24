@@ -148,4 +148,17 @@ func main() {
     var last = 2
     both(first!, 40, last!)
     println("$first $last")
+
+    // Capturing a closure copies its calling convention along with its environment.
+    var step = 4
+    fin addStep = [step] { n: Int! -> n += step }
+    fin addTwice = [addStep] { n: Int! ->
+        addStep(n)
+        addStep(n)
+    }
+    var once = 1
+    var again = 1
+    addStep(once)
+    addTwice(again)
+    println("$once $again")
 }

@@ -3564,6 +3564,7 @@ Value Machine::deepCopy(const Value& value) {
             copy->body = closure.body;
             copy->capturedScopes = closure.capturedScopes;
             copy->returnType = closure.returnType;
+            copy->places = closure.places;
             copy->lifetime = closure.lifetime;
             return closureValue(copy);
         }
