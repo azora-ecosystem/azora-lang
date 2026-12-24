@@ -298,13 +298,15 @@ void TypeResolver::checkLentTarget(const Expr& target, const IrType& type, size_
     if (std::any_of(places.begin(), places.end(), [](const HeldPlace& place) { return place.inside; })) checkStillThere(target, type, since, line);
 }
 
-void TypeResolver::closureChanges(const VariableSymbol* closure, const std::string& name, const std::vector<Expr>& args, int32_t line) {
+void TypeResolver::closureChanges(const VariableSymbol* closure, const std::string& name, const IrTypeFunction& type, const std::vector<Expr>& args, int32_t line) {
     auto given = [&](const Expr& place, const std::string& how) {
         placeChanged(ChangeKind::PASSED, place, storedPlaceType(place), how + " '" + borrowSpelling(place) + "' to '" + name + "', which may change it", line);
     };
-    // The type of a function value does not say what it does with its arguments, so only a borrow written at the call is known.
-    for (const Expr& arg : args) {
-        const ExprIsolated* written = as<ExprIsolated>(arg);
+    // What a `T!` parameter is given the call itself has counted; of any other the type says nothing, so only a borrow
+    // written at the call is known.
+    for (size_t i = 0; i < args.size(); i++) {
+        if (type.exclusive.contains((int32_t)i)) continue;
+        const ExprIsolated* written = as<ExprIsolated>(args[i]);
         if (written && (written->op == OwnershipOp::BORROW || written->op == OwnershipOp::LEND)) given(written->value, "gives");
     }
     for (const ClosureBorrow& borrow : closureBorrowsOf(closure)) {

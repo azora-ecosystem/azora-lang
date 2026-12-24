@@ -1,0 +1,96 @@
+import std.io
+
+// A closure writes to its `!` parameter for the other things such a parameter may be: a pack seen through a spec,
+// an optional, a tuple, a function, a receiver; and for a closure kept in an array, given to an `inline` parameter or
+// made by generic code, for whose `x: T!` a narrow value has neighbours to leave alone.
+
+spec Shape {
+    func &.area(): Int
+    func !.grow()
+}
+
+pack Square {
+    var side: Int
+}
+
+impl Shape for Square {
+    func &.area(): Int = self.side * self.side
+    func !.grow() {
+        self.side += 1
+    }
+}
+
+func run(n: Int!, f: inline (Int!) -> Unit) {
+    f(n!)
+}
+
+func grown(x: Int!) {
+    x += 7
+}
+
+func<T> setter(value: T): (T!) -> Unit = [value] { x: T! -> x = value }
+
+func main() {
+    var square = Square(2)
+    fin grow: (Shape!) -> Unit = { s -> s.grow() }
+    grow(square!)
+    var shape: Shape = Square(4)
+    grow(shape!)
+    println("${square.area()} ${shape.area()}")
+
+    var number: Int? = null
+    fin fill: (Int?!) -> Unit = { x -> x = 6 }
+    fill(number!)
+    println(number)
+    fin clear: (Int?!) -> Unit = { x -> x = null }
+    clear(number!)
+    println(number)
+
+    var maybe: Square? = null
+    fin make: (Square?!) -> Unit = { x -> x = Square(3) }
+    make(maybe!)
+    make(maybe!)
+    println(maybe == null)
+
+    var pair = (1, "one")
+    fin swap: (Tuple<Int, String>!) -> Unit = { x -> x = (2, "two") }
+    swap(pair!)
+    println("${pair.0} ${pair.1}")
+
+    var f: (Int) -> Int = { x -> x + 1 }
+    fin change: (((Int) -> Int)!) -> Unit = { g -> g = { x: Int -> x * 10 } }
+    change(f!)
+    println(f(5))
+
+    var n = 1
+    run(n!, { x -> x += 4 })
+    println(n)
+    fin add: Int!.() -> Unit = { grown(self!) }
+    n.add()
+    println(n)
+    fin steps: Array<(Int!) -> Unit> = [{ x: Int! -> x += 1 }, { x: Int! -> x *= 2 }]
+    for step in steps {
+        step(n!)
+    }
+    steps[0](n!)
+    println(n)
+
+    fin five = setter(5)
+    five(n!)
+    fin nine: Byte = 9
+    fin small = setter(nine)
+    var bytes: Array<Byte> = [1, 2, 3]
+    small(bytes[1]!)
+    println("$n ${bytes[0]} ${bytes[1]} ${bytes[2]}")
+    fin yes = setter(true)
+    var flags = [false, false, false]
+    yes(flags[1]!)
+    println("${flags[0]} ${flags[1]} ${flags[2]}")
+    fin half = setter(0.5)
+    var real = 1.5
+    half(real!)
+    fin name = setter("ana")
+    var text = "one"
+    name(text!)
+    println("$real $text")
+}

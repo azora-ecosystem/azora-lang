@@ -385,6 +385,11 @@ private:
         int32_t at;
     };
     std::optional<LentElement> lentElement(const IrExpr& arg, int32_t argument);
+    Value callLending(const OrderedSet<int32_t>& borrowed, const OrderedSet<int32_t>& written, const std::vector<Value>& args,
+                      const std::vector<IrExpr>& places, const std::vector<LentElement>& elements,
+                      const std::function<Value(const std::vector<Value>&)>& run);
+    Value callLending(const Closure& closure, const std::vector<Value>& args, const std::vector<IrExpr>& places,
+                      const std::vector<LentElement>& elements);
     Value callLending(const IrFunction& func, const std::vector<Value>& args, const std::vector<IrExpr>& places,
                       const std::vector<LentElement>& elements = {});
     void storeLent(const IrExpr& place, const Value& value);
@@ -876,17 +881,32 @@ Machine::ExchangeLocation Machine::exchangeLocation(const IrExpr& place) {
 
 // -- Execution ---------------------------------------------------------------------------------
 
-/**
- * Calls [func] with [args], read from [places]: a borrowed parameter arrives
- * in a cell, and what the call leaves there goes back to the place it was
- * lent from - also when the call fails, since the writes before that happened.
- */
 Value Machine::callLending(const IrFunction& func, const std::vector<Value>& args, const std::vector<IrExpr>& places,
                            const std::vector<LentElement>& elements) {
-    if (func.refParams.items.empty()) return executeFunction(func, args);
+    return callLending(func.refParams, func.exclusiveParams, args, places, elements,
+                       [&](const std::vector<Value>& given) { return executeFunction(func, given); });
+}
+
+Value Machine::callLending(const Closure& closure, const std::vector<Value>& args, const std::vector<IrExpr>& places,
+                           const std::vector<LentElement>& elements) {
+    if (!closure.places) return invokeClosure(closure, args);
+    return callLending(*closure.places, *closure.places, args, places, elements,
+                       [&](const std::vector<Value>& given) { return invokeClosure(closure, given); });
+}
+
+/**
+ * Has [run] make a call with [args], read from [places]: a [borrowed] parameter
+ * arrives in a cell, and what the call leaves there goes back to the place it
+ * was lent from, a field or an element only where the parameter is [written] -
+ * also when the call fails, since the writes before that happened.
+ */
+Value Machine::callLending(const OrderedSet<int32_t>& borrowed, const OrderedSet<int32_t>& written, const std::vector<Value>& args,
+                           const std::vector<IrExpr>& places, const std::vector<LentElement>& elements,
+                           const std::function<Value(const std::vector<Value>&)>& run) {
+    if (borrowed.empty()) return run(args);
     std::vector<std::pair<int32_t, std::shared_ptr<RefCell>>> cells;
     std::vector<Value> given = args;
-    for (int32_t i : func.refParams.items) {
+    for (int32_t i : borrowed) {
         if (i < 0 || (size_t)i >= given.size()) continue;
         auto cell = std::make_shared<RefCell>();
         cell->value = given[(size_t)i];
@@ -901,19 +921,19 @@ Value Machine::callLending(const IrFunction& func, const std::vector<Value>& arg
                 if (element.argument == i) known = &element;
             }
             if (known) {
-                if (func.exclusiveParams.contains(i) && known->at < known->list->size()) known->list->set(known->at, cell->value);
+                if (written.contains(i) && known->at < known->list->size()) known->list->set(known->at, cell->value);
             } else if (const IrExprVar* var = as<IrExprVar>(place)) {
                 assignVar(var->name, cell->value);
             } else if (const IrExprCall* kept = as<IrExprCall>(place); kept && kept->name == "__held") {
                 assignVar(cast<IrExprVar>(kept->args[0]).name, cell->value);
-            } else if (func.exclusiveParams.contains(i)) {
+            } else if (written.contains(i)) {
                 storeLent(place, cell->value);
             }
         }
     };
     Value result;
     try {
-        result = executeFunction(func, given);
+        result = run(given);
     } catch (...) {
         returnPlaces();
         throw;
@@ -2191,6 +2211,7 @@ Value Machine::evalLambda(const IrExprLambda& expr) {
     closure->capturedScopes = std::move(scopes);
     const IrTypeFunction* functionType = irAs<IrTypeFunction>(expr.type);
     closure->returnType = functionType ? functionType->ret : IrTypes::unit();
+    if (functionType && !functionType->exclusive.empty()) closure->places = &functionType->exclusive;
     closure->lifetime = std::make_shared<ClosureLifetime>();
     closure->lifetime->captures = ownedCaptures;
     return closureValue(closure);
@@ -2823,7 +2844,7 @@ Value Machine::evalCallValue(const IrExprCall& expr) {
     // A value call `receiver(args)`: the receiver is a function value.
     if (expr.receiver) {
         Value fn = evalExpr(expr.receiver);
-        if (fn.kind() == ValueKind::Closure) return invokeClosure(*fn.asClosure(), args);
+        if (fn.kind() == ValueKind::Closure) return callLending(*fn.asClosure(), args, expr.args, elements);
         raiseState("value is not callable: " + valueText(fn));
     }
 
@@ -3169,7 +3190,7 @@ Value Machine::evalCallValue(const IrExprCall& expr) {
 
     // A lambda stored in a variable.
     Value callee = lookupVar(name);
-    if (callee.kind() == ValueKind::Closure) return invokeClosure(*callee.asClosure(), args);
+    if (callee.kind() == ValueKind::Closure) return callLending(*callee.asClosure(), args, expr.args, elements);
     // A `bridge` function the interpreter can run itself (C math, the clocks).
     if (std::optional<Value> result = callExtern(name, args)) return *result;
     raiseState("Undefined function: " + name);

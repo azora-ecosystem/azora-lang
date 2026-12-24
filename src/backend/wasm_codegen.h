@@ -411,6 +411,7 @@ struct WasmCodegen {
     void emitThrow(const IrStmtThrow& stmt);
     std::string failureExit();
     std::string lentGlobal(size_t index, const IrType& type);
+    bool handsBack(const IrTypeFunction& type, int32_t index);
     std::string exitCode(bool failing);
     std::string emitLent(const IrExpr& arg, size_t index, const IrType& param, std::vector<LentPlace>& places);
     std::string takeBack(const std::string& call, const IrType& physical, const std::vector<LentPlace>& places);

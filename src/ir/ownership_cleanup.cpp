@@ -2543,15 +2543,26 @@ struct Body {
                         if (irIs<IrTypeNamed>(t) || irIs<IrTypePointer>(t) || irIs<IrTypeNullable>(t)) owners.push_back(make(arena, IrExprVar{name, t}));
                     }
                 }
-                size_t count = irCast<IrTypeFunction>(c.type).params.size();
+                const IrTypeFunction& callable = irCast<IrTypeFunction>(c.type);
+                size_t count = callable.params.size();
                 // Its `Copy` packs are lent, as a named function's are: taking one takes a copy.
                 OrderedSet<std::string> lent;
-                for (size_t i = 0; i < c.params.size() && i < count; i++) {
+                // A `T!` one is the caller's own place.
+                OrderedSet<std::string> borrowed;
+                OrderedMap<std::string, IrType> places;
+                for (size_t i = 0; i < c.params.size(); i++) {
                     const auto& [name, type] = c.params[i];
+                    if (lendsPlace(callable, (int32_t)i)) {
+                        borrowed.add(name);
+                        places.set(name, type);
+                        continue;
+                    }
+                    if (i >= count) continue;
                     if (isClosure(type)) owners.push_back(make(arena, IrExprVar{name, type}));
                     else if (lentByValue(type, context.copied)) lent.add(name);
                 }
-                Body inner(arena, context, false, lent);
+                Body inner(arena, context, false, lent, borrowed);
+                inner.callersPlaces = places;
                 c.body = inner.lower(c.body, true, false, std::nullopt, owners);
                 return make(arena, std::move(c));
             }
@@ -2837,10 +2848,16 @@ struct Body {
      * at that position: a pack built or moved for the call is freed after it.
      * A view some closure may keep there comes with a pack of its own, as for a
      * named callee that keeps it, and a closure is given as one the callee owns.
+     * What a `T!` parameter is given stays the caller's place, whatever its type:
+     * a value made for the call is held in one, since the closure may put another there.
      */
     IrExpr givenToClosure(const IrExpr& argument, const IrTypeFunction& closure, int32_t index) {
         if (index >= (int32_t)closure.params.size()) return argument;
         const IrType& parameter = closure.params[(size_t)index];
+        if (lendsPlace(closure, index)) {
+            bool chosen = mayMake(argument);
+            return chosen || givenAway(argument) ? hold(chosen ? isolatedPlace(argument) : argument) : holdMade(argument);
+        }
         if (isClosure(parameter)) return copyCallablePlace(argument);
         bool viewed = context.seenThroughView(argument, parameter);
         if (lentByValue(parameter, context.copied) || (viewed && context.views->closuresLookOnly(index))) {

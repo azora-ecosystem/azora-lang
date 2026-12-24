@@ -311,8 +311,9 @@ std::string LlvmCodegen::isolatedClosureCopy(const std::string& value) {
 
 std::string LlvmCodegen::closureFunctionType(const IrTypeFunction& type) {
     std::string params = "i8*";
-    for (const IrType& p : type.params) params += ", " + mapType(p);
-    for (const IrType& r : type.receivers) params += ", " + mapType(r);
+    for (size_t i = 0; i < type.params.size() + type.receivers.size(); i++) {
+        params += ", " + mapType(parameterOf(type, (int32_t)i)) + (lendsPlace(type, (int32_t)i) ? "*" : "");
+    }
     return abiReturnType(type.ret) + " (" + params + ")";
 }
 
@@ -334,7 +335,7 @@ void LlvmCodegen::emitClosureBody(const std::string& name, const std::string& co
     std::string parameters;
     for (size_t i = 0; i < lambda.params.size(); i++) {
         if (i > 0) parameters += ", ";
-        parameters += mapType(lambda.params[i].second) + " %arg." + lambda.params[i].first;
+        parameters += mapType(lambda.params[i].second) + (lendsPlace(callableType, (int32_t)i) ? "* %arg." : " %arg.") + lambda.params[i].first;
     }
     std::string suffix = parameters.empty() ? "" : ", " + parameters;
     line("define " + abiReturnType(callableType.ret) + " @" + name + "(i8* %env.raw" + suffix + ") {");
@@ -357,8 +358,14 @@ void LlvmCodegen::emitClosureBody(const std::string& name, const std::string& co
             }
         }
     }
-    for (const auto& [paramName, type] : lambda.params) {
+    for (size_t i = 0; i < lambda.params.size(); i++) {
+        const auto& [paramName, type] = lambda.params[i];
         std::string llvmType = mapType(type);
+        // A `T!` parameter is the caller's own place.
+        if (lendsPlace(callableType, (int32_t)i)) {
+            localVars[paramName] = LocalVar{"%arg." + paramName, llvmType, type};
+            continue;
+        }
         std::string slot = nextTmp();
         emit("  " + slot + " = alloca " + llvmType);
         emit("  store " + llvmType + " %arg." + paramName + ", " + llvmType + "* " + slot);

@@ -213,6 +213,11 @@ TypeRef typeRefOf(Arena& arena, const IrType& type) {
             out.kind = f.kind;
             out.isEscaping = f.isEscaping;
             out.isInline = f.isInline;
+            for (int32_t i : f.exclusive) {
+                size_t at = (size_t)i;
+                TypeRef& lent = at < out.params.size() ? out.params[at] : out.receivers[at - out.params.size()];
+                lent = make(arena, TypeRefReference{RefKind::MUTABLE, lent});
+            }
             return make(arena, std::move(out));
         }
         case IrTypeKind::Task: return namedRef(arena, "Task", {typeRefOf(arena, irCast<IrTypeTask>(type).result)});

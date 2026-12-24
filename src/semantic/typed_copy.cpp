@@ -24,13 +24,23 @@ TypedCopy typedCopy(Arena& arena, const FuncDecl& written, const FunctionSymbol&
         // `promote<T, U>` is a type once `T` and `U` are.
         return applied && !applied->args.empty() ? TypeFunctionEvaluator::resolve(arena, typed, typeFunctions) : typed;
     };
-    if (!numbers.empty()) {
-        rewriter.onExpr = [&](AstRewriter& rw, const Expr& e) -> Expr {
-            const ExprIdentifier* id = as<ExprIdentifier>(e);
-            const int64_t* number = id ? numbers.get(id->name) : nullptr;
-            return number ? Expr(make(arena, ExprIntLiteral{*number, id->line, id->column})) : rw.baseExpr(e);
-        };
-    }
+    rewriter.onExpr = [&](AstRewriter& rw, const Expr& e) -> Expr {
+        const ExprIdentifier* id = as<ExprIdentifier>(e);
+        if (const int64_t* number = id ? numbers.get(id->name) : nullptr) return make(arena, ExprIntLiteral{*number, id->line, id->column});
+        Expr copied = rw.baseExpr(e);
+        // What the checker finds out about these it keeps by their site, and each copy has types of its own.
+        if (const ExprLambda* lambda = as<ExprLambda>(copied)) {
+            ExprLambda own = *lambda;
+            own.site = ExprLambda::nextSite();
+            return make(arena, std::move(own));
+        }
+        if (const ExprInferredMember* member = as<ExprInferredMember>(copied)) {
+            ExprInferredMember own = *member;
+            own.site = InferredSites::next();
+            return make(arena, std::move(own));
+        }
+        return copied;
+    };
     TypedCopy out{written, symbol};
     FuncDecl& copy = out.decl;
     copy.name = name;

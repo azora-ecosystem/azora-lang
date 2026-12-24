@@ -696,6 +696,7 @@ void dumpValue(Dumper& d, const IrType& v, int ind) {
             d.field("isEscaping", ind), dumpValue(d, t.isEscaping, ind + 2);
             d.field("isInline", ind), dumpValue(d, t.isInline, ind + 2);
             d.field("isForeign", ind), dumpValue(d, t.isForeign, ind + 2);
+            if (!t.exclusive.empty()) d.field("exclusive", ind), dumpValue(d, t.exclusive, ind + 2);
             d.close(ind);
             return;
         }

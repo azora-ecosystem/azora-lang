@@ -277,19 +277,26 @@ std::string LlvmCodegen::emitCallValue(const IrExprCall& expr) {
         std::vector<IrType> expected = functionType->params;
         expected.insert(expected.end(), functionType->receivers.begin(), functionType->receivers.end());
         std::string callArgs = "i8* " + environment;
+        std::vector<std::function<void()>> writeBacks;
         for (size_t index = 0; index < expr.args.size(); index++) {
             const IrExpr& argument = expr.args[index];
             IrType type = index < expected.size() ? expected[index] : typeOf(argument);
+            if (index < expected.size() && lendsPlace(*functionType, (int32_t)index)) {
+                callArgs += ", " + mapType(type) + "* " + emitLentToClosure(argument, type, writeBacks);
+                continue;
+            }
             bool viewed = seenThroughView(typeOf(argument), type) || viewedInBranches(argument, type);
             std::string value = emitArgumentOf(argument, type, viewed && specViews.closuresLookOnly((int32_t)index));
             callArgs += ", " + mapType(type) + " " + value;
         }
         if (irIs<IrTypeUnit>(expr.type) || irIs<IrTypeNothing>(expr.type)) {
             emit("  call void " + functionPointer + "(" + callArgs + ")");
+            for (size_t k = writeBacks.size(); k-- > 0;) writeBacks[k]();
             return "void";
         }
         std::string result = nextTmp();
         emit("  " + result + " = call " + mapType(expr.type) + " " + functionPointer + "(" + callArgs + ")");
+        for (size_t k = writeBacks.size(); k-- > 0;) writeBacks[k]();
         return result;
     }
     // `x is Variant` lowers to `@__isCheck(slot, "Variant")`: the helper (and strcmp) must be emitted.
@@ -782,6 +789,39 @@ std::string LlvmCodegen::emitArgumentSlot(const IrExpr& arg, const IrType& param
     return spill;
 }
 
+/**
+ * The address a closure's `T!` parameter of [type] is given for [arg]. The
+ * closure may be generic code, which knows only that the place is an erased
+ * slot: a pack or a spec's view is therefore handed over in a slot holding its
+ * address, and a value narrower than an erased slot through one of that width.
+ */
+std::string LlvmCodegen::emitLentToClosure(const IrExpr& arg, const IrType& type, std::vector<std::function<void()>>& writeBacks) {
+    std::string mapped = mapType(type);
+    const IrTypeNamed* named = irAs<IrTypeNamed>(type);
+    if ((named && structDefs.contains(named->name)) || isSpecValue(type)) {
+        std::string value = emitArgumentOf(arg, type, true);
+        std::string slot = emitEntrySlot(mapped);
+        emit("  store " + mapped + " " + value + ", " + mapped + "* " + slot);
+        return slot;
+    }
+    std::string place = emitArgumentSlot(arg, type, writeBacks);
+    if (sizeOfScalar(type) >= ERASED_SLOT_BYTES) return place;
+    std::string wide = emitEntrySlot("i64");
+    emit("  store i64 0, i64* " + wide);
+    std::string slot = nextTmp();
+    emit("  " + slot + " = bitcast i64* " + wide + " to " + mapped + "*");
+    std::string given = nextTmp();
+    emit("  " + given + " = load " + mapped + ", " + mapped + "* " + place);
+    emit("  store " + mapped + " " + given + ", " + mapped + "* " + slot);
+    // Before what [place] itself has to put back, which was pushed first.
+    writeBacks.push_back([this, mapped, slot, place] {
+        std::string left = nextTmp();
+        emit("  " + left + " = load " + mapped + ", " + mapped + "* " + slot);
+        emit("  store " + mapped + " " + left + ", " + mapped + "* " + place);
+    });
+    return slot;
+}
+
 /** The C type of [type]: a function is a plain function pointer. */
 std::string LlvmCodegen::nativeType(const IrType& type) {
     if (const IrTypeFunction* function = irAs<IrTypeFunction>(type)) {
@@ -822,10 +862,22 @@ std::string LlvmCodegen::emitNativeCallback(const IrExpr& argument, const IrType
     std::vector<std::string> params;
     for (size_t index = 0; index < type.params.size(); index++) params.push_back(nativeParameterType(type.params[index]) + " %a" + str((int)index));
     std::vector<std::string> args;
-    for (size_t index = 0; index < type.params.size(); index++) args.push_back(mapType(type.params[index]) + " %a" + str((int)index));
+    // C hands every argument over by value: a `T!` parameter's place is the wrapper's own.
+    std::string slots;
+    const IrTypeFunction& own = irCast<IrTypeFunction>(lambda->type);
+    for (size_t index = 0; index < type.params.size(); index++) {
+        std::string mapped = mapType(type.params[index]);
+        std::string value = mapped + " %a" + str((int)index);
+        if (lendsPlace(own, (int32_t)index)) {
+            std::string slot = "%p" + str((int)index);
+            slots += "  " + slot + " = alloca " + mapped + "\n  store " + value + ", " + mapped + "* " + slot + "\n";
+            value = mapped + "* " + slot;
+        }
+        args.push_back(value);
+    }
     std::string body;
     body += "define " + nativeReturnType(type.ret) + " @" + name + "(" + join(params, ", ") + ") {\n";
-    body += "entry:\n";
+    body += "entry:\n" + slots;
     std::string arguments = "i8* null";
     for (const std::string& a : args) arguments += ", " + a;
     if (irIs<IrTypeUnit>(type.ret)) {

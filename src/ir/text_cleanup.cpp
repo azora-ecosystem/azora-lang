@@ -392,9 +392,11 @@ struct Pass {
                     // What another builtin does with its argument, moving it or writing to it, is not known here.
                     const IrFunction* const* callee = pass.functions.get(c.name);
                     bool known = c.receiver || callee || pass.foreign.contains(c.name);
+                    const IrTypeFunction* closure = c.receiver ? irAs<IrTypeFunction>(typeOf(c.receiver)) : nullptr;
                     for (size_t i = 0; i < c.args.size(); i++) {
                         bool looks = through ? read : pass.lends(c, i);
-                        bool place = !(through || looks || known) || (callee && (*callee)->placeParams.contains((int32_t)i));
+                        bool place = !(through || looks || known) || (callee && (*callee)->placeParams.contains((int32_t)i)) ||
+                                     (closure && lendsPlace(*closure, (int32_t)i));
                         if (!(place ? elsewhere(c.args[i]) : reads(c.args[i], looks))) return false;
                     }
                     return reads(c.receiver, false);

@@ -305,6 +305,10 @@ std::string WasmCodegen::emitClosureFunction(const ClosureFunction& closure) {
     // was written does not enclose the place it runs.
     currentIsFailable = false;
     errorHandlers.clear();
+    lentParameters.clear();
+    for (size_t i = 0; i < lambda.params.size(); i++) {
+        if (handsBack(irCast<IrTypeFunction>(lambda.type), (int32_t)i)) lentParameters.emplace_back(i, lambda.params[i]);
+    }
     prepareDefers(lambda.body);
 
     out.clear();
@@ -326,7 +330,7 @@ std::string WasmCodegen::emitClosureFunction(const ClosureFunction& closure) {
     }
     for (const IrStmt& stmt : lambda.body) emitStmt(stmt);
     if (!endsWithTerminator(lambda.body)) {
-        std::string deferred = deferredCode(false);
+        std::string deferred = exitCode(false);
         if (!deferred.empty()) line(deferred);
     }
     std::string body = out;

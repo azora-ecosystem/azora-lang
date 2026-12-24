@@ -112,6 +112,8 @@ bool TypeResolver::isCompatible(const IrType& declared, const IrType& actual) {
         if (d.kind != a.kind || d.variadic != a.variadic || d.params.size() != a.params.size() || d.receivers.size() != a.receivers.size()) {
             return false;
         }
+        // A `T!` parameter is the caller's own place and a `T` one a value: neither side can stand for the other.
+        if (d.exclusive.items != a.exclusive.items) return false;
         for (size_t i = 0; i < d.params.size(); i++) {
             if (!irEquals(d.params[i], a.params[i]) || typeArgumentsConflict(d.params[i], a.params[i])) return false;
         }

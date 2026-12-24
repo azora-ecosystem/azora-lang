@@ -1,0 +1,151 @@
+import std.io
+
+// What a closure writes to its `x: T!` parameter reaches the place the call
+// lent it, as with a named function: a number, text, an optional, an array, a
+// variant and a pack replaced whole; lent from a variable, a field, an element
+// or a parameter; on every way out of the closure. Linked natively, this
+// program runs under the leak checker (ways.txt).
+
+pack Point {
+    var x: Int
+    var y: Int
+}
+
+pack Bag { var items: Array<Int> }
+
+pack Player {
+    var health: Int
+    var name: String
+    var at: Point
+    var alive: Bool
+}
+
+enum Mode { Walk, Run }
+
+pack Rule { var apply: (Int!, Int) -> Unit }
+
+func through(n: Int!, change: (Int!) -> Unit) {
+    change(n!)
+    change(n!)
+}
+
+func maker(step: Int): (Int!) -> Unit = [step] { n: Int! -> n += step }
+
+func next(calls: Int!): Int {
+    calls += 1
+    return calls - 1
+}
+
+func main() {
+    // The three the language is used with most.
+    fin two: (Int!) -> Unit = { x -> x = 2 }
+    var n = 1
+    two(n!)
+    println(n)
+    fin rename: (String!) -> Unit = { x -> x = "two" }
+    var s = "one"
+    rename(s!)
+    println(s)
+    fin move: (Point!) -> Unit = { p -> p = Point(3, 4) }
+    var p = Point(1, 2)
+    move(p!)
+    println("${p.x} ${p.y}")
+
+    // Every width a value may have.
+    fin small: (Byte!, Bool!, Char!) -> Unit = { b, t, c ->
+        b = 7
+        t = true
+        c = 'z'
+    }
+    var b: Byte = 1
+    var t = false
+    var c = 'a'
+    small(b!, t!, c!)
+    println("$b $t $c")
+    fin wide: (Long!, Float!, Double!) -> Unit = { l, f, d ->
+        l = 5000000000
+        f = 1.5
+        d = 2.25
+    }
+    var l: Long = 1
+    var f: Float = 0.0
+    var d: Double = 0.0
+    wide(l!, f!, d!)
+    println("$l $f $d")
+    fin choose: (Mode!, Int?!) -> Unit = { m, o ->
+        m = .Run
+        o = 9
+    }
+    var m: Mode = .Walk
+    var o: Int? = null
+    choose(m!, o!)
+    println("$m $o")
+
+    // What owns memory: the old value is destroyed, the new one is the caller's.
+    fin refill: (Array<Int>!, Bag!) -> Unit = { xs, bag ->
+        xs = [4, 5, 6]
+        bag = Bag([7, 8])
+    }
+    var xs = [1]
+    var bag = Bag([1, 2, 3])
+    for i: Int in 0..<10 { refill(xs!, bag!) }
+    println("${xs.size} ${xs[2]} ${bag.items.size} ${bag.items[1]}")
+
+    // A field, a pack's own pack, and an element whose index is worked out once.
+    var player = Player(10, "ana", Point(0, 0), false)
+    two(player.health!)
+    rename(player.name!)
+    move(player.at!)
+    fin wake: (Bool!) -> Unit = { alive -> alive = !alive }
+    wake(player.alive!)
+    println("${player.health} ${player.name} ${player.at.x} ${player.at.y} ${player.alive}")
+    var numbers = [10, 20, 30]
+    var calls = 1
+    two(numbers[next(calls!)]!)
+    println("${numbers[0]} ${numbers[1]} ${numbers[2]} $calls")
+    var points = [Point(0, 0), Point(0, 1)]
+    move(points[1]!)
+    println("${points[0].x} ${points[1].x} ${points[1].y}")
+
+    // Through a named function, a field, a closure's result and another closure.
+    var count = 0
+    through(count!, { x -> x += 5 })
+    through(count!, maker(100))
+    println(count)
+    fin rule = Rule({ x, k -> x *= k })
+    rule.apply(count!, 2)
+    println(count)
+    fin twice: (Int!) -> Unit = [two.&] { x ->
+        two(x!)
+        x += 1
+        fin add = [x.!] { x += 10 }
+        add()
+    }
+    twice(count!)
+    println(count)
+
+    // Whatever way the closure is left by, and beside the value it answers with.
+    fin clamp: (Int!) -> Bool = { x ->
+        if x > 100 {
+            x = 100
+            return true
+        }
+        x += 1
+        return false
+    }
+    var high = 250
+    var low = 5
+    println(clamp(high!))
+    println(clamp(low!))
+    println("$high $low")
+
+    // Declared by the closure itself, and one the call leaves alone.
+    fin both = { a: Int!, k: Int, z: Int! ->
+        z = a + k
+        a = k
+    }
+    var first = 1
+    var last = 2
+    both(first!, 40, last!)
+    println("$first $last")
+}

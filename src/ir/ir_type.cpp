@@ -412,10 +412,18 @@ std::string render(const IrType& type, const std::function<std::string(const IrT
         case IrTypeKind::Set: return "set[" + show(irCast<IrTypeSet>(type).element) + "]";
         case IrTypeKind::Function: {
             const IrTypeFunction& f = irCast<IrTypeFunction>(type);
-            std::string context;
-            if (f.receivers.size() == 1) context = show(f.receivers[0]) + ".";
-            else if (f.receivers.size() > 1) context = "(" + joined(f.receivers, ", ", show) + ").";
-            std::string arguments = "(" + joined(f.params, ", ", show) + ")";
+            auto shownFrom = [&](const std::vector<IrType>& types, size_t first) {
+                std::string out;
+                for (size_t i = 0; i < types.size(); i++) {
+                    if (i > 0) out += ", ";
+                    out += show(types[i]) + (f.exclusive.contains((int32_t)(first + i)) ? "!" : "");
+                }
+                return out;
+            };
+            std::string context = shownFrom(f.receivers, f.params.size());
+            if (f.receivers.size() > 1) context = "(" + context + ")";
+            if (!f.receivers.empty()) context += ".";
+            std::string arguments = "(" + shownFrom(f.params, 0) + ")";
             std::string prefix = std::string(f.isForeign ? "foreign " : "") +
                                  (f.kind == CallableKind::FUNC ? std::string() : std::string(surfaceName(f.kind)) + " ");
             return prefix + context + arguments + " -> " + show(f.ret);
@@ -492,7 +500,8 @@ bool irEquals(const IrType& a, const IrType& b) {
             const IrTypeFunction& x = irCast<IrTypeFunction>(a);
             const IrTypeFunction& y = irCast<IrTypeFunction>(b);
             return all(x.params, y.params) && irEquals(x.ret, y.ret) && x.variadic == y.variadic && all(x.receivers, y.receivers) &&
-                   x.kind == y.kind && x.isEscaping == y.isEscaping && x.isInline == y.isInline && x.isForeign == y.isForeign;
+                   x.kind == y.kind && x.isEscaping == y.isEscaping && x.isInline == y.isInline && x.isForeign == y.isForeign &&
+                   x.exclusive.items == y.exclusive.items;
         }
         case IrTypeKind::Task: return irEquals(irCast<IrTypeTask>(a).result, irCast<IrTypeTask>(b).result);
         case IrTypeKind::Tuple: return all(irCast<IrTypeTuple>(a).elements, irCast<IrTypeTuple>(b).elements);
@@ -537,8 +546,10 @@ std::string irKey(const IrType& type) {
         case IrTypeKind::Set: return "S(" + irKey(irCast<IrTypeSet>(type).element) + ")";
         case IrTypeKind::Function: {
             const IrTypeFunction& f = irCast<IrTypeFunction>(type);
+            std::string exclusive;
+            for (int32_t i : f.exclusive) exclusive += "!" + str(i);
             return "F(" + list(f.params) + irKey(f.ret) + (f.variadic ? "v" : "") + list(f.receivers) + str((int)f.kind) +
-                   (f.isEscaping ? "e" : "") + (f.isInline ? "i" : "") + (f.isForeign ? "f" : "") + ")";
+                   (f.isEscaping ? "e" : "") + (f.isInline ? "i" : "") + (f.isForeign ? "f" : "") + exclusive + ")";
         }
         case IrTypeKind::Task: return "T(" + irKey(irCast<IrTypeTask>(type).result) + ")";
         case IrTypeKind::Tuple: return "U" + list(irCast<IrTypeTuple>(type).elements);
@@ -561,6 +572,19 @@ std::string irKey(const IrType& type) {
 bool isClosure(const IrType& type) {
     IrTypeFunction* f = irAs<IrTypeFunction>(type);
     return f && !f->isForeign;
+}
+
+IrType parameterOf(const IrTypeFunction& type, int32_t index) {
+    size_t at = (size_t)index;
+    if (at < type.params.size()) return type.params[at];
+    at -= type.params.size();
+    return at < type.receivers.size() ? type.receivers[at] : IrType{};
+}
+
+bool lendsPlace(const IrTypeFunction& type, int32_t index) {
+    if (type.isForeign || !type.exclusive.contains(index)) return false;
+    IrType parameter = parameterOf(type, index);
+    return parameter && !irIs<IrTypeUnit>(parameter) && !irIs<IrTypeNothing>(parameter) && !irIs<IrTypeTask>(parameter);
 }
 
 }  // namespace azora

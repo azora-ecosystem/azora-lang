@@ -1,0 +1,52 @@
+import std.io
+
+// A closure writes to its `!` parameter when it is called by generic code, which knows the parameter's type only as T.
+
+pack Point {
+    var x: Int
+    var y: Int
+}
+
+pack Box<T> {
+    var held: T
+}
+
+impl Box<T> {
+    func !.edit(f: (T!) -> Unit) {
+        f(self.held!)
+    }
+}
+
+func<T> edit(x: T!, f: (T!) -> Unit) {
+    f(x!)
+}
+
+func main() {
+    var n = 1
+    edit(n!, { x -> x = -2 })
+    println(n)
+    var b: Byte = 3
+    edit(b!, { x -> x = 7 })
+    var t = false
+    edit(t!, { x -> x = true })
+    var c = 'a'
+    edit(c!, { x -> x = 'z' })
+    println("$b $t $c")
+    var f: Float = 1.5
+    edit(f!, { x -> x += 1.0 })
+    var d: Double = 1.5
+    edit(d!, { x -> x *= 3.0 })
+    println("$f $d")
+    var s = "one"
+    edit(s!, { x -> x = "two" })
+    println(s)
+    var p = Point(1, 2)
+    edit(p!, { x -> x = Point(3, 4) })
+    edit(p!, { x -> x.y = 9 })
+    println("${p.x} ${p.y}")
+    var number = Box(5)
+    number.edit({ x -> x *= 3 })
+    var word = Box("a")
+    word.edit({ x -> x = "b" })
+    println("${number.held} ${word.held}")
+}

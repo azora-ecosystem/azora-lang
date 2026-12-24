@@ -213,6 +213,8 @@ struct Closure {
     const std::vector<IrStmt>* body = nullptr;
     std::vector<ScopeRef> capturedScopes;
     IrType returnType;
+    /** The parameters that are the caller's own places (`T!`), by index; none where its type is not known. */
+    const OrderedSet<int32_t>* places = nullptr;
     std::shared_ptr<ClosureLifetime> lifetime;
     bool released = false;
 };

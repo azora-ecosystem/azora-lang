@@ -1,0 +1,12 @@
+9 25
+6
+null
+false
+2 two
+50
+5
+12
+27
+5 1 9 3
+false true false
+0.5 ana

@@ -19,6 +19,14 @@ std::string WasmCodegen::lentGlobal(size_t index, const IrType& type) {
     return name;
 }
 
+/** Whether a closure of [type] hands its parameter [index] back: the caller's place, unless its address already stands for it. */
+bool WasmCodegen::handsBack(const IrTypeFunction& type, int32_t index) {
+    if (!lendsPlace(type, index)) return false;
+    IrType parameter = parameterOf(type, index);
+    const IrTypeNamed* named = irAs<IrTypeNamed>(parameter);
+    return !(named && structs.contains(named->name)) && !isSpecValue(parameter);
+}
+
 /** What runs on a way out of the function: its deferred bodies, then the handing back of what it was lent. */
 std::string WasmCodegen::exitCode(bool failing) {
     std::string code = deferredCode(failing);

@@ -1,0 +1,29 @@
+import std.io
+
+// A closure and a `.(…)` in a generic function that computes with its type parameter have the types of the call: such a
+// function is compiled once for each, and one call's types are not another's.
+
+pack Pair<T> {
+    var first: T
+    var second: T
+}
+
+func<T> adder(step: T): (T) -> T where T: Copy = [step] { x: T -> x + step }
+
+func<T> doubled(value: T): Pair<T> where T: Copy {
+    fin made: Pair<T> = .(value, value + value)
+    return made
+}
+
+func main() {
+    fin whole = adder(2)
+    fin real = adder(0.5)
+    fin small: Byte = 3
+    fin narrow = adder(small)
+    fin text = adder("!")
+    println(whole(1))
+    println(real(1.25))
+    println(narrow(4))
+    println(text("a"))
+    println("${doubled(2).second} ${doubled(0.5).second} ${doubled("ab").second}")
+}

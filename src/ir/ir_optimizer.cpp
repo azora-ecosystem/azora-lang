@@ -837,7 +837,9 @@ OrderedSet<std::string> IrOptimizer::collectExchanged(const IrStmt& stmt) {
 OrderedSet<std::string> IrOptimizer::borrowedArguments(const IrStmt& stmt) {
     OrderedSet<std::string> names;
     forEachCall(stmt, [&](const IrExprCall& call) {
-        const OrderedSet<int32_t>* params = borrowedParams.get(call.name);
+        // A call through a function value writes what that value's type says it may.
+        const IrTypeFunction* closure = call.receiver ? irAs<IrTypeFunction>(typeOf(call.receiver)) : nullptr;
+        const OrderedSet<int32_t>* params = closure ? &closure->exclusive : borrowedParams.get(call.name);
         if (!params) return;
         for (int32_t index : *params) {
             IrExpr place = index >= 0 && (size_t)index < call.args.size() ? call.args[(size_t)index] : IrExpr{};

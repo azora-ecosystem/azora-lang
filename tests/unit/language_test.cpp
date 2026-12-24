@@ -160,3 +160,40 @@ TEST(anArrayWhoseElementsALoopTookIsNotRead) {
     EXPECT_EQ("", moveRefusalOf("for each in rack.crates then keep(take each)\nrack.crates = []\nkeep(one)"));
     EXPECT_EQ("", moveRefusalOf("for each in rack.crates with i {\n    if now then continue\n    keep(take each)\n    rack.crates.removeAt(i)\n    break\n}"));
 }
+
+namespace {
+
+/** What compiling [body] as `main`, over closures that write to their parameters, refuses, or nothing. */
+std::string lendingRefusalOf(const std::string& body) {
+    Arena own;
+    std::string source = "spec Shape {\n    func &.area(): Int\n}\npack Tile {\n    var side: Int\n}\nimpl Shape for Tile {\n"
+                         "    func &.area(): Int = self.side\n}\nfunc keep(tile: Tile) {}\nfunc main() {\n"
+                         "    fin set: (Int!) -> Unit = { x -> x = 2 }\n    fin both: (Int!, Int!) -> Unit = { x, y -> x = y }\n"
+                         "    fin turn: (Tile!) -> Unit = { t -> t.side = 2 }\n    var n = 1\n    var tile = Tile(1)\n" + body + "\n}\n";
+    CompileResult result = Compiler().compile(own, source, false);
+    std::string out;
+    for (const std::string& error : result.errors) out += error + "\n";
+    return out;
+}
+
+}  // namespace
+
+TEST(whatAClosureWritesToIsGivenAsToAFunction) {
+    EXPECT_EQ("", lendingRefusalOf("set(n!)\nset(n)\nturn(tile!)"));
+    EXPECT_IN("its value is immutable", lendingRefusalOf("fin fixed = 1\nset(fixed)"));
+    EXPECT_IN("cannot pass 'n' to '1' and 'n' to '2' of 'both' in one call", lendingRefusalOf("both(n, n)"));
+    EXPECT_IN("the parameter borrows, so it never takes ownership", lendingRefusalOf("turn(take tile)"));
+}
+
+TEST(aClosureBorrowsTheParametersItWritesTo) {
+    EXPECT_IN("cannot take 't' - 't' is borrowed", lendingRefusalOf("fin give: (Tile!) -> Unit = { t -> keep(take t) }"));
+    EXPECT_IN("cannot replace 's' - it is some pack that implements 'Shape'", lendingRefusalOf("fin swap: (Shape!) -> Unit = { s -> s = Tile(5) }"));
+    // One of a name of its own hides the parameter of the closure around it.
+    EXPECT_EQ("", lendingRefusalOf("fin outer: (Tile!) -> Unit = { t ->\n    fin inner: (Tile) -> Unit = { t: Tile -> keep(take t) }\n    inner(t.clone())\n}"));
+}
+
+TEST(aClosureThatWritesToItsParameterIsNotOneThatDoesNot) {
+    EXPECT_IN("declared (Int) -> Unit but initializer is (Int!) -> Unit", lendingRefusalOf("fin plain: (Int) -> Unit = set"));
+    EXPECT_IN("declared (Int) -> Unit but initializer is (Int!) -> Unit", lendingRefusalOf("fin plain: (Int) -> Unit = { x: Int! -> x = 1 }"));
+    EXPECT_EQ("", lendingRefusalOf("fin same: (Int!) -> Unit = set\nfin said: (Int!) -> Unit = { x: Int -> fin y = x }"));
+}

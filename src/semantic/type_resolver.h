@@ -458,7 +458,7 @@ struct TypeResolver {
     std::string sourceTypeName(const IrType& type, const OrderedSet<std::string>& visiting);
     IrType resolveStringMethod(const std::string& name, const std::vector<Expr>& args, int32_t line);
     IrType resolveArrayMethod(const std::string& name, const std::vector<Expr>& args, const IrTypeArray& arrType, int32_t line);
-    IrType resolveBuiltinMethod(const IrType& receiverType, const std::string& name, const std::vector<Expr>& args, int32_t line);
+    IrType resolveBuiltinMethod(const Expr& receiver, const IrType& receiverType, const std::string& name, const std::vector<Expr>& args, int32_t line);
     IrType resolveElement(const Expr& value, const IrType& element, const char* verb, const char* into, int32_t line);
     IrType resolveSetMethod(const std::string& name, const std::vector<Expr>& args, const IrTypeSet& set, int32_t line);
     IrType resolveMapMethod(const std::string& name, const std::vector<Expr>& args, const IrTypeMap& map, int32_t line);
@@ -586,7 +586,7 @@ struct TypeResolver {
     /** `list.edit(0).x = value`: checks that [value], which changed all after the first [since] changes, left where it is what a call lent for [target]. */
     void checkLentTarget(const Expr& target, const IrType& type, size_t since, int32_t line);
     /** What a call of the function value [name] with [args] may change: what it is given to change, and what [closure] captured so. */
-    void closureChanges(const VariableSymbol* closure, const std::string& name, const std::vector<Expr>& args, int32_t line);
+    void closureChanges(const VariableSymbol* closure, const std::string& name, const IrTypeFunction& type, const std::vector<Expr>& args, int32_t line);
     /** Checks that no change after the first [since] ones moved or freed [value], a [type] borrowed before them. */
     void checkStillThere(const Expr& value, const IrType& type, size_t since, int32_t line, bool whereItIs = false);
     /** Whether an [outer] may have an [inner] in it. */

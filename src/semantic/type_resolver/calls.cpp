@@ -568,7 +568,7 @@ IrType TypeResolver::resolveFunctionCall(ExprCall& expr) {
         if (v) checkHeldBorrow(expr.callee, expr.line);
         if (v && irIs<IrTypeFunction>(v->type)) {
             IrType result = resolveCallableArguments(expr.callee, irCast<IrTypeFunction>(v->type), expr.args, expr.line);
-            closureChanges(v, expr.callee, expr.args, expr.line);
+            closureChanges(v, expr.callee, irCast<IrTypeFunction>(v->type), expr.args, expr.line);
             return result;
         }
         // A function value whose concrete type was erased to `Any` (e.g. a loop

@@ -117,7 +117,10 @@ struct IrTypeFunction {
     bool isForeign = false;
     /** Indices of the `T!` parameters, the receivers counted after the ordinary ones. */
     OrderedSet<int32_t> exclusive;
-    /** Those of the `T&` ones. Neither tells a type from another (irEquals): they say whose a parameter's value is. */
+    /**
+     * Those of the `T&` ones, which say whose a parameter's value is. They tell no type from another (irEquals), as the
+     * [exclusive] ones do: a `T!` parameter is given the place of its argument (lendsPlace).
+     */
     OrderedSet<int32_t> shared;
 };
 struct IrTypeTask {
@@ -278,5 +281,13 @@ bool irEquals(const IrType& a, const IrType& b);
 std::string irKey(const IrType& type);
 /** True for a callable that owns an environment. */
 bool isClosure(const IrType& type);
+/** What parameter [index] of [type] takes, its receivers counted after the ordinary ones; none past them. */
+IrType parameterOf(const IrTypeFunction& type, int32_t index);
+/**
+ * Whether a call through [type] lends its argument [index]'s own place, which the closure's writes reach: what a `T!`
+ * parameter is, as `IrFunction::placeParams` are a named function's. The type is all either side knows of the other,
+ * so it alone decides, for a pack too: how a backend passes the place is that backend's own convention.
+ */
+bool lendsPlace(const IrTypeFunction& type, int32_t index);
 
 }  // namespace azora

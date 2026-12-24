@@ -540,6 +540,40 @@ func main() {
     EXPECT_EQ("7\n9\n8\n6\n2", run(second.parts, memory, second.link));
 }
 
+TEST(aClosureWritesToThePlaceItIsLentAcrossThePackagesEdge) {
+    const LibrarySource closures{"pkg/setting.az", R"az(module pkg.setting
+
+func through(n: Int!, f: (Int!) -> Unit) {
+    f(n!)
+}
+func renamed(name: String!, f: (String!) -> Unit) {
+    f(name!)
+}
+func doubling(): (Int!) -> Unit = { n: Int! -> n *= 2 }
+)az", true};
+    const std::string source = R"az(import std.io
+import pkg.setting
+
+func main() {
+    var n = 20
+    through(n!, { x -> x += 1 })
+    let twice = doubling()
+    twice(n!)
+    var name = "one"
+    renamed(name!, { x -> x = "two" })
+    println("$n $name")
+}
+)az";
+    Memory memory;
+    PackageBuild builder(memory.store(), "test", [](const LibrarySource& library) { return startsWith(library.path, "pkg/"); });
+    PackageBuild::Result first = builder.compile(source, {closures}, 2, {}, true);
+    for (const std::string& error : first.errors) unit::failed(__FILE__, __LINE__, error);
+    EXPECT(first.outcome && noted(*first.outcome, "package interface made"));
+    PackageBuild::Outcome second = builder.compile(source, {closures}, 2, {}, true).outcome.value_or(PackageBuild::Outcome{});
+    EXPECT(noted(second, "package interface used"));
+    EXPECT_EQ("42 two", run(second.parts, memory, second.link));
+}
+
 TEST(eachInstanceOfAGenericPackKeepsItsOwnDescriptorInPrecompiledCode) {
     // `Tag`'s `==` is the package's; `Mark`'s is the program's, which the
     // package's own build does not see. Either way each instance is compared
@@ -680,6 +714,8 @@ TEST(typesRoundTripThroughTheirText) {
     callable.receivers = {named("Self")};
     callable.kind = CallableKind::TASK;
     callable.isEscaping = true;
+    IrTypeFunction writing = callable;
+    writing.exclusive = {0, 1};
     std::vector<IrType> types = {
         IrTypes::intType(),
         IrTypes::longType(),
@@ -698,6 +734,7 @@ TEST(typesRoundTripThroughTheirText) {
         named("Vec", {IrTypes::doubleType()}, {std::nullopt, 3}),
         named("odd name%"),
         made(std::move(callable)),
+        made(std::move(writing)),
     };
     for (const IrType& type : types) {
         std::string encoded = IrTypeCodec::encode(type);

@@ -438,6 +438,7 @@ struct LlvmCodegen {
     std::string emitCall(const IrExprCall& expr);
     std::string emitForeignCall(const IrExprCall& expr, const IrTypeFunction& type);
     std::string emitCallValue(const IrExprCall& expr);
+    std::string emitLentToClosure(const IrExpr& arg, const IrType& type, std::vector<std::function<void()>>& writeBacks);
     std::string emitArgumentSlot(const IrExpr& arg, const IrType& paramType, std::vector<std::function<void()>>& writeBacks);
     std::string nativeType(const IrType& type);
     std::string nativeParameterType(const IrType& type);

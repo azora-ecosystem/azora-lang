@@ -220,10 +220,13 @@ std::string WasmCodegen::emitCallValue(const IrExprCall& expr, bool cellResult) 
         declared.insert(declared.end(), callable.receivers.begin(), callable.receivers.end());
         std::string args;
         std::vector<std::string> lent;
+        std::vector<LentPlace> places;
         for (size_t i = 0; i < expr.args.size(); i++) {
             IrType from = typeOf(expr.args[i]);
             std::string value;
-            if (i < declared.size()) {
+            if (handsBack(callable, (int32_t)i)) {
+                value = coerceWasm(emitLent(expr.args[i], i, declared[i], places), from, declared[i]);
+            } else if (i < declared.size()) {
                 bool viewed = seenThroughView(from, declared[i]) || viewedInBranches(expr.args[i], declared[i]);
                 value = emitArgumentOf(expr.args[i], declared[i], viewed && specViews.closuresLookOnly((int32_t)i), lent);
             } else {
@@ -243,6 +246,7 @@ std::string WasmCodegen::emitCallValue(const IrExprCall& expr, bool cellResult) 
         std::string result = hasFunctionResult(callable.ret) ? cat({" (result ", wasmType(callable.ret), ")"}) : "";
         std::string call = cat({"(block", result, " ", "(local.set ", closure, " ", emitExpr(expr.receiver), ") ",
                                 "(call_indirect (type $", typeName, ") ", operands, "))"});
+        call = takeBack(call, callable.ret, places);
         return freeLent(wrapCallResult(expr.type, callResult(call, callable.ret, expr.type)), expr.type, lent);
     }
     // `toString(x)` renders as interpolation does; an erased value carries no type to render it by.

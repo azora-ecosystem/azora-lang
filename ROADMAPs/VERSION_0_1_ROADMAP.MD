@@ -368,9 +368,24 @@ Each lets a program be silently wrong. This list must be empty to ship.
   so text that may be either is told apart when it is freed. Five million
   rounds of `size(label(i))`: 484 MB before, 1.7 MB after, in the same time.
   `tests/runs/{texts-freed,texts-system,texts-heap,texts-kept}`.
-- ⬜ **A closure does not write to its `!` parameter** (found 2026-12-24):
-  `fin g: (Int!) -> Unit = { x -> x = 2 }`, `g(n!)` leaves `n` as it was, in
-  the interpreter and natively.
+- ✅ *(2026-12-24)* **A closure did not write to its `!` parameter**: `fin g:
+  (Int!) -> Unit = { x -> x = 2 }`, `g(n!)` left `n` as it was, in the
+  interpreter, natively and on WebAssembly. A function type forgot which of
+  its parameters are written `!`. It says so now, to the checker, the passes
+  and every way to run, in a package interface too: such a parameter is the
+  caller's own place, as a named function's is - for a number, a text, a pack,
+  an optional, a tuple, a spec and a receiver (`Int!.() -> Unit`), through
+  generic code, an `inline` parameter and an array of closures. The checker
+  asks of such a call what it asks of a named function's: a place that may
+  change, not lent twice in one call, not given away with `take`; and
+  `(Int!) -> Unit` is no longer taken for `(Int) -> Unit`, nor the other way
+  round. `tests/runs/{closures-write,closures-write-generic,closures-write-kinds}`.
+- ✅ *(2026-12-24)* **A closure in a generic function that computes with its
+  type parameter had another call's types**: with `func<T> adder(step: T): (T)
+  -> T = [step] { x: T -> x + step }`, using `adder(2)` and `adder(0.5)` in one
+  program crashed natively and trapped on WebAssembly. Each copy made for a
+  call's types now keeps the types of its own closures and `.(…)`.
+  `tests/runs/generic-closure-types`.
 - ⬜ **`runCommand("a && b")` captures only what `b` wrote natively** (found
   2026-12-24): the redirection is added to the command without a group.
 - ⬜ **`var best: Mesh = ::none` names the constant** (found 2026-12-23) when
@@ -1267,7 +1282,9 @@ Each lets a program be silently wrong. This list must be empty to ship.
   T, sink: (T) -> Unit) { sink(x) }` called with `{ v: Cent -> println(v) }`
   prints the cell's address on LLVM; `func<T> later(x: T): () -> T = [x] { x }`
   returns garbage there; WebAssembly stops with `function signature mismatch`.
-  The interpreter is right. *(2026-11-20: broader than 16 bytes on
+  The interpreter is right. *(2026-12-24: a 16-byte `!` parameter, which
+  cannot be shared so either, is refused natively when the program is
+  compiled.)* *(2026-11-20: broader than 16 bytes on
   WebAssembly - a generic member calling a `() -> T` closure given `{ Pt(11)
   }`, a pack result, traps with `function signature mismatch`; it is what
   keeps `getOrPut` off WebAssembly.)* Under the generics decision (§12.2, GENERICS_DIP

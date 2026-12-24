@@ -461,7 +461,7 @@ IrType TypeResolver::resolveMethodCall(const ExprMethodCall& expr) {
         return result;
     }
     if (IrType bound = boundMemberType(expr)) return bound;
-    return resolveBuiltinMethod(targetType, expr.name, expr.args, expr.line);
+    return resolveBuiltinMethod(expr.target, targetType, expr.name, expr.args, expr.line);
 }
 
 /**

@@ -175,7 +175,7 @@ IrType TypeResolver::resolveArrayMethod(const std::string& name, const std::vect
     return IrType{};
 }
 
-IrType TypeResolver::resolveBuiltinMethod(const IrType& receiverType, const std::string& name, const std::vector<Expr>& args, int32_t line) {
+IrType TypeResolver::resolveBuiltinMethod(const Expr& receiver, const IrType& receiverType, const std::string& name, const std::vector<Expr>& args, int32_t line) {
     if (const IrTypeArray* array = irAs<IrTypeArray>(receiverType)) return resolveArrayMethod(name, args, *array, line);
     if (const IrTypeSet* set = irAs<IrTypeSet>(receiverType)) return resolveSetMethod(name, args, *set, line);
     if (const IrTypeMap* map = irAs<IrTypeMap>(receiverType)) return resolveMapMethod(name, args, *map, line);
@@ -203,7 +203,12 @@ IrType TypeResolver::resolveBuiltinMethod(const IrType& receiverType, const std:
     // why a receiver is written here rather than passed as a leading argument.
     const VariableSymbol* variable = table.lookupVariable(name);
     const IrTypeFunction* callable = variable ? irAs<IrTypeFunction>(variable->type) : nullptr;
-    if (callable && callable->receivers.size() == 1) return resolveCallableArguments(name, *callable, args, line, {receiverType});
+    if (callable && callable->receivers.size() == 1) {
+        if (callable->exclusive.contains((int32_t)callable->params.size())) {
+            checkValueMutable(receiver, line, "call '" + name + "', which changes its receiver,");
+        }
+        return resolveCallableArguments(name, *callable, args, line, {receiverType});
+    }
     if (named && !requireTestCaller(named->name + "_" + name, line, named->name + "." + name)) return IrType{};
     errors.push_back("line " + str(line) + ": no method '" + name + "' on " + toString(receiverType));
     return IrType{};

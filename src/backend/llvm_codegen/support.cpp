@@ -195,12 +195,28 @@ bool LlvmCodegen::isNullableText(const IrType& type) {
  * how far apart its elements are. Erased code reads `Array<T>` in eight-byte
  * slots; a concrete array laid out at another width is rejected here rather
  * than miscompiled, until generic code is specialized (GENERICS_DIP §21.2). So
- * is a tuple whose parts such code would look for elsewhere.
+ * is a tuple whose parts such code would look for elsewhere, and a closure
+ * whose `T!` parameter is wider than the slot such code would lend it.
  */
 void LlvmCodegen::checkSharedElements(const IrType& from, const IrType& to) {
     if (!lengthOnlyArgument && !IrTypes::sameTupleSlots(from, to)) {
         fail("LLVM cannot share " + shown(from) + " as " + shown(to) + " yet: one keeps a flag beside an optional part " +
              "where the other has none; generic code is not specialized for " + shown(from) + " (GENERICS_DIP §21.2)");
+    }
+    const IrTypeFunction* fromCallable = irAs<IrTypeFunction>(from);
+    const IrTypeFunction* toCallable = irAs<IrTypeFunction>(to);
+    if (fromCallable && toCallable) {
+        for (int32_t i : fromCallable->exclusive) {
+            if (!lendsPlace(*fromCallable, i) || !lendsPlace(*toCallable, i)) continue;
+            IrType written = parameterOf(*fromCallable, i);
+            IrType place = parameterOf(*toCallable, i);
+            int32_t own = sizeOfScalar(written);
+            int32_t lent = sizeOfScalar(place);
+            if (own == lent || (fitsErasedSlot(written) && fitsErasedSlot(place))) continue;
+            fail("LLVM cannot share " + shown(from) + " as " + shown(to) + " yet: a place it writes is " + str(own) + " bytes where this code has " +
+                 str(lent) + "; generic code is not specialized for " + shown(own > lent ? written : place) +
+                 " (GENERICS_DIP §21.2)");
+        }
     }
     const IrTypeArray* fromArray = irAs<IrTypeArray>(from);
     const IrTypeArray* toArray = irAs<IrTypeArray>(to);
