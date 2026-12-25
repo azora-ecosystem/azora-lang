@@ -1,0 +1,27 @@
+import std.io::println
+
+pack Mesh { var points: Array<Int> }
+impl Mesh { dtor .() { println("gone ${self.points.size}") } }
+pack Store { var meshes: Array<Mesh> }
+pack View { var at: Mesh& }
+
+func row(store: Store&, n: Int): (Int, Mesh&) = (n, store.meshes[n])
+func view(store: Store&, n: Int): View = View(store.meshes[n])
+func byRow(store: Store&, n: Int): Mesh& = row(store, n).1
+func byView(store: Store&, n: Int): Mesh& = view(store, n).at
+func show(m: Mesh&) { println(m.points.size) }
+
+func main() {
+    let store = Store([Mesh([1]), Mesh([1, 2])])
+    let all = [View(row(store, 0).1), View(row(store, 1).1)]
+    var kept = view(store, 0)
+    for i: Int in 0..<4 {
+        show(byRow(store, i % 2))
+        show(byView(store, i % 2))
+        kept.at = row(store, i % 2).1
+        show(kept.at)
+    }
+    show(all[0].at)
+    show(all[1].at)
+    println("end")
+}

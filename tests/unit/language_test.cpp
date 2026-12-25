@@ -372,3 +372,44 @@ func eat(m: Mesh) {}
     EXPECT_IN("temporary with a destructor", errors("func main() { eat(shelf().mesh) }"));
     EXPECT_EQ("", errors("func main() { fin local = Shown(made(3))\nprintln(local.at.n) }"));
 }
+
+// What a borrowed part shows is not the temporary's: it is as good as what the call was lent.
+TEST(aBorrowedPartOfATemporaryIsAsGoodAsWhatTheCallWasLent) {
+    std::string source = R"az(
+import std.io
+pack Mesh { var n: Int }
+impl Mesh { dtor .() {} }
+pack Store { var meshes: Array<Mesh> }
+pack View { var at: Mesh& }
+pack Outer { var view: View }
+func made(): Store = Store([Mesh(1)])
+func row(store: Store&, n: Int): (Int, Mesh&) = (n, store.meshes[0])
+func owned(store: Store&): (Int, Mesh) = (1, Mesh(store.meshes[0].n))
+func view(store: Store&): View = View(store.meshes[0])
+func outer(store: Store&): Outer = Outer(View(store.meshes[0]))
+func through(v: View): (Int, Mesh&) = (1, v.at)
+func count(): Int = 2
+)az";
+    auto errors = [&](const std::string& code) {
+        Arena own;
+        CompileResult result = Compiler().compile(own, source + code, false);
+        std::string messages;
+        for (const std::string& error : result.errors) messages += error + "\n";
+        return messages;
+    };
+    auto returned = [&](const std::string& value) { return errors("func seen(store: Store&): Mesh& = " + value + "\nfunc main() {}"); };
+    EXPECT_EQ("", returned("row(store, 1).1"));
+    EXPECT_EQ("", returned("row(store, count()).1"));
+    EXPECT_EQ("", returned("view(store).at"));
+    EXPECT_EQ("", returned("outer(store).view.at"));
+    EXPECT_EQ("", returned("View(store.meshes[0]).at"));
+    EXPECT_EQ("", returned("through(view(store)).1"));
+    EXPECT_EQ("", errors("func main() { fin store = made()\nvar all: Array<View> = []\nall.add(View(row(store, 1).1)) }"));
+    EXPECT_EQ("", errors("func main() { fin store = made()\nvar v = view(store)\nv.at = row(store, 1).1 }"));
+
+    for (const std::string& value : {"row(made(), 1).1", "view(made()).at", "outer(made()).view.at", "View(made().meshes[0]).at", "through(view(made())).1",
+                                     "owned(store).1"}) {
+        EXPECT_IN("cannot return a borrow of a temporary", returned(value));
+    }
+    EXPECT_IN("cannot store a borrow of a temporary", errors("func main() { var all: Array<View> = []\nall.add(View(row(made(), 1).1)) }"));
+}

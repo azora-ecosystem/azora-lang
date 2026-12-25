@@ -469,6 +469,8 @@ Each lets a program be silently wrong. This list must be empty to ship.
   field out of a temporary that needs the whole pack for its destructor.
   See `tests/runs/temporary-owners`, `aPrecompiledClosureDropsOnlyTheArgumentsGivenToIt`
   and `temporariesCannotLendBeyondTheirOwnerOrLoseADestructorsField`.
+  A part that is itself a borrow (`row(store).1`, `view(store).at`) is judged
+  by what the call was lent *(2026-12-25)*: `tests/runs/parts-shown-on`.
 - ✅ *(2026-12-24)* **A closure could `take` what it was only lent.** Given to
   a `Place&.() -> Unit`, `{ kept.add(take self) }` was accepted, and the place
   was then destroyed by its owner and by `kept`. A closure's `&` and `!`
@@ -491,6 +493,13 @@ Each lets a program be silently wrong. This list must be empty to ship.
 - ⬜ **A pack that shows a local by a borrow field can leave the function**
   (found 2026-12-24): `func f(): Shown { let m = made(5); fin w = Shown(m);
   return w }` is accepted and reads freed memory natively.
+- ⬜ **A function can return a borrow of its own local** (found 2026-12-25):
+  `func f(): Mesh& { let s = store(); return s.meshes[0] }` is accepted and
+  reads freed memory natively; so are `first(s)`, `row(s).1` and
+  `fin r = row(s)` with `return r.1`.
+- ⬜ **A borrow of a temporary can leave through what a call hands back**
+  (found 2026-12-25): `func f(): View = view(store())`, and `fin r =
+  row(store())` with `return r.1`. The temporary is never destroyed.
 - ⬜ **A pack kept from behind a pointer is freed twice natively** (found
   2026-12-24): `fin m = q.*`. The place it was read from has it too.
 - ⬜ **An element of an `Array<Dot!?>` is a copy** (found 2026-12-24), so what

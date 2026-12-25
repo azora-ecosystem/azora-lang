@@ -74,7 +74,15 @@ bool TypeResolver::lendsMutably(const Expr& value) {
 
 void TypeResolver::rememberLenders(const void* call, const FunctionSymbol& func, const std::vector<std::pair<int32_t, Expr>>& passed) {
     const TypeRefReference* lent = lentOrNone(func.returnTypeRef);
-    if (!lent) return;
+    if (!lent) {
+        if (!holdsPlace(func.returnType)) return;
+        std::vector<std::pair<Expr, bool>> given;
+        for (const auto& [index, argument] : passed) {
+            if (argument) given.emplace_back(argument, func.sharedParams.contains(index) || func.exclusiveParams.contains(index));
+        }
+        givenTo[call] = std::move(given);
+        return;
+    }
     // `T&|a|`, `T&|...rest|` and `T&|self.0|` name the parameter the borrow
     // comes from; with no fence it may come from any borrowed one.
     std::vector<std::string> named;

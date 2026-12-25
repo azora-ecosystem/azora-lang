@@ -146,6 +146,11 @@ struct TypeResolver {
      * names, or every borrowed one when it names none.
      */
     std::unordered_map<const void*, std::vector<Expr>> lenders;
+    /**
+     * Calls whose result is no borrow but may hold one, by node identity, and
+     * their arguments (the receiver included) with whether each is lent.
+     */
+    std::unordered_map<const void*, std::vector<std::pair<Expr, bool>>> givenTo;
     std::vector<SemanticUnresolvedSymbol> unresolved;
     /** What [makeTypedCopies] made: functions the program does not write, for lowering alone. */
     std::vector<TopLevel> typedCopies;
@@ -723,6 +728,9 @@ struct TypeResolver {
     bool mayStoreClosure(const IrType& type);
     void checkEscapingValue(const Expr& value, const std::string& what);
     bool borrowsTemporary(const Expr& value, bool borrowed);
+    bool holdsTemporary(const Expr& value);
+    bool isLentPart(const Expr& value);
+    const StructType* packAt(const Expr& value);
     std::unordered_set<const VariableSymbol*> temporaryViews;
     void reportUndefined(const std::string& internalName, SemanticSymbolNamespace namespace_, int32_t line, int32_t column, int32_t length);
     OrderedMap<std::string, std::vector<std::string>> collectScopeMembers(const Program& source);

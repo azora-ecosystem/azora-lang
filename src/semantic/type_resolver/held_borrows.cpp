@@ -143,10 +143,68 @@ bool TypeResolver::borrowsTemporary(const Expr& value, bool borrowed) {
         }
         return false;
     }
-    if (const ExprMember* member = as<ExprMember>(value)) return borrowsTemporary(member->target, true);
+    // A part that is itself a borrow is not the temporary's own.
+    if (const ExprMember* member = as<ExprMember>(value)) return isLentPart(value) ? holdsTemporary(member->target) : borrowsTemporary(member->target, true);
     if (const ExprIndex* index = as<ExprIndex>(value)) return borrowsTemporary(index->target, true);
     return is<ExprCall>(value) || is<ExprMethodCall>(value) || is<ExprArrayLiteral>(value) ||
            (is<ExprInferredMember>(value) && cast<ExprInferredMember>(value).ctorArgs.has_value());
+}
+
+/** Whether a borrow [value] holds may show a temporary, whoever owns [value] itself. */
+bool TypeResolver::holdsTemporary(const Expr& value) {
+    if (!value) return false;
+    if (const ExprGrouping* g = as<ExprGrouping>(value)) return holdsTemporary(g->expr);
+    if (const ExprNamedArg* a = as<ExprNamedArg>(value)) return holdsTemporary(a->value);
+    if (const ExprIsolated* i = as<ExprIsolated>(value)) return holdsTemporary(i->value);
+    if (const ExprMember* member = as<ExprMember>(value)) return holdsTemporary(member->target);
+    if (const ExprTupleAccess* part = as<ExprTupleAccess>(value)) return holdsTemporary(part->target);
+    if (const ExprIndex* index = as<ExprIndex>(value)) return holdsTemporary(index->target);
+    if (borrowsTemporary(value, false)) return true;
+    auto any = [&](const std::vector<Expr>& values) {
+        return std::any_of(values.begin(), values.end(), [&](const Expr& each) { return holdsTemporary(each); });
+    };
+    if (auto given = givenTo.find(nodeId(value)); given != givenTo.end()) {
+        return std::any_of(given->second.begin(), given->second.end(),
+                           [&](const auto& argument) { return borrowsTemporary(argument.first, argument.second) || holdsTemporary(argument.first); });
+    }
+    if (auto from = lenders.find(nodeId(value)); from != lenders.end()) {
+        return any(from->second) || std::any_of(from->second.begin(), from->second.end(), [&](const Expr& each) { return borrowsTemporary(each, true); });
+    }
+    if (const ExprIfExpr* choice = as<ExprIfExpr>(value)) return holdsTemporary(choice->thenExpr) || holdsTemporary(choice->elseExpr);
+    if (const ExprArrayLiteral* array = as<ExprArrayLiteral>(value)) return any(array->elements);
+    if (const ExprInferredMember* built = as<ExprInferredMember>(value)) return built->ctorArgs && any(*built->ctorArgs);
+    // Nothing is known of what a closure hands back, nor of what one shows.
+    if (const ExprCall* call = as<ExprCall>(value)) {
+        if (table.lookupStruct(call->callee)) return any(call->args);
+        return !table.lookupFunction(call->callee);
+    }
+    return is<ExprMethodCall>(value) || is<ExprLambda>(value);
+}
+
+/** Whether [value] reads a part - of a tuple, or a field - that is declared a borrow. */
+bool TypeResolver::isLentPart(const Expr& value) {
+    if (lentIfThere(value)) return true;
+    const ExprMember* member = as<ExprMember>(value);
+    const StructType* owner = member ? packAt(member->target) : nullptr;
+    const StructField* field = owner ? owner->field(member->name) : nullptr;
+    return field && lentOrNone(field->typeRef);
+}
+
+/** The pack [value] is, as far as declarations tell. */
+const StructType* TypeResolver::packAt(const Expr& value) {
+    if (const ExprGrouping* grouping = as<ExprGrouping>(value)) return packAt(grouping->expr);
+    if (const ExprMember* member = as<ExprMember>(value)) {
+        const StructType* owner = packAt(member->target);
+        const StructField* field = owner ? owner->field(member->name) : nullptr;
+        const IrTypeNamed* named = field ? irAs<IrTypeNamed>(field->type) : nullptr;
+        return named ? table.lookupStruct(named->name) : nullptr;
+    }
+    if (const IrTypeNamed* place = irAs<IrTypeNamed>(storedPlaceType(value))) return table.lookupStruct(place->name);
+    if (const ExprCall* call = as<ExprCall>(value)) {
+        if (const StructType* built = table.lookupStruct(call->callee)) return built;
+    }
+    const TypeRefNamed* result = as<TypeRefNamed>(callResultRef(value));
+    return result ? table.lookupStruct(result->name) : nullptr;
 }
 
 bool TypeResolver::lendsFrom(const Expr& value) {
