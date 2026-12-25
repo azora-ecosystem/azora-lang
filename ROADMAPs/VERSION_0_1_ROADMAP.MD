@@ -1390,8 +1390,7 @@ Each lets a program be silently wrong. This list must be empty to ship.
   without the guard. A write through a narrowed copy (an `Int` lent as `a!`)
   is refused; through a narrowed pack it reaches the optional's value.
   Still open from this item: `?.` on LLVM and WebAssembly.
-  Found on the way: `Int? + Int` type-checks (`unwrapNullableNumeric` in the
-  resolver's binary operators) - the §1.2 "`T?` silently treated as `T`" item.
+  The optional arithmetic found here is covered by §1.2 (#10).
 - ✅ *(2026-11-19: a plain call is a value in a `when` expression, as in a
   statement `when`; `WhenValuePatternExecTest` on every backend)* **A `when`
   arm written `Long(53) ->` is read as a payload pattern**
@@ -1454,7 +1453,11 @@ Each lets a program be silently wrong. This list must be empty to ship.
   qualified on every backend, as TYPE_DIP itself says: division edge cases
   (`Int::minValue / -1`, division by zero), shift counts at or past the width,
   and 128-bit execution. These go into the conformance suite (§13, M2)
-- ⬜ No path where `T?` is silently treated as `T`
+- ✅ **Optional operands (#10).** Arithmetic, ordering and bitwise operators
+  require a present value. A guarded update such as `x ?+= 1` unwraps only
+  the target inside the guard. An optional fallback in `x ?? y` keeps the
+  result optional. See `optionalOperandsNeedAProofOrAnExplicitUnwrap` and
+  `tests/runs/optional-operators`.
 
 ### 1.3 Memory and ownership
 

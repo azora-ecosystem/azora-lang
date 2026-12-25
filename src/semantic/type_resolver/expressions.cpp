@@ -385,6 +385,10 @@ IrType TypeResolver::resolveExprInner(const Expr& expr) {
             if (!rightType) return IrType{};
             // A null literal contributes no possible non-null result.
             if (nullable && irIs<IrTypeNothing>(nullable->inner)) return rightType;
+            if (nullable && irIs<IrTypeNullable>(rightType)) {
+                if (!isCompatible(leftType, rightType)) errors.push_back("line " + str(coalesce.line) + ": incompatible optional fallback");
+                return leftType;
+            }
             return nullable ? nullable->inner : leftType;
         }
         case ExprKind::SafeMember: {

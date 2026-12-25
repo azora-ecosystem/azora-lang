@@ -721,10 +721,11 @@ Stmt Parser::parseExprStmt() {
 
 /**
  * `target ?<op>= value` - the compound assignment only when [target] is
- * non-null: `if (target != null) { target = target <op> value }`.
+ * non-null: `if (target != null) { target = target.require() <op> value }`.
  */
 Stmt Parser::nullConditionalCompound(const Expr& target, TokenType op, const Expr& value, const Token& start) {
-    Expr rhs = make(arena, ExprBinary{target, op, value, start.line, start.column, u16len(start.lexeme)});
+    Expr present = make(arena, ExprMethodCall{target, "require", {}, start.line, start.column});
+    Expr rhs = make(arena, ExprBinary{present, op, value, start.line, start.column, u16len(start.lexeme)});
     Stmt assign = buildAssignment(target, rhs, start.line, start.column);
     Expr cond = make(arena, ExprBinary{target, TokenType::BANG_EQUAL, nullLiteral(), start.line, start.column,
                                        u16len(start.lexeme)});

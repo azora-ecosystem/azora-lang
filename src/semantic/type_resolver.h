@@ -536,7 +536,6 @@ struct TypeResolver {
     IrType literalAdopting(const Expr& branch, const IrType& type, const IrType& other);
     IrType joinExpressionTypes(const IrType& first, const IrType& second, int32_t /*line*/, const std::string& /*construct*/);
     IrType joinBranches(const ExprIfExpr& choice, const IrType& first, const IrType& second);
-    IrType unwrapNullableNumeric(const IrType& t);
     IrType promote(const IrType& a, const IrType& b);
     std::optional<std::string> operandKeyOf(const IrType& type);
     void checkReplacedParameter(const StmtAssignment& stmt, const IrType& type);

@@ -28,7 +28,7 @@
             println(bump(z))
             println(bump(null))
             var w: Int? = z
-            if w != null { w = w + 5 }
+            w ?+= 5
             println(w)
             println(same(z, z))
             println(same(z, null))

@@ -107,6 +107,16 @@ std::string refusalOf(const std::string& body) {
 
 }  // namespace
 
+TEST(optionalOperandsNeedAProofOrAnExplicitUnwrap) {
+    std::string start = "var x: Int? = 1\n";
+    for (const char* expr : {"x + 1", "1 - x", "x < 2", "x & 1", "x * x"}) {
+        EXPECT_IN("without unwrapping", refusalOf(start + "fin y = " + expr));
+    }
+    EXPECT_IN("without unwrapping", refusalOf(start + "x ?+= x"));
+    EXPECT(!refusalOf(start + "fin y: Int = x ?? x").empty());
+    EXPECT_EQ("", refusalOf(start + "x ?+= 1\nfin y = x == 2\nfin z = (x ?? 0) + 1"));
+}
+
 TEST(anArrayKeepsItsSizeWhileALoopWalksIt) {
     EXPECT_IN("line 7: cannot add to 'xs' inside the 'for' that walks it", refusalOf("for x in xs then xs.add(x)"));
     EXPECT_IN("cannot remove from 'xs'", refusalOf("for x in xs with i { if x == 1 then xs.removeAt(i) }"));

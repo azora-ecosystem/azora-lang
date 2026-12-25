@@ -1,0 +1,15 @@
+import std.io
+func bump(x: Int?): Int {
+    if x == null then return -1
+    return x + 1
+}
+func main() {
+    var x: Int? = null
+    x ?+= 3
+    println(bump(x))
+    x = 4
+    x ?+= 3
+    println(bump(x))
+    println(x == 7)
+    println(x ?? 2)
+}

@@ -464,11 +464,6 @@ IrType TypeResolver::joinBranches(const ExprIfExpr& choice, const IrType& first,
     return first;
 }
 
-IrType TypeResolver::unwrapNullableNumeric(const IrType& t) {
-    const IrTypeNullable* nullable = irAs<IrTypeNullable>(t);
-    return nullable && IrTypes::isNumeric(nullable->inner) ? nullable->inner : t;
-}
-
 IrType TypeResolver::promote(const IrType& a, const IrType& b) {
     if (irEquals(a, b)) return a;
     if (IrTypes::isFloat(a) || IrTypes::isFloat(b)) {
@@ -527,7 +522,7 @@ bool TypeResolver::resolvesInPlace(const std::optional<TokenType>& compoundOp, c
     if (!member) return false;
     std::vector<ActiveBorrow> borrowedBefore = pendingBorrows;
     IrType operandType = resolveExpr(binary->right);
-    if (!operandType) return false;
+    if (!operandType || irIs<IrTypeNullable>(operandType)) return false;
     std::optional<std::string> mangled = table.lookupOperator(named->name, *member, operandKeyOf(operandType), literalOperandOf(binary->right));
     if (!mangled) return false;
     checkOperatorBound(*member, *mangled, operandType, binary->line, binary->right, targetType, binary->left);
@@ -576,6 +571,13 @@ bool TypeResolver::comparesEqual(const std::string& typeName) {
 
 IrType TypeResolver::resolveBinaryType(TokenType op, const IrType& leftIn, const IrType& rightIn, int32_t line, const Expr& operand /*= Expr{}*/,
                                        const Expr& receiverExpr /*= Expr{}*/) {
+    // Check before overload lookup, which keys an operand by its underlying type.
+    if (op != TokenType::EQUAL_EQUAL && op != TokenType::BANG_EQUAL &&
+        (irIs<IrTypeNullable>(leftIn) || irIs<IrTypeNullable>(rightIn))) {
+        errors.push_back("line " + str(line) + ": cannot apply '" + tokenTypeName(op) + "' to " + shown(leftIn) + " and " +
+                         shown(rightIn) + " without unwrapping the optional");
+        return IrType{};
+    }
     // Lane-wise arithmetic on SIMD vectors.
     if (irIs<IrTypeVector>(leftIn) || irIs<IrTypeVector>(rightIn)) return resolveVectorBinary(op, leftIn, rightIn, line);
     std::string opName = tokenTypeName(op);
@@ -653,10 +655,8 @@ IrType TypeResolver::resolveBinaryType(TokenType op, const IrType& leftIn, const
         return IrTypes::boolean();
     }
     if (IrTypes::isInteger(leftIn) && irIs<IrTypePointer>(rightIn) && op == TokenType::PLUS) return rightIn;  // Int + Pointer -> Pointer
-    // Unwrap nullable numeric operands for primitive operations so that e.g.
-    // `Int? + Int` type-checks (the null-conditional operators rely on this).
-    IrType left = unwrapNullableNumeric(leftIn);
-    IrType right = unwrapNullableNumeric(rightIn);
+    IrType left = leftIn;
+    IrType right = rightIn;
     auto cannotApply = [&]() -> IrType {
         errors.push_back("line " + str(line) + ": cannot apply '" + opName + "' to " + toString(left) + " and " + toString(right));
         return IrType{};
