@@ -268,6 +268,7 @@ Program StdlibInjector::inject(const Program& program, const OrderedSet<std::str
         frontier = std::move(next);
         // A `reflect<*>.withAnnot<D>` loop enumerates every declaration decorated `@D`.
         if (frontier.empty()) frontier = enumeratedDeclarations(program, walk);
+        if (frontier.empty()) attachSeenImpls(walk, frontier);
     }
     for (const auto& [key, item] : walk.injected.entries) {
         auto module = walk.moduleOf.find(key);
@@ -842,6 +843,54 @@ void StdlibInjector::attachImplsForType(const std::optional<TopLevel>& type, con
             if (!attached) continue;
             const std::string& key = implKeys[at];
             if (!walk.injected.contains(key)) walkAdd(walk, key, TopLevel(impl), declaring, next);
+        }
+    }
+}
+
+/** Every module a library [module]'s source sees: itself, and what its imports reach. */
+const OrderedSet<std::string>& StdlibInjector::modulesSeenBy(const std::string& module) {
+    auto found = modulesSeen.find(module);
+    if (found != modulesSeen.end()) return found->second;
+    std::vector<ImportRequest> requests;
+    if (const std::vector<ImportRequest>* own = index().importsOfModule.get(module)) requests = *own;
+    OrderedSet<std::string> seen = modulesReachedBy(requests);
+    seen.add(module);
+    return modulesSeen.emplace(module, std::move(seen)).first->second;
+}
+
+/**
+ * Pulls in the impls that some library module in the walk sees though the program does not: what makes a type in the
+ * walk a spec that is in it too, and the members the module calls that other modules add. Its source need not name
+ * the type.
+ */
+void StdlibInjector::attachSeenImpls(Walk& walk, std::vector<Ref>& next) {
+    if (walk.attachedThrough == walk.injected.size()) return;
+    walk.attachedThrough = walk.injected.size();
+    OrderedSet<std::string> modules;
+    for (const auto& [key, item] : walk.injected.entries) {
+        if (const std::optional<std::string>& module = walk.moduleOf.at(key)) modules.add(*module);
+    }
+    auto injected = [&](const std::optional<TopLevel>& item, const std::string& name) {
+        return item && walk.injected.contains(identityKey(declaringModule(*item, name), name));
+    };
+    for (const std::string& user : modules.items) {
+        for (const std::string& declaring : modulesSeenBy(user).items) {
+            if (walk.reachable.contains(declaring)) continue;
+            const std::vector<TopLevelImpl*>* impls = index().implsByModule.get(declaring);
+            if (impls == nullptr) continue;
+            for (TopLevelImpl* impl : *impls) {
+                if (walk.injected.contains(implKey(*impl))) continue;
+                if (!injected(implTarget(*impl), substringBefore(impl->typeName, "<"))) continue;
+                bool wanted = false;
+                if (impl->traitName) {
+                    const TopLevel* spec = libraryScope(declaring).get(*impl->traitName);
+                    wanted = spec != nullptr && is<TopLevelSpec>(*spec) && injected(*spec, *impl->traitName);
+                } else {
+                    const OrderedSet<std::string>& used = memberNamesUsedBy(user);
+                    for (const FuncDecl& m : impl->methods) wanted = wanted || used.contains(m.name);
+                }
+                if (wanted) walkAdd(walk, implKey(*impl), TopLevel(impl), declaring, next);
+            }
         }
     }
 }

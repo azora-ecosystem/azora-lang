@@ -127,6 +127,7 @@ struct StdlibInjector {
         /** extern name → single-signature bridge declaring it. */
         OrderedMap<std::string, TopLevel> externs;
         OrderedMap<std::string, std::vector<TopLevelImpl*>> implsByType;
+        OrderedMap<std::string, std::vector<TopLevelImpl*>> implsByModule;
         /** Per-module `exposed import …` re-exports. */
         OrderedMap<std::string, std::vector<ImportRequest>> exportedImportsByModule;
         std::vector<std::string> alwaysOnModules;
@@ -175,6 +176,8 @@ struct StdlibInjector {
         OrderedMap<std::string, OrderedMap<std::string, std::string>> bindings;
         OrderedMap<std::string, TopLevel> externs;
         std::unordered_set<std::string> seen;
+        /** How many of [injected] the impls that library modules see were last looked up for. */
+        size_t attachedThrough = 0;
         /** module → each importing block (by import node) → name → identity. */
         OrderedMap<std::string, std::vector<std::pair<const StmtImport*, OrderedMap<std::string, std::string>>>> blockUses;
         OrderedMap<std::string, std::vector<std::pair<const StmtImport*, OrderedMap<std::string, std::string>>>>
@@ -258,6 +261,7 @@ struct StdlibInjector {
     /** Set while memberNamesUsedBy() walks a module; receives `x?.name` member names. */
     OrderedSet<std::string>* memberSink = nullptr;
     std::unordered_map<std::string, OrderedSet<std::string>> moduleImportReach;
+    std::unordered_map<std::string, OrderedSet<std::string>> modulesSeen;
     std::unordered_map<std::string, std::vector<std::string>> implKeysByType;
 
     /** Debug switch: traces what is injected. */
@@ -284,6 +288,7 @@ struct StdlibInjector {
     OrderedMap<std::string, TopLevel> importedItems(const Program& program);
     OrderedMap<std::string, TopLevel> itemsImportedBy( const std::vector<ImportRequest>& requests, const std::function<bool(const std::string&)>& isImportable);
     OrderedSet<std::string> reachableModules(const Program& program);
+    OrderedSet<std::string> modulesReachedBy(const std::vector<ImportRequest>& requests);
     std::vector<std::string> modulesForPath(const std::string& path);
     std::vector<TypeFunctionDecl> importedTypeFunctions(const Program& program);
     std::vector<std::pair<std::string, TypeTypeArm>> importedTypeMacros(const Program& program);
@@ -296,8 +301,7 @@ struct StdlibInjector {
     const OrderedMap<std::string, TopLevel>& libraryScope(const std::string& module);
     OrderedMap<std::string, TopLevel> libraryImportBindings(const std::vector<ImportRequest>& requests);
     std::optional<std::string> declaringModule(const TopLevel& item, const std::string& name);
-    std::optional<std::string> providerOf(const std::string& module, const std::string& name,
-                                          const std::function<bool(const std::string&)>& declares);
+    std::optional<std::string> providerOf(const std::string& module, const std::string& name, const std::function<bool(const std::string&)>& declares);
     std::optional<std::pair<std::string, std::string>> resolveSelectedLibraryPath(const std::string& path);
     OrderedSet<std::string> userDeclaredNames(const Program& program);
     std::vector<TopLevelUseImport*> writtenImportsOf(const Program& program);
@@ -324,8 +328,7 @@ struct StdlibInjector {
     std::string itemIdentity(const TopLevel& item);
     std::vector<std::string> itemIdentities(const TopLevel& item);
     const OrderedMap<std::string, std::vector<std::string>>& staticMembersByOwner();
-    Program inject(const Program& program, const OrderedSet<std::string>& roots = {},
-                   const std::vector<std::pair<std::string, std::string>>& rootDeclarations = {});
+    Program inject(const Program& program, const OrderedSet<std::string>& roots = {}, const std::vector<std::pair<std::string, std::string>>& rootDeclarations = {});
     void walkAdd(Walk& walk, const std::string& key, const TopLevel& item, const std::optional<std::string>& module, std::vector<Ref>& next);
     void enumeratedDecorators(const std::vector<TopLevel>& items, OrderedSet<std::string>& into);
     std::vector<StdlibInjector::Ref> enumeratedDeclarations(const Program& program, Walk& walk);
@@ -338,6 +341,8 @@ struct StdlibInjector {
     const OrderedSet<std::string>& memberNamesUsedBy(const std::string& module);
     const OrderedSet<std::string>& importedModulesOf(const std::string& module);
     void attachImplsForType(const std::optional<TopLevel>& type, const std::string& typeName, Walk& walk, std::vector<Ref>& next, const std::optional<std::string>& scope = std::nullopt);
+    const OrderedSet<std::string>& modulesSeenBy(const std::string& module);
+    void attachSeenImpls(Walk& walk, std::vector<Ref>& next);
     std::string implKey(const TopLevelImpl& impl);
     std::optional<TopLevel> implTarget(const TopLevelImpl& impl);
     // stdlib_injector_names.cpp

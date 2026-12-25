@@ -1,0 +1,5 @@
+module r.things
+
+pack Thing {
+    var size: Int = 3
+}

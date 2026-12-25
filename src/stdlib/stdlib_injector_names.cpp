@@ -80,6 +80,7 @@ void StdlibInjector::collectNamesFromItem(const TopLevel& item, OrderedSet<std::
             if (p.nameMacro) collectNamesFromExpr(p.nameMacro, names);
             // `O: MatrixOrder` is part of the pack's signature; a use site never writes the enum's name.
             for (const auto& [param, enumName] : p.constEnums.entries) names.add(enumName);
+            if (p.whereClause) collectNamesFromExpr(p.whereClause, names);
             for (const PackField& field : p.fields) {
                 collectNamesFromAnnotations(field.annotations, names);
                 collectNamesFromTypeAnnotation(TypeAnnotation{field.type}, names);
@@ -92,6 +93,7 @@ void StdlibInjector::collectNamesFromItem(const TopLevel& item, OrderedSet<std::
             std::vector<Annotation> all = e.annotations;
             for (const std::vector<Annotation>& a : e.variantAnnotations) all.insert(all.end(), a.begin(), a.end());
             collectNamesFromAnnotations(all, names);
+            if (e.whereClause) collectNamesFromExpr(e.whereClause, names);
             return;
         }
         case TopLevelKind::Fail: {
@@ -121,6 +123,7 @@ void StdlibInjector::collectNamesFromItem(const TopLevel& item, OrderedSet<std::
             names.add(impl.typeName);
             if (impl.traitName) names.add(*impl.traitName);
             for (const TypeRef& t : impl.traitArgs) collectNamesFromTypeRef(t, names);
+            if (impl.whereClause) collectNamesFromExpr(impl.whereClause, names);
             for (const Expr& e : impl.decoratorArgs) collectNamesFromExpr(e, names);
             for (const auto& [name, value] : impl.decoratorNamedArgs) collectNamesFromExpr(value, names);
             for (const FuncDecl& m : impl.methods) collectNamesFromFunc(m, names);
@@ -133,6 +136,7 @@ void StdlibInjector::collectNamesFromItem(const TopLevel& item, OrderedSet<std::
                 for (const Param& p : spec.callback->params) collectNamesFromTypeRef(p.type, names);
             }
             for (const FuncDecl& m : spec.methods) collectNamesFromFunc(m, names);
+            if (spec.whereClause) collectNamesFromExpr(spec.whereClause, names);
             return;
         }
         case TopLevelKind::Deco: {
@@ -216,6 +220,8 @@ void StdlibInjector::collectNamesFromFunc(const FuncDecl& func, OrderedSet<std::
         if (p.defaultValue) collectNamesFromExpr(p.defaultValue, names);
     }
     collectNamesFromTypeAnnotation(func.returnType, names);
+    // `func<T: Shape>` may be the only place that names the spec.
+    if (func.whereClause) collectNamesFromExpr(func.whereClause, names);
     for (const Stmt& s : func.body) collectNamesFromStmt(s, names);
 }
 

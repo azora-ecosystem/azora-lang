@@ -1,0 +1,13 @@
+module r.sizes
+
+import r.shapes
+import r.things
+
+// Neither the type's module nor the spec's.
+impl Sized for Thing {
+    func &.sizeOf(): Int = self.size
+}
+
+impl Thing {
+    func &.doubled(): Int = self.size * 2
+}

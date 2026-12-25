@@ -1,0 +1,5 @@
+module r.measures
+
+import r.shapes
+
+func<T: Sized> measured(value: T&): Int = value.sizeOf()

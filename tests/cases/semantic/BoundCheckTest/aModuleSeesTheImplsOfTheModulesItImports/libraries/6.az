@@ -1,0 +1,11 @@
+module r.uses
+
+import r.holders
+import r.measures
+import r.sizes
+
+// It names neither the type nor the spec, and the program does not import what implements them.
+func sizes(): String {
+    fin holder: Holder = .()
+    return "${measured(holder.thing)} ${holder.thing.doubled()}"
+}

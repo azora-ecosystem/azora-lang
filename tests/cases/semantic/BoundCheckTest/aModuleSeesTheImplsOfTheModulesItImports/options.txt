@@ -1,0 +1,8 @@
+library	r/things.az
+library	r/shapes.az
+library	r/sizes.az
+library	r/measures.az
+library	r/holders.az
+library	r/uses.az
+run	ir
+run	optimized

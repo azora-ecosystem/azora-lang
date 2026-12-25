@@ -1,0 +1,7 @@
+module r.holders
+
+import r.things
+
+pack Holder {
+    var thing: Thing = .()
+}

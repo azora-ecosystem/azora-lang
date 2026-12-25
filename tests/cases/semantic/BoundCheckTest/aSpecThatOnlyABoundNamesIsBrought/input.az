@@ -1,0 +1,6 @@
+import std.io
+import r.areas
+
+func main() {
+    println(areas())
+}

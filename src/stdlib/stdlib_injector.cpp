@@ -517,6 +517,7 @@ StdlibInjector::Index StdlibInjector::buildIndex() {
                     OrderedSet<std::string> keys{impl->typeName, normalizedTypeName(impl->typeName),
                                                  substringBefore(impl->typeName, ".")};
                     for (const std::string& key : keys.items) idx.implsByType.getOrPut(key, {}).push_back(impl);
+                    if (impl->declaringModule) idx.implsByModule.getOrPut(*impl->declaringModule, {}).push_back(impl);
                     if (impl->isExtension && impl->typeParams.empty()) {
                         for (const FuncDecl& method : impl->methods) {
                             if (!method.declaresReceiver) continue;
@@ -649,13 +650,19 @@ OrderedMap<std::string, TopLevel> StdlibInjector::itemsImportedBy(
 
 /** Every library module [program] can name: its imports through re-exports, plus the always-on modules. */
 OrderedSet<std::string> StdlibInjector::reachableModules(const Program& program) {
-    OrderedSet<std::string> reached;
-    for (const std::string& module : index().alwaysOnModules) reached.add(module);
-    std::deque<ImportRequest> seeds;
+    std::vector<ImportRequest> requests;
     // A block's import reaches its module for the whole program.
     for (TopLevelUseImport* use : writtenImportsOf(program)) {
-        for (ImportRequest& request : importRequests(*use)) seeds.push_back(std::move(request));
+        for (ImportRequest& request : importRequests(*use)) requests.push_back(std::move(request));
     }
+    return modulesReachedBy(requests);
+}
+
+/** The modules [requests] reach through re-exports, plus the always-on modules. */
+OrderedSet<std::string> StdlibInjector::modulesReachedBy(const std::vector<ImportRequest>& requests) {
+    OrderedSet<std::string> reached;
+    for (const std::string& module : index().alwaysOnModules) reached.add(module);
+    std::deque<ImportRequest> seeds(requests.begin(), requests.end());
     for (const std::string& module : index().alwaysOnModules) {
         if (const std::vector<ImportRequest>* exported = index().exportedImportsByModule.get(module)) {
             seeds.insert(seeds.end(), exported->begin(), exported->end());

@@ -1,0 +1,19 @@
+module r.areas
+
+import r.measures
+import r.shapes
+
+pack Square {
+    var side: Int = 4
+}
+
+impl Sized for Square {
+    func &.sizeOf(): Int = self.side * self.side
+}
+
+func areas(): String {
+    fin square: Square = .()
+    fin none: Square = .(0)
+    fin twice = Doubled<Square>(Square(3))
+    return "${measured(square)} ${measured(none)} ${twice.twice()}"
+}

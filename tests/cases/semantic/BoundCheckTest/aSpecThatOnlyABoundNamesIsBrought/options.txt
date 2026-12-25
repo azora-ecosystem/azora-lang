@@ -1,0 +1,5 @@
+library	r/shapes.az
+library	r/measures.az
+library	r/areas.az
+run	ir
+run	optimized

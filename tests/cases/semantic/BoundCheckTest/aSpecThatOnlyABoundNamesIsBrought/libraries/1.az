@@ -1,0 +1,6 @@
+module r.shapes
+
+spec Sized {
+    func &.sizeOf(): Int
+    func &.isEmpty(): Bool = self.sizeOf() == 0
+}

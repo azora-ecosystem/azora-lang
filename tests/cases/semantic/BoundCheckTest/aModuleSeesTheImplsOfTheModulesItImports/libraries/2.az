@@ -1,0 +1,5 @@
+module r.shapes
+
+spec Sized {
+    func &.sizeOf(): Int
+}

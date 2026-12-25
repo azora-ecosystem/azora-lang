@@ -1,0 +1,17 @@
+module r.measures
+
+import r.shapes
+
+// Only the bound names the spec, and nothing in the program imports it.
+func<T: Sized> measured(value: T&): Int {
+    if value.isEmpty() then return -1
+    return value.sizeOf()
+}
+
+pack Doubled<T: Sized> {
+    var held: T
+}
+
+impl Doubled<T> {
+    func &.twice(): Int = self.held.sizeOf() * 2
+}
