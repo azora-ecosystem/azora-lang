@@ -908,6 +908,35 @@ end:
     return symbol;
 }
 
+/**
+ * Destroys what is left in the buffer [raw], read from the `T^` field [field]
+ * of a generic pack: its elements are erased, so the pack's descriptor for `T`
+ * says whether they are owned.
+ */
+void LlvmCodegen::dropSlots(const IrExprMember& field, const std::string& raw) {
+    const IrTypeNamed* owner = irAs<IrTypeNamed>(typeOf(field.target));
+    const IrTopLevelStruct* const* found = owner ? structDefs.get(owner->name) : nullptr;
+    if (!found) return;
+    const IrTopLevelStruct& def = **found;
+    auto declared = std::find_if(def.fields.begin(), def.fields.end(), [&](const IrField& f) { return f.name == field.name; });
+    const IrTypePointer* storage = declared == def.fields.end() ? nullptr : irAs<IrTypePointer>(declared->type);
+    if (!storage || !irIs<IrTypeAny>(storage->inner)) return;
+    std::optional<size_t> param = OwnershipCleanup::storedParameter(declared->ownershipType, def.typeParams);
+    std::string drop = param ? OwnershipCleanup::dropField(def.typeParams[*param]) : "";
+    auto described = std::find_if(def.fields.begin(), def.fields.end(), [&](const IrField& f) { return f.name == drop; });
+    if (described == def.fields.end()) return;
+    std::string descriptor = emitExpr(make(arena, IrExprMember{field.target, drop, described->type}));
+    std::string known = nextTmp();
+    std::string slots = nextLabel("slots");
+    std::string kept = nextLabel("kept");
+    emit("  " + known + " = icmp sgt " + mapType(described->type) + " " + descriptor + ", 0");
+    emitTerminator("  br i1 " + known + ", label %" + slots + ", label %" + kept);
+    startBlock(slots);
+    emit("  call void @" + erasedSlotsDrop() + "(i8* " + raw + ")");
+    emitTerminator("  br label %" + kept);
+    startBlock(kept);
+}
+
 /** [cells]: the buffer's slots are erased, so a 16-byte [element] is a cell each slot owns. */
 void LlvmCodegen::registerPointerDrop(const std::string& raw, const IrType& element, const std::string& count, bool cells /*= false*/) {
     const IrTypeNullable* nullable = irAs<IrTypeNullable>(element);

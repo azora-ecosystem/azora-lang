@@ -1,0 +1,63 @@
+import std.io
+import std.container.map
+import std.container.set
+import std.container.queue
+
+pack Item { var n: Int }
+
+impl Item { dtor .() { println("drop ${self.n}") } }
+
+// A container of the program's own, which frees its buffer itself.
+pack Shelf<T> {
+    var slots: T^ = alloc^ .() * 4
+    var used: Int = 0
+}
+
+impl Shelf<T> {
+    dtor .() { purge self.slots }
+    func !.put(value: T) {
+        self.slots[self.used] = take value
+        self.used += 1
+    }
+    func !.grow() {
+        var wider: T^ = alloc^ .() * 8
+        for i: Int in 0..<self.used then wider[i] = take self.slots[i]
+        purge self.slots
+        self.slots = take wider
+    }
+}
+
+func maps() {
+    var linked: MutableMap<Int, Item> = [:]
+    for i: Int in 0..<3 then linked.put(i, Item(i))
+    linked.put(1, Item(10))
+    linked.remove(0)
+    println("linked ${linked.size}")
+    var hashed = hashMapOf<String, Item>()
+    for i: Int in 0..<2 then hashed.put("k$i", Item(20 + i))
+    println("hashed ${hashed.size}")
+    var sorted = treeMapOf<Int, Array<Int>>()
+    for i: Int in 0..<20 then sorted.put(i, [i, i])
+    println("sorted ${sorted.size}")
+}
+
+func others() {
+    var queue: Queue<Item> = .()
+    for i: Int in 30..<33 then queue.enqueue(Item(i))
+    println("queue ${queue.size}")
+    var names: MutableSet<String> = []
+    for i: Int in 0..<20 then names.add("n$i")
+    println("names ${names.size}")
+    var shelf: Shelf<Item> = .()
+    shelf.put(Item(40))
+    shelf.put(Item(41))
+    shelf.grow()
+    shelf.put(Item(42))
+    println("shelf ${shelf.used}")
+}
+
+func main() {
+    maps()
+    others()
+    println("end")
+}

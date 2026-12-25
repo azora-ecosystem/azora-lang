@@ -501,6 +501,7 @@ struct LlvmCodegen {
     bool ownsNothing(const IrType& type);
     void registerNamedDrop(const std::string& raw, const IrTypeNamed& type);
     std::string erasedSlotsDrop();
+    void dropSlots(const IrExprMember& field, const std::string& raw);
     void registerPointerDrop(const std::string& raw, const IrType& element, const std::string& count, bool cells = false);
     void registerArrayDrop(const std::string& raw, const IrType& element, bool cells = false);
     std::string ownedArrayDrop();

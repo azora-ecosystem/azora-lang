@@ -544,6 +544,12 @@ Each lets a program be silently wrong. This list must be empty to ship.
   chosen by an `if`. The place and the local held one closure and both freed
   it, so `fin fs = [a, b]` crashed natively and trapped on WebAssembly when
   the program ended. `tests/runs/closures-stored`.
+- ✅ *(2026-12-25)* **A container built by generic code destroys what is left
+  in it, natively too.** `var m: MutableMap<Int, Item> = [:]` leaked every
+  value it held and ran no `dtor`: the map's own `dtor` purges its buffers,
+  and one allocated where `V` is erased did not know what its slots hold. The
+  map does, and `purge self.values` now asks it.
+  `tests/runs/containers-destroy`.
 - ⬜ **Taking a row apart depends on how its type is written** (found
   2026-12-23): in `let (id, box) = walk.next()`, where `box` is a `Copy` pack,
   changing `box` changes the element if the result is a `Tuple<Id, Box!>`, and

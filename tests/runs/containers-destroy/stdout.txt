@@ -1,0 +1,19 @@
+drop 1
+drop 0
+linked 2
+hashed 2
+sorted 20
+drop 21
+drop 20
+drop 10
+drop 2
+queue 3
+names 20
+shelf 3
+drop 40
+drop 41
+drop 42
+drop 30
+drop 31
+drop 32
+end

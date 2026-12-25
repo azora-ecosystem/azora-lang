@@ -517,6 +517,7 @@ std::string LlvmCodegen::emitCallValue(const IrExprCall& expr) {
             emit("  " + raw + " = bitcast " + mapType(type) + " " + emitted + " to i8*");
         }
         usesAllocatorRuntime = true;
+        if (const IrExprMember* buffer = as<IrExprMember>(value)) dropSlots(*buffer, raw);
         // Without a drop to look up, a block that never leaves its function is no block at all once LLVM has seen it.
         emit("  call void @" + std::string(ownsNothing(type) ? "__azora_release" : "__azora_free") + "(i8* " + raw + ")");
         return "void";
