@@ -735,6 +735,8 @@ Expr MonoContext::rewriteExpr(const Expr& e) {
                 c.condition = rewriteExpr(c.condition);
                 c.thenExpr = rewriteExpr(c.thenExpr);
                 c.elseExpr = rewriteExpr(c.elseExpr);
+                if (c.subject) c.subject = rewriteExpr(c.subject);
+                for (Expr& one : c.cases) one = rewriteExpr(one);
             });
         case ExprKind::Lambda:
             return edit<ExprLambda>(arena, e, [&](auto& c) {

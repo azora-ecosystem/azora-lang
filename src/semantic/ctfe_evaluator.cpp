@@ -736,6 +736,7 @@ CtfeEvaluator::Stmts CtfeEvaluator::foldStmt(const Stmt& stmt, const Program& pr
             when.line = s.line;
             when.column = s.column;
             when.length = s.length;
+            when.givesValue = s.givesValue;
             return {{make(arena, std::move(when))}, true};
         }
         case StmtKind::Throw: {
@@ -1143,6 +1144,8 @@ Expr CtfeEvaluator::substituteInExpr(const Expr& expr, const Env& paramMap) {
                 c.condition = sub(c.condition);
                 c.thenExpr = sub(c.thenExpr);
                 c.elseExpr = sub(c.elseExpr);
+                if (c.subject) c.subject = sub(c.subject);
+                for (Expr& one : c.cases) one = sub(one);
             });
         case ExprKind::Member:
             return edit<ExprMember>(arena, expr, [&](auto& c) {

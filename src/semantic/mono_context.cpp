@@ -1427,6 +1427,8 @@ Expr MonoContext::substituteReflectedExpr(const Expr& expr, const FieldBinding* 
                 c.condition = sub(c.condition);
                 c.thenExpr = sub(c.thenExpr);
                 c.elseExpr = sub(c.elseExpr);
+                if (c.subject) c.subject = sub(c.subject);
+                for (Expr& one : c.cases) one = sub(one);
             });
         case ExprKind::Lambda:
             return edit<ExprLambda>(arena, expr, [&](auto& c) {

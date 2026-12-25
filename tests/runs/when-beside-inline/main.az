@@ -1,0 +1,56 @@
+import std.io
+
+// A block spliced into the function that gives it, and into what it is given to, leaves the values of a `when` around it, in it
+// and in the member that takes it as they were checked.
+
+pack Row { var items: Array<Int> }
+impl Row {
+    func &.each(body: inline (Int) -> Unit) {
+        for item: Int in self.items { body(item) }
+    }
+    func &.rated(body: inline (Int, String) -> Unit) {
+        for item: Int in self.items {
+            fin rate = when item % 3 {
+                0 {
+                    fin half = item / 3
+                    half
+                }
+                1 then 100
+                else -1
+            }
+            if rate >= 0 { body(rate, "r${rate}") }
+        }
+    }
+}
+func code(k: Int): Int { return k * 2 }
+// Nothing here is spliced, in a program where something is.
+func apart(k: Int): Int {
+    fin named = when code(k) {
+        2 then 27
+        4 then 13
+        else -1
+    }
+    return if named >= 0 then named + 1 else 0
+}
+func main() {
+    fin row = Row([1, 2, 3, 4, 6])
+    row.each { item: Int ->
+        fin size = when code(item) {
+            2 then 0.5
+            4 then 1.5
+            else 9.0
+        }
+        fin name = when item {
+            1 {
+                fin made = "one ${item}"
+                made
+            }
+            else "many"
+        }
+        println("${item} ${size * 2.0} ${name}")
+    }
+    row.rated { rate: Int, name: String ->
+        println("${rate + 1} ${name}")
+    }
+    println("${apart(1)} ${apart(2)} ${apart(3)}")
+}

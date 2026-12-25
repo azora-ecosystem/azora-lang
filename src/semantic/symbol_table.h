@@ -319,6 +319,8 @@ struct SymbolTable {
         /** Whether it is a borrow of a place, which it does not own. */
         bool lent = false;
     };
+    /** What the binding [from] holds, if it is a late one, for its copy [to]. */
+    void carryLateBinding(const Stmt& from, const Stmt& to);
     void defineLateBinding(const StmtVarDecl& binding, const LateBinding& holds) { lateBindings[&binding] = holds; }
     const LateBinding* lookupLateBinding(const StmtVarDecl& binding) const;
     /** Says what the variable [symbol], still in scope, holds, once that is known. */

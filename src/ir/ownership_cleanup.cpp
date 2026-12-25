@@ -211,6 +211,9 @@ bool purePlace(const IrExpr& expr) {
 /** The local a `when` looks at, where it takes a payload out of a value that has no name of its own. */
 constexpr const char* CASE_LOCAL = "__owner_case_";
 
+/** Whether [name] is a local made to hold what a `when` looks at: by [takingPayloads], or where its patterns are compared by `==`. */
+bool lookedAtByCases(const std::string& name) { return startsWith(name, CASE_LOCAL) || startsWith(name, "__subject_"); }
+
 /**
  * [body] taking a payload out of the variant enum a `when` looks at, not out
  * of the name its branch gives the payload: `take m` in `.Loaded(m) { … }`
@@ -2402,7 +2405,7 @@ struct Body {
                 IrStmtFinDecl c = cast<IrStmtFinDecl>(stmt);
                 c.initializer = expression(c.initializer);
                 if (c.ownsValue) c.initializer = ownStart(c.initializer);
-                else c.ownsValue = madeLoose(c.initializer) || (startsWith(c.name, CASE_LOCAL) && givenAway(c.initializer));
+                else c.ownsValue = madeLoose(c.initializer) || (lookedAtByCases(c.name) && givenAway(c.initializer));
                 return make(arena, std::move(c));
             }
             case IrStmtKind::LetDecl: {

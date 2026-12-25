@@ -595,6 +595,8 @@ Expr Rewriter::expr(const Expr& e, const std::optional<std::string>& prefix, con
             c.condition = x(c.condition);
             c.thenExpr = x(c.thenExpr);
             c.elseExpr = x(c.elseExpr);
+            if (c.subject) c.subject = x(c.subject);
+            for (Expr& one : c.cases) one = x(one);
             return make(arena, c);
         }
         case ExprKind::NullCoalesce: {

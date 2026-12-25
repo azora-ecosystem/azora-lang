@@ -856,7 +856,9 @@ struct TypeResolver {
     const LateValue* lateValueRead(const Expr& value);
     void settleWritten(const Expr& value, const IrType& wanted);
     bool checkGivenOut(LateValue& late, const StmtAssignment& stmt);
-    void checkGivesValue(const StmtWhen& stmt, const IrType& scrutineeType);
+    bool comparesWith(const IrType& subject, const Expr& pattern);
+    void checkCases(const ExprIfExpr& choice);
+    void checkCovers(const std::vector<Expr>& patterns, const IrType& subject, int32_t line, bool isValue);
     IrType literalWidthOf(const ExprCall& expr);
     Expr defaultTraceLevel(int32_t line);
     IrType resolveRepeatedConstruction(const Expr& construct, const Expr& count, int32_t /*line*/);

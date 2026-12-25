@@ -1653,6 +1653,16 @@ lines).
   take. CONTROL_FLOW_DIP §3.1; `tests/runs/when-value-blocks`,
   `when-value-owners`, `when-value-payloads`, `when-value-members`,
   `tests/unit/when_test.cpp`.
+- ✅ *(2026-12-25)* **A `when` used as a value asks once and covers everything.**
+  What a call gives is worked out once, not once per branch (#153); a case left
+  out is refused in place of taking the last branch for it, `null` of an
+  optional and what is known while compiling included (#159). A guard `when`
+  that is a statement or a `return when` narrows what its conditions tested, as
+  an `if` does (#155). What a `when` asks about is destroyed after it, also
+  where its patterns are compared by `==`; and a `when` used as a value keeps its
+  type in a program that splices an `inline` block. CONTROL_FLOW_DIP §3, §3.1;
+  `tests/runs/when-asked-once`, `when-beside-inline`,
+  `tests/unit/when_test.cpp`.
 - ⬜ **A block of an `if` used as a value holds one expression**:
   `fin x = if a { f()  2 } else { 3 }` is refused; a `when` takes it.
 

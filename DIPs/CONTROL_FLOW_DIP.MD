@@ -229,6 +229,16 @@ the first match. Comma-separated guards use short-circuit logical OR, and only
 the selected value is evaluated. Guard expressions require `else`: an arbitrary
 last condition cannot prove exhaustiveness or become an unconditional fallback.
 
+A guard `when` knows what its conditions proved, as an `if` does - written as a
+statement, a value or a `return when`:
+
+```azora
+when {
+    name == null then return 0
+}
+return name.size             // it is there from here on
+```
+
 ### 3.1 A `when` used as a value
 
 A `when` gives a value wherever one is written - to a binding, a place that is
@@ -257,7 +267,11 @@ for order in orders {
 - The last expression of a block is its value. A block may end in what leaves
   instead - `return`, `break`, `continue`, `throw`, `panic` - and so may a
   branch after `then`; at least one branch gives a value.
-- One branch is always taken: every case is covered, or there is an `else`.
+- One branch is always taken: every case is covered, or there is an `else`. An
+  optional has one case more, `null`; `true` and `false` cover a `Bool`; what is
+  matched by number, text or `is` needs an `else`.
+- What it asks about is worked out once, before its branches are compared. A name,
+  a field, a property or an element is read where it is compared.
 - A local the block made and ends in goes out with the value, as one a function
   returns does. Anything else follows the rules of an assignment: a value that
   is not `Copy` is given with `take` or copied with `.clone()`.
@@ -269,10 +283,12 @@ for order in orders {
   `fin color: Color = when …`.
 
 A `when` whose branches only choose one of several values, naming no parts, is
-the same as the chain of `if`s it stands for. One that does more runs before the
-statement it stands in, and is refused where a loop used as a value is (§2): in
-the condition of a `while`, after `??`, `?=` or `catch`, in a global and in the
-default of a field or a parameter.
+the same as the chain of `if`s it stands for. One that does more, or that
+compares what a call gives with more than one value, runs before the statement it
+stands in, and is refused where a loop used as a value is (§2): in the condition
+of a `while`, after `??`, `?=` or `catch`, in a global and in the default of a
+field or a parameter. There, name what the call gives first:
+`fin side = next()`, then `when side { … }`.
 
 ## 6. Deferred execution
 

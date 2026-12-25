@@ -155,6 +155,8 @@ Expr bind(Arena& arena, const Expr& e, const Expr& receiver, bool interpolation)
             c.condition = b(c.condition);
             c.thenExpr = b(c.thenExpr);
             c.elseExpr = b(c.elseExpr);
+            if (c.subject) c.subject = b(c.subject);
+            for (Expr& one : c.cases) one = b(one);
             return remake(arena, c);
         }
         // A nested lambda owns its own implicit receiver.

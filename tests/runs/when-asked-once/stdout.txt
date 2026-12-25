@@ -1,0 +1,51 @@
+few 3 third 40 five | 5
+six 2 eighth 0 far | 10
+inside 0 0
+inside 10 1
+inside 1 2
+inside 0 3
+returned 30 4
+  close 2
+  close 1
+1
+  close 1
+  close 2
+2
+  close 2
+  close 1
+  close 3
+3
+  both 3
+  missing
+  missing
+  missing
+3 101 202 0
+-1 5
+  mine 1
+  close 1
+  after
+  look 2
+  after
+  close 2
+  after
+  close 3
+ly- tnr ryt
+  gone l1
+  gone l1
+compared 10
+  gone l1
+  gone l2
+  second
+  gone l2
+  gone l1
+  taken
+  gone mine
+compared 0
+  gone l1
+  gone l2
+  other
+  gone l3
+  gone l1
+  taken
+  gone mine
+compared 0

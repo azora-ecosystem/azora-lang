@@ -931,7 +931,7 @@ void TypeResolver::resolveWhenStmt(const StmtWhen& stmt, const IrType& returnTyp
             // the scrutinee is the type statement, so a branch never has to
             // repeat it.
             seedExpectedValue(pattern, scrutineeType);
-            if (!resolveExpr(pattern)) return;
+            if (stmt.givesValue && !is<ExprIsCheck>(pattern) ? !comparesWith(scrutineeType, pattern) : !resolveExpr(pattern)) return;
         }
         table.pushScope();
         ways.push_back(inBranch([&] { resolveBody(branch.body, returnType); }));
@@ -944,32 +944,82 @@ void TypeResolver::resolveWhenStmt(const StmtWhen& stmt, const IrType& returnTyp
         goOnFrom(ways, true);
         return;
     }
-    if (stmt.givesValue) checkGivesValue(stmt, scrutineeType);
     // Without an `else` the cases are all there are, which is checked below, or one of them is.
     goOnFrom(ways, true);
-    // Exhaustiveness check for enum/slot
-    const IrTypeNamed* named = irAs<IrTypeNamed>(scrutineeType);
-    if (!named) return;
-    std::optional<std::vector<std::string>> allVariants;
-    if (const SlotVariants* slot = table.lookupSlot(named->name)) {
-        std::vector<std::string> names;
-        for (const auto& entry : *slot) names.push_back(entry.first);
-        allVariants = std::move(names);
-    } else if (const std::vector<std::string>* variants = table.lookupEnum(named->name)) {
-        allVariants = *variants;
+    std::vector<Expr> patterns;
+    for (const WhenBranch& branch : stmt.branches) patterns.insert(patterns.end(), branch.patterns.begin(), branch.patterns.end());
+    checkCovers(patterns, scrutineeType, stmt.line, stmt.givesValue);
+}
+
+/** Whether what a `when` looks at, a value of type [subject], can be `==` to [pattern], which is resolved; refused where it cannot. */
+bool TypeResolver::comparesWith(const IrType& subject, const Expr& pattern) {
+    // It is worked out already, so it is compared by a name of its own.
+    VariableSymbol known;
+    known.name = "__when_subject";
+    known.type = subject;
+    table.pushScope();
+    table.defineVariable(std::move(known));
+    Expr name = make(arena, ExprIdentifier{"__when_subject", pattern.line(), pattern.column()});
+    IrType answer = resolveExpr(make(arena, ExprBinary{name, TokenType::EQUAL_EQUAL, pattern, pattern.line(), pattern.column()}));
+    table.popScope();
+    return (bool)answer;
+}
+
+/** Refuses [patterns], those of a `when` without an `else`, where some [subject] has no branch: any subject of one that [isValue], a case of an enum of any other. */
+void TypeResolver::checkCovers(const std::vector<Expr>& patterns, const IrType& subject, int32_t line, bool isValue) {
+    const IrTypeNullable* optional = irAs<IrTypeNullable>(subject);
+    IrType type = optional && isValue ? optional->inner : subject;
+    // A caught error has no type of its own: it is what the patterns call it, `Fault.Missing(at)`, where all name one type.
+    if (irEquals(type, IrTypes::any()) && isValue) {
+        std::string owner;
+        bool one = !patterns.empty();
+        for (const Expr& pattern : patterns) {
+            std::optional<SlotPatterns::Parts> parts = SlotPatterns::parts(pattern, std::nullopt);
+            const ExprMember* member = as<ExprMember>(pattern);
+            const ExprIdentifier* named = member ? as<ExprIdentifier>(member->target) : nullptr;
+            std::string name = parts ? parts->slot : named ? named->name : std::string();
+            one = one && !name.empty() && (owner.empty() || owner == name);
+            owner = name;
+        }
+        if (one) type = make(arena, IrTypeNamed{owner});
     }
-    if (!allVariants) return;
-    std::unordered_set<std::string> covered;
-    for (const WhenBranch& branch : stmt.branches) {
-        for (const Expr& pattern : branch.patterns) {
-            if (std::optional<std::string> name = extractVariantName(pattern, table)) covered.insert(*name);
+    std::vector<std::string> all;
+    if (const IrTypeNamed* named = irAs<IrTypeNamed>(type)) {
+        if (const SlotVariants* slot = table.lookupSlot(named->name)) {
+            for (const auto& entry : *slot) all.push_back(entry.first);
+        } else if (const std::vector<std::string>* variants = table.lookupEnum(named->name)) {
+            all = *variants;
         }
     }
+    std::unordered_set<std::string> covered;
+    bool yes = false, no = false, none = false;
+    for (const Expr& pattern : patterns) {
+        if (const ExprBoolLiteral* truth = as<ExprBoolLiteral>(pattern)) (truth->value ? yes : no) = true;
+        if (is<ExprNullLiteral>(pattern)) none = true;
+        else if (std::optional<std::string> name = extractVariantName(pattern, table)) covered.insert(*name);
+    }
     std::vector<std::string> missing;
-    for (const std::string& variant : *allVariants) {
+    for (const std::string& variant : all) {
         if (!covered.count(variant) && variant != "_") missing.push_back(variant);
     }
-    if (!missing.empty()) errors.push_back("line " + str(stmt.line) + ": non-exhaustive when: missing variants " + join(missing, ", "));
+    if (!all.empty() && optional && !none) missing.push_back("null");
+    if (!missing.empty()) {
+        errors.push_back("line " + str(line) + ": non-exhaustive when: missing variants " + join(missing, ", "));
+    } else if (isValue && all.empty() && !(irIs<IrTypeBool>(type) && yes && no && (!optional || none))) {
+        errors.push_back("line " + str(line) + ": a 'when' used as a value needs an 'else': its branches do not cover every " + shown(subject));
+    }
+}
+
+/** Checks that the branches of [choice], a `when` without an `else`, are for whatever it is asked about. */
+void TypeResolver::checkCases(const ExprIfExpr& choice) {
+    IrType subject = resolveExpr(choice.subject);
+    if (!subject) return;
+    for (size_t i = choice.cases.size() - (size_t)choice.lastCases; i < choice.cases.size(); i++) {
+        const Expr& pattern = choice.cases[i];
+        seedExpectedValue(pattern, subject);
+        if (is<ExprIsCheck>(pattern) ? !resolveExpr(pattern) : !comparesWith(subject, pattern)) return;
+    }
+    checkCovers(choice.cases, subject, choice.line, true);
 }
 
 IrType TypeResolver::literalWidthOf(const ExprCall& expr) {

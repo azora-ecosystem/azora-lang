@@ -943,6 +943,11 @@ struct ExprIfExpr {
     int32_t line = {};
     int32_t column = 0;
     int32_t length = 0;
+    /** For the first of a `when` without an `else`, whose last `elseExpr` is its last branch: what it asks about, and what its branches match, which has to be all there is. */
+    Expr subject = {};
+    std::vector<Expr> cases = {};
+    /** How many of [cases], at their end, are its last branch's: no condition compares those. */
+    int32_t lastCases = 0;
 };
 
 struct ExprSeal {

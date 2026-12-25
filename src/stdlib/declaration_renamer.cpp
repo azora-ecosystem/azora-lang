@@ -1141,6 +1141,8 @@ Expr DeclarationRenamer::expr(const Expr& e, const Scope& scope) {
             c.condition = ex(c.condition);
             c.thenExpr = ex(c.thenExpr);
             c.elseExpr = ex(c.elseExpr);
+            if (c.subject) c.subject = ex(c.subject);
+            for (Expr& one : c.cases) one = ex(one);
             return make(arena, std::move(c));
         }
         case ExprKind::Seal: {

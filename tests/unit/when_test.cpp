@@ -168,3 +168,77 @@ TEST(aWhenThatRunsStatementsStandsWhereAStatementCan) {
     EXPECT_IN("a 'for' used as a value cannot stand in a declaration outside a function",
               refusalOf("return n\n}\nfin outside = for i: Int in 0..<3 { if i == 1 { break i } } else 0\nfunc other() {\nvar n = 0"));
 }
+
+TEST(aGuardWhenKnowsWhatItsConditionsProved) {
+    const std::string start = "let left: Int? = a\nlet right: Int? = null\n";
+    // As a statement, as what a function returns, and as a value.
+    EXPECT_EQ("", refusalOf(start + "when {\nleft != null { n = left + 1 }\nelse { n = 2 }\n}"));
+    EXPECT_EQ("", refusalOf(start + "when true {\nleft != null then n = left + 1\n}"));
+    EXPECT_EQ("", refusalOf(start + "return when {\nleft == null then 0\nright == null then left\nelse left + right\n}"));
+    EXPECT_EQ("", refusalOf(start + "return when {\nleft != null {\n    fin more = left + 1\n    more\n}\nelse 0\n}"));
+    // What a branch that leaves has ruled out stays so after it.
+    EXPECT_EQ("", refusalOf(start + "when {\nleft == null then return 0\n}\nn = left + 1"));
+    // One of two conditions proves neither.
+    EXPECT_IN("without unwrapping the optional", refusalOf(start + "when {\nleft != null, right != null { n = left + 1 }\n}"));
+}
+
+TEST(aWhenUsedAsAValueCoversWhateverItIsAskedAbout) {
+    for (const std::string& source : {"n = when mode {\n.On then 1\n}", "fin x = when mode {\nMode.On then 1\n}", "fin x = [when mode {\n.Off, .Off then 1\n}]"}) {
+        EXPECT_IN("line 7: non-exhaustive when: missing variants O", refusalOf(source));
+    }
+    EXPECT_EQ("", refusalOf("n = when mode {\n.On then 1\n.Off then 2\n}"));
+    EXPECT_EQ("", refusalOf("n = when mode {\n.On, .Off then 2\n}"));
+    EXPECT_EQ("", refusalOf("n = when b {\ntrue then 1\nfalse then 2\n}"));
+    EXPECT_IN("a 'when' used as a value needs an 'else': its branches do not cover every Bool", refusalOf("n = when b {\ntrue then 1\ntrue then 2\n}"));
+    EXPECT_IN("a 'when' used as a value needs an 'else': its branches do not cover every Int", refusalOf("n = when a {\n1 then 1\n2 then 2\n}"));
+    // So is what a function returns.
+    for (const std::string& body : {"return when a {\n1 then 1\n2 then 2\n}", "return n\n}\nfunc other(a: Int): Int = when a {\n1 then 1\n2 { 2 }\n}\nfunc last(n: Int): Int {"}) {
+        EXPECT_IN("its branches do not cover every Int", refusalOf(body));
+    }
+    EXPECT_IN("missing variants Off", refusalOf("return when mode {\n.On then 1\n}"));
+    EXPECT_IN("requires an 'else' branch", refusalOf("return when {\na > 1 then 1\n}"));
+    EXPECT_EQ("", refusalOf("return when mode {\n.On then 1\n.Off { return 2 }\n}"));
+    EXPECT_IN("cannot compare Int and String", refusalOf("return when a {\n\"a\" then 1\nelse 2\n}"));
+    // An optional is one of its cases, or none.
+    const std::string maybe = "let some: Mode? = mode\n";
+    EXPECT_EQ("", refusalOf(maybe + "n = when some {\nnull then 0\n.On then 1\n.Off then 2\n}"));
+    EXPECT_IN("missing variants null", refusalOf(maybe + "n = when some {\n.On then 1\n.Off then 2\n}"));
+    EXPECT_IN("missing variants Off", refusalOf(maybe + "n = when some {\nnull then 0\n.On then 1\n}"));
+    // A caught error is one of the cases its branches name.
+    const std::string caught = "return n\n}\nvariant error Fault {\n    Missing\n    Over(Int)\n}\nfunc fails(): Int ?! Fault = .Missing\nfunc other(): Int {\nvar n = 0\ntry { n = fails() } catch {\ne -> return when e {\n";
+    EXPECT_EQ("", refusalOf(caught + "Fault.Missing then 1\nFault.Over(k) then k\n}\n}"));
+    EXPECT_IN("missing variants Over", refusalOf(caught + "Fault.Missing then 1\n}\n}"));
+    // Branches that run statements are asked for the same.
+    EXPECT_IN("missing variants null", refusalOf(maybe + "n = when some {\n.On {\n    n = 3\n    1\n}\n.Off then 2\n}"));
+    EXPECT_EQ("", refusalOf(maybe + "n = when some {\n.On {\n    n = 3\n    1\n}\n.Off then 2\nnull then 0\n}"));
+    // What is known while compiling is asked for the same, and so is a test of what a value is.
+    EXPECT_IN("missing variants Off", refusalOf("return n\n}\nfunc size(): Mode = .Off\nfunc other(): Int {\nvar n = 0\nn = when size() {\n.On then 1\n}"));
+    EXPECT_IN("its branches do not cover every Int", refusalOf("n = when 9 {\n1 then 1\n2 then 2\n}"));
+    EXPECT_IN("its branches do not cover every Int", refusalOf("return n\n}\ninline fin k: Int = 9\nfunc other(): Int {\nvar n = 0\nn = when k {\n1 then 1\n2 then 2\n}"));
+    EXPECT_EQ("", refusalOf("return n\n}\ninline fin k: Bool = false\nfunc other(): Int {\nvar n = 0\nn = when k {\ntrue then 1\nfalse then 2\n}"));
+    // The last branch is what the others leave, and matches what can be matched all the same.
+    EXPECT_IN("Onn", refusalOf("n = when mode {\n.Off then 1\n.On then 2\n.Onn then 3\n}"));
+    EXPECT_IN("Onn", refusalOf("n = when mode {\n.Off then 1\n.On then 2\nMode.Onn then 3\n}"));
+    EXPECT_IN("cannot compare Bool and Int", refusalOf("n = when b {\ntrue then 1\nfalse then 2\n3 then 3\n}"));
+    EXPECT_EQ("", refusalOf("n = when mode {\n.Off then 1\n.On then 2\nmode then 3\n}"));
+    // An `if` a person wrote says what holds otherwise.
+    EXPECT_EQ("", refusalOf("n = if mode == .On then 1 else 2"));
+}
+
+TEST(whatAWhenAsksACallForIsAskedOnce) {
+    // It is asked before the statement, so it is refused where there is none; asked once anyway, it stays where it is.
+    const std::string rows = "return n\n}\nfunc size(xs: Rows&): Int = xs.size\nfunc other(xs: Rows&): Int {\nvar n = 0\n";
+    EXPECT_EQ("", refusalOf(rows + "n = when size(xs) {\n1 then 1\n2 then 2\nelse 3\n}"));
+    EXPECT_EQ("", refusalOf(rows + "while when size(xs) {\n1 then true\nelse false\n} { n += 1 }"));
+    EXPECT_IN("a 'when' that asks about what a call gives cannot stand in the condition of a 'while'",
+              refusalOf(rows + "while when size(xs) {\n1 then true\n2 then true\nelse false\n} { n += 1 }"));
+}
+
+TEST(aWhenUsedAsAValueComparesOnlyWhatCompares) {
+    const std::string rows = "return n\n}\nfunc name(): String = \"a\"\nfunc two(): Array<Int> = [1, 2]\nfunc other(): Int {\nvar n = 0\n";
+    for (const std::string& subject : {"name()", "\"a\""}) {
+        EXPECT_IN("cannot compare String and Int", refusalOf(rows + "n = when " + subject + " {\n1 then 1\n2 then 2\nelse 3\n}"));
+        EXPECT_IN("cannot compare String and Int", refusalOf(rows + "n = when " + subject + " {\n1 {\n    n = 4\n    1\n}\nelse 3\n}"));
+    }
+    EXPECT_IN("cannot compare Array<Int> and Array<Int, 2>", refusalOf(rows + "n = when two() {\n[1, 2] then 1\n[2, 2] then 2\nelse 3\n}"));
+}

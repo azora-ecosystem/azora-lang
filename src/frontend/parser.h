@@ -803,7 +803,7 @@ struct Parser {
     TypeFunctionCondition typeFunctionArmCondition(const std::pair<std::string, TypeFunctionExpr>& scrutinee, std::optional<bool> matched);
     TypeFunctionCondition parseTypeFunctionCondition();
     // parser_when.cpp
-    StmtWhen* parseWhen();
+    Stmt parseWhen();
     Expr withoutTrailingLambda(const std::function<Expr()>& parse);
     Expr parseListElement();
     bool signOpensElement();
@@ -826,6 +826,9 @@ struct Parser {
     std::string parseModule();
     // parser_when_values.cpp
     Expr valueOfWhen(const Expr& scrutinee, const WhenParts<WhenValue>& parts, const Token& start, bool guardForm);
+    bool runsCode(const Expr& subject);
+    std::optional<std::vector<Stmt>> guarded(const std::vector<std::vector<Expr>>& conditions, const std::vector<std::vector<Stmt>>& bodies, const std::optional<std::vector<Stmt>>& elseBody);
+    Stmt whenStatement(const WhenHead& head, const WhenParts<std::vector<Stmt>>& parts, const Token& start);
     bool isOwnOf(const std::vector<Stmt>& body, const Expr& value);
     bool giveInBranches(std::vector<Stmt>& before, Stmt& stmt);
     // METHODS END

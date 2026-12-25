@@ -482,11 +482,14 @@ std::optional<Stmt> Parser::parseBranchValueOrNull(const Token& at) {
  * form with every branch body a `return`.
  */
 Stmt Parser::parseReturnWhen(const Token& start) {
-    Expr scrutinee = parseWhenHead().scrutinee;
+    WhenHead head = parseWhenHead();
     WhenParts<std::vector<Stmt>> parts =
-        parseWhenBranches<std::vector<Stmt>>(scrutinee, [&] { return parseWhenReturnValue(); });
+        parseWhenBranches<std::vector<Stmt>>(head.scrutinee, [&] { return parseWhenReturnValue(); });
     consumeNewline();
-    return make(arena, StmtWhen{scrutinee, whenBranches(parts, start), parts.elseBody, start.line, start.column});
+    if (head.guard && !parts.elseBody) fail("a guard `when` expression requires an 'else' branch at line " + str(start.line));
+    Stmt choice = whenStatement(head, parts, start);
+    if (StmtWhen* asked = as<StmtWhen>(choice)) asked->givesValue = true;
+    return choice;
 }
 
 /** One `return when` branch body: a value, or `{ … }` ending in one. */
@@ -628,8 +631,7 @@ Expr Parser::parseWhenExpr() {
     if (!allowWhenExpressions) fail("line " + str(start.line) + ": use a GPU when statement or 'return when'");
     WhenHead head = parseWhenHead();
     Expr scrutinee = head.scrutinee;
-    ExprBoolLiteral* boolScrutinee = as<ExprBoolLiteral>(scrutinee);
-    bool guardForm = head.guard || (boolScrutinee && boolScrutinee->value);
+    bool guardForm = head.guard;
     WhenParts<WhenValue> parts = parseWhenBranches<WhenValue>(scrutinee, [&] { return parseWhenBranchValue(); });
     if (parts.bodies.empty() && !parts.elseBody) fail("a `when` expression needs at least one branch (line " + str(start.line) + ")");
     // Arbitrary Boolean guards do not establish exhaustiveness.
@@ -638,8 +640,14 @@ Expr Parser::parseWhenExpr() {
     }
     auto isValue = [](const WhenValue& branch) { return branch.body.empty() && branch.value; };
     bool chosen = std::all_of(parts.bodies.begin(), parts.bodies.end(), isValue) && (!parts.elseBody || isValue(*parts.elseBody));
-    for (const std::vector<Expr>& group : parts.patterns) {
-        chosen = chosen && (guardForm || std::none_of(group.begin(), group.end(), [&](const Expr& pattern) { return destructures(pattern); }));
+    std::vector<Expr> patterns;
+    for (const std::vector<Expr>& group : parts.patterns) patterns.insert(patterns.end(), group.begin(), group.end());
+    if (!guardForm) {
+        chosen = chosen && std::none_of(patterns.begin(), patterns.end(), [&](const Expr& pattern) { return destructures(pattern); });
+        // Without an `else`, one branch alone is a value that asks nothing.
+        chosen = chosen && (parts.elseBody || parts.bodies.size() > 1);
+        // What a call gives is kept, unless it is compared just once.
+        chosen = chosen && ((parts.elseBody && patterns.size() == 1) || !runsCode(scrutinee));
     }
     if (!chosen) return valueOfWhen(scrutinee, parts, start, guardForm);
     std::vector<Expr> values;
@@ -661,6 +669,11 @@ Expr Parser::parseWhenExpr() {
     while (i >= 0) {
         result = make(arena, ExprIfExpr{conditions[(size_t)i], values[(size_t)i], result, start.line, start.column});
         i--;
+    }
+    if (!parts.elseBody) {
+        cast<ExprIfExpr>(result).subject = scrutinee;
+        cast<ExprIfExpr>(result).cases = patterns;
+        cast<ExprIfExpr>(result).lastCases = (int32_t)parts.patterns.back().size();
     }
     return result;
 }

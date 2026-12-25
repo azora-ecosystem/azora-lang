@@ -273,7 +273,10 @@ void Parser::refuseLoopsSince(size_t mark, const std::string& place) {
     if (pendingPrelude.size() == mark) return;
     const StmtVarDecl* binding = as<StmtVarDecl>(pendingPrelude[mark]);
     bool chooses = binding && binding->late;
-    std::string value = chooses ? "a 'when' whose branches hold statements or name the parts of a case" : "a 'for' used as a value";
+    const StmtWhen* choice = chooses && mark + 1 < pendingPrelude.size() ? as<StmtWhen>(pendingPrelude[mark + 1]) : nullptr;
+    std::string value = choice && runsCode(choice->scrutinee) ? "a 'when' that asks about what a call gives"
+                        : chooses                             ? "a 'when' whose branches hold statements or name the parts of a case"
+                                                              : "a 'for' used as a value";
     fail(value + " cannot stand in " + place + " at line " + str(pendingPrelude[mark].line()) + ": name what it " + (chooses ? "gives" : "finds") +
          " first, or 'return' it from a function");
 }

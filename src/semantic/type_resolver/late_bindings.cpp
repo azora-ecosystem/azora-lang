@@ -158,21 +158,4 @@ bool TypeResolver::checkGivenOut(LateValue& late, const StmtAssignment& stmt) {
     return true;
 }
 
-/** Whether [stmt], a `when` that is a value, has a branch for whatever it is asked about. */
-void TypeResolver::checkGivesValue(const StmtWhen& stmt, const IrType& scrutineeType) {
-    if (stmt.elseBranch) return;
-    const IrTypeNamed* named = irAs<IrTypeNamed>(scrutineeType);
-    // Those have their cases counted one by one.
-    if (named && (table.lookupSlot(named->name) || table.lookupEnum(named->name))) return;
-    bool yes = false;
-    bool no = false;
-    for (const WhenBranch& branch : stmt.branches) {
-        for (const Expr& pattern : branch.patterns) {
-            if (const ExprBoolLiteral* truth = as<ExprBoolLiteral>(pattern)) (truth->value ? yes : no) = true;
-        }
-    }
-    if (irIs<IrTypeBool>(scrutineeType) && yes && no) return;
-    errors.push_back("line " + str(stmt.line) + ": a 'when' used as a value needs an 'else': its branches do not cover every " + shown(scrutineeType));
-}
-
 }  // namespace azora

@@ -73,13 +73,9 @@ Expr Parser::valueOfWhen(const Expr& scrutinee, const WhenParts<WhenValue>& part
     std::optional<std::vector<Stmt>> otherwise;
     if (parts.elseBody) otherwise = bodyOf(*parts.elseBody);
     if (guardForm) {
-        for (size_t i = parts.patterns.size(); i-- > 0;) {
-            Expr condition = parts.patterns[i].front();
-            for (size_t j = 1; j < parts.patterns[i].size(); j++) {
-                condition = make(arena, ExprBinary{condition, TokenType::OR_OR, parts.patterns[i][j], condition.line()});
-            }
-            otherwise = {make(arena, StmtIf{condition, bodyOf(parts.bodies[i]), otherwise, condition.line(), condition.column()})};
-        }
+        std::vector<std::vector<Stmt>> bodies;
+        for (const WhenValue& branch : parts.bodies) bodies.push_back(bodyOf(branch));
+        otherwise = guarded(parts.patterns, bodies, otherwise);
     } else {
         StmtWhen choice;
         choice.scrutinee = scrutinee;
@@ -105,6 +101,41 @@ Expr Parser::valueOfWhen(const Expr& scrutinee, const WhenParts<WhenValue>& part
     // A borrow is lent on, and a value is given away.
     OwnershipOp op = kinds.owned ? OwnershipOp::TAKE : kinds.exclusive ? OwnershipOp::BORROW : OwnershipOp::SHARE;
     return make(arena, ExprIsolated{.value = read, .line = start.line, .column = start.column, .op = op});
+}
+
+/** Whether evaluating [subject] runs code or moves a value: a name, a field, an element and an operation on those are only read. */
+bool Parser::runsCode(const Expr& subject) {
+    bool runs = false;
+    AstRewriter walk(arena);
+    walk.onExpr = [&](AstRewriter& w, const Expr& e) {
+        const ExprInferredMember* made = as<ExprInferredMember>(e);
+        const ExprIsolated* moved = as<ExprIsolated>(e);
+        runs = runs || is<ExprCall>(e) || is<ExprMethodCall>(e) || (made && made->ctorArgs) || (moved && moved->op == OwnershipOp::TAKE) ||
+               is<ExprIncDec>(e) || is<ExprAwait>(e) || is<ExprAlloc>(e) || is<ExprInject>(e) || is<ExprMetaInvoke>(e);
+        return runs ? e : w.baseExpr(e);
+    };
+    walk.expr(subject);
+    return runs;
+}
+
+/** A `when` that asks a condition in each branch as the `if`s it stands for, where a tested optional is what it holds. */
+std::optional<std::vector<Stmt>> Parser::guarded(const std::vector<std::vector<Expr>>& conditions, const std::vector<std::vector<Stmt>>& bodies,
+                                                 const std::optional<std::vector<Stmt>>& elseBody) {
+    std::optional<std::vector<Stmt>> otherwise = elseBody;
+    for (size_t i = conditions.size(); i-- > 0;) {
+        Expr condition = conditions[i].front();
+        for (size_t j = 1; j < conditions[i].size(); j++) {
+            condition = make(arena, ExprBinary{condition, TokenType::OR_OR, conditions[i][j], condition.line()});
+        }
+        otherwise = {make(arena, StmtIf{condition, bodies[i], otherwise, condition.line(), condition.column()})};
+    }
+    return otherwise;
+}
+
+/** A `when` that is a statement, or what a function returns, with [parts] for its branches. */
+Stmt Parser::whenStatement(const WhenHead& head, const WhenParts<std::vector<Stmt>>& parts, const Token& start) {
+    if (head.guard && !parts.patterns.empty()) return guarded(parts.patterns, parts.bodies, parts.elseBody)->front();
+    return make(arena, StmtWhen{head.scrutinee, whenBranches(parts, start), parts.elseBody, start.line, start.column});
 }
 
 /**

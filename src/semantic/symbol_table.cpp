@@ -519,6 +519,12 @@ const SymbolTable::LateBinding* SymbolTable::lookupLateBinding(const StmtVarDecl
     return found == lateBindings.end() ? nullptr : &found->second;
 }
 
+void SymbolTable::carryLateBinding(const Stmt& from, const Stmt& to) {
+    const StmtVarDecl* binding = as<StmtVarDecl>(from);
+    const LateBinding* holds = binding ? lookupLateBinding(*binding) : nullptr;
+    if (holds) defineLateBinding(cast<StmtVarDecl>(to), LateBinding(*holds));
+}
+
 void SymbolTable::settleVariable(const VariableSymbol& symbol, const LateBinding& holds) {
     for (size_t i = scopes.size(); i-- > 0;) {
         const std::shared_ptr<VariableSymbol>* found = scopes[i].get(symbol.name);

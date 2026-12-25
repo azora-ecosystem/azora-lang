@@ -229,9 +229,7 @@ struct Expansion {
         switch (s.kind()) {
             case StmtKind::VarDecl: {
                 Stmt copy = renamedDeclaration<StmtVarDecl>(rw, s);
-                if (const SymbolTable::LateBinding* holds = table.lookupLateBinding(cast<StmtVarDecl>(s))) {
-                    table.defineLateBinding(cast<StmtVarDecl>(copy), SymbolTable::LateBinding(*holds));
-                }
+                table.carryLateBinding(s, copy);
                 return copy;
             }
             case StmtKind::FinDecl: return renamedDeclaration<StmtFinDecl>(rw, s);
@@ -399,6 +397,11 @@ struct Expansion {
                     if (cast<StmtReturn>(s).value) possible = false;
                     leavesBlock = true;
                     return leave(label);
+                case StmtKind::VarDecl: {
+                    Stmt copy = w.baseStmt(s);
+                    table.carryLateBinding(s, copy);
+                    return copy;
+                }
                 default: return w.baseStmt(s);
             }
         };

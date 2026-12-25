@@ -501,11 +501,18 @@ CtfeEvaluator::Exprs CtfeEvaluator::foldExprInner(const Expr& expr, const Progra
             Exprs condition = foldExpr(i.condition, program);
             Exprs thenExpr = foldExpr(i.thenExpr, program);
             Exprs elseExpr = foldExpr(i.elseExpr, program);
-            if (const ExprBoolLiteral* b = as<ExprBoolLiteral>(condition.first)) return {b->value ? thenExpr.first : elseExpr.first, true};
+            // One of a `when`'s own cases is met, or its last branch would be taken for what it does not match.
+            bool met = i.cases.empty() || std::any_of(i.cases.begin(), i.cases.end(), [&](const Expr& one) {
+                const ExprBoolLiteral* same = as<ExprBoolLiteral>(foldExpr(make(arena, ExprBinary{i.subject, TokenType::EQUAL_EQUAL, one, i.line}), program).first);
+                return same && same->value;
+            });
+            if (const ExprBoolLiteral* b = as<ExprBoolLiteral>(condition.first); b && met) return {b->value ? thenExpr.first : elseExpr.first, true};
             return {edit<ExprIfExpr>(arena, expr, [&](auto& n) {
                         n.condition = condition.first;
                         n.thenExpr = thenExpr.first;
                         n.elseExpr = elseExpr.first;
+                        if (n.subject) n.subject = foldExpr(n.subject, program).first;
+                        for (Expr& one : n.cases) one = foldExpr(one, program).first;
                     }),
                     condition.second || thenExpr.second || elseExpr.second};
         }

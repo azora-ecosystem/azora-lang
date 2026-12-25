@@ -1032,6 +1032,8 @@ struct Expander {
                 c.condition = rx(c.condition);
                 c.thenExpr = rx(c.thenExpr);
                 c.elseExpr = rx(c.elseExpr);
+                if (c.subject) c.subject = rx(c.subject);
+                for (Expr& one : c.cases) one = rx(one);
                 return make(arena, std::move(c));
             }
             case ExprKind::Cast: {
@@ -1352,6 +1354,8 @@ struct Expander {
                 c.condition = condition;
                 c.thenExpr = sx(c.thenExpr);
                 c.elseExpr = sx(c.elseExpr);
+                if (c.subject) c.subject = sx(c.subject);
+                for (Expr& one : c.cases) one = sx(one);
                 return make(arena, std::move(c));
             }
             case ExprKind::Cast: {

@@ -460,6 +460,8 @@ Expr AstRewriter::baseExpr(const Expr& e) {
             c.condition = expr(c.condition);
             c.thenExpr = expr(c.thenExpr);
             c.elseExpr = expr(c.elseExpr);
+            if (c.subject) c.subject = expr(c.subject);
+            for (Expr& one : c.cases) one = expr(one);
             return make(arena, std::move(c));
         }
         case ExprKind::Cast: {

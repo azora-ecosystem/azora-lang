@@ -1,0 +1,181 @@
+import std.io
+import std.traits::Copy
+
+// What a `when` is asked about is worked out once, however many branches it is compared with, and goes when the value is chosen.
+
+enum Side { Left, Right, Top }
+pack Counter { var calls: Int }
+impl Counter {
+    func !.next(): Int {
+        self.calls += 1
+        return self.calls
+    }
+    func !.side(): Side {
+        self.calls += 1
+        return when self.calls % 3 {
+            0 then .Left
+            1 then .Right
+            else .Top
+        }
+    }
+    func !.name(): String {
+        self.calls += 1
+        return "n${self.calls}"
+    }
+    func !.maybe(): Int? {
+        self.calls += 1
+        return if self.calls % 2 == 0 then self.calls else null
+    }
+}
+pack File { var id: Int }
+impl File {
+    dtor .() { println("  close ${self.id}") }
+}
+impl Copy for Point {}
+pack Point { var x: Int  var y: Int }
+oper== Point&.(other: Point&): Bool = self.x == other.x && self.y == other.y
+func point(c: Counter!): Point = Point(c.next(), 1)
+
+func asked(c: Counter!) {
+    fin number = when c.next() {
+        5 then "five"
+        6 then "six"
+        1, 2 then "few"
+        else "many"
+    }
+    fin side = when c.side() {
+        .Left then 1
+        .Right then 2
+        .Top then 3
+    }
+    fin name = when c.name() {
+        "n1" then "first"
+        "n3" then "third"
+        "n8" then "eighth"
+        else "other"
+    }
+    fin maybe = when c.maybe() {
+        null then 0
+        4 then 40
+        else 50
+    }
+    fin place = when point(c.!) {
+        Point(1, 1) then "one"
+        Point(5, 1) then "five"
+        else "far"
+    }
+    println("${number} ${side} ${name} ${maybe} ${place} | ${c.calls}")
+}
+func inside(c: Counter!, k: Int): Int {
+    // Only where it is reached.
+    fin x = if k == 1 then when c.next() {
+        1 then 10
+        2 then 20
+        else 30
+    } else 0
+    fin y = k == 2 && when c.next() {
+        1, 2 then true
+        else false
+    }
+    return x + (if y then 1 else 0)
+}
+func returned(c: Counter!): Int = when c.next() {
+    1 then 10
+    2 then 20
+    else 30
+}
+func owned(k: Int): File {
+    fin a = File(1)
+    fin b = File(2)
+    return when k + 0 {
+        1 then take a
+        2 then take b
+        else File(3)
+    }
+}
+// A guard `when` reads a tested optional as what it holds, whatever the `when` is for.
+func sum(left: Int?, right: Int?): Int {
+    when {
+        left == null, right == null { println("  missing") }
+        left != null && right != null {
+            println("  both ${left + right}")
+            return left + right
+        }
+        else { println("  never") }
+    }
+    return when {
+        left != null {
+            fin more = left + 100
+            more
+        }
+        right != null then right + 200
+        else 0
+    }
+}
+func after(x: Int?): Int {
+    when { x == null then return -1 }
+    return x + 1
+}
+func moved(k: Int) {
+    fin file = File(k)
+    when {
+        k == 1 {
+            fin mine = take file
+            println("  mine ${mine.id}")
+        }
+        k == 2 then println("  look ${file.id}")
+    }
+    println("  after")
+}
+func covered(side: Side, flag: Bool, some: Side?): String {
+    fin a = when side {
+        .Left then "l"
+        .Right then "r"
+        .Top then "t"
+    }
+    fin b = when flag {
+        true then "y"
+        false then "n"
+    }
+    fin c = when some {
+        null then "-"
+        .Left then "l"
+        .Right then "r"
+        .Top then "t"
+    }
+    return a + b + c
+}
+// What a statement asks about goes too, compared by `==` as it is.
+pack Label { var text: String }
+impl Label { dtor .() { println("  gone ${self.text}") } }
+oper== Label&.(other: Label&): Bool = self.text == other.text
+func label(k: Int): Label = Label("l${k}")
+func compared(k: Int): Int {
+    when label(k) {
+        Label("l1") { return 10 }
+        Label("l2") { println("  second") }
+        else { println("  other") }
+    }
+    fin label = Label("mine")
+    when take label { Label("l1") { println("  never") } else { println("  taken") } }
+    return 0
+}
+func main() {
+    let c = Counter(0)
+    asked(c.!)
+    asked(c.!)
+    let d = Counter(0)
+    var got = 0
+    for k: Int in [0, 1, 2, 2] {
+        got = inside(d.!, k)
+        println("inside ${got} ${d.calls}")
+    }
+    got = returned(d.!)
+    println("returned ${got} ${d.calls}")
+    for k: Int in 1..3 { println("${owned(k).id}") }
+    println("${sum(1, 2)} ${sum(1, null)} ${sum(null, 2)} ${sum(null, null)}")
+    println("${after(null)} ${after(4)}")
+    for k: Int in 1..3 { moved(k) }
+    println("${covered(.Left, true, null)} ${covered(.Top, false, .Right)} ${covered(.Right, true, .Top)}")
+    for k: Int in 1..3 { println("compared ${compared(k)}") }
+}

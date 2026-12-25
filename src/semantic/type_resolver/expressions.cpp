@@ -247,6 +247,7 @@ IrType TypeResolver::resolveExprInner(const Expr& expr) {
             if (!irEquals(conditionType, IrTypes::boolean())) {
                 errors.push_back("line " + str(branch.line) + ": if condition must be Bool, got " + toString(conditionType));
             }
+            if (!branch.cases.empty()) checkCases(branch);
             // Only one of the two is worked out: each may give away what the other does, or reads.
             IrType t1;
             Branch first = narrowing(branch.condition, true,

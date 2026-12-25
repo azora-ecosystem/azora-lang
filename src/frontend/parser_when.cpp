@@ -9,13 +9,13 @@
 namespace azora {
 
 /** `when scrutinee { patterns { body } ... else { body } }`, where a body of one statement is written `patterns then statement`. */
-StmtWhen* Parser::parseWhen() {
+Stmt Parser::parseWhen() {
     Token start = peek();
-    Expr scrutinee = parseWhenHead().scrutinee;
+    WhenHead head = parseWhenHead();
     WhenParts<std::vector<Stmt>> parts =
-        parseWhenBranches<std::vector<Stmt>>(scrutinee, [&] { return parseWhenStatementBody(); });
+        parseWhenBranches<std::vector<Stmt>>(head.scrutinee, [&] { return parseWhenStatementBody(); });
     consumeNewline();
-    return make(arena, StmtWhen{scrutinee, whenBranches(parts, start), parts.elseBody, start.line, start.column});
+    return whenStatement(head, parts, start);
 }
 
 /**
@@ -56,7 +56,10 @@ Parser::WhenHead Parser::parseWhenHead() {
     }
     // A branch's `{` must not be mistaken for a trailing lambda on a scrutinee
     // that ends in a call.
-    return WhenHead{withoutTrailingLambda([&] { return parseExpr(); }), false};
+    Expr subject = withoutTrailingLambda([&] { return parseExpr(); });
+    // `when true { condition then value ... }` asks the same.
+    const ExprBoolLiteral* literal = as<ExprBoolLiteral>(subject);
+    return WhenHead{subject, literal && literal->value};
 }
 
 /**

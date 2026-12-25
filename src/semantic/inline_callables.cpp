@@ -109,6 +109,11 @@ struct Rewriter {
         AstRewriter rw(arena);
         // Only statements are walked: a call in the middle of an expression has nowhere to put statements.
         rw.onExpr = [](AstRewriter&, const Expr& e) { return e; };
+        rw.onStmt = [&](AstRewriter& w, const Stmt& s) {
+            Stmt copy = w.baseStmt(s);
+            table.carryLateBinding(s, copy);
+            return copy;
+        };
         rw.onExpandStmt = [&](AstRewriter& w, const Stmt& s) -> std::vector<Stmt> {
             if (const StmtExprStmt* statement = as<StmtExprStmt>(s)) {
                 if (std::optional<std::vector<Stmt>> expanded = expandCall(w, statement->expr, around)) return *expanded;
