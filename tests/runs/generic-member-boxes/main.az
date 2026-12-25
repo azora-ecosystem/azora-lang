@@ -1,0 +1,69 @@
+import std.io
+import std.traits::*
+import std.container.list::*
+
+// What a member builds of its own type parameter knows how to destroy, copy
+// and compare what is in it.
+
+pack Pt derives (Copy, Clone, PartialEqual, Equal) {
+    var x: Int
+    var name: String
+}
+
+pack Box<T> {
+    var item: T
+}
+
+pack Item {
+    var n: Int
+}
+
+impl Item {
+    dtor .() {
+        println("drop ${self.n}")
+    }
+}
+
+pack Holder {
+    var b: Box<Item>
+}
+
+impl Box<T> {
+    func<U> &.rebox(x: U): Box<U> = Box(take x)
+    func<U> &.boxed(x: U): Box<U> {
+        fin b = Box(take x)
+        return b
+    }
+    func<U> &.deep(x: U): Box<Box<U>> = Box(self.rebox(take x))
+    func<U> &.listed(x: U): ArrayList<U> {
+        var l = ArrayList<U>()
+        l.add(take x)
+        return l
+    }
+    func<U> &.same(a: U, b: U): Bool where U: Equal = a == b
+    func<U> &.copies(x: U): ArrayList<U> where U: Copy {
+        var l = ArrayList<U>()
+        l.add(x)
+        l.add(x)
+        return l
+    }
+}
+
+func main() {
+    fin seed = Box(0)
+    var b = seed.rebox(Pt(7, "p${7}"))
+    println("${b.item.x} ${b.item.name}")
+    b.item = Pt(8, "p${8}")
+    println(b.item.name)
+    // Stored straight into a field.
+    var o = Holder(seed.rebox(Item(1)))
+    o.b = seed.boxed(Item(2))
+    println(o.b.item.n)
+    println(seed.deep(Item(3)).item.item.n)
+    println(seed.listed(Item(4))[0].n)
+    println("${seed.same(Pt(1, "a${1}"), Pt(1, "a${1}"))} ${seed.same(Pt(1, "a"), Pt(2, "a"))} ${seed.same("s${1}", "s${1}")}")
+    var twice = seed.copies(Pt(5, "q${5}"))
+    twice[0].x = 6
+    println("${twice[0].x} ${twice[1].x} ${twice[1].name}")
+    println("end")
+}

@@ -309,7 +309,9 @@ Each lets a program be silently wrong. This list must be empty to ship.
 - ⬜ **A generic pack behind a spec runs the generic member**: a view finds a
   member by the pack's name alone, so `func &.over(f: (T) -> T): T` called
   through a spec reaches the body for any `T`, and a closure with a `T` in its
-  type traps there on WebAssembly.
+  type traps there on WebAssembly. A `Box<U>` built by a spec's own generic
+  member, `func<U> &.boxed(x: U): Box<U>`, does not know its `U` either, and
+  leaks its item natively when called through a view.
 - ✅ *(2026-12-23)* **A place kept another's value: a loop variable of a list
   nobody keeps, or an optional.** `var kept: Entity = ::invalid`, then
   `for each in query.entities() then kept = each`, read freed memory natively:
@@ -798,17 +800,12 @@ Each lets a program be silently wrong. This list must be empty to ship.
 - ⬜ **A generic pack's member that overwrites a field holding a `T` inside a
   pack leaks the old one**: `self.items = .()` with `items: ArrayList<T>`. The
   list now knows its `T`, so it could be destroyed (found 2026-12-16).
-- ⬜ **A member generic over its own type parameters takes no descriptor**:
-  `func<U> &.rebox(x: U): Box<U>` builds a box the binding then stamps
-  (`var b: Box<Pt> = seed.rebox(p)`), but one stored straight into a field
-  (`Holder(seed.rebox(p))`) keeps 0 and its item leaks
-  (`anUnknownTypeDestroysNothing`; found 2026-12-08). `==` on its `U` compares
-  bits in compiled code for the same reason, as it does on a type parameter
-  none of a pack's fields hold.
-- ⬜ **LLVM loses the item type of such a member's result in an unannotated
-  binding**: `var b = seed.rebox(Pt(7))` then `b.item.x` is refused
-  ("cannot read member '.x' of Any"); the interpreter prints 7 (found
-  2026-12-08).
+- ✅ *(2026-12-25)* **A member generic over its own type parameters took no
+  descriptor**: `func<U> &.rebox(x: U): Box<U>` built a box whose item leaked
+  when it was stored straight into a field, `==` on its `U` compared bits in
+  compiled code, and LLVM lost the item's type in `var b = seed.rebox(Pt(7))`.
+  Such a member gets a copy for each set of types it is called with, whatever
+  it is a member of. `tests/runs/generic-member-boxes`.
 - ✅ *(2026-12-08)* **Taking a lent `Copy` parameter no longer leaks the
   caller's value.** A by-value `Copy` parameter (`x: Pt`) is lent, and
   `take x` takes a copy (`__isolated(x)`), but the ownership pass still

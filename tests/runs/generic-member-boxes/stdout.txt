@@ -1,0 +1,12 @@
+7 p7
+p8
+drop 1
+2
+drop 3
+3
+4
+drop 4
+true false true
+6 5 q5
+end
+drop 2
