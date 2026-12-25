@@ -1,0 +1,64 @@
+import std.io
+import std.container.map
+
+func made(k: Int): (Int) -> Unit = [k] { n: Int -> println(n + k) }
+func maybe(k: Int): ((Int) -> Unit)? = if k > 1 then made(k) else null
+func run(f: (Int) -> Unit) { f(1) }
+func same(f: escaping (Int) -> Unit): (Int) -> Unit = f
+func back(f: ((Int) -> Unit)?): ((Int) -> Unit)? = f
+func both(f: ((Int) -> Unit)?): Bool {
+    fin fs = [f, f]
+    return fs[1] == null
+}
+func<T> gen(f: T): T = f
+
+pack Holder { var f: ((Int) -> Unit)? = null }
+
+func hold(f: ((Int) -> Unit)?): Holder = Holder(f)
+
+// Made by a call, and used or dropped where it is.
+func dropped(i: Int) {
+    made(i)
+    maybe(i)
+    made(i)(10)
+    same(made(i))(20)
+    println(maybe(i) == null)
+    println(back(maybe(i)) == null)
+}
+
+// A local that may hold one owns it.
+func bound(i: Int) {
+    var f = maybe(i)
+    fin kept = [f] { println(f == null) }
+    kept()
+    f = maybe(i + 1)
+    println(both(f))
+    println(hold(f).f == null)
+    println(hold(maybe(i)).f == null)
+    fin g = f ?? made(30)
+    g(0)
+}
+
+// One a place holds, chosen for a parameter or a local, is copied.
+func chosen(i: Int) {
+    fin a = made(40)
+    run(if i > 1 then a else made(50))
+    run(maybe(i) ?? a)
+    fin b = maybe(i) ?? a
+    b(2)
+    fin c = gen(a)
+    c(3)
+    a(4)
+}
+
+func main() {
+    for i: Int in 1..2 {
+        dropped(i)
+        bound(i)
+        chosen(i)
+    }
+    var byName: MutableMap<Int, (Int) -> Unit> = [:]
+    byName.put(1, made(60))
+    byName.put(1, made(70))
+    println(byName.size)
+}

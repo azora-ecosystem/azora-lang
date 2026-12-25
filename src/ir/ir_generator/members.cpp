@@ -808,7 +808,8 @@ IrExpr IrGenerator::lowerLambda(const ExprLambda& expr) {
                 }
                 break;
             case CaptureMode::COPY: {
-                bool copies = irIs<IrTypeFunction>(t) || (irIs<IrTypeTuple>(t) && copiedByValue(t));
+                const IrTypeNullable* optional = irAs<IrTypeNullable>(t);
+                bool copies = irIs<IrTypeFunction>(optional ? optional->inner : t) || (irIs<IrTypeTuple>(t) && copiedByValue(t));
                 if (const IrTypeNamed* n = irAs<IrTypeNamed>(t)) {
                     const StructType* st = table.lookupStruct(n->name);
                     copies = st && !st->isBridge;

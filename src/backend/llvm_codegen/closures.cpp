@@ -225,7 +225,8 @@ end:
 /** [value], loaded from a binding, as a copy the closure environment can own. */
 std::string LlvmCodegen::copiedCapture(const std::string& value, const Capture& capture) {
     const IrType& type = capture.type;
-    bool copies = isClosure(type) || irIs<IrTypeArray>(type) || isNamedIn(type, structDefs);
+    const IrTypeNullable* optional = irAs<IrTypeNullable>(type);
+    bool copies = isClosure(optional ? optional->inner : type) || irIs<IrTypeArray>(type) || isNamedIn(type, structDefs);
     if (!copies || !endsWith(capture.llvmType, "*")) return value;
     std::string raw = value;
     if (capture.llvmType != mapType(type)) {
@@ -453,6 +454,21 @@ std::string LlvmCodegen::emitIsolatedCopy(const IrExpr& arg) {
 std::string LlvmCodegen::isolatedCopy(const std::string& value, const IrType& type) {
     if (TextCleanup::isText(type)) return keptText(value);
     if (isClosure(type)) return isolatedClosureCopy(value);
+    if (const IrTypeNullable* optional = irAs<IrTypeNullable>(type); optional && isClosure(optional->inner)) {
+        std::string missing = nextTmp();
+        std::string present = nextLabel("present");
+        std::string copied = nextLabel("copied");
+        emit("  " + missing + " = icmp eq %azora.closure* " + value + ", null");
+        std::string asked = currentBlock;
+        emitTerminator("  br i1 " + missing + ", label %" + copied + ", label %" + present);
+        startBlock(present);
+        std::string copy = isolatedClosureCopy(value);
+        emitTerminator("  br label %" + copied);
+        startBlock(copied);
+        std::string result = nextTmp();
+        emit("  " + result + " = phi %azora.closure* [ null, %" + asked + " ], [ " + copy + ", %" + present + " ]");
+        return result;
+    }
     if (const IrTypeArray* array = irAs<IrTypeArray>(type)) return isolatedArrayCopy(value, array->element);
     const IrTypeNamed* named = irAs<IrTypeNamed>(type);
     if (!named) return value;

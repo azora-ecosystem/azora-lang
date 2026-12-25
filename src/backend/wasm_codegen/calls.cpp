@@ -179,6 +179,8 @@ std::string WasmCodegen::emitCallValue(const IrExprCall& expr, bool cellResult) 
             return emitExpr(value);
         }
         if (TextCleanup::isText(type)) return keptText(emitExpr(value));
+        // A missing closure is zero, which its copy answers with.
+        if (const IrTypeNullable* optional = irAs<IrTypeNullable>(type); optional && isClosure(optional->inner)) type = optional->inner;
         if (!copiesInIsolation(type)) fail("WebAssembly cannot copy a " + toString(type) + " for 'clone' yet");
         usesAlloc = true;
         std::string copy = isolatedCopyName(type);

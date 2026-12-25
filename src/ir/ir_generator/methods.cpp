@@ -352,7 +352,7 @@ bool IrGenerator::ownsBinding(const TypeAnnotation& annotation, const Expr& sour
     // `if c then held else made()` and `held ?? made()` own their value only
     // when each side does, or when what a place holds is copied for them.
     bool chosen = is<IrExprIfExpr>(lowered) || (loweredCall && loweredCall->name == Intrinsics::NULL_COALESCE);
-    if (chosen && leavesPlace(lowered) && (!copiedByValue(typeOf(lowered)) || lentRef(annotation.ref) || choosesBorrow(source))) return false;
+    if (chosen && leavesPlace(lowered) && (!copiedWhereStored(typeOf(lowered)) || lentRef(annotation.ref) || choosesBorrow(source))) return false;
     if (borrowsResult(lowered)) return false;
     if (const IrExprMethodCall* m = as<IrExprMethodCall>(lowered)) {
         if (const IrTypeNamed* n = irAs<IrTypeNamed>(typeOf(m->target))) {
@@ -381,9 +381,6 @@ bool IrGenerator::hasOwner(const IrType& type) {
         case IrTypeKind::Tuple: return table.conformsTo("Int", "Copy");
         case IrTypeKind::Nullable: {
             const IrType& inner = irCast<IrTypeNullable>(type).inner;
-            if (irIs<IrTypeArray>(inner) || irIs<IrTypeTuple>(inner)) return hasOwner(inner);
-            const IrTypeNamed* named = irAs<IrTypeNamed>(inner);
-            if (!named) return false;
             return hasOwner(inner);
         }
         default:
@@ -405,7 +402,7 @@ std::vector<bool> IrGenerator::takenParts(const IrExpr& lowered) {
     for (size_t i = 0; i < tuple->elements.size(); i++) {
         const IrType& part = tuple->elements[i];
         bool lent = tuple->lends(i);
-        if (literal && leavesPlace(literal->elements[i]) && !copiedByValue(part)) lent = true;
+        if (literal && leavesPlace(literal->elements[i]) && !copiedWhereStored(part)) lent = true;
         taken.push_back(!lent && (hasOwner(part) || irIs<IrTypeAny>(part)));
     }
     return taken;

@@ -445,8 +445,11 @@ struct Context {
         return owner && loose(part.type) && ownsField(type, part.name) && !functions.contains(owner->name + "_dtor");
     }
 
+    /** Whether storing a place of [type] copies what it holds: a `Copy` type, or a closure. */
+    bool copiedWhereStored(const IrType& type) const { return copied(type) || isClosure(presentType(type)); }
+
     /** Whether a value of [type] nobody owns is a block to free, when it is there. */
-    bool loose(const IrType& type) const { return holdsBlock(presentType(type)); }
+    bool loose(const IrType& type) const { return holdsBlock(presentType(type)) || isClosure(presentType(type)); }
 
     /** Whether a value of [type] is a block of its own: a pack, one seen as its spec, an array, or a variant enum's case with what it holds. */
     bool holdsBlock(const IrType& type) const {
@@ -695,11 +698,11 @@ OrderedSet<std::string> arrayMakers(const IrProgram& program, const std::functio
  * parameter's value.
  */
 OrderedSet<std::string> freshResults(const Context& context, const OrderedSet<std::string>& makers, const Facts& given, const IndexSets* passed = nullptr) {
-    const std::function<bool(const IrType&)>& copied = context.copied;
+    auto copied = [&](const IrType& type) { return context.copiedWhereStored(type); };
     std::vector<const IrFunction*> candidates;
     for (const auto& [name, f] : context.functions) {
         const IrType& answered = presentType(f->returnType);
-        bool block = context.holdsBlock(answered) || irIs<IrTypeTuple>(f->returnType) || (passed && irIs<IrTypeAny>(answered));
+        bool block = context.loose(answered) || irIs<IrTypeTuple>(f->returnType) || (passed && irIs<IrTypeAny>(answered));
         if (block && !f->isTask && !context.returnsBorrow(f->name) && !given.kept.contains(f->name)) candidates.push_back(f);
     }
     // Optimistic: recursion is assumed fresh until a return says otherwise.
@@ -731,6 +734,7 @@ OrderedSet<std::string> freshResults(const Context& context, const OrderedSet<st
                     case IrExprKind::StructCtor:
                     case IrExprKind::ArrayLiteral:
                     case IrExprKind::TupleLit:
+                    case IrExprKind::Lambda:
                         return true;
                     case IrExprKind::Call: {
                         const IrExprCall& c = cast<IrExprCall>(value);
@@ -2424,10 +2428,11 @@ struct Body {
                         } else {
                             args.push_back(at == 0 && callee->fillsFirst ? argument : holdMade(argument));
                         }
+                    } else if (parameter && isClosure(presentType(parameter))) {
+                        // The callee owns the closure it is given.
+                        args.push_back(copyCallablePlace(argument));
                     } else if (callee->shownParams.contains(at) && freshArgument(argument) && context.lends(*callee)) {
                         args.push_back(hold(argument));
-                    } else if (parameter && isClosure(parameter)) {
-                        args.push_back(copyCallablePlace(argument));
                     } else if (parameter && crossesInCell(argumentType, parameter) && c.name != "async" && c.name != "__launch") {
                         // A 16-byte value given to an erased parameter crosses in a cell of its own, and so does one given as an optional.
                         IrExpr cell = make(arena, IrExprNumCast{argument, parameter});
@@ -2688,7 +2693,7 @@ struct Body {
                         continue;
                     }
                     if (i >= count) continue;
-                    if (isClosure(type)) owners.push_back(make(arena, IrExprVar{name, type}));
+                    if (isClosure(presentType(type))) owners.push_back(make(arena, IrExprVar{name, type}));
                     else if (lentByValue(type, context.copied)) lent.add(name);
                 }
                 Body inner(arena, context, false, lent, borrowed);
@@ -2872,7 +2877,7 @@ struct Body {
             if (same(first, e->args[0]) && same(second, e->args[1])) return value;
             return call(e->name, {first, second}, e->type);
         }
-        if (isNull(value) || !(context.copied(typeOf(value)) || isClosure(presentType(typeOf(value))))) return value;
+        if (isNull(value) || !context.copiedWhereStored(typeOf(value))) return value;
         return isPlace(value) || (!viewed && lentByCall(value)) ? call("__isolated", {holdMade(value)}, typeOf(value)) : value;
     }
 
@@ -3026,7 +3031,7 @@ struct Body {
             return chosen || givenAway(argument) ? hold(chosen ? isolatedPlace(argument) : argument) : holdMade(argument);
         }
         if (ownershipFlag(closure, index)) return argument;
-        if (isClosure(parameter)) return copyCallablePlace(argument);
+        if (isClosure(presentType(parameter))) return copyCallablePlace(argument);
         bool viewed = context.seenThroughView(argument, parameter);
         if (lentByValue(parameter, context.copied) || (viewed && context.views->closuresLookOnly(index))) {
             return givenAway(argument) ? call("__temporary", {argument}, typeOf(argument)) : holdMade(argument);
@@ -3357,12 +3362,8 @@ struct Body {
         return f && !f->ownsValue && !irIs<IrTypePointer>(f->type);
     }
 
-    IrExpr copyCallablePlace(const IrExpr& value) {
-        if (isClosure(typeOf(value)) && isPlace(value)) {
-            return call("__isolated", {holdMade(value)}, typeOf(value));
-        }
-        return value;
-    }
+    /** [value], given to a parameter that owns the closure it gets: a copy of one a place holds. */
+    IrExpr copyCallablePlace(const IrExpr& value) { return isClosure(presentType(typeOf(value))) ? isolatedPlace(value) : value; }
 };
 
 /** A closure as a function of its own, and the type it was written with. */
@@ -3538,7 +3539,7 @@ IrProgram lower(Arena& arena, const IrProgram& source, SpecViews& views, const s
                     bool taken = false;
                     conditional = leavesUntaken(arena, function.body, name, taken) || !taken;
                 }
-                if (conditional || isClosure(type) || context.ownsParameter(function, at)) {
+                if (conditional || isClosure(presentType(type)) || context.ownsParameter(function, at)) {
                     owners.push_back(make(arena, IrExprVar{name, type}));
                 }
             }

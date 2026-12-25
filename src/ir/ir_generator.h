@@ -454,6 +454,7 @@ struct IrGenerator {
     bool movedOut(const IrType& type);
     std::vector<bool> takenParts(const IrExpr& lowered);
     bool copiedByValue(const IrType& type);
+    bool copiedWhereStored(const IrType& type);
     const std::string& declaredTypeName(const std::string& name) const;
     bool copiedPart(const IrType& type);
     IrStmt inPlaceCompound(const std::optional<TokenType>& compoundOp, const Expr& desugared, const IrType& targetType);

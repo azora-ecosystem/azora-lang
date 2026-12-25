@@ -1115,6 +1115,12 @@ bool IrGenerator::copiedByValue(const IrType& type) {
     return st && !st->isBridge && !table.lookupEnum(name) && !table.lookupFail(name) && table.conformsTo(name, "Copy");
 }
 
+/** Whether storing a place of [type] copies what it holds, or what it may hold: one copied by value, or a closure. */
+bool IrGenerator::copiedWhereStored(const IrType& type) {
+    const IrTypeNullable* optional = irAs<IrTypeNullable>(type);
+    return copiedByValue(type) || isClosure(optional ? optional->inner : type);
+}
+
 /** What the type the passes know as [name] was declared as, which is how the symbol table knows it. */
 const std::string& IrGenerator::declaredTypeName(const std::string& name) const {
     const std::string* declared = declaredTypes.get(name);

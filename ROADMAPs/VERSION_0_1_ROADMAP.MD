@@ -544,6 +544,13 @@ Each lets a program be silently wrong. This list must be empty to ship.
   chosen by an `if`. The place and the local held one closure and both freed
   it, so `fin fs = [a, b]` crashed natively and trapped on WebAssembly when
   the program ended. `tests/runs/closures-stored`.
+- ✅ *(2026-12-25)* **A closure a call makes and nobody keeps is freed,
+  natively too**: `made(i)`, `made(i)(3)`, `maybe(i) == null`, the closure
+  `put` answers with. A local and a parameter of type `((Int) -> Unit)?` own
+  what they hold, as those of type `(Int) -> Unit` do, so `[f, f]` of such a
+  parameter no longer frees one closure twice, and `run(maybe(i) ?? a)` copies
+  the one `a` holds, which crashed on every backend.
+  `tests/runs/closures-unkept`.
 - ✅ *(2026-12-25)* **A container built by generic code destroys what is left
   in it, natively too.** `var m: MutableMap<Int, Item> = [:]` leaked every
   value it held and ran no `dtor`: the map's own `dtor` purges its buffers,
