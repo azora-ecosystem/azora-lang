@@ -2,24 +2,31 @@
 #include "semantic/typed_copy.h"
 
 #include "frontend/ast_rewriter.h"
+#include "ir/mangling.h"
+#include "semantic/constraints.h"
 #include "semantic/type_function_evaluator.h"
 
 namespace azora {
 
-TypedCopy typedCopy(Arena& arena, const FuncDecl& written, const FunctionSymbol& symbol, const std::string& name,
-                    const std::vector<TypeRef>& arguments, const std::vector<TypeFunctionDecl>& typeFunctions) {
-    OrderedMap<std::string, TypeRef> bound;
-    OrderedMap<std::string, int64_t> numbers;
-    for (size_t i = 0; i < written.typeParams.size() && i < arguments.size(); i++) {
-        bound.set(written.typeParams[i], arguments[i]);
-        const TypeRefConst* number = as<TypeRefConst>(arguments[i]);
-        if (number && written.constParams.contains(written.typeParams[i])) numbers.set(written.typeParams[i], number->value);
-    }
-    AstRewriter rewriter(arena);
-    rewriter.onTypeRef = [&](AstRewriter& rw, const TypeRef& ref) {
+namespace {
+
+/**
+ * Has [rewriter] write [bound] for type parameters and [numbers] for constant ones. A buffer of what one of [shared] is keeps erased
+ * slots: the members of a generic pack have it in common, whether they are copied or not. All three outlive the rewriter.
+ */
+void giveTypes(AstRewriter& rewriter, const OrderedMap<std::string, TypeRef>& bound, const OrderedMap<std::string, int64_t>& numbers,
+               const std::vector<TypeFunctionDecl>& typeFunctions, const OrderedMap<std::string, TypeRef>& shared) {
+    Arena& arena = rewriter.arena;
+    rewriter.onTypeRef = [&](AstRewriter& rw, const TypeRef& ref) -> TypeRef {
         const TypeRefNamed* named = as<TypeRefNamed>(ref);
         if (const TypeRef* argument = named && named->args.empty() ? bound.get(named->name) : nullptr) return *argument;
         TypeRef typed = rw.baseTypeRef(ref);
+        const TypeRefPointer* buffer = as<TypeRefPointer>(ref);
+        if (TypeRef slot = buffer ? erasedSlot(arena, buffer->inner, shared) : TypeRef{}) {
+            TypeRefPointer erased = cast<TypeRefPointer>(typed);
+            erased.stored = slot;
+            return make(arena, std::move(erased));
+        }
         const TypeRefNamed* applied = as<TypeRefNamed>(typed);
         // `promote<T, U>` is a type once `T` and `U` are.
         return applied && !applied->args.empty() ? TypeFunctionEvaluator::resolve(arena, typed, typeFunctions) : typed;
@@ -41,9 +48,11 @@ TypedCopy typedCopy(Arena& arena, const FuncDecl& written, const FunctionSymbol&
         }
         return copied;
     };
-    TypedCopy out{written, symbol};
+}
+
+/** Gives [out]'s declaration and symbol the types [rewriter] writes. The symbol's first [receivers] parameters are not in the declaration. */
+void writeTypes(Arena& arena, TypedCopy& out, AstRewriter& rewriter, size_t receivers) {
     FuncDecl& copy = out.decl;
-    copy.name = name;
     copy.typeParams.clear();
     copy.constParams = {};
     copy.whereClause = Expr{};
@@ -51,19 +60,69 @@ TypedCopy typedCopy(Arena& arena, const FuncDecl& written, const FunctionSymbol&
     copy.returnType = rewriter.typeAnnotation(copy.returnType);
     copy.body = rewriter.stmts(copy.body);
     FunctionSymbol& typed = out.symbol;
-    typed.name = name;
     typed.typeParams.clear();
     typed.whereClause = Expr{};
-    typed.paramTypeRefs.clear();
+    typed.paramTypeRefs.assign(receivers, TypeRef{});
     for (size_t i = 0; i < copy.params.size(); i++) {
         typed.paramTypeRefs.push_back(copy.params[i].type);
-        if (i < typed.params.size()) typed.params[i].second = IrTypes::resolve(arena, copy.params[i].type);
-        if (copy.params[i].defaultValue) typed.defaults.set((int32_t)i, copy.params[i].defaultValue);
+        if (receivers + i < typed.params.size()) typed.params[receivers + i].second = IrTypes::resolve(arena, copy.params[i].type);
+        if (copy.params[i].defaultValue) typed.defaults.set((int32_t)(receivers + i), copy.params[i].defaultValue);
     }
     if (copy.returnType.isExplicit()) {
         typed.returnTypeRef = copy.returnType.ref;
         typed.returnType = IrTypes::resolve(arena, copy.returnType.ref);
     }
+}
+
+}  // namespace
+
+TypedCopy typedCopy(Arena& arena, const FuncDecl& written, const FunctionSymbol& symbol, const std::string& name,
+                    const std::vector<TypeRef>& arguments, const std::vector<TypeFunctionDecl>& typeFunctions) {
+    OrderedMap<std::string, TypeRef> bound;
+    OrderedMap<std::string, int64_t> numbers;
+    for (size_t i = 0; i < written.typeParams.size() && i < arguments.size(); i++) {
+        bound.set(written.typeParams[i], arguments[i]);
+        const TypeRefConst* number = as<TypeRefConst>(arguments[i]);
+        if (number && written.constParams.contains(written.typeParams[i])) numbers.set(written.typeParams[i], number->value);
+    }
+    AstRewriter rewriter(arena);
+    OrderedMap<std::string, TypeRef> shared;
+    giveTypes(rewriter, bound, numbers, typeFunctions, shared);
+    TypedCopy out{written, symbol};
+    out.decl.name = name;
+    out.symbol.name = name;
+    writeTypes(arena, out, rewriter, 0);
+    return out;
+}
+
+TypedCopy typedMember(Arena& arena, const FuncDecl& written, const FunctionSymbol& symbol, const std::string& owner,
+                      const std::vector<std::string>& ownerParams, const std::string& name, const std::vector<TypeRef>& arguments,
+                      const std::vector<TypeFunctionDecl>& typeFunctions) {
+    std::vector<std::string> params = ownerParams;
+    params.insert(params.end(), written.typeParams.begin(), written.typeParams.end());
+    OrderedMap<std::string, TypeRef> bound;
+    OrderedMap<std::string, int64_t> numbers;
+    OrderedMap<std::string, TypeRef> shared;
+    TypeRefNamed receiver;
+    receiver.name = owner;
+    for (size_t i = 0; i < params.size() && i < arguments.size(); i++) {
+        bound.set(params[i], arguments[i]);
+        if (const TypeRefConst* number = as<TypeRefConst>(arguments[i])) numbers.set(params[i], number->value);
+        if (i >= ownerParams.size()) continue;
+        receiver.args.push_back(arguments[i]);
+        shared.set(params[i], arguments[i]);
+    }
+    AstRewriter rewriter(arena);
+    giveTypes(rewriter, bound, numbers, typeFunctions, shared);
+    TypedCopy out{written, symbol};
+    out.decl.name = name;
+    out.decl.copiedMember = written.name;
+    out.decl.receiverArgs = receiver.args;
+    out.symbol.name = memberSymbol(owner, out.decl, false);
+    writeTypes(arena, out, rewriter, 1);
+    TypeRef self = make(arena, std::move(receiver));
+    if (!out.symbol.params.empty()) out.symbol.params[0].second = IrTypes::resolve(arena, self);
+    out.symbol.paramTypeRefs[0] = self;
     return out;
 }
 

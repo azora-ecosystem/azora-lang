@@ -253,6 +253,7 @@ IrType TypeResolver::resolveNamedMember(const ExprMember& expr, const IrTypeName
             // parameters hold, as a method is.
             checkOwnerBound(expr.name, named, *func, expr.target, expr.line);
             if (lentOrNone(func->returnTypeRef)) lentResults[static_cast<const void*>(&expr)] = func->returnTypeRef;
+            rememberMemberCall(const_cast<ExprMember&>(expr).typedCopy, expr.target, named, *func, {});
             return instantiateMember(arena, table, named, *func).returnType;
         }
         errors.push_back("line " + str(expr.line) + ": member '" + expr.name + "' on " + named.name + " requires a method call");
@@ -560,6 +561,7 @@ std::optional<IrType> TypeResolver::resolveNamedMethodCall(const ExprMethodCall&
         }
         checkCallBorrowsApart(borrows, expr.name, expr.line, borrowedBefore);
         callChanges(borrows, expr.name, expr.line);
+        Bindings ownBindings;
         if (methodIsGeneric) {
             // What the receiver binds - `Box<Int>`'s `T` - as `instantiateMember`
             // reads it. An erased or unbound one stays unbound and is not compared.
@@ -574,8 +576,10 @@ std::optional<IrType> TypeResolver::resolveNamedMethodCall(const ExprMethodCall&
                 if (!arg || irIs<IrTypeAny>(arg) || isUnboundTypeParam(arg)) continue;
                 ownerBindings.set(name, {typeRefOf(arena, arg)});
             }
-            checkGenericMemberArguments(expr.name, typeParamSet, expr.typeArgs, std::move(ownerBindings), writtenRefs, *positioned, argTypes, expr.line);
+            ownBindings = checkGenericMemberArguments(expr.name, typeParamSet, expr.typeArgs, std::move(ownerBindings), writtenRefs, *positioned,
+                                                      argTypes, expr.line);
         }
+        rememberMemberCall(const_cast<ExprMethodCall&>(expr).typedCopy, expr.target, named, *declaredFunc, ownBindings);
         std::vector<std::pair<int32_t, Expr>> passed{{0, expr.target}};
         for (size_t i = 0; i < positioned->size(); i++) passed.emplace_back((int32_t)i + writtenFrom, (*positioned)[i]);
         rememberLenders(&expr, func, passed);
@@ -626,7 +630,8 @@ std::optional<IrType> TypeResolver::resolveNamedMethodCall(const ExprMethodCall&
     }
     const StructType* structType = table.lookupStruct(named.name);
     const StructField* field = structType ? structType->field(expr.name) : nullptr;
-    if (const IrTypeFunction* callableField = field ? irAs<IrTypeFunction>(field->type) : nullptr) {
+    const IrType fieldType = field ? substituteFieldType(*structType, expr.name, named, field->type) : IrType{};
+    if (const IrTypeFunction* callableField = irAs<IrTypeFunction>(fieldType)) {
         return resolveCallableArguments(sourcePackTypeName(named.name) + "." + expr.name, *callableField, expr.args, expr.line);
     }
     // Spec-typed value: dispatch to a method declared by the spec (e.g.
@@ -701,9 +706,10 @@ bool TypeResolver::mentionsOwnTypeParameter(const TypeRef& ref, const OrderedSet
  * member's own [typeParams] is checked here; the call checks the others by their declared type. [bindings] holds
  * what the receiver binds; written type arguments come next, then arguments typed on their own, then literals.
  */
-void TypeResolver::checkGenericMemberArguments(const std::string& name, const OrderedSet<std::string>& typeParams,
-                                               const std::vector<TypeRef>& typeArgs, Bindings bindings, const std::vector<TypeRef>& paramRefs,
-                                               const std::vector<Expr>& args, const std::vector<IrType>& argTypes, int32_t line) {
+TypeResolver::Bindings TypeResolver::checkGenericMemberArguments(const std::string& name, const OrderedSet<std::string>& typeParams,
+                                                                 const std::vector<TypeRef>& typeArgs, Bindings bindings,
+                                                                 const std::vector<TypeRef>& paramRefs, const std::vector<Expr>& args,
+                                                                 const std::vector<IrType>& argTypes, int32_t line) {
     size_t index = 0;
     for (const std::string& param : typeParams) {
         if (index < typeArgs.size() && !isHole(typeArgs[index])) bindings.set(param, {typeArgs[index]});
@@ -728,6 +734,7 @@ void TypeResolver::checkGenericMemberArguments(const std::string& name, const Or
                              shown(argTypes[i]));
         }
     }
+    return bindings;
 }
 
 }  // namespace azora

@@ -399,6 +399,7 @@ IrExpr IrGenerator::lowerIndex(const ExprIndex& expr) {
     // User-defined index operator (`oper[]`) on a struct -> Type_index(self, i).
     if (const IrTypeNamed* n = irAs<IrTypeNamed>(tt)) {
         if (std::optional<std::string> mangled = table.lookupMethod(n->name, "index")) {
+            mangled = typedOperator(*n, *mangled);
             const FunctionSymbol* f = table.lookupFunction(*mangled);
             if (!f) failWith(FailureKind::NullPointer, "");
             FunctionSymbol func = instantiateMember(arena, table, *n, *f);
@@ -429,6 +430,12 @@ IrExpr IrGenerator::lowerIndex(const ExprIndex& expr) {
 }
 
 IrExpr IrGenerator::lowerMember(const ExprMember& expr) {
+    if (expr.typedCopy) {
+        ExprMember typed = expr;
+        typed.name = *expr.typedCopy;
+        typed.typedCopy = std::nullopt;
+        return lowerMember(typed);
+    }
     auto bounded = [&](const std::string& param, const char* need) {
         const OrderedSet<std::string>* b = witnessBounds.get(param);
         return b && b->contains(need);
@@ -574,6 +581,13 @@ IrExpr IrGenerator::lowerMethodCall(const ExprMethodCall& expr) {
         if (!source) failWith(FailureKind::NoSuchElement, "Key " + param + " is missing in the map.");
         return *source;
     };
+    if (expr.typedCopy) {
+        ExprMethodCall typed = expr;
+        typed.name = *expr.typedCopy;
+        typed.typeArgs.clear();
+        typed.typedCopy = std::nullopt;
+        return lowerMethodCall(typed);
+    }
     if (std::optional<std::vector<Expr>> marked = copiedArguments(expr.args)) {
         ExprMethodCall copying = expr;
         copying.args = std::move(*marked);
@@ -676,9 +690,9 @@ IrExpr IrGenerator::lowerMethodCall(const ExprMethodCall& expr) {
         }
         const StructType* st = table.lookupStruct(n->name);
         const StructField* field = st ? st->field(expr.name) : nullptr;
-        const IrTypeFunction* callableField = field ? irAs<IrTypeFunction>(field->type) : nullptr;
-        if (callableField) {
-            IrExpr member = make(arena, IrExprMember{target, expr.name, field->type});
+        const IrType fieldType = field ? instantiateField(arena, *st, *n, *field) : IrType{};
+        if (const IrTypeFunction* callableField = irAs<IrTypeFunction>(fieldType)) {
+            IrExpr member = make(arena, IrExprMember{target, expr.name, fieldType});
             std::vector<IrExpr> args;
             for (const Expr& a : expr.args) args.push_back(lowerExpr(a));
             for (const IrExpr& c : contextualArguments(*callableField, (int32_t)expr.args.size())) args.push_back(c);

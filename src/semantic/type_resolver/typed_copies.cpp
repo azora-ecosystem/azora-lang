@@ -9,6 +9,8 @@
 #include "base/collections.h"
 #include "base/text.h"
 #include "frontend/ast_util.h"
+#include "ir/mangling.h"
+#include "semantic/member_types.h"
 #include "semantic/typed_copy.h"
 #include "semantic/variadic_monomorphizer.h"
 
@@ -60,6 +62,9 @@ int32_t depthOf(const TypeRef& ref) {
 /** A function that calls itself at an ever larger type would be copied forever: past this depth it keeps its one body. */
 constexpr int32_t DEEPEST_TYPE = 16;
 
+/** What tells one copy from another: what it is a copy of, and for which types. */
+std::string copyKey(const std::string& callee, const std::vector<TypeRef>& arguments) { return callee + " " + MonoNames::mangle("", arguments); }
+
 }  // namespace
 
 /** The body being checked applies an operator to a value whose type is a type parameter's. */
@@ -70,6 +75,45 @@ void TypeResolver::noteComputed() {
 /** Remembers a call of generic [callee], bound to [arguments]: either it knows the types, or its caller's own caller does. */
 void TypeResolver::rememberGenericCall(ExprCall& call, const FuncDecl& callee, const std::vector<TypeRef>& arguments) {
     if (callee.isInline || callee.body.empty() || !callee.constParams.empty()) return;
+    rememberTypedCall(call.typedCopy, callee.name, arguments);
+}
+
+/**
+ * Remembers a call on [target] of [member] of the generic type [receiver], whose own type parameters are bound to [own]; the
+ * call keeps the name of its [copy]. One whose types the call does not say has the one body.
+ */
+void TypeResolver::rememberMemberCall(std::optional<std::string>& copy, const Expr& target, const IrTypeNamed& receiver,
+                                      const FunctionSymbol& member, const Bindings& own) {
+    const StructType* owner = table.lookupStruct(receiver.name);
+    if (!owner || (owner->typeParams.empty() && member.typeParams.empty())) return;
+    std::vector<TypeRef> arguments;
+    const VariableSymbol* named = nullptr;
+    if (const ExprIdentifier* id = as<ExprIdentifier>(target)) named = table.lookupVariable(id->name);
+    const TypeRef declared = named ? named->declaredRef : TypeRef{};
+    const TypeRefReference* lent = as<TypeRefReference>(declared);
+    const TypeRefNamed* written = as<TypeRefNamed>(lent ? lent->inner : declared);
+    for (size_t i = 0; i < owner->typeParams.size(); i++) {
+        if (i < receiver.constArgs.size() && receiver.constArgs[i]) {
+            arguments.push_back(make(arena, TypeRefConst{*receiver.constArgs[i], std::nullopt}));
+        } else if (i < receiver.args.size() && receiver.args[i] && !irIs<IrTypeAny>(receiver.args[i])) {
+            arguments.push_back(typeRefOf(arena, receiver.args[i]));
+        } else if (written && written->name == receiver.name && i < written->args.size()) {
+            arguments.push_back(written->args[i]);
+        } else {
+            // What generic code holds of a type of its own parameter, `self.items`, says its types only in a copy of that code.
+            return passOnTypes(member.name);
+        }
+    }
+    for (const std::string& param : member.typeParams) {
+        const std::vector<TypeRef>* bound = own.get(param);
+        if (!bound || bound->size() != 1 || !bound->front()) return;
+        arguments.push_back(bound->front());
+    }
+    rememberTypedCall(copy, member.name, arguments);
+}
+
+void TypeResolver::rememberTypedCall(std::optional<std::string>& copy, const std::string& callee, const std::vector<TypeRef>& arguments) {
+    copy = std::nullopt;
     OrderedSet<std::string> params = currentFuncTypeParams;
     if (const StructType* owner = currentReceiverType ? table.lookupStruct(*currentReceiverType) : nullptr) {
         for (const std::string& param : owner->typeParams) params.add(param);
@@ -88,10 +132,75 @@ void TypeResolver::rememberGenericCall(ExprCall& call, const FuncDecl& callee, c
         }
     }
     if (std::all_of(arguments.begin(), arguments.end(), [&](const TypeRef& ref) { return saysAType(ref, params); })) {
-        genericCalls.push_back(GenericCall{&call, callee.name, arguments});
-    } else if (!checkedFunction.empty()) {
-        genericCallers.getOrPut(callee.name, {}).add(checkedFunction);
+        genericCalls.push_back(GenericCall{&copy, callee, arguments});
+    } else {
+        passOnTypes(callee);
     }
+}
+
+/** The generic code being checked calls [callee] with types only a copy of that code knows. */
+void TypeResolver::passOnTypes(const std::string& callee) {
+    if (!checkedFunction.empty() && !currentFuncTypeParams.empty()) genericCallers.getOrPut(callee, {}).add(checkedFunction);
+}
+
+std::optional<TypeResolver::GenericMember> TypeResolver::declaredMember(const std::string& symbol) {
+    if (!program) return std::nullopt;
+    if (genericMembersOf != program) {
+        genericMembers.clear();
+        for (const TopLevel& item : program->items) {
+            const TopLevelImpl* impl = as<TopLevelImpl>(item);
+            if (!impl || impl->isBridge || !table.lookupStruct(impl->typeName)) continue;
+            for (const FuncDecl& method : impl->methods) {
+                // A `ctor` runs in the factory of its type, and a `dtor` where any owner ends.
+                if (method.name == "ctor" || method.name == "dtor" || !method.declaresReceiver) continue;
+                genericMembers.emplace(memberSymbol(impl->typeName, method, false), GenericMember{impl, &method});
+            }
+        }
+        genericMembersOf = program;
+    }
+    auto found = genericMembers.find(symbol);
+    return found == genericMembers.end() ? std::nullopt : std::optional<GenericMember>(found->second);
+}
+
+/** Remembers a use of the operator [member] of [receiver]. Lowering finds its copy by the types of what it is applied to. */
+void TypeResolver::rememberOperator(const Expr& target, const IrTypeNamed& receiver, const FunctionSymbol& member) {
+    operatorCopies.push_back(std::nullopt);
+    rememberMemberCall(operatorCopies.back(), target, receiver, member, {});
+}
+
+/** The name of the copy [request] is to call, declared but not checked yet; none where what it calls cannot be copied. */
+std::optional<std::string> TypeResolver::makeTypedCopy(const GenericCall& request) {
+    if (refusedCopies.contains(copyKey(request.callee, request.arguments))) return std::nullopt;
+    if (const FuncDecl* written = declaredFunction(request.callee)) {
+        const FunctionSymbol* symbol = table.lookupFunction(written->name);
+        if (!symbol) return std::nullopt;
+        std::string name = MonoNames::mangle(request.callee, request.arguments);
+        if (table.lookupFunction(name)) return name;
+        TypedCopy copy = typedCopy(arena, *written, *symbol, name, request.arguments, program->typeFunctions);
+        table.defineFunction(std::move(copy.symbol));
+        typedCopies.push_back(make(arena, TopLevelFunc{std::move(copy.decl)}));
+        return name;
+    }
+    std::optional<GenericMember> member = declaredMember(request.callee);
+    if (!member || member->method->isInline || member->method->body.empty() || member->method->variadicParam) return std::nullopt;
+    const std::string& owner = member->item->typeName;
+    const FunctionSymbol* symbol = table.lookupFunction(request.callee);
+    if (!symbol) return std::nullopt;
+    std::string name = MonoNames::mangle(member->method->name, request.arguments);
+    if (table.lookupMethod(owner, name)) return name;
+    TypedCopy copy = typedMember(arena, *member->method, *symbol, owner, table.lookupStruct(owner)->typeParams, name, request.arguments,
+                                 program->typeFunctions);
+    table.defineMethod(owner, name, copy.symbol.name);
+    table.defineFunction(std::move(copy.symbol));
+    TopLevelImpl item = *member->item;
+    // It is no member of a spec's: what the spec asks for is the one it copies.
+    item.traitName = std::nullopt;
+    item.traitArgs.clear();
+    item.assocBindings = {};
+    item.methods.clear();
+    item.methods.push_back(std::move(copy.decl));
+    typedCopies.push_back(make(arena, std::move(item)));
+    return name;
 }
 
 /**
@@ -101,6 +210,10 @@ void TypeResolver::rememberGenericCall(ExprCall& call, const FuncDecl& callee, c
  */
 std::vector<std::string> TypeResolver::makeTypedCopies() {
     errors.clear();
+    struct Settling {
+        SymbolTable& table;
+        ~Settling() { table.settleDefaults(); }
+    } settling{table};
     std::vector<std::string> computing(computingFunctions.begin(), computingFunctions.end());
     for (size_t i = 0; i < computing.size(); i++) {
         const OrderedSet<std::string>* callers = genericCallers.get(computing[i]);
@@ -115,25 +228,41 @@ std::vector<std::string> TypeResolver::makeTypedCopies() {
     bool recording = std::exchange(table.semanticFacts.enabled, false);
     StabilityRecorder::Owner stability = std::exchange(table.stability.owner, std::nullopt);
     OrderedMap<std::string, SemanticRedundantVariantQualifier> qualifiers = redundantQualifiers;
-    OrderedSet<std::string> made;
     for (size_t i = 0; i < genericCalls.size(); i++) {
         GenericCall request = genericCalls[i];
         if (!computingFunctions.contains(request.callee)) continue;
         if (std::any_of(request.arguments.begin(), request.arguments.end(), [](const TypeRef& ref) { return depthOf(ref) > DEEPEST_TYPE; })) continue;
-        const FuncDecl* written = declaredFunction(request.callee);
-        const FunctionSymbol* symbol = written ? table.lookupFunction(written->name) : nullptr;
-        if (!symbol) continue;
-        std::string name = MonoNames::mangle(request.callee, request.arguments);
-        request.call->typedCopy = name;
-        if (!made.add(name)) continue;
+        size_t copies = typedCopies.size();
+        std::optional<std::string> name = makeTypedCopy(request);
+        if (!name) continue;
+        *request.copy = name;
+        if (typedCopies.size() == copies) continue;
         size_t before = errors.size();
-        TypedCopy copy = typedCopy(arena, *written, *symbol, name, request.arguments, program->typeFunctions);
-        table.defineFunction(std::move(copy.symbol));
-        typedCopies.push_back(make(arena, TopLevelFunc{std::move(copy.decl)}));
-        asDeclared(name, [&] { resolveFunction(cast<TopLevelFunc>(typedCopies.back()).decl); });
+        bool savedMixes = std::exchange(mixesBuffers, false);
+        const TopLevel copy = typedCopies.back();
+        std::vector<std::string> params;
+        if (const TopLevelFunc* function = as<TopLevelFunc>(copy)) {
+            params = declaredFunction(request.callee)->typeParams;
+            asDeclared(*name, [&] { resolveFunction(function->decl); });
+        } else {
+            const TopLevelImpl& item = cast<TopLevelImpl>(copy);
+            const FuncDecl& written = *declaredMember(request.callee)->method;
+            params = table.lookupStruct(item.typeName)->typeParams;
+            params.insert(params.end(), written.typeParams.begin(), written.typeParams.end());
+            asDeclared(*name, [&] { resolveMethod(item, item.methods[0], false); });
+        }
+        if (std::exchange(mixesBuffers, savedMixes)) {
+            // Its own buffer of `T`s has typed slots, the pack's has not: what is passed between them is the generic body's to do.
+            errors.resize(before);
+            typedCopies.pop_back();
+            *request.copy = std::nullopt;
+            refusedCopies.add(copyKey(request.callee, request.arguments));
+            if (!is<TopLevelFunc>(copy)) table.forgetMethod(cast<TopLevelImpl>(copy).typeName, *name);
+            continue;
+        }
         std::string types;
         for (size_t at = 0; at < request.arguments.size(); at++) {
-            types += (at > 0 ? ", " : "") + written->typeParams[at] + " = " + displayName(request.arguments[at]);
+            types += (at > 0 ? ", " : "") + params[at] + " = " + displayName(request.arguments[at]);
         }
         for (size_t at = before; at < errors.size(); at++) errors[at] += " (in '" + substringAfterLast(request.callee, "__") + "' with " + types + ")";
     }
@@ -144,7 +273,3 @@ std::vector<std::string> TypeResolver::makeTypedCopies() {
 }
 
 }  // namespace azora
-    struct Settling {
-        SymbolTable& table;
-        ~Settling() { table.settleDefaults(); }
-    } settling{table};

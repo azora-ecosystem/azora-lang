@@ -185,6 +185,10 @@ struct SymbolTable {
     std::optional<std::string> inferredStaticValue(const std::string& owner, const std::string& name) const;
     std::optional<std::string> inferredStatic(const std::string& owner, const std::string& name) const;
     void markFunctionReactive(const std::string& name);
+    /** Takes back a member [defineMethod] gave a type. */
+    void forgetMethod(const std::string& typeName, const std::string& methodName) {
+        if (OrderedMap<std::string, std::string>* members = methods.get(typeName)) members->remove(methodName);
+    }
     /** The generic functions called through copies made for the types of the calls (see TypeResolver::makeTypedCopies). */
     OrderedSet<std::string> copiedFunctions;
     std::vector<std::string> allFunctionNames() const;
@@ -267,16 +271,16 @@ struct SymbolTable {
     /** Whether what is being checked is a default value where it is declared. */
     bool declaresDefaults = false;
     TypeRef lookupInferredConstruction(const ExprInferredMember& member) const;
-    void defineRangeBounds(const Expr& range, const TypeRef& type) { rangeBounds[structuralKey(range)] = type; }
-    TypeRef lookupRangeBounds(const Expr& range) const;
-    void defineWalkStride(const Expr& range, const TypeRef& stride) { walkStrides[structuralKey(range)] = stride; }
-    TypeRef lookupWalkStride(const Expr& range) const;
     /** `alloc^ .() * n` where a buffer of slots of [stored] is expected (see IrTypePointer::stored), kept by the site of its `.()`. */
     void defineBufferSlots(const ExprInferredMember& member, const IrType& stored) { bufferSlots[member.site] = stored; }
     IrType lookupBufferSlots(const ExprInferredMember& member) const {
         auto found = bufferSlots.find(member.site);
         return found == bufferSlots.end() ? IrType{} : found->second;
     }
+    void defineRangeBounds(const Expr& range, const TypeRef& type) { rangeBounds[structuralKey(range)] = type; }
+    TypeRef lookupRangeBounds(const Expr& range) const;
+    void defineWalkStride(const Expr& range, const TypeRef& stride) { walkStrides[structuralKey(range)] = stride; }
+    TypeRef lookupWalkStride(const Expr& range) const;
     /** `.(args)` as the `Type<…>(args)` call the resolver decided it stands for, or null. */
     ExprCall* inferredConstructionCall(Arena& arena, const ExprInferredMember& expr) const;
     void defineLambdaType(const ExprLambda& lambda, const IrType& type) { lambdaTypes[lambda.site] = type; }
@@ -366,12 +370,12 @@ struct SymbolTable {
     OrderedMap<std::string, std::string> universalInfix;
     std::unordered_map<int32_t, std::string> inferredMembers;
     std::unordered_map<int32_t, TypeRef> inferredConstructions;
+    std::unordered_map<int32_t, TypeRef> declaredConstructions;
+    std::unordered_map<int32_t, IrType> bufferSlots;
     /** Keyed by the node's equality key. */
     std::unordered_map<std::string, TypeRef> rangeBounds;
     std::unordered_map<std::string, TypeRef> walkStrides;
     OrderedMap<std::string, TypeRef> aliases;
-    std::unordered_map<int32_t, TypeRef> declaredConstructions;
-    std::unordered_map<int32_t, IrType> bufferSlots;
     /**
      * Every variable symbol ever defined, kept alive for the table's lifetime:
      * passes key maps by a symbol's identity, and a freed symbol's address reused by a new one would alias a stale entry.

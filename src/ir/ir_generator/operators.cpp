@@ -10,6 +10,7 @@
 #include "semantic/comparison_dispatch.h"
 #include "semantic/optional_narrowing.h"
 #include "semantic/program_passes.h"
+#include "semantic/member_types.h"
 
 namespace azora {
 
@@ -201,11 +202,12 @@ IrExpr IrGenerator::lowerUnary(const ExprUnary& expr) {
     if (const IrTypeNamed* n = irAs<IrTypeNamed>(operandType)) {
         if (std::optional<std::string> operName = unaryOverloadName(expr.op)) {
             if (std::optional<std::string> mangled = table.lookupUnaryOperator(n->name, *operName)) {
+                mangled = typedOperator(*n, *mangled);
                 const FunctionSymbol* f = table.lookupFunction(*mangled);
                 if (!f) failWith(FailureKind::NullPointer, "");
                 std::vector<IrExpr> args{operand};
                 for (const IrExpr& d : operatorDescriptorArgs(*n, *mangled, expr.operand, expr.line)) args.push_back(d);
-                return call(*mangled, std::move(args), f->returnType);
+                return call(*mangled, std::move(args), instantiateMember(arena, table, *n, *f).returnType);
             }
         }
     }
@@ -381,13 +383,14 @@ IrExpr IrGenerator::lowerBinary(const ExprBinary& expr) {
     if (const IrTypeNamed* lt = irAs<IrTypeNamed>(leftType)) {
         // A declared operator wins; otherwise the comparison family rewrites.
         if (std::optional<ComparisonPlan> plan = comparisonPlan(expr.op, lt->name, operandKeyOf(rightType), table, literalOperandOf(expr.right))) {
+            plan->mangled = typedOperator(*lt, plan->mangled);
             switch (plan->kind) {
                 case ComparisonPlan::Kind::Direct: {
                     const FunctionSymbol* func = table.lookupFunction(plan->mangled);
                     if (!func) failWith(FailureKind::NullPointer, "");
                     std::vector<IrExpr> args{left, operandAt(right, *lt, *func)};
                     for (const IrExpr& d : operatorDescriptorArgs(*lt, plan->mangled, expr.left, expr.line)) args.push_back(d);
-                    return call(plan->mangled, std::move(args), func->returnType);
+                    return call(plan->mangled, std::move(args), instantiateMember(arena, table, *lt, *func).returnType);
                 }
                 // `a < b` -> `(a <=> b).isLess`, reached as a direct call on the enum the result names.
                 case ComparisonPlan::Kind::Spaceship: {

@@ -9,6 +9,7 @@
 #include "ir/mangling.h"
 #include "semantic/constraints.h"
 #include "semantic/member_types.h"
+#include "semantic/variadic_monomorphizer.h"
 #include "semantic/program_passes.h"
 
 namespace azora {
@@ -347,6 +348,22 @@ std::vector<IrExpr> IrGenerator::memberDescriptorArgs(const IrTypeNamed& receive
         if (witness.passed) out.push_back(descriptor);
     }
     return out;
+}
+
+/** The copy of the operator [mangled] made for the types of [receiver], or the one it is where the checker asked for none. */
+std::string IrGenerator::typedOperator(const IrTypeNamed& receiver, const std::string& mangled) {
+    if (receiver.args.empty() || !table.copiedFunctions.contains(mangled)) return mangled;
+    std::vector<TypeRef> arguments;
+    for (size_t i = 0; i < receiver.args.size(); i++) {
+        bool number = i < receiver.constArgs.size() && receiver.constArgs[i];
+        arguments.push_back(number ? TypeRef(make(arena, TypeRefConst{*receiver.constArgs[i], std::nullopt})) : typeRefOf(arena, receiver.args[i]));
+    }
+    const OrderedMap<std::string, std::string>* members = table.methods.get(receiver.name);
+    if (!members) return mangled;
+    for (const auto& [member, symbol] : *members) {
+        if (symbol == mangled) return table.lookupMethod(receiver.name, MonoNames::mangle(member, arguments)).value_or(mangled);
+    }
+    return mangled;
 }
 
 /**

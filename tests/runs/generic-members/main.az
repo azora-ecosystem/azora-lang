@@ -1,0 +1,88 @@
+import std.io
+import std.traits::*
+import std.container.list::*
+import std.container.map::*
+
+// A member of a generic pack that computes with a `T` runs for the type its
+// receiver was built at: the closure it calls, the operator it applies and the
+// slot it reads have that type, whatever its width.
+
+pack Box<T> {
+    var v: T
+}
+
+impl Box<T> {
+    func &.over(f: (T) -> T): T = f(self.v)
+    func &.twice(f: (T) -> T): T = f(self.over(f))
+    func &.see(f: (T&) -> Int): Int = f(self.v)
+    func !.edit(f: (T!) -> Unit) {
+        f(self.v!)
+    }
+    func &.later(f: (T) -> T): () -> T {
+        fin x = f(self.v)
+        return [x] { x }
+    }
+}
+
+impl Box<T: Copy> {
+    func &.largest(x: T): T = if self.v < x then x else self.v
+    prop &.isLargest: Bool = !(self.v < self.v)
+}
+
+// The members of its own type, reached from a member of another.
+pack Pair<A, B> {
+    var a: Box<A>
+    var b: Box<B>
+}
+
+impl Pair<A, B> {
+    func &.firsts(f: (A) -> A): A = self.a.twice(f)
+    func &.seconds(f: (B) -> B): B = self.b.over(f)
+}
+
+// Operators, and the index of a pack of one's own.
+pack Vec<T> {
+    var x: T
+    var y: T
+}
+
+oper+ Vec<T>&.(o: Vec<T>&): Vec<T> = Vec(self.x + o.x, self.y + o.y)
+oper- Vec<T>&.(): Vec<T> = Vec(-self.x, -self.y)
+
+func<T> through(b: Box<T>&, f: (T) -> T): T = b.twice(f)
+
+pack Item {
+    var n: Int
+}
+
+impl Item {
+    dtor .() {
+        println("drop ${self.n}")
+    }
+}
+
+func main() {
+    fin real: Double = 2.5
+    println(Box(real).over({ v: Double -> v * 2.0 }))
+    println(Box(real).twice({ v: Double -> v * 2.0 }))
+    println(through(Box(real), { v: Double -> v + 1.0 }))
+    println(Box(3).over({ v: Int -> v + 1 }))
+    fin small: Byte = 100
+    println(Box(small).over({ v: Byte -> v }))
+    fin wide: Cent = 170_000_000_000_000_000_000_000
+    println(Box(wide).over({ v: Cent -> v + 1 }))
+    fin absent: Int? = null
+    println(Box<Int?>(absent).over({ v: Int? -> 4 }) ?? -1)
+    println(Box<Int?>(5).over({ v: Int? -> v }) ?? -1)
+    println(Box("t${1}").over({ v: String -> v + "!" }))
+    println(Box(real).later({ v: Double -> v * 3.0 })())
+    println("${Box(real).largest(7.25)} ${Box(9).largest(2)} ${Box(real).isLargest}")
+    fin both = Pair<Double, Int>(Box(real), Box(6))
+    println("${both.firsts({ v: Double -> v * 0.5 })} ${both.seconds({ v: Int -> v * 2 })}")
+    fin sum = Vec(real, real) + Vec(real, real)
+    println("${sum.x} ${(-sum).y}")
+    var item = Box(Item(1))
+    println(item.see({ i -> i.n }))
+    item.edit({ i -> i.n = 2 })
+    println("end")
+}

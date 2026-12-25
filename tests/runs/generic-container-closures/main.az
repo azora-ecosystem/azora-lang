@@ -1,0 +1,55 @@
+import std.io
+import std.traits::*
+import std.container.list::*
+import std.container.map::*
+import std.container.set::*
+
+// What a collection calls for each of its elements gets the element itself,
+// whatever its width, though the buffer holds it in an erased slot.
+
+pack Pt derives (Copy, Clone, PartialEqual, Equal, Hash) {
+    var x: Int
+    var y: Int
+}
+
+func main() {
+    var reals = ArrayList<Double>()
+    for i: Int in 0..<20 { reals.add((i as Double) * 0.5) }
+    var sum: Double = 0.0
+    reals.forEach([sum.!] { v -> sum += v })
+    println(sum)
+    println(reals.map({ v -> v * 2.0 })[19])
+    println("${reals.count({ v -> v > 9.0 })} ${reals.any({ v -> v < 0.0 })} ${reals.filter({ v -> v < 1.0 }).size}")
+    var bytes = ArrayList<Byte>()
+    for i: Int in 0..<40 { bytes.add(i as Byte) }
+    println("${bytes.contains(33)} ${bytes.indexOf(20)} ${bytes.any({ v -> v == 39 })}")
+    var wide = ArrayList<Cent>()
+    for i: Int in 0..<20 { wide.add(i as Cent) }
+    wide[3] = 99
+    println("${wide.indexOf(99)} ${wide.map({ v -> v + 1 })[19]}")
+    var maybe = ArrayList<Int?>()
+    for i: Int in 0..<20 { maybe.add(if i % 2 == 0 then i else null) }
+    maybe[1] = 5
+    println("${maybe.count({ v -> v == null })} ${maybe[1] ?? -1}")
+    var texts = ArrayList<String>()
+    for i: Int in 0..<20 { texts.add("t${i}") }
+    texts[7] = "x${1}"
+    println("${texts.indexOf("x1")} ${texts.map({ v -> v + "!" })[7]} ${texts.filter({ v -> v.length == 2 }).size}")
+    var points: ArrayList<Pt> = [Pt(1, 2), Pt(3, 4)]
+    points[0] = Pt(9, 8)
+    println("${points.indexOf(Pt(3, 4))} ${points.map({ p -> Pt(p.y, p.x) })[0].x}")
+    // Members that compute and members that move the buffer, in turn.
+    var byLong = LinkedHashMap<Long, Float>()
+    for i: Int in 0..<100 { byLong.put(i as Long, i as Float) }
+    for i: Int in 0..<50 { byLong.remove((i * 2) as Long) }
+    byLong[3] = 1.5
+    var keys = 0
+    byLong.forEach([keys.!] { k, v -> keys += k as Int })
+    println("${byLong.size} ${keys} ${byLong[3]}")
+    var tree = TreeMap<Int, Double>()
+    for i: Int in 0..<60 { tree.put((i * 37) % 61, i as Double) }
+    println("${tree.size} ${tree.get(37) ?? -1.0}")
+    var set = HashSet<Pt>()
+    for i: Int in 0..<30 { set.add(Pt(i % 10, i % 3)) }
+    println("${set.size} ${set.contains(Pt(4, 1))} ${set.any({ p -> p.x == 9 })}")
+}

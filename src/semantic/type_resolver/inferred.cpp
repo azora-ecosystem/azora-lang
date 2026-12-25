@@ -419,6 +419,11 @@ std::optional<std::vector<std::pair<Expr, IrType>>> TypeResolver::inferredContex
 
 IrType TypeResolver::resolveCallableArguments(const std::string& label, const IrTypeFunction& function, const std::vector<Expr>& args, int32_t line,
                                               const std::vector<IrType>& explicitReceivers /*= {}*/) {
+    // The closure was written for types of its own, which the call has to pass as they are.
+    auto erased = [&](const std::vector<IrType>& types) {
+        return std::any_of(types.begin(), types.end(), [&](const IrType& type) { return irIs<IrTypeAny>(type) || namesTypeParameter(type); });
+    };
+    if (erased(function.params) || erased(function.receivers) || erased({function.ret})) noteComputed();
     if (function.variadic) {
         for (size_t index = 0; index < args.size(); index++) {
             IrType expected = index < function.params.size() ? function.params[index]

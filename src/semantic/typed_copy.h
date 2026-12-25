@@ -22,4 +22,12 @@ struct TypedCopy {
 TypedCopy typedCopy(Arena& arena, const FuncDecl& written, const FunctionSymbol& symbol, const std::string& name,
                     const std::vector<TypeRef>& arguments, const std::vector<TypeFunctionDecl>& typeFunctions);
 
+/**
+ * [written], a member of the generic type [owner] with the parameters [ownerParams], with [arguments] for those and then for
+ * its own, called [name]. It stays a member: what it is called on is an [owner] of the given types.
+ */
+TypedCopy typedMember(Arena& arena, const FuncDecl& written, const FunctionSymbol& symbol, const std::string& owner,
+                      const std::vector<std::string>& ownerParams, const std::string& name, const std::vector<TypeRef>& arguments,
+                      const std::vector<TypeFunctionDecl>& typeFunctions);
+
 }  // namespace azora

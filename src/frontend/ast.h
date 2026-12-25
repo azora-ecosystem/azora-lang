@@ -603,6 +603,13 @@ struct FuncDecl {
     bool isUniversalInfix = false;
     bool isDeepInline = false;
     bool precompiled = false;
+    /** In a copy of a generic type's member: the types given for the type's parameters. */
+    std::vector<TypeRef> receiverArgs;
+    /** Of a copy: the member the program wrote. */
+    std::string copiedMember;
+
+    /** The name the program knows this member by. */
+    const std::string& writtenName() const { return copiedMember.empty() ? name : copiedMember; }
 };
 
 struct MacroArm {
@@ -866,6 +873,8 @@ struct ExprMember {
     int32_t column = 0;
     int32_t length = 0;
     Expr nameExpr;
+    /** Of a property: as `ExprMethodCall::typedCopy`. */
+    std::optional<std::string> typedCopy = std::nullopt;
 };
 
 struct ExprMethodCall {
@@ -876,6 +885,8 @@ struct ExprMethodCall {
     int32_t column = 0;
     int32_t length = 0;
     std::vector<TypeRef> typeArgs;
+    /** The copy of the member made for the types of this call, which lowering calls instead. */
+    std::optional<std::string> typedCopy = std::nullopt;
 };
 
 struct ExprStringTemplate {
@@ -1518,6 +1529,8 @@ struct TypeRefFailable {
 struct TypeRefPointer {
     TypeRef inner;
     bool mutable_ = false;
+    /** What a slot holds where [inner] was written as a type parameter (see IrTypePointer::stored); the program writes none. */
+    TypeRef stored = {};
 };
 
 struct TypeRefConst {
@@ -1529,8 +1542,6 @@ struct TypeRefReference {
     RefKind kind = {};
     TypeRef inner;
     std::vector<std::string> origins;
-    /** What a slot holds where [inner] was written as a type parameter (see IrTypePointer::stored); the program writes none. */
-    TypeRef stored = {};
 };
 
 struct TopLevelFunc {

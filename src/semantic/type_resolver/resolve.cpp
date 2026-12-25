@@ -492,6 +492,7 @@ void TypeResolver::resolveMethod(const TopLevelImpl& item, const FuncDecl& metho
                 arg.name = n;
                 receiverRef.args.push_back(make(arena, std::move(arg)));
             }
+            if (!method.receiverArgs.empty()) receiverRef.args = method.receiverArgs;
             declaredRef = make(arena, std::move(receiverRef));
         } else if (written) {
             declaredRef = written->type;
@@ -528,8 +529,9 @@ void TypeResolver::resolveMethod(const TopLevelImpl& item, const FuncDecl& metho
     bool savedReactive = reactiveContext;
     std::optional<std::string> savedModule = currentModule;
     std::optional<std::string> savedMemberName = currentMemberName;
+    std::string savedFunction = std::exchange(checkedFunction, func->name);
     currentReceiverType = item.typeName;
-    currentMemberName = method.name;
+    currentMemberName = method.writtenName();
     currentModule = item.declaringModule;
     reactiveContext = method.isReactive;
     bool savedAsync = asyncContext;
@@ -539,6 +541,7 @@ void TypeResolver::resolveMethod(const TopLevelImpl& item, const FuncDecl& metho
     {
         IrTypeNamed owner;
         owner.name = item.typeName;
+        for (const TypeRef& argument : method.receiverArgs) owner.args.push_back(IrTypes::resolve(arena, argument));
         IrType receiverType = receiverTupleType ? receiverTupleType : IrType(make(arena, std::move(owner)));
         frame.values.emplace_back(make(arena, ExprIdentifier{receiverTupleType ? "self" : method.receiverName, method.line, method.column}),
                                   receiverType);
@@ -614,6 +617,7 @@ void TypeResolver::resolveMethod(const TopLevelImpl& item, const FuncDecl& metho
     undeclaredReturnOf = savedUndeclaredReturn;
     contextualValues.pop_back();
     currentReceiverType = savedReceiver;
+    checkedFunction = std::move(savedFunction);
     currentMemberName = savedMemberName;
     currentModule = savedModule;
     reactiveContext = savedReactive;
@@ -824,15 +828,15 @@ void TypeResolver::checkParameterDefaults(const std::vector<Param>& params, cons
         if (!declared) continue;
         const TypeRefNamed* written = as<TypeRefNamed>(param.type);
         if (is<ExprInferredMember>(defaultValue) && written && contains(settled, written->name)) continue;
+        bool savedDeclares = std::exchange(table.declaresDefaults, true);
         seedExpectedValue(defaultValue, *declared);
         seedLiteralWidth(defaultValue, *declared);
         IrType actual = resolveExpr(defaultValue);
+        table.declaresDefaults = savedDeclares;
         if (!actual) continue;
-        bool savedDeclares = std::exchange(table.declaresDefaults, true);
         if (!isCompatible(*declared, adoptLiteralType(defaultValue, actual, *declared))) {
             errors.push_back("line " + str(lineOf(defaultValue)) + ": the default of '" + param.name + "' is " + shown(actual) +
                              ", but the parameter is " + shown(*declared));
-        table.declaresDefaults = savedDeclares;
         } else if (param.modifier == ParamModifier::NONE && !lentOrNone(param.type)) {
             // Each call that leaves the argument out is given it, to own.
             checkByValueTransfer(defaultValue, *declared, lineOf(defaultValue), true);

@@ -545,7 +545,9 @@ IrType TypeResolver::resolveUnary(const ExprUnary& expr) {
         if (std::optional<std::string> operName = unaryOverloadName(expr.op)) {
             if (std::optional<std::string> mangled = table.lookupUnaryOperator(named->name, *operName)) {
                 const FunctionSymbol* function = table.lookupFunction(*mangled);
-                return function ? function->returnType : operandType;
+                if (!function) return operandType;
+                rememberOperator(expr.operand, *named, *function);
+                return instantiateMember(arena, table, *named, *function).returnType;
             }
         }
     }

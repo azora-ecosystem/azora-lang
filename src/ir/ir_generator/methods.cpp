@@ -24,7 +24,7 @@ IrFunction IrGenerator::lowerMethod(const std::string& typeName, const FuncDecl&
         }
     } restore{*this, currentNodeType, currentMemberName};
     currentNodeType = typeName;
-    currentMemberName = method.name;
+    currentMemberName = method.writtenName();
     return lowerMethodInternal(typeName, method);
 }
 
@@ -75,7 +75,8 @@ IrFunction IrGenerator::lowerMethodInternal(const std::string& typeName, const F
         receiverTuplePrelude.push_back(make(arena, IrStmtFinDecl{selfName, receiverTupleType, make(arena, IrExprTupleLit{elements, receiverTupleType})}));
     }
     ContextFrame frame;
-    frame.values.push_back(receiverTupleType ? var(resolveName("self"), receiverTupleType) : var(resolveName(method.receiverName), named(typeName)));
+    IrType receiverType = symbol->params.empty() || method.receiverArgs.empty() ? named(typeName) : symbol->params[0].second;
+    frame.values.push_back(receiverTupleType ? var(resolveName("self"), receiverTupleType) : var(resolveName(method.receiverName), receiverType));
     for (size_t i = 1; i < symbol->params.size() && i <= (size_t)method.contextualParams; i++) {
         frame.values.push_back(var(resolveName(symbol->params[i].first), symbol->params[i].second));
     }
@@ -96,7 +97,7 @@ IrFunction IrGenerator::lowerMethodInternal(const std::string& typeName, const F
             bounds.set(param, all);
         }
     }
-    IrExpr receiver = var(resolveName(method.receiverName), named(typeName));
+    IrExpr receiver = var(resolveName(method.receiverName), receiverType);
     OrderedMap<std::string, IrExpr> sources;
     for (const auto& [param, needs] : bounds) sources.set(param, make(arena, IrExprMember{receiver, Witnesses::slot(param), IrTypes::intType()}));
     // A bound on the type's parameter the pack carries no descriptor for arrives after the written parameters.
@@ -129,6 +130,7 @@ IrFunction IrGenerator::lowerMethodInternal(const std::string& typeName, const F
             arg.name = p;
             receiverRef.args.push_back(make(arena, std::move(arg)));
         }
+        if (!method.receiverArgs.empty()) receiverRef.args = method.receiverArgs;
         refs.set(method.receiverName, make(arena, std::move(receiverRef)));
     }
     std::vector<IrStmt> body;
@@ -199,6 +201,7 @@ IrFunction IrGenerator::lowerMethodInternal(const std::string& typeName, const F
     out.placeParams = placesAmong(paramTypes, out.exclusiveParams);
     out.variadicParam = variadicIndex(method.params, symbol->params);
     out.isPrecompiled = method.precompiled;
+    out.isCopied = table.copiedFunctions.contains(mangled);
     return out;
 }
 
@@ -574,6 +577,7 @@ IrStmt IrGenerator::inPlaceCompound(const std::optional<TokenType>& compoundOp, 
     IrExpr operand = lowerExpr(binary->right);
     std::optional<std::string> mangled = table.lookupOperator(n->name, *member, operandKeyOf(typeOf(operand)), literalOperandOf(binary->right));
     if (!mangled) return IrStmt{};
+    mangled = typedOperator(*n, *mangled);
     const FunctionSymbol* func = table.lookupFunction(*mangled);
     if (!func) return IrStmt{};
     return make(arena, IrStmtExprStmt{call(*mangled, {receiver, operandAt(operand, *n, *func)}, func->returnType)});

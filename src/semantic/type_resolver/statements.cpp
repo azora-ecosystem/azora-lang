@@ -642,6 +642,7 @@ void TypeResolver::resolveIndexAssign(const StmtIndexAssign& stmt) {
         if (mangled) {
             std::vector<IrType> last;
             if (const FunctionSymbol* function = table.lookupFunction(*mangled)) {
+                rememberOperator(stmt.target, *named, *function);
                 FunctionSymbol member = instantiateMember(arena, table, *named, *function);
                 size_t from = member.params.size() > 2 ? member.params.size() - 2 : 0;
                 for (size_t i = from; i < member.params.size(); i++) {

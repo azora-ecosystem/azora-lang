@@ -172,6 +172,7 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
             // User-defined index-assign operator (`oper[]=`) on a struct -> Type_indexSet(self, i, v).
             if (const IrTypeNamed* n = irAs<IrTypeNamed>(tt)) {
                 if (std::optional<std::string> mangled = table.lookupMethod(n->name, "indexSet")) {
+                    mangled = typedOperator(*n, *mangled);
                     // The operator's parameters read the receiver's arguments.
                     const FunctionSymbol* f = table.lookupFunction(*mangled);
                     if (!f) failWith(FailureKind::NullPointer, "");

@@ -297,16 +297,20 @@ Each lets a program be silently wrong. This list must be empty to ship.
   destroyed, and two insertions of a `T: Copy` give the collection independent
   values. A local copy also gets concrete cleanup even when it never leaves
   the function. `tests/runs/generic-copy` checks all three paths.
-  Still open *(2026-12-25)*: the same local copy, `fin y = x`, leaks natively
-  in a member of a generic pack.
-- 🟨 **Closures called through generic parameters (#20).** A function that
+  So does the same local copy, `fin y = x`, in a member of a generic pack:
+  `tests/runs/generic-member-copies`.
+- ✅ *(2026-12-25)* **Closures called through generic parameters (#20).** A function that
   calls a closure through a type parameter gets a typed copy, including when
   another generic function forwards the call. `tests/runs/generic-apply`
   covers `Double`, `Byte`, `Cent` and `Int?` on all three targets.
-  Still open *(2026-12-25)*: a member of a generic pack that calls one, as in
-  `func &.over(f: (T) -> T): T = f(self.v)`, gives `0.0` for a `Double` and a
-  wrong number for a `Cent` natively, crashes there with an `Int?`, and traps
-  on WebAssembly.
+  A member of a generic pack that computes with a `T` - calls such a closure,
+  applies an operator, reads a slot - gets a copy for the types of its
+  receiver too, so `ArrayList<Double>.map`, `forEach` and `filter` hand on the
+  element itself: `tests/runs/{generic-members,generic-container-closures}`.
+- ⬜ **A generic pack behind a spec runs the generic member**: a view finds a
+  member by the pack's name alone, so `func &.over(f: (T) -> T): T` called
+  through a spec reaches the body for any `T`, and a closure with a `T` in its
+  type traps there on WebAssembly.
 - ✅ *(2026-12-23)* **A place kept another's value: a loop variable of a list
   nobody keeps, or an optional.** `var kept: Entity = ::invalid`, then
   `for each in query.entities() then kept = each`, read freed memory natively:

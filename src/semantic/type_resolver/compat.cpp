@@ -38,12 +38,13 @@ bool TypeResolver::isCompatible(const IrType& declared, const IrType& actual) {
     // Identity ignores type arguments, so storage can stay erased (IrNode's
     // `Named`); what may be stored where is still decided by them.
     if (typeArgumentsConflict(declared, actual)) return false;
+    const IrTypePointer* declaredPointer = irAs<IrTypePointer>(declared);
+    const IrTypePointer* actualPointer = irAs<IrTypePointer>(actual);
+    if (declaredPointer && actualPointer && (bool)declaredPointer->stored != (bool)actualPointer->stored) mixesBuffers = true;
     if (irEquals(declared, actual)) return true;
     // A readonly view may discard write capability. Pointees remain invariant:
     // recursively weakening nested pointers would let a caller store a readonly
     // pointer into a slot that promises a mutable one.
-    const IrTypePointer* declaredPointer = irAs<IrTypePointer>(declared);
-    const IrTypePointer* actualPointer = irAs<IrTypePointer>(actual);
     if (declaredPointer && actualPointer) {
         return (!declaredPointer->mutable_ || actualPointer->mutable_) && irEquals(declaredPointer->inner, actualPointer->inner) &&
                !typeArgumentsConflict(declaredPointer->inner, actualPointer->inner);
@@ -624,7 +625,7 @@ IrType TypeResolver::resolveBinaryType(TokenType op, const IrType& leftIn, const
             checkOperatorUse(operName ? *operName : std::string("operator"), plan->mangled, rightIn, line, operand, leftIn, receiverExpr);
             if (plan->kind == ComparisonPlan::Kind::Direct) {
                 const FunctionSymbol* function = table.lookupFunction(plan->mangled);
-                return function ? function->returnType : IrType{};
+                return function ? instantiateMember(arena, table, *named, *function).returnType : IrType{};
             }
             return IrTypes::boolean();
         }

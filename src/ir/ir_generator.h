@@ -530,6 +530,7 @@ struct IrGenerator {
     void initWitnesses(const Program& program);
     void initMemberWitnesses(const Program& program);
     std::string witnessMemberKey(const std::string& typeName, const FuncDecl& member);
+    std::string typedOperator(const IrTypeNamed& receiver, const std::string& mangled);
     std::vector<IrExpr> memberDescriptorArgs(const IrTypeNamed& receiver, const std::string& member, const Expr& target, int32_t line);
     std::vector<IrExpr> memberDescriptorArgs(const IrTypeNamed& receiver, const std::string& member, const TypeRefNamed* declared, int32_t line);
     std::vector<IrExpr> operatorDescriptorArgs(const IrTypeNamed& receiver, const std::string& mangled, const Expr& target, int32_t line);

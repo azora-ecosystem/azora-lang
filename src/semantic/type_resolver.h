@@ -482,19 +482,39 @@ struct TypeResolver {
     // typed_copies.cpp
     /** A call of generic [callee] whose types are known. */
     struct GenericCall {
-        ExprCall* call = nullptr;
+        /** Where the call keeps the name of the copy it is to call. */
+        std::optional<std::string>* copy = nullptr;
+        /** The function, or the symbol of the member. */
         std::string callee;
         std::vector<TypeRef> arguments;
     };
     std::vector<GenericCall> genericCalls;
-    /** The function being checked, or empty in a member. */
+    /** Copies that would hold one buffer as typed slots and as erased ones: their calls reach the generic code (see copyKey). */
+    OrderedSet<std::string> refusedCopies;
+    bool mixesBuffers = false;
+    /** The function being checked, or the symbol of the member. */
     std::string checkedFunction;
-    /** The functions whose bodies compute with a value of a type parameter of theirs. */
+    /** The functions and members whose bodies compute with a value of a type parameter of theirs. */
     OrderedSet<std::string> computingFunctions;
     /** Each generic function and the generic functions that call it at types of their own parameters. */
     OrderedMap<std::string, OrderedSet<std::string>> genericCallers;
     void noteComputed();
     void rememberGenericCall(ExprCall& call, const FuncDecl& callee, const std::vector<TypeRef>& arguments);
+    void rememberMemberCall(std::optional<std::string>& copy, const Expr& target, const IrTypeNamed& receiver, const FunctionSymbol& member,
+                            const Bindings& own);
+    void rememberOperator(const Expr& target, const IrTypeNamed& receiver, const FunctionSymbol& member);
+    std::deque<std::optional<std::string>> operatorCopies;
+    void passOnTypes(const std::string& callee);
+    void rememberTypedCall(std::optional<std::string>& copy, const std::string& callee, const std::vector<TypeRef>& arguments);
+    /** A member of a generic type, or a generic member. */
+    struct GenericMember {
+        const TopLevelImpl* item = nullptr;
+        const FuncDecl* method = nullptr;
+    };
+    std::optional<GenericMember> declaredMember(const std::string& symbol);
+    std::unordered_map<std::string, GenericMember> genericMembers;
+    const Program* genericMembersOf = nullptr;
+    std::optional<std::string> makeTypedCopy(const GenericCall& request);
     std::vector<std::string> makeTypedCopies();
     TypeRef parameterTypeAfter(const FunctionSymbol& func, const FuncDecl* decl, size_t index, const std::vector<IrType>& earlier);
     OrderedMap<std::string, TypeRef> literalBindingsFromResult(const ExprCall& expr, const FunctionSymbol& func, const FuncDecl& decl, const std::vector<Expr>& args);
@@ -680,7 +700,7 @@ struct TypeResolver {
     IrType resolveMethodCall(const ExprMethodCall& expr);
     std::optional<IrType> resolveNamedMethodCall(const ExprMethodCall& expr, const IrTypeNamed& named);
     bool mentionsOwnTypeParameter(const TypeRef& ref, const OrderedSet<std::string>& typeParams);
-    void checkGenericMemberArguments(const std::string& name, const OrderedSet<std::string>& typeParams, const std::vector<TypeRef>& typeArgs,
+    Bindings checkGenericMemberArguments(const std::string& name, const OrderedSet<std::string>& typeParams, const std::vector<TypeRef>& typeArgs,
                                      Bindings bindings, const std::vector<TypeRef>& paramRefs, const std::vector<Expr>& args,
                                      const std::vector<IrType>& argTypes, int32_t line);
     // ownership.cpp
