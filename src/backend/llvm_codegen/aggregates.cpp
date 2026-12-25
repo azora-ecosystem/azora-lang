@@ -891,7 +891,8 @@ std::optional<std::string> LlvmCodegen::osIntrinsicBody(const IrTopLevelExtern& 
                                                                            "  ret i8* %e",
                                                                        });
     }
-    // `system` into a temporary file, then read it back.
+    // Group the entire command, as the interpreter does. The newline
+    // terminates even a trailing shell comment before the closing brace.
     if (local == "commandParts" && item.params.size() == 1) {
         usesStdio = true;
         usesSystem = true;
@@ -905,8 +906,10 @@ std::optional<std::string> LlvmCodegen::osIntrinsicBody(const IrTopLevelExtern& 
                                                                       "%pidtxt = call i8* @__azora_int_to_str(i64 %pid64)",
                                                                       constant("%tmpbase", "/tmp/azora-command-"),
                                                                       "%tmp = call i8* @__azora_str_concat(i8* %tmpbase, i8* %pidtxt)",
-                                                                      constant("%redir", " >"),
-                                                                      "%c1 = call i8* @__azora_str_concat(i8* %a0, i8* %redir)",
+                                                                      constant("%open", "{ "),
+                                                                      "%group = call i8* @__azora_str_concat(i8* %open, i8* %a0)",
+                                                                      constant("%redir", "\n} >"),
+                                                                      "%c1 = call i8* @__azora_str_concat(i8* %group, i8* %redir)",
                                                                       "%c2 = call i8* @__azora_str_concat(i8* %c1, i8* %tmp)",
                                                                       constant("%err2out", " 2>&1"),
                                                                       "%cmd = call i8* @__azora_str_concat(i8* %c2, i8* %err2out)",
@@ -919,6 +922,7 @@ std::optional<std::string> LlvmCodegen::osIntrinsicBody(const IrTopLevelExtern& 
                                                                       "%h1 = call i8* @__azora_str_concat(i8* %codetxt, i8* %started)",
                                                                       "%body = call i8* @" + symbol + ".read(i8* %tmp)",
                                                                       "%r = call i8* @__azora_str_concat(i8* %h1, i8* %body)",
+                                                                      "call void @__azora_free(i8* %group)",
                                                                       "call void @__azora_free(i8* %pidtxt)",
                                                                       "call void @__azora_free(i8* %tmp)",
                                                                       "call void @__azora_free(i8* %c1)",

@@ -392,8 +392,9 @@ Each lets a program be silently wrong. This list must be empty to ship.
   program crashed natively and trapped on WebAssembly. Each copy made for a
   call's types now keeps the types of its own closures and `.(…)`.
   `tests/runs/generic-closure-types`.
-- ⬜ **`runCommand("a && b")` captures only what `b` wrote natively** (found
-  2026-12-24): the redirection is added to the command without a group.
+- ✅ **Native `runCommand` captures the complete command (#24).** A shell
+  group sends both streams to the capture file and preserves the exit code.
+  `tests/runs/command-group` covers `&&`, combined output and a failing exit.
 - ⬜ **`var best: Mesh = ::none` names the constant** (found 2026-12-23) when
   `Mesh` is not `Copy`, and changing it changes the constant.
 - ✅ *(2026-12-24)* **Some values a call makes were never destroyed**
