@@ -887,6 +887,8 @@ struct ExprMethodCall {
     std::vector<TypeRef> typeArgs;
     /** The copy of the member made for the types of this call, which lowering calls instead. */
     std::optional<std::string> typedCopy = std::nullopt;
+    /** What the call answers, where that is written in the member's own type parameters: `h.twice(1.5)` for `func<U> &.twice(x: U): U`. */
+    TypeRef boundResult = {};
 };
 
 struct ExprStringTemplate {

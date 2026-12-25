@@ -84,15 +84,16 @@ void TypeResolver::rememberGenericCall(ExprCall& call, const FuncDecl& callee, c
  */
 void TypeResolver::rememberMemberCall(std::optional<std::string>& copy, const Expr& target, const IrTypeNamed& receiver,
                                       const FunctionSymbol& member, const Bindings& own) {
-    const StructType* owner = table.lookupStruct(receiver.name);
-    if (!owner || (owner->typeParams.empty() && member.typeParams.empty())) return;
+    if (table.lookupSpec(receiver.name)) return;
+    const std::vector<std::string> ownerParams = typeParamsOf(receiver.name);
+    if (ownerParams.empty() && member.typeParams.empty()) return;
     std::vector<TypeRef> arguments;
     const VariableSymbol* named = nullptr;
     if (const ExprIdentifier* id = as<ExprIdentifier>(target)) named = table.lookupVariable(id->name);
     const TypeRef declared = named ? named->declaredRef : TypeRef{};
     const TypeRefReference* lent = as<TypeRefReference>(declared);
     const TypeRefNamed* written = as<TypeRefNamed>(lent ? lent->inner : declared);
-    for (size_t i = 0; i < owner->typeParams.size(); i++) {
+    for (size_t i = 0; i < ownerParams.size(); i++) {
         if (i < receiver.constArgs.size() && receiver.constArgs[i]) {
             arguments.push_back(make(arena, TypeRefConst{*receiver.constArgs[i], std::nullopt}));
         } else if (i < receiver.args.size() && receiver.args[i] && !irIs<IrTypeAny>(receiver.args[i])) {
@@ -106,7 +107,7 @@ void TypeResolver::rememberMemberCall(std::optional<std::string>& copy, const Ex
     }
     for (const std::string& param : member.typeParams) {
         const std::vector<TypeRef>* bound = own.get(param);
-        if (!bound || bound->size() != 1 || !bound->front()) return;
+        if (!bound || bound->size() != 1 || !bound->front()) return passOnTypes(member.name);
         arguments.push_back(bound->front());
     }
     rememberTypedCall(copy, member.name, arguments);
@@ -143,13 +144,19 @@ void TypeResolver::passOnTypes(const std::string& callee) {
     if (!checkedFunction.empty() && !currentFuncTypeParams.empty()) genericCallers.getOrPut(callee, {}).add(checkedFunction);
 }
 
+/** The type parameters of the type called [name], which an enum or a primitive has none of. */
+std::vector<std::string> TypeResolver::typeParamsOf(const std::string& name) const {
+    const StructType* type = table.lookupStruct(name);
+    return type ? type->typeParams : std::vector<std::string>{};
+}
+
 std::optional<TypeResolver::GenericMember> TypeResolver::declaredMember(const std::string& symbol) {
     if (!program) return std::nullopt;
     if (genericMembersOf != program) {
         genericMembers.clear();
         for (const TopLevel& item : program->items) {
             const TopLevelImpl* impl = as<TopLevelImpl>(item);
-            if (!impl || impl->isBridge || !table.lookupStruct(impl->typeName)) continue;
+            if (!impl || impl->isBridge || table.lookupSpec(impl->typeName)) continue;
             for (const FuncDecl& method : impl->methods) {
                 // A `ctor` runs in the factory of its type, and a `dtor` where any owner ends.
                 if (method.name == "ctor" || method.name == "dtor" || !method.declaresReceiver) continue;
@@ -188,8 +195,7 @@ std::optional<std::string> TypeResolver::makeTypedCopy(const GenericCall& reques
     if (!symbol) return std::nullopt;
     std::string name = MonoNames::mangle(member->method->name, request.arguments);
     if (table.lookupMethod(owner, name)) return name;
-    TypedCopy copy = typedMember(arena, *member->method, *symbol, owner, table.lookupStruct(owner)->typeParams, name, request.arguments,
-                                 program->typeFunctions);
+    TypedCopy copy = typedMember(arena, *member->method, *symbol, owner, typeParamsOf(owner), name, request.arguments, program->typeFunctions);
     table.defineMethod(owner, name, copy.symbol.name);
     table.defineFunction(std::move(copy.symbol));
     TopLevelImpl item = *member->item;
@@ -247,7 +253,7 @@ std::vector<std::string> TypeResolver::makeTypedCopies() {
         } else {
             const TopLevelImpl& item = cast<TopLevelImpl>(copy);
             const FuncDecl& written = *declaredMember(request.callee)->method;
-            params = table.lookupStruct(item.typeName)->typeParams;
+            params = typeParamsOf(item.typeName);
             params.insert(params.end(), written.typeParams.begin(), written.typeParams.end());
             asDeclared(*name, [&] { resolveMethod(item, item.methods[0], false); });
         }

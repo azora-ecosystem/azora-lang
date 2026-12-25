@@ -1,0 +1,88 @@
+import std.io
+import std.container.list::*
+
+// A member with type parameters of its own answers what its call binds them to,
+// whatever it is a member of and wherever the call is written.
+
+pack Host {
+    var k: Int
+}
+
+pack Box<T> {
+    var item: T
+}
+
+pack Item {
+    var n: Int
+}
+
+impl Item {
+    dtor .() {
+        println("drop ${self.n}")
+    }
+}
+
+impl Host {
+    func<U> &.twice(x: U, n: Int): U = x
+    func<U> &.maybe(x: U, give: Bool): U? = if give then x else null
+    func<U> &.pair(x: U): (U, Int) = (take x, self.k)
+    func<U, V> &.other(x: U, f: (U) -> V): V = f(x)
+    func<U> &.first(xs: Array<U>&): U where U: Copy = xs[0]
+}
+
+impl Box<T> {
+    func<U> &.joined(x: U, y: T): (U, T) = (take x, take y)
+}
+
+// Of a primitive and of an enum.
+impl Int {
+    func<U> &.tag(x: U): (Int, U) = (self, take x)
+}
+
+enum Side { Left, Right }
+
+impl Side {
+    func<U> &.pick(a: U, b: U): U = if self == .Left then take a else take b
+}
+
+// Asked by a spec, and called through it.
+spec Echo<T> {
+    func<U> &.echo(x: U, t: T): (U, T)
+    func<U> &.same(x: U): U
+}
+
+impl Echo<Long> for Host {
+    func<U> &.echo(x: U, t: Long): (U, Long) = (take x, t)
+    func<U> &.same(x: U): U = x
+}
+
+func say(e: Echo<Long>&) {
+    fin real: Double = 2.5
+    fin p = e.echo(real, 7)
+    println("${p.0} ${p.1} ${e.same(real)} ${e.same("s${1}")} ${e.same(Item(3)).n}")
+}
+
+func<A> through(h: Host&, a: A): A = h.twice(take a, 1)
+
+// A free function whose result only its closure says.
+func<U, V> apply(x: U, f: (U) -> V): V = f(x)
+
+func main() {
+    fin h = Host(1)
+    fin real: Double = 1.5
+    fin wide: Cent = 170_000_000_000_000_000_000_000
+    println("${h.twice(real, 3)} ${h.twice(real, 3) + 1.0} ${h.twice<Double>(4.5, 1)}")
+    println("${h.twice("a${1}", 2)} ${h.twice(wide, 1)}")
+    println("${h.maybe(real, true) ?? 0.0} ${h.maybe(real, false) ?? 0.0} ${h.maybe(3, true) ?? 0}")
+    fin p = h.pair(real)
+    println("${p.0} ${p.1} ${h.pair(Item(1)).0.n}")
+    println("${h.other(real, { v -> v * 2.0 })} ${h.other(3, { v -> "n${v}" })}")
+    fin reals: Array<Double> = [4.5, 5.5]
+    println(h.first(reals))
+    fin q = Box("y${1}").joined(real, "z${1}")
+    println("${q.0} ${q.1}")
+    println("${4.tag(real).1} ${Side.Right.pick("l${1}", "r${1}")}")
+    say(h)
+    println("${through(h, real)} ${through(h, Item(2)).n}")
+    println("${apply(real, { v -> v * 3.0 })} ${apply(3, { v -> v + 1 })} ${apply(Item(4), { v -> v.n })}")
+}

@@ -586,6 +586,7 @@ IrExpr IrGenerator::lowerMethodCall(const ExprMethodCall& expr) {
         typed.name = *expr.typedCopy;
         typed.typeArgs.clear();
         typed.typedCopy = std::nullopt;
+        typed.boundResult = TypeRef{};
         return lowerMethodCall(typed);
     }
     if (std::optional<std::vector<Expr>> marked = copiedArguments(expr.args)) {
@@ -686,7 +687,7 @@ IrExpr IrGenerator::lowerMethodCall(const ExprMethodCall& expr) {
             std::vector<IrExpr> args{target};
             for (const IrExpr& a : lowerMethodArguments(expr.args, func, *mangled, [&] { return declaredDrops(expr.target, n->name); })) args.push_back(a);
             for (const IrExpr& d : memberDescriptorArgs(*n, expr.name, expr.target, expr.line)) args.push_back(d);
-            return call(*mangled, std::move(args), func.returnType);
+            return call(*mangled, std::move(args), expr.boundResult ? resolveType(expr.boundResult) : func.returnType);
         }
         const StructType* st = table.lookupStruct(n->name);
         const StructField* field = st ? st->field(expr.name) : nullptr;
@@ -712,7 +713,7 @@ IrExpr IrGenerator::lowerMethodCall(const ExprMethodCall& expr) {
             if (!func) failWith(FailureKind::NullPointer, "");
             std::vector<IrExpr> args{target};
             for (const IrExpr& a : lowerMethodArguments(expr.args, *func, *mangled, [] { return OrderedMap<std::string, IrExpr>{}; })) args.push_back(a);
-            return call(*mangled, std::move(args), func->returnType);
+            return call(*mangled, std::move(args), expr.boundResult ? resolveType(expr.boundResult) : func->returnType);
         }
     }
     // Call on a spec-typed value: kept as a `MethodCall` for dynamic dispatch, typed from the spec signature.
@@ -723,7 +724,8 @@ IrExpr IrGenerator::lowerMethodCall(const ExprMethodCall& expr) {
                 std::vector<IrExpr> args;
                 for (size_t i = 0; i < expr.args.size(); i++) args.push_back(givenToSpec(expr.args[i], *found, sig, i));
                 for (const IrExpr& d : specDescriptorArgs(*n, sig.owner.empty() ? n->name : sig.owner, expr.name, expr.target, expr.line)) args.push_back(d);
-                return make(arena, IrExprMethodCall{target, expr.name, std::move(args), sig.returnType});
+                IrType result = expr.boundResult ? resolveType(expr.boundResult) : sig.returnType;
+                return make(arena, IrExprMethodCall{target, expr.name, std::move(args), result});
             }
         }
     }

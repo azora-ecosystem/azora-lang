@@ -976,12 +976,12 @@ Each lets a program be silently wrong. This list must be empty to ship.
   `azora run` only: LLVM and WebAssembly refuse to share an `Array<Int, 3>`
   as `Array<Any>`. Resolving such an argument after the others bind `U`
   would make it an `Array<Long>`, which every backend shares.
-- ⬜ **A generic method's result is not typed by its bindings** (found
-  2026-12-09): `println(h.twice(d, 3))` (`d: Double`) prints 1.5 in `azora
-  run`, `<value>` natively and the value's raw bits on WebAssembly; `fin r:
-  Double = h.twice(d, 3)` prints 1.5 everywhere. A spec's generic member
-  returns its `U` unsubstituted: `s.scaled<Double>(d, 3)` returned from a
-  `Double` function is refused (`expected Double but got U`).
+- ✅ *(2026-12-25)* **A generic method's result was not typed by its
+  bindings**: `println(h.twice(d, 3))` (`d: Double`) printed `<value>` natively
+  and raw bits on WebAssembly, and a spec's generic member returned its `U`
+  unsubstituted. The call binds the result as it does the arguments, and what
+  comes before a closure gives its parameters their types in `apply(3, { v ->
+  v + 1 })`, whose result only the closure says. `tests/runs/generic-own-members`.
 - ⬜ **A call folded at compile time skips its argument checks** (found
   2026-12-09): with `func plainI(n: Int): Int = n`, `println(plainI(2.5))`
   is accepted and prints 2, and `plainE(70000)` (`n: Short`) prints 4464 -

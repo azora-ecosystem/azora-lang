@@ -1030,12 +1030,30 @@ TypeRef TypeResolver::parameterTypeAfter(const FunctionSymbol& func, const FuncD
     for (const std::string& name : func.typeParams) params.add(name);
     Bindings found;
     for (size_t i = 0; i < index && i < earlier.size(); i++) unifyTypeArguments(decl->params[i].type, earlier[i], params, found);
+    return boundParameterType(decl->params[index].type, params, found);
+}
+
+/**
+ * [written], a parameter's type, for what [found] says of the type parameters [params]; none while one of them is still open.
+ * What a function type answers may be: `(U) -> V` gives a closure its parameters, and the closure says what `V` is.
+ */
+TypeRef TypeResolver::boundParameterType(const TypeRef& written, const OrderedSet<std::string>& params, const Bindings& found) {
     OrderedMap<std::string, TypeRef> bound;
-    for (const std::string& name : func.typeParams) {
+    for (const std::string& name : params) {
         if (TypeRef ref = singleOrNull(found.get(name))) bound.set(name, ref);
     }
-    if (mentionsUnbound(decl->params[index].type, params, found)) return TypeRef{};
-    return withStatedTypeArgs(decl->params[index].type, bound);
+    if (!mentionsUnbound(written, params, found)) return withStatedTypeArgs(written, bound);
+    const TypeRefFunction* function = as<TypeRefFunction>(written);
+    if (!function) return TypeRef{};
+    auto open = [&](const TypeRef& ref) { return mentionsUnbound(ref, params, found); };
+    if (std::any_of(function->params.begin(), function->params.end(), open)) return TypeRef{};
+    if (std::any_of(function->receivers.begin(), function->receivers.end(), open)) return TypeRef{};
+    TypeRefNamed any;
+    any.name = "Any";
+    for (const std::string& name : params) {
+        if (!bound.contains(name)) bound.set(name, make(arena, TypeRefNamed(any)));
+    }
+    return withStatedTypeArgs(written, bound);
 }
 
 OrderedMap<std::string, TypeRef> TypeResolver::literalBindingsFromResult(const ExprCall& expr, const FunctionSymbol& func, const FuncDecl& decl,

@@ -873,15 +873,22 @@ struct Collector {
                 continue;
             }
             TypeParams tpSet = setOf(item->typeParams);
+            // A member's own type parameters are as erased as the spec's.
+            auto memberParams = [&](const FuncDecl& m) {
+                TypeParams params = tpSet;
+                for (const std::string& p : m.typeParams) params.add(p);
+                return params;
+            };
             OrderedMap<std::string, IrType> ownPropTypes;
             for (const FuncDecl& m : item->methods) {
-                if (m.returnType.isExplicit()) ownPropTypes.set(m.name, IrTypes::resolve(arena, m.returnType.ref, tpSet));
+                if (m.returnType.isExplicit()) ownPropTypes.set(m.name, IrTypes::resolve(arena, m.returnType.ref, memberParams(m)));
             }
             OrderedMap<std::string, SpecMethodSig> ownMethodSigs;
             for (const FuncDecl& m : item->methods) {
                 SpecMethodSig sig;
-                sig.returnType = m.returnType.isExplicit() ? IrTypes::resolve(arena, m.returnType.ref, tpSet) : IrTypes::unit();
-                for (const Param& p : m.params) sig.paramTypes.push_back(IrTypes::resolve(arena, p.type, tpSet));
+                const TypeParams params = memberParams(m);
+                sig.returnType = m.returnType.isExplicit() ? IrTypes::resolve(arena, m.returnType.ref, params) : IrTypes::unit();
+                for (const Param& p : m.params) sig.paramTypes.push_back(IrTypes::resolve(arena, p.type, params));
                 // The return type is built first: keep the parameters' order after it.
                 sig.isProperty = m.memberCallStyle == MemberCallStyle::PROPERTY;
                 for (const Param& p : m.params) sig.paramTypeRefs.push_back(p.type);

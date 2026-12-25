@@ -387,6 +387,10 @@ IrType TypeResolver::resolveMethodCall(const ExprMethodCall& expr) {
             table.stability.member(*mangled, toString(targetType), expr.name, expr.line, expr.column);
             const FunctionSymbol* func = table.lookupFunction(*mangled);
             if (!func) failWith(FailureKind::NullPointer, "");
+            // One with type parameters of its own binds them as a pack's does.
+            if (!tuple && !func->typeParams.empty()) {
+                if (std::optional<IrType> resolved = resolveNamedMethodCall(expr, IrTypeNamed{toString(targetType)})) return *resolved;
+            }
             if (!requireReactiveCaller(*func, expr.line)) return IrType{};
             if (!requireTestCaller(func->name, expr.line, toString(targetType) + "." + expr.name)) return IrType{};
             int64_t declared = (int64_t)func->params.size() - 1;
@@ -516,6 +520,23 @@ std::optional<IrType> TypeResolver::resolveNamedMethodCall(const ExprMethodCall&
         int32_t writtenFrom = 1 + func.contextualParams;
         OrderedSet<std::string> typeParamSet;
         for (const std::string& p : func.typeParams) typeParamSet.add(p);
+        // What the receiver binds - `Box<Int>`'s `T` - as `instantiateMember`
+        // reads it. An erased or unbound one stays unbound and is not compared.
+        Bindings ownBindings;
+        const std::vector<std::string>* ownerParams = nullptr;
+        if (const StructType* s = table.lookupStruct(named.name)) ownerParams = &s->typeParams;
+        else if (const SpecSymbol* spec = table.lookupSpec(named.name)) ownerParams = &spec->typeParams;
+        for (size_t index = 0; methodIsGeneric && ownerParams && index < ownerParams->size() && index < named.args.size(); index++) {
+            const std::string& name = (*ownerParams)[index];
+            if (contains(func.typeParams, name) || (index < named.constArgs.size() && named.constArgs[index])) continue;
+            const IrType& arg = named.args[index];
+            if (!arg || irIs<IrTypeAny>(arg) || isUnboundTypeParam(arg)) continue;
+            ownBindings.set(name, {typeRefOf(arena, arg)});
+        }
+        for (size_t index = 0; index < func.typeParams.size() && index < expr.typeArgs.size(); index++) {
+            if (!isHole(expr.typeArgs[index])) ownBindings.set(func.typeParams[index], {expr.typeArgs[index]});
+        }
+        Bindings boundSoFar = ownBindings;
         Bindings memberBindings;
         std::vector<PassedArgument> memberArguments;
         std::vector<CallBorrow> borrows;
@@ -527,12 +548,17 @@ std::optional<IrType> TypeResolver::resolveNamedMethodCall(const ExprMethodCall&
             const Expr& argument = (*positioned)[i];
             if (!argument) continue;
             int32_t parameter = (int32_t)i + writtenFrom;
-            const IrType& paramType = azora::at(func.params, parameter).second;
+            IrType paramType = azora::at(func.params, parameter).second;
+            if (methodIsGeneric && (size_t)parameter < func.paramTypeRefs.size()) writtenRefs[i] = func.paramTypeRefs[(size_t)parameter];
+            // The arguments before this one already say what `U` is.
+            if (writtenRefs[i] && takesItsTypeFromContext(argument) && mentionsOwnTypeParameter(writtenRefs[i], typeParamSet)) {
+                if (TypeRef known = boundMemberParameter(writtenRefs[i], named, typeParamSet, boundSoFar)) paramType = IrTypes::resolve(arena, known);
+            }
             IrType argType = resolveContextualArgument(argument, paramType);
             if (!argType) return IrType{};
             recordInlineTarget(argument, paramType, named.name, expr.name, *mangled);
             argTypes[i] = argType;
-            if (methodIsGeneric && (size_t)parameter < func.paramTypeRefs.size()) writtenRefs[i] = func.paramTypeRefs[(size_t)parameter];
+            if (writtenRefs[i]) unifyTypeArguments(writtenRefs[i], argType, typeParamSet, boundSoFar);
             if (methodIsGeneric && func.whereClause && (size_t)parameter < func.paramTypeRefs.size()) {
                 const TypeRef& ref = func.paramTypeRefs[(size_t)parameter];
                 unifyTypeArguments(ref, argType, typeParamSet, memberBindings);
@@ -561,22 +587,8 @@ std::optional<IrType> TypeResolver::resolveNamedMethodCall(const ExprMethodCall&
         }
         checkCallBorrowsApart(borrows, expr.name, expr.line, borrowedBefore);
         callChanges(borrows, expr.name, expr.line);
-        Bindings ownBindings;
         if (methodIsGeneric) {
-            // What the receiver binds - `Box<Int>`'s `T` - as `instantiateMember`
-            // reads it. An erased or unbound one stays unbound and is not compared.
-            Bindings ownerBindings;
-            const std::vector<std::string>* ownerParams = nullptr;
-            if (const StructType* s = table.lookupStruct(named.name)) ownerParams = &s->typeParams;
-            else if (const SpecSymbol* spec = table.lookupSpec(named.name)) ownerParams = &spec->typeParams;
-            for (size_t index = 0; ownerParams && index < ownerParams->size() && index < named.args.size(); index++) {
-                const std::string& name = (*ownerParams)[index];
-                if (contains(func.typeParams, name) || (index < named.constArgs.size() && named.constArgs[index])) continue;
-                const IrType& arg = named.args[index];
-                if (!arg || irIs<IrTypeAny>(arg) || isUnboundTypeParam(arg)) continue;
-                ownerBindings.set(name, {typeRefOf(arena, arg)});
-            }
-            ownBindings = checkGenericMemberArguments(expr.name, typeParamSet, expr.typeArgs, std::move(ownerBindings), writtenRefs, *positioned,
+            ownBindings = checkGenericMemberArguments(expr.name, typeParamSet, expr.typeArgs, std::move(ownBindings), writtenRefs, *positioned,
                                                       argTypes, expr.line);
         }
         rememberMemberCall(const_cast<ExprMethodCall&>(expr).typedCopy, expr.target, named, *declaredFunc, ownBindings);
@@ -610,7 +622,7 @@ std::optional<IrType> TypeResolver::resolveNamedMethodCall(const ExprMethodCall&
                 return IrType{};
             }
         }
-        return func.returnType;
+        return memberResult(expr, func.returnTypeRef, func.returnType, named, typeParamSet, ownBindings);
     }
     if (const IrTypeNamed* dereferenced = userDerefType(named)) {
         if (std::optional<std::string> derefMethod = table.lookupMethod(dereferenced->name, expr.name)) {
@@ -681,7 +693,10 @@ std::optional<IrType> TypeResolver::resolveNamedMethodCall(const ExprMethodCall&
                 specArguments.push_back(PassedArgument{ref, expr.args[i], argType});
             }
         }
-        if (specMemberIsGeneric) checkGenericMemberArguments(expr.name, typeParamSet, expr.typeArgs, {}, writtenRefs, expr.args, argTypes, expr.line);
+        Bindings ownBindings;
+        if (specMemberIsGeneric) {
+            ownBindings = checkGenericMemberArguments(expr.name, typeParamSet, expr.typeArgs, {}, writtenRefs, expr.args, argTypes, expr.line);
+        }
         checkPassedOn(expr.name, specMethod.typeParams, specMethod.whereClause, specArguments, concretelyBound(specMethod.typeParams, specBindings),
                       expr.line, false);
         // The spec's own bound on the member answers for a call through a
@@ -689,9 +704,53 @@ std::optional<IrType> TypeResolver::resolveNamedMethodCall(const ExprMethodCall&
         if (!specBindings.empty()) checkMemberConstraints(expr.name, specMethod.typeParams, specMethod.whereClause, specBindings, expr.line);
         // ...and its bounds on the spec's own parameters, for the receiver.
         checkSpecOwnerBound(expr.name, named, specMethod.whereClause, expr.target, expr.line);
-        return specMethod.returnType;
+        return memberResult(expr, specMethod.returnTypeRef, specMethod.returnType, named, typeParamSet, ownBindings);
     }
     return std::nullopt;
+}
+
+/** The types [receiver] gives the type parameters of the pack or the spec it is, but for those a member calls its own ([own]). */
+OrderedMap<std::string, TypeRef> TypeResolver::receiverTypes(const IrTypeNamed& receiver, const OrderedSet<std::string>& own) {
+    const std::vector<std::string>* params = nullptr;
+    if (const StructType* s = table.lookupStruct(receiver.name)) params = &s->typeParams;
+    else if (const SpecSymbol* spec = table.lookupSpec(receiver.name)) params = &spec->typeParams;
+    OrderedMap<std::string, TypeRef> types;
+    for (size_t i = 0; params && i < params->size(); i++) {
+        const std::string& name = (*params)[i];
+        if (own.contains(name)) continue;
+        if (i < receiver.constArgs.size() && receiver.constArgs[i]) {
+            types.set(name, make(arena, TypeRefConst{*receiver.constArgs[i], std::nullopt}));
+        } else {
+            types.set(name, typeRefOf(arena, i < receiver.args.size() && receiver.args[i] ? receiver.args[i] : IrTypes::any()));
+        }
+    }
+    return types;
+}
+
+/** The type of a parameter written [ref] in a member of [receiver], once [found] says enough of the member's own [params]; none before. */
+TypeRef TypeResolver::boundMemberParameter(const TypeRef& ref, const IrTypeNamed& receiver, const OrderedSet<std::string>& params,
+                                           const Bindings& found) {
+    return boundParameterType(substituteMemberType(arena, ref, receiverTypes(receiver, params)), params, found);
+}
+
+/**
+ * What the call [expr] of a member of [receiver] answers: [declared], or what [found] makes of it where it is written ([ref]) in
+ * the member's own type parameters [params]. The call keeps that, which lowering cannot find again.
+ */
+IrType TypeResolver::memberResult(const ExprMethodCall& expr, const TypeRef& ref, const IrType& declared, const IrTypeNamed& receiver,
+                                  const OrderedSet<std::string>& params, const Bindings& found) {
+    TypeRef& kept = const_cast<ExprMethodCall&>(expr).boundResult;
+    kept = TypeRef{};
+    if (!ref || params.empty() || !mentionsOwnTypeParameter(ref, params)) return declared;
+    OrderedMap<std::string, TypeRef> types = receiverTypes(receiver, params);
+    TypeRefNamed any;
+    any.name = "Any";
+    for (const std::string& name : params) {
+        const std::vector<TypeRef>* bound = found.get(name);
+        types.set(name, bound && bound->size() == 1 && bound->front() ? bound->front() : TypeRef(make(arena, TypeRefNamed(any))));
+    }
+    kept = substituteMemberType(arena, ref, types);
+    return IrTypes::resolve(arena, kept);
 }
 
 /** Whether [ref] is written in terms of one of [typeParams]. */

@@ -528,6 +528,7 @@ struct TypeResolver {
         const FuncDecl* method = nullptr;
     };
     std::optional<GenericMember> declaredMember(const std::string& symbol);
+    std::vector<std::string> typeParamsOf(const std::string& name) const;
     std::unordered_map<std::string, GenericMember> genericMembers;
     const Program* genericMembersOf = nullptr;
     std::optional<std::string> makeTypedCopy(const GenericCall& request);
@@ -716,6 +717,11 @@ struct TypeResolver {
     IrType resolveMethodCall(const ExprMethodCall& expr);
     std::optional<IrType> resolveNamedMethodCall(const ExprMethodCall& expr, const IrTypeNamed& named);
     bool mentionsOwnTypeParameter(const TypeRef& ref, const OrderedSet<std::string>& typeParams);
+    TypeRef boundParameterType(const TypeRef& written, const OrderedSet<std::string>& params, const Bindings& found);
+    OrderedMap<std::string, TypeRef> receiverTypes(const IrTypeNamed& receiver, const OrderedSet<std::string>& own);
+    TypeRef boundMemberParameter(const TypeRef& ref, const IrTypeNamed& receiver, const OrderedSet<std::string>& params, const Bindings& found);
+    IrType memberResult(const ExprMethodCall& expr, const TypeRef& ref, const IrType& declared, const IrTypeNamed& receiver,
+                        const OrderedSet<std::string>& params, const Bindings& found);
     Bindings checkGenericMemberArguments(const std::string& name, const OrderedSet<std::string>& typeParams, const std::vector<TypeRef>& typeArgs,
                                      Bindings bindings, const std::vector<TypeRef>& paramRefs, const std::vector<Expr>& args,
                                      const std::vector<IrType>& argTypes, int32_t line);
