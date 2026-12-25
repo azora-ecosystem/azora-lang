@@ -460,19 +460,15 @@ Each lets a program be silently wrong. This list must be empty to ship.
   329,289 before, 866 and 757 now. What still grows is text a component keeps.
   `tests/runs/{made-for-one-use,using-in-closures}`, and `tests/frame-memory`
   in the Engine.
-- ⬜ **What a call makes still leaks natively where nobody can say who has it**
-  (left open 2026-12-24):
-  - a value given to a closure, when some closure of that type keeps what it
-    is given, or keeps it only sometimes; and any, in a program built over a
-    precompiled package, whose closures are not all in sight;
-  - one a borrow field shows, when the pack that shows it leaves the block
-    (`func shown(): Shown = .(made(5))`, `v.at = made(5)`, `all.add(Shown(made(5)))`).
-    The checker should refuse these: nobody can ever own the value;
-  - the same for `func f(): Mesh& = first(shelf())`;
-  - what is left of a pack with a `dtor` whose part was given away
-    (`eat(loud(1).mesh)`): the `dtor` has no whole pack to run on;
-  - the array, and its other elements, when one is taken out of an array a call
-    made (`eat(take row()[0])`): one block a round, and what the others hold.
+- ✅ **Ownership of temporary arguments and projections (#26).** A closure
+  receives a flag for each owning parameter so it can destroy an unused
+  temporary even when another closure keeps its argument. Package interface
+  version 9 uses the same convention. Taking an array element clears its
+  slot and releases the rest of the temporary array after the statement.
+  The checker rejects escaping borrows of temporaries and moving an owned
+  field out of a temporary that needs the whole pack for its destructor.
+  See `tests/runs/temporary-owners`, `aPrecompiledClosureDropsOnlyTheArgumentsGivenToIt`
+  and `temporariesCannotLendBeyondTheirOwnerOrLoseADestructorsField`.
 - ✅ *(2026-12-24)* **A closure could `take` what it was only lent.** Given to
   a `Place&.() -> Unit`, `{ kept.add(take self) }` was accepted, and the place
   was then destroyed by its owner and by `kept`. A closure's `&` and `!`

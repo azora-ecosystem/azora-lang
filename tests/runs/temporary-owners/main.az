@@ -1,0 +1,22 @@
+import std.io
+pack Mesh { var n: Int }
+impl Mesh { dtor .() { println("drop ${self.n}") } }
+pack Holder { var value: Mesh? = null }
+func made(n: Int): Mesh = Mesh(n)
+func row(): Array<Mesh> = [made(7), made(8)]
+func eat(m: Mesh) { println(m.n) }
+func call(f: (Mesh, Bool) -> Unit, n: Int, keep: Bool) { f(made(n), keep) }
+func main() {
+    var kept = Holder()
+    fin sometimes = [kept.!] { m: Mesh, yes: Bool ->
+        if yes then kept.value = take m
+    }
+    fin read = { m: Mesh, yes: Bool -> println(m.n) }
+    call(read, 1, false)
+    call(sometimes, 2, false)
+    call(sometimes, 3, true)
+    fin result = kept.value
+    println(result.require().n)
+    eat(take row()[0])
+    println("end")
+}

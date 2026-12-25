@@ -722,6 +722,8 @@ struct TypeResolver {
     std::vector<TypeResolver::ClosureBorrow> escapingBorrows(const Expr& value);
     bool mayStoreClosure(const IrType& type);
     void checkEscapingValue(const Expr& value, const std::string& what);
+    bool borrowsTemporary(const Expr& value, bool borrowed);
+    std::unordered_set<const VariableSymbol*> temporaryViews;
     void reportUndefined(const std::string& internalName, SemanticSymbolNamespace namespace_, int32_t line, int32_t column, int32_t length);
     OrderedMap<std::string, std::vector<std::string>> collectScopeMembers(const Program& source);
     std::vector<std::string> resolve(const Program& source);

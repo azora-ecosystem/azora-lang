@@ -762,3 +762,32 @@ TEST(sha256MatchesTheStandardVectors) {
               Sha256::hex("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"));
     EXPECT_EQ("cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0", Sha256::hex(std::string(1000000, 'a')));
 }
+
+TEST(aPrecompiledClosureDropsOnlyTheArgumentsGivenToIt) {
+    const LibrarySource library{"pkg/owned.az", R"az(module pkg.owned
+import std.io
+pack Item { var n: Int }
+impl Item { dtor .() { println("drop ${self.n}") } }
+func reader(): (Item) -> Unit = { item: Item -> println(item.n) }
+func send(f: (Item) -> Unit) { f(Item(3)) }
+)az", true};
+    const std::string source = R"az(import std.io
+import pkg.owned
+func main() {
+    let read = reader()
+    let named = Item(1)
+    read(named)
+    read(Item(2))
+    send({ item: Item -> println(item.n) })
+    println(named.n)
+}
+)az";
+    Memory memory;
+    PackageBuild builder(memory.store(), "test", [](const LibrarySource& lib) { return startsWith(lib.path, "pkg/"); });
+    PackageBuild::Result first = builder.compile(source, {library}, 2, {}, true);
+    for (const std::string& error : first.errors) unit::failed(__FILE__, __LINE__, error);
+    EXPECT(first.outcome && noted(*first.outcome, "package interface made"));
+    PackageBuild::Outcome second = builder.compile(source, {library}, 2, {}, true).outcome.value_or(PackageBuild::Outcome{});
+    EXPECT(noted(second, "package interface used"));
+    EXPECT_EQ("1\n2\ndrop 2\n3\ndrop 3\n1\ndrop 1", run(second.parts, memory, second.link));
+}

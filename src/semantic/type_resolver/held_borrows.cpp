@@ -120,6 +120,35 @@ std::vector<TypeResolver::HeldPlace> TypeResolver::placesOf(const Expr& value) {
     }
 }
 
+// A temporary can be kept alive for a local view, but a result or a
+// collection cannot borrow it after the statement or block that owns it.
+bool TypeResolver::borrowsTemporary(const Expr& value, bool borrowed) {
+    if (!value) return false;
+    if (const ExprGrouping* g = as<ExprGrouping>(value)) return borrowsTemporary(g->expr, borrowed);
+    if (const ExprNamedArg* a = as<ExprNamedArg>(value)) return borrowsTemporary(a->value, borrowed);
+    if (const ExprIsolated* i = as<ExprIsolated>(value)) return borrowsTemporary(i->value, borrowed || isBorrow(i->op));
+    if (const ExprIfExpr* choice = as<ExprIfExpr>(value)) {
+        return borrowsTemporary(choice->thenExpr, borrowed) || borrowsTemporary(choice->elseExpr, borrowed);
+    }
+    if (const ExprIdentifier* id = as<ExprIdentifier>(value)) return temporaryViews.contains(table.lookupVariable(id->name));
+    if (auto fields = borrowingFields.find(nodeId(value)); fields != borrowingFields.end()) {
+        for (const auto& entry : fields->second) {
+            if (borrowsTemporary(entry.second, true)) return true;
+        }
+    }
+    if (!borrowed) return false;
+    if (auto from = lenders.find(nodeId(value)); from != lenders.end()) {
+        for (const Expr& origin : from->second) {
+            if (borrowsTemporary(origin, true)) return true;
+        }
+        return false;
+    }
+    if (const ExprMember* member = as<ExprMember>(value)) return borrowsTemporary(member->target, true);
+    if (const ExprIndex* index = as<ExprIndex>(value)) return borrowsTemporary(index->target, true);
+    return is<ExprCall>(value) || is<ExprMethodCall>(value) || is<ExprArrayLiteral>(value) ||
+           (is<ExprInferredMember>(value) && cast<ExprInferredMember>(value).ctorArgs.has_value());
+}
+
 bool TypeResolver::lendsFrom(const Expr& value) {
     if (const ExprGrouping* grouping = as<ExprGrouping>(value)) return lendsFrom(grouping->expr);
     if (const ExprTryPropagate* passedOn = as<ExprTryPropagate>(value)) return lendsFrom(passedOn->expr);

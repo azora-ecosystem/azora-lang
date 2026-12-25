@@ -53,7 +53,7 @@ struct PackageInterface {
     };
 
     static constexpr const char* FORMAT = "azora-package-interface";
-    static constexpr int32_t VERSION = 8;
+    static constexpr int32_t VERSION = 9;
 
     std::string key;
     /** The packages' declarations compiled, as `module::name`. */

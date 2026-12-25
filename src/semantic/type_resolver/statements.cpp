@@ -294,6 +294,9 @@ void TypeResolver::resolveStmtInner(const Stmt& stmt, const IrType& returnType) 
             IrType valueType = inferred ? inferred : resolveExpr(s.value);
             if (!valueType) return;
             checkEscapingValue(s.value, "is returned");
+            if (borrowsTemporary(s.value, returnsBorrow)) {
+                errors.push_back("line " + str(s.line) + ": cannot return a borrow of a temporary value");
+            }
             if (lambdaReturnTypes || !returnsBorrow) {
                 for (const auto& [branch, type] : typedBranches(s.value, valueType)) {
                     if (lambdaReturnTypes) {
@@ -822,6 +825,9 @@ void TypeResolver::resolveMemberAssign(const StmtMemberAssign& stmt) {
                          shown(declared));
     }
     // A field that owns its value takes it over (§10 "moving into an existing mutable field").
+    if (lentOrNone(field->typeRef) && borrowsTemporary(stmt.value, true)) {
+        errors.push_back("line " + str(stmt.line) + ": cannot store a borrow of a temporary value in field '" + stmt.name + "'");
+    }
     if (!lentOrNone(field->typeRef)) {
         fieldReplaced(stmt.target, stmt.name, declared, stmt.line);
         std::optional<std::string> owner = ownedPlaceSpelling(stmt.target);

@@ -344,3 +344,31 @@ func main() {
     EXPECT_EQ((size_t)1, result.errors.size());
     EXPECT_IN("directly so its exclusive borrow ends", result.errors.front());
 }
+
+TEST(temporariesCannotLendBeyondTheirOwnerOrLoseADestructorsField) {
+    std::string source = R"az(
+import std.io
+pack Mesh { var n: Int }
+impl Mesh { dtor .() {} }
+pack Shown { var at: Mesh& }
+pack Loud { var mesh: Mesh }
+impl Loud { dtor .() {} }
+func made(n: Int): Mesh = Mesh(n)
+func shelf(): Loud = Loud(made(1))
+func first(l: Loud&): Mesh& = l.mesh
+func eat(m: Mesh) {}
+)az";
+    auto errors = [&](const std::string& code) {
+        Arena own;
+        CompileResult result = Compiler().compile(own, source + code, false);
+        std::string messages;
+        for (const std::string& error : result.errors) messages += error + "\n";
+        return messages;
+    };
+    EXPECT_IN("cannot return a borrow of a temporary", errors("func shown(): Shown = .(made(5))\nfunc main() {}"));
+    EXPECT_IN("cannot return a borrow of a temporary", errors("func bad(): Mesh& = first(shelf())\nfunc main() {}"));
+    EXPECT_IN("cannot store a borrow of a temporary", errors("func main() { var all: Array<Shown> = []\nall.add(Shown(made(2))) }"));
+    EXPECT_IN("cannot store a borrow of a temporary", errors("func main() { var v = Shown(made(4))\nv.at = made(6) }"));
+    EXPECT_IN("temporary with a destructor", errors("func main() { eat(shelf().mesh) }"));
+    EXPECT_EQ("", errors("func main() { fin local = Shown(made(3))\nprintln(local.at.n) }"));
+}

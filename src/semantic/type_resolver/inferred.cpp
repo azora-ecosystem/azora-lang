@@ -296,7 +296,10 @@ IrType TypeResolver::resolveInferredMember(const ExprInferredMember& expr, const
             call.column = expr.column;
             call.length = u16len(declared);
             call.typeArgs = std::move(typeArgs);
-            return resolveExpr(make(arena, std::move(call)));
+            ExprCall* built = make(arena, std::move(call));
+            IrType result = resolveExpr(built);
+            if (auto fields = borrowingFields.find(built); fields != borrowingFields.end()) borrowingFields[&expr] = fields->second;
+            return result;
         }
         ExprMethodCall call;
         call.target = make(arena, ExprIdentifier{*owner, expr.line, expr.column, u16len(*owner)});

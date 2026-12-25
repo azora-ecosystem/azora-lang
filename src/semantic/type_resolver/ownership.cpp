@@ -29,6 +29,21 @@ void TypeResolver::checkByValueTransfer(const Expr& arg, const IrType& argType, 
     } else if (const ExprGrouping* grouping = as<ExprGrouping>(arg)) {
         value = grouping->expr;
     }
+    if (!bindTo && !returned && borrowsTemporary(value, false)) {
+        errors.push_back("line " + str(line) + ": cannot store a borrow of a temporary value");
+        return;
+    }
+    // A destructor must see all its fields. A call has no binding where
+    // a moved field can be restored before that destructor runs.
+    const ExprIsolated* move = as<ExprIsolated>(value);
+    const ExprMember* part = as<ExprMember>(move && move->op == OwnershipOp::TAKE ? move->value : value);
+    if (part && !shows && !copiedByValue(argType) && (is<ExprCall>(part->target) || is<ExprMethodCall>(part->target))) {
+        const TypeRefNamed* owner = as<TypeRefNamed>(callResultRef(part->target));
+        if (owner && table.lookupMethod(owner->name, "dtor") && !lentBorrow(part->target)) {
+            errors.push_back("line " + str(line) + ": cannot move '" + part->name + "' out of a temporary with a destructor");
+            return;
+        }
+    }
     // The arm taken is what the place receives, so each arm of
     // `if c then a else b` - and of a `when`, which is a chain of them - is
     // judged as if it were written there alone, at its own type.
@@ -631,7 +646,9 @@ void TypeResolver::resolveBinding(const std::string& name, const TypeAnnotation&
         symbol.type = initType;
         symbol.declaredRef = declaredRefOf(initializer);
     }
+    bool temporary = borrowsTemporary(initializer, borrowTyped || holdsLent);
     table.defineVariable(std::move(symbol));
+    if (temporary) temporaryViews.insert(table.lookupVariable(name));
     if (irIs<IrTypeArray>(initType)) {
         if (const VariableSymbol* variable = table.lookupVariable(name)) rememberArraySize(*variable, initializer, initType);
     }

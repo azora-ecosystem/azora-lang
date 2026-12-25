@@ -1646,6 +1646,24 @@ struct Body {
         return make(arena, IrExprCall{name, std::move(args), type, {}});
     }
 
+    // A closure may be called with a place just to read it, or with a
+    // fresh value. Pass ownership with the argument so each invocation
+    // can release exactly what it did not move, even across a package.
+    OrderedMap<std::string, IrExpr> conditionalOwners;
+
+    bool ownershipFlag(const IrTypeFunction& type, int32_t at) const {
+        return !type.isForeign && at >= 0 && (size_t)at < type.params.size() &&
+               !type.shared.contains(at) && !type.exclusive.contains(at) &&
+               context.transferredByValue(type.params[(size_t)at]) && !leftToCaller(presentType(type.params[(size_t)at]));
+    }
+
+    IrType withOwnershipFlags(const IrTypeFunction& type, size_t count) {
+        IrTypeFunction extended = type;
+        // The extra arguments follow the receivers, preserving all indices.
+        extended.receivers.insert(extended.receivers.end(), count, IrTypes::boolean());
+        return make(arena, std::move(extended));
+    }
+
     IrStmt purge(const IrExpr& value) { return make(arena, IrStmtExprStmt{call("__purge", {value}, IrTypes::unit())}); }
 
     /**
@@ -1936,7 +1954,11 @@ struct Body {
         for (const IrStmt& s : stmts) frame->delayed = frame->delayed || is<IrStmtDefer>(s);
         frames.push_back(frame);
         std::vector<IrStmt> result;
-        for (IrExprVar* owner : initialOwners) result.push_back(make(arena, IrStmtDefer{{purge(IrExpr(owner))}}));
+        for (IrExprVar* owner : initialOwners) {
+            IrStmt release = purge(IrExpr(owner));
+            if (const IrExpr* flag = conditionalOwners.get(owner->name)) release = make(arena, IrStmtIf{*flag, {release}});
+            result.push_back(make(arena, IrStmtDefer{{release}}));
+        }
         for (size_t next = 0; next < stmts.size();) {
             const IrStmt& source = stmts[next++];
             const IrStmtForEach* walk = as<IrStmtForEach>(source);
@@ -2451,6 +2473,23 @@ struct Body {
                 // `take pairAt(i).1`: the part was already taken out of what it was read from, and `fin sun = skyAt(i).sun` needs no copy of it.
                 if ((c.name == "__take" || c.name == "__isolated") && c.args.size() == 1 && takenOut(c.args[0])) return c.args[0];
                 if (c.receiver) c.receiver = holdMade(expression(c.receiver));
+                if (closure) {
+                    size_t original = c.args.size();
+                    for (size_t i = 0; i < original; i++) {
+                        if (ownershipFlag(*closure, (int32_t)i)) c.args.push_back(make(arena, IrExprBoolLiteral{givenAway(c.args[i])}));
+                    }
+                    if (c.args.size() != original) {
+                        c.receiver = make(arena, IrExprNumCast{c.receiver, withOwnershipFlags(*closure, c.args.size() - original)});
+                    }
+                }
+                // A moved element leaves an empty slot. The array and its
+                // other elements live through the move, then go together.
+                if (c.name == "__take" && c.args.size() == 1) {
+                    if (const IrExprIndex* index = as<IrExprIndex>(c.args[0]); index && irIs<IrTypeArray>(typeOf(index->target)) &&
+                        madeToBeRead(index->target)) {
+                        c.args[0] = make(arena, IrExprIndex{hold(index->target), index->index, index->type});
+                    }
+                }
                 // A 16-byte value handed back through an erased result (a `T` or
                 // a `T?`) comes in a cell the caller now owns: it reads the value,
                 // then frees the cell. A borrowed result stays the callee's.
@@ -2654,6 +2693,15 @@ struct Body {
                 }
                 Body inner(arena, context, false, lent, borrowed);
                 inner.callersPlaces = places;
+                for (size_t i = 0; i < count && i < c.params.size(); i++) {
+                    if (!ownershipFlag(callable, (int32_t)i)) continue;
+                    const auto& [name, type] = c.params[i];
+                    std::string flag = "__owner_given_" + str((int32_t)i);
+                    owners.push_back(make(arena, IrExprVar{name, type}));
+                    inner.conditionalOwners.set(name, make(arena, IrExprVar{flag, IrTypes::boolean()}));
+                    c.params.emplace_back(flag, IrTypes::boolean());
+                }
+                if (!inner.conditionalOwners.empty()) c.type = withOwnershipFlags(callable, inner.conditionalOwners.size());
                 c.body = inner.lower(c.body, true, false, std::nullopt, owners);
                 return make(arena, std::move(c));
             }
@@ -2970,6 +3018,7 @@ struct Body {
             bool chosen = mayMake(argument);
             return chosen || givenAway(argument) ? hold(chosen ? isolatedPlace(argument) : argument) : holdMade(argument);
         }
+        if (ownershipFlag(closure, index)) return argument;
         if (isClosure(parameter)) return copyCallablePlace(argument);
         bool viewed = context.seenThroughView(argument, parameter);
         if (lentByValue(parameter, context.copied) || (viewed && context.views->closuresLookOnly(index))) {
@@ -3190,12 +3239,16 @@ struct Body {
             const OrderedSet<int32_t>& back = orEmpty(context.returnedOnly, name);
             return std::all_of(back.begin(), back.end(), [&](int32_t i) {
                 const IrExprCall* given = i < (int32_t)c.args.size() ? as<IrExprCall>(c.args[(size_t)i]) : nullptr;
-                return given && given->name == "__temporaryUnlessReturned";
+                if (given && given->name == "__temporaryUnlessReturned") return true;
+                return c.receiver && (size_t)i < c.args.size() && givenAway(c.args[(size_t)i]);
             });
         };
         if (!c.receiver) return answers(c.name);
         if (!isClosure(typeOf(c.receiver))) return false;
-        const std::vector<std::string>& names = context.reachedBy(*irAs<IrTypeFunction>(typeOf(c.receiver)));
+        // Match the source signature, before adding the ownership arguments.
+        const IrExprNumCast* adapted = as<IrExprNumCast>(c.receiver);
+        IrType type = adapted && isClosure(typeOf(adapted->value)) ? typeOf(adapted->value) : typeOf(c.receiver);
+        const std::vector<std::string>& names = context.reachedBy(irCast<IrTypeFunction>(type));
         return !names.empty() && std::all_of(names.begin(), names.end(), answers);
     }
 
@@ -3279,6 +3332,10 @@ struct Body {
     static bool takenOut(const IrExpr& value) {
         const IrExprCall* c = as<IrExprCall>(value);
         if (!c || c->name != "__take" || c->args.size() != 1) return false;
+        if (const IrExprIndex* index = as<IrExprIndex>(c->args[0])) {
+            const IrExprCall* held = as<IrExprCall>(index->target);
+            return held && held->name == "__held";
+        }
         const IrExprMember* field = as<IrExprMember>(c->args[0]);
         const IrExprTupleAccess* part = as<IrExprTupleAccess>(c->args[0]);
         const IrExprCall* made = field ? as<IrExprCall>(field->target) : part ? as<IrExprCall>(part->target) : nullptr;
