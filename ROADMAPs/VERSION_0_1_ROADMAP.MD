@@ -294,9 +294,10 @@ Each lets a program be silently wrong. This list must be empty to ship.
   destroyed, and two insertions of a `T: Copy` give the collection independent
   values. A local copy also gets concrete cleanup even when it never leaves
   the function. `tests/runs/generic-copy` checks all three paths.
-- ⬜ **A closure given to generic code with a real, narrow or optional
-  parameter is called wrongly** (found 2026-12-23): wrong values natively, a
-  trap on WebAssembly.
+- ✅ **Closures called through generic parameters (#20).** A function that
+  calls a closure through a type parameter gets a typed copy, including when
+  another generic function forwards the call. `tests/runs/generic-apply`
+  covers `Double`, `Byte`, `Cent` and `Int?` on all three targets.
 - ✅ *(2026-12-23)* **A place kept another's value: a loop variable of a list
   nobody keeps, or an optional.** `var kept: Entity = ::invalid`, then
   `for each in query.entities() then kept = each`, read freed memory natively:

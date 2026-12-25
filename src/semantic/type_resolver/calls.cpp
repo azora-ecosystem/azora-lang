@@ -570,6 +570,9 @@ IrType TypeResolver::resolveFunctionCall(ExprCall& expr) {
         if (v && (irIs<IrTypeFunction>(v->type) || irEquals(v->type, IrTypes::any()))) checkCapture(expr.callee, expr.line);
         if (v) checkHeldBorrow(expr.callee, expr.line);
         if (v && irIs<IrTypeFunction>(v->type)) {
+            // A closure's ABI is the one at its definition. A call through
+            // (T) -> U must use those same parameter and result types.
+            if (v->declaredRef && mentionsOwnTypeParameter(v->declaredRef, currentFuncTypeParams)) noteComputed();
             IrType result = resolveCallableArguments(expr.callee, irCast<IrTypeFunction>(v->type), expr.args, expr.line);
             closureChanges(v, expr.callee, irCast<IrTypeFunction>(v->type), expr.args, expr.line);
             return result;

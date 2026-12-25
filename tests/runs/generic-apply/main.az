@@ -1,0 +1,13 @@
+import std.io
+func<T> apply(x: T, f: (T) -> T): T = f(x)
+func<T> relay(x: T, f: (T) -> T): T = apply(take x, f)
+func main() {
+    fin a: Double = 2.5
+    println(apply(a, { v: Double -> v * v }))
+    fin small: Byte = 5
+    println(relay(small, { v: Byte -> v + 1 }))
+    fin wide: Cent = 4_611_686_018_427_387_904
+    println(apply(wide, { v: Cent -> v + 2 }) == wide + 2)
+    fin absent: Int? = null
+    println(apply(absent, { v: Int? -> v }) == null)
+}
