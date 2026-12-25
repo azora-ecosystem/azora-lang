@@ -3,11 +3,45 @@
 // inferred members, default arguments and literal constants.
 #include "ir/ir_generator.h"
 
+#include "base/collections.h"
 #include "base/failure.h"
 #include "base/text.h"
 #include "frontend/token.h"
+#include "ir/ir_rewriter.h"
 
 namespace azora {
+namespace {
+
+/** Whether [value], decimal digits, is above [limit], more of them. */
+bool above(const std::string& value, const std::string& limit) {
+    return value.size() != limit.size() ? value.size() > limit.size() : value > limit;
+}
+
+/** The digits of [literal], whatever its type: a wide one's value keeps only its low bits. */
+std::string digitsOf(const IrExprIntLiteral& literal) {
+    bool decimal = literal.text && !literal.text->empty() && literal.text->find_first_not_of("0123456789") == std::string::npos;
+    std::string digits = decimal ? *literal.text : std::to_string((uint64_t)literal.value);
+    size_t first = digits.find_first_not_of('0');
+    return first == std::string::npos ? "0" : digits.substr(first);
+}
+
+/** Whether [literal] is a number an `Int` does not hold; its negation may be one it does. */
+bool exceedsInt(const IrExprIntLiteral& literal, bool negated = false) {
+    if (literal.value < 0 && !literal.text) return literal.value < INT32_MIN;
+    return above(digitsOf(literal), negated ? "2147483648" : "2147483647");
+}
+
+/** [expr], about to be converted: a literal wider than an `Int` is first read whole, not by its low bits (`fin d: Double = 5_000_000_000`). */
+IrExpr heldWhole(Arena& arena, const IrExpr& expr) {
+    const IrExprIntLiteral* literal = as<IrExprIntLiteral>(expr);
+    if (!literal || !irEquals(literal->type, IrTypes::defaultInt()) || !exceedsInt(*literal)) return expr;
+    std::string digits = digitsOf(*literal);
+    IrExprIntLiteral whole = *literal;
+    whole.type = above(digits, "18446744073709551615") ? IrTypes::ucent() : above(digits, "9223372036854775807") ? IrTypes::ulongType() : IrTypes::longType();
+    return make(arena, std::move(whole));
+}
+
+}  // namespace
 
 bool IrGenerator::typeRefMentionsAny(const TypeRef& ref, const OrderedSet<std::string>& names) {
     auto any = [&](const std::vector<TypeRef>& items) {
@@ -190,6 +224,8 @@ IrExpr IrGenerator::seenAsBound(const IrExpr& value, const IrType& slot, const I
         return var && var->name == "__null" ? value : intoNullable(value, bound);
     }
     if (!irIs<IrTypeAny>(slot)) return value;
+    // `id<Long>(5_000_000_000)`: a literal is read at the width the call binds the parameter to.
+    if (IrExpr at = integerConstantAt(value, bound)) return at;
     const IrTypeNamed* spec = irAs<IrTypeNamed>(bound);
     const IrTypeNamed* actual = irAs<IrTypeNamed>(typeOf(value));
     if (!spec || !actual || actual->name == spec->name) return value;
@@ -302,7 +338,7 @@ IrExpr IrGenerator::promotedOperand(const IrExpr& expr, const IrType& target) {
         return make(arena, std::move(c));
     }
     if (IrExpr real = realConstantAt(expr, target)) return real;
-    return make(arena, IrExprNumCast{expr, target, IrTypes::isInteger(type)});
+    return make(arena, IrExprNumCast{heldWhole(arena, expr), target, IrTypes::isInteger(type)});
 }
 
 IrExpr IrGenerator::coerceToFloat(const IrExpr& expr, const IrType& target) {
@@ -350,7 +386,7 @@ IrExpr IrGenerator::coerceToFloat(const IrExpr& expr, const IrType& target) {
             c.type = target;
             return make(arena, std::move(c));
         }
-        return make(arena, IrExprNumCast{expr, target, true});
+        return make(arena, IrExprNumCast{heldWhole(arena, expr), target, true});
     }
     return expr;
 }
@@ -450,6 +486,36 @@ IrExpr IrGenerator::realConstantAt(const IrExpr& expr, const IrType& target) {
 }
 
 /** True for a numeric constant the resolver would have let adopt another type. */
+void IrGenerator::refuseWideLiterals(const IrProgram& program) {
+    if (wideLiterals.empty()) return;
+    std::vector<IrExpr> left;
+    IrRewriting::Rewriter walk{arena, {}, {}, {}, {}, true};
+    walk.instead = [&](const IrExpr& e) -> IrExpr {
+        const IrExprUnary* u = as<IrExprUnary>(e);
+        const IrExprIntLiteral* negated = u && u->op == IrUnaryOp::NEG ? as<IrExprIntLiteral>(u->operand) : nullptr;
+        if (negated && !exceedsInt(*negated, true)) return e;
+        const IrExprIntLiteral* literal = as<IrExprIntLiteral>(e);
+        if (literal && irEquals(literal->type, IrTypes::defaultInt()) && exceedsInt(*literal)) left.push_back(e);
+        const IrExprLambda* closure = as<IrExprLambda>(e);
+        if (!closure) return IrExpr{};
+        for (const auto& [_, value] : closure->captureInitializers) walk.expr(value);
+        walk.all(closure->body);
+        return e;
+    };
+    for (const IrTopLevel& item : program.items) {
+        walk.refused = false;
+        if (const IrTopLevelFunc* f = as<IrTopLevelFunc>(item)) walk.all(f->function.body);
+        if (const IrTopLevelTest* t = as<IrTopLevelTest>(item)) walk.all(t->body);
+        if (const IrTopLevelGlobal* g = as<IrTopLevelGlobal>(item)) walk.stmt(g->stmt);
+    }
+    for (const auto& [literal, line] : wideLiterals) {
+        if (std::none_of(left.begin(), left.end(), [&](const IrExpr& e) { return same(e, literal); })) continue;
+        const IrExprIntLiteral& written = cast<IrExprIntLiteral>(literal);
+        std::string message = "line " + str(line) + ": integer literal " + written.text.value_or(str(written.value)) + " does not fit Int";
+        if (!contains(errors, message)) errors.push_back(message);
+    }
+}
+
 bool IrGenerator::isUntypedIntConstant(const IrExpr& expr) {
     if (const IrExprDoubleLiteral* d = as<IrExprDoubleLiteral>(expr)) return irEquals(d->type, IrTypes::defaultFloat());
     if (const IrExprIntLiteral* i = as<IrExprIntLiteral>(expr)) return irEquals(i->type, IrTypes::defaultInt());

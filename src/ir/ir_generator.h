@@ -115,6 +115,8 @@ struct IrGenerator {
     /** The optional bindings a test proved non-null here. */
     OrderedMap<std::string, const VariableSymbol*> narrowed;
     int32_t walkCounter = 0;
+    /** The literals written wider than an `Int`, as lowered before their place typed them, and their lines. */
+    std::vector<std::pair<IrExpr, int32_t>> wideLiterals;
 
     // -- Witnesses ---------------------------------------------------------------------------
     std::unordered_map<std::string, OrderedMap<std::string, OrderedSet<std::string>>> packWitnessBounds;
@@ -401,6 +403,8 @@ struct IrGenerator {
     std::vector<IrStmt> lowerEffectStatements(const std::vector<Stmt>& body);
     std::vector<std::pair<IrType, OrderedSet<std::string>>> witnessTable();
     OrderedSet<std::string> witnessDispatcherNames();
+    /** What generate() found wrong with the program. */
+    std::vector<std::string> errors;
     IrProgram generate(const Program& program);
     void specsIn(const IrType& type, OrderedSet<std::string>& found);
     std::vector<IrSpecTable> buildSpecTables(const std::vector<IrTopLevel>& items);
@@ -499,6 +503,8 @@ struct IrGenerator {
     IrExpr integerConstantAt(const IrExpr& expr, const IrType& target);
     IrExpr realConstantAt(const IrExpr& expr, const IrType& target);
     bool isUntypedIntConstant(const IrExpr& expr);
+    /** Reports each literal wider than an `Int` that nothing in [program] gave another type. */
+    void refuseWideLiterals(const IrProgram& program);
     bool isUntypedIntegerLiteral(const Expr& expr);
     IrType numericResultType(const IrType& a, const IrType& b);
     IrBinaryOp lowerBinaryOp(TokenType op);

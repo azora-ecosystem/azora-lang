@@ -188,7 +188,7 @@ struct CtfeEvaluator {
     Expr typedForRuntime(const std::string& name, const Expr& value);
     Expr asDeclaredValue(const Expr& argument, const TypeRef& declared);
     Expr asRuntimeLiteral(const Expr& value, const TypeRef& written);
-    Expr typedCallResult(const std::string& name, const Expr& value, const Program& program);
+    Expr typedCallResult(const ExprCall& call, const Expr& value, const Program& program);
     bool losesOptionalWidth(const std::string& name, const Expr& value, const Program& program);
     bool isConstant(const Expr& expr);
     Expr traceLevel(const Expr& level, int32_t line);

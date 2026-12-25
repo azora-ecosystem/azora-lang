@@ -1055,6 +1055,7 @@ IrProgram IrGenerator::generate(const Program& program) {
         }
         return false;
     };
+    refuseWideLiterals(lowered);
     functionNames.clear();
     declaredTypes.clear();
     // The passes see canonical names (one from a module the program does not

@@ -1,0 +1,52 @@
+import std.io
+import std.container.map::Map
+func<T> id(x: T): T = x
+func<T> first(x: T, y: T): T {
+    println("first")
+    return x
+}
+pack Box<T> { var v: T }
+func main() {
+    println(first<Long>(5_000_000_000, 1))
+    println(Box<Long>(5_000_000_000).v)
+    fin m: Map<String, Long> = ["a": 5_000_000_000]
+    println(m["a"])
+    fin t: (Long, Int) = (5_000_000_000, 1)
+    println(t.0)
+    fin block = { x: Long -> x + 5_000_000_000 }
+    println(block(5_000_000_000))
+    var l: Long = 1
+    l += 5_000_000_000
+    println(l)
+    fin o: Long? = 5_000_000_000
+    println(o ?? 6_000_000_000)
+    when l {
+        5_000_000_001 -> println("yes")
+        else -> println("no")
+    }
+    for i: Long in 5_000_000_000..5_000_000_001 { println(i) }
+    println(l << 2)
+    println(-9_223_372_036_854_775_807 as Long)
+    fin f: Float = 16_777_216_000
+    println(f)
+    println("${5_000_000_000}")
+    fin w: Long = 5_000_000_000
+    println(w + 5_000_000_000)
+    println(w == 5_000_000_000)
+    println(5_000_000_000 as Long)
+    println(-2_147_483_648)
+    println(id<Long>(5_000_000_000))
+    fin real: Double = 5_000_000_000
+    println(real)
+    println(real * 5_000_000_000)
+    println(w > 3_000_000_000 && w < 6_000_000_000)
+    fin longs: Array<Long> = [5_000_000_000, 1]
+    println(longs[0])
+    println(0xFFFF_FFFF as Long)
+    fin u: UInt = 0xFFFF_FFFF
+    println(u)
+    println(u & 0xF000_0000)
+    println(if w > 0 then w else 7_000_000_000)
+    fin big: ULong = 18_446_744_073_709_551_615
+    println(big)
+}

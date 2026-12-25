@@ -758,7 +758,7 @@ CtfeEvaluator::Exprs CtfeEvaluator::foldCall(const ExprCall& call, const Expr& e
         // `func limit(): Long? = 5`: `5` alone does not say it is a `Long`, so run-time code makes the call.
         if (value && losesOptionalWidth(call.callee, value, program)) value = Expr{};
         if (value && answersForArguments(call, expr, newArgs, program)) {
-            Expr result = typedCallResult(call.callee, value, program);
+            Expr result = typedCallResult(call, value, program);
             table.semanticFacts.folded(result, call);
             return {result, true};
         }
@@ -886,18 +886,19 @@ Expr CtfeEvaluator::asRuntimeLiteral(const Expr& value, const TypeRef& written) 
     return make(arena, std::move(c));
 }
 
-Expr CtfeEvaluator::typedCallResult(const std::string& name, const Expr& value, const Program& program) {
+Expr CtfeEvaluator::typedCallResult(const ExprCall& call, const Expr& value, const Program& program) {
     if (compileTimeDepth > 0) return value;
-    const FuncDecl* decl = functionNamed(program, name);
+    const FuncDecl* decl = functionNamed(program, call.callee);
     if (!decl || !decl->returnType.isExplicit()) return value;
-    const TypeRefNamed* declared = as<TypeRefNamed>(decl->returnType.ref);
+    TypeRef returned = typeStatedBy(decl->returnType.ref, *decl, call.typeArgs);
+    const TypeRefNamed* declared = as<TypeRefNamed>(returned);
     if (!declared) return value;
     if (!declared->args.empty() || !numericTypes().count(declared->name)) return value;
     if (is<ExprIntLiteral>(value) && declared->name == "Int") return value;
     if (!is<ExprIntLiteral>(value) && !is<ExprDoubleLiteral>(value)) return value;
     ExprCast c;
     c.expr = value;
-    c.targetType = decl->returnType.ref;
+    c.targetType = returned;
     c.line = lineOf(value);
     return make(arena, std::move(c));
 }

@@ -413,3 +413,21 @@ func count(): Int = 2
     }
     EXPECT_IN("cannot store a borrow of a temporary", errors("func main() { var all: Array<View> = []\nall.add(View(row(made(), 1).1)) }"));
 }
+
+// A whole number is an `Int` unless its place says otherwise, and one an `Int` cannot hold is never cut down to its low bits.
+TEST(aLiteralNothingTypesHasToFitAnInt) {
+    auto errors = [&](const std::string& code) {
+        Arena own;
+        CompileResult result = Compiler().compile(own, "import std.io\nfunc<T> id(x: T): T = x\nfunc<T: Display> show(v: T) = println(v)\nfunc main() {\n" + code + "\n}", false);
+        std::string messages;
+        for (const std::string& error : result.errors) messages += error + "\n";
+        return messages;
+    };
+    for (const std::string& code : {"println(4_611_686_018_427_387_904)", "println(id(4_611_686_018_427_387_904))", "fin t = (4_611_686_018_427_387_904, 1)",
+                                    "fin say = { println(4_611_686_018_427_387_904) }\nsay()", "show(4_611_686_018_427_387_904)"}) {
+        EXPECT_IN("integer literal 4611686018427387904 does not fit Int", errors(code));
+    }
+    EXPECT_IN("integer literal -5000000000 does not fit Int", errors("println(-5_000_000_000)"));
+    EXPECT_IN("integer literal 340282366920938463463374607431768211455 does not fit Int", errors("println(340_282_366_920_938_463_463_374_607_431_768_211_455)"));
+    EXPECT_EQ("", errors("println(-2_147_483_648)\nprintln(id<Long>(5_000_000_000))\nfin d: Double = 5_000_000_000\nprintln(d * 5_000_000_000)"));
+}

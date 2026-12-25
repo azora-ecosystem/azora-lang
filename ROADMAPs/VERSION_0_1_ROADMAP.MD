@@ -1398,11 +1398,12 @@ Each lets a program be silently wrong. This list must be empty to ship.
   result, while WebAssembly computes in `f32` (and prints
   `0.300000011920929`). Every `Float` operation has to round to 32 bits on
   every backend.
-- ⬜ **A wide literal where nothing types it is not checked against `Int`.**
-  `println(4_611_686_018_427_387_904)` prints `0` on LLVM; a 128-bit literal
-  there fails on the interpreter (`wider than this backend evaluates`). And
-  `func<T: Display> show(v: T)` refuses `show(4_611_686_018_427_387_904)` with
-  `Int does not implement Display`.
+- ✅ *(2026-12-25)* **A literal nothing types has to fit an `Int` (#66).**
+  `println(4_611_686_018_427_387_904)`, which printed `0`, is refused:
+  `integer literal … does not fit Int`. Checked once every place has typed the
+  literals in it, so one a place does type is read whole there: `fin d: Double =
+  5_000_000_000` was `7.05E8`, and `id<Long>(5_000_000_000)` its low 32 bits.
+  `tests/runs/wide-literals`, `aLiteralNothingTypesHasToFitAnInt`.
 - ✅ *(2026-11-19: narrowing, TYPE_DIP §2.1, owner's decision R-9; `OptionalNarrowingExecTest` on every backend)* **A `fin` optional does not narrow after `!= null`.** `fin key = code as?
   KeyCode; if key != null && pressed(key)` is refused (`expected KeyCode, got
   KeyCode?`), and there is no optional binding; `?.` is still interpreter-only.
@@ -2597,7 +2598,8 @@ tests on each backend, and the full suite stays at zero failures.
    the same value), implemented exactly once per backend and checked against
    an oracle on a large random set; WebAssembly's exponent and infinity bugs
    go with it.
-5. A wide literal where nothing types it is checked against `Int`.
+5. ~~A wide literal where nothing types it is checked against `Int`~~ *(done
+   2026-12-25, #66)*.
 6. ~~Optionals narrow after `!= null`~~ *(done 2026-11-19, R-9)*; `?.` on
    LLVM and WebAssembly; `Int? + Int` refused; `as?` from `Any` to an enum.
 7. ~~`Long(53) ->` in a `when` expression~~ *(done 2026-11-19)*.

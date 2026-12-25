@@ -57,7 +57,9 @@ IrExpr IrGenerator::lowerExprInner(const Expr& expr) {
                  "'[...${key: value}]' - no macro arm matched this invocation");
         case ExprKind::IntLiteral: {
             const ExprIntLiteral& e = cast<ExprIntLiteral>(expr);
-            return make(arena, IrExprIntLiteral{e.value, IrTypes::defaultInt(), e.magnitude ? e.magnitude : e.text});
+            IrExpr literal = make(arena, IrExprIntLiteral{e.value, IrTypes::defaultInt(), e.magnitude ? e.magnitude : e.text});
+            if (e.magnitude || e.value > INT32_MAX || e.value < INT32_MIN) wideLiterals.emplace_back(literal, e.line);
+            return literal;
         }
         case ExprKind::DoubleLiteral: {
             const ExprDoubleLiteral& e = cast<ExprDoubleLiteral>(expr);

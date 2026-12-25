@@ -493,6 +493,10 @@ IrResult Compiler::lower(Arena& arena, const std::string& source, bool release, 
         out.errors = {e.message};
         return out;
     }
+    if (!generator.errors.empty()) {
+        out.errors = std::move(generator.errors);
+        return out;
+    }
     if (context) {
         context->injected = libraries.injectedDeclarations;
         context->naming = libraries.injectedIdentities;
