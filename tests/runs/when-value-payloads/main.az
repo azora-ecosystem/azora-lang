@@ -1,0 +1,99 @@
+import std.io
+
+variant enum Shape {
+    Circle(Int)
+    Rect(Int, Int)
+    Named(String)
+    Row(Array<Int>)
+    Empty
+}
+
+func area(shape: Shape): Int {
+    fin found = when shape {
+        .Circle(r) then r * r * 3
+        .Rect(w, h) {
+            println("rect")
+            w * h
+        }
+        .Row(items) {
+            var sum = 0
+            for each in items { sum += each }
+            sum
+        }
+        else 0
+    }
+    return found + 1
+}
+func label(shape: Shape): String {
+    fin text = when shape {
+        .Named(name) then "name ${name}"
+        .Circle(r), else {
+            fin start = "other"
+            start + "!"
+        }
+    }
+    return text
+}
+func early(shape: Shape): Int {
+    fin side = when shape {
+        .Rect(w, h) then w
+        .Circle(r) {
+            println("circle leaves")
+            return -r
+        }
+        else return -100
+    }
+    return side * 10
+}
+func moved(shape: Shape): String {
+    fin found: String? = when shape {
+        .Named(name) {
+            fin copy = name.clone()
+            println("named")
+            copy
+        }
+        .Circle(r) then if r > 1 then "big" else "small"
+        .Rect(w, h), .Row(_) then null
+        .Empty then "empty"
+    }
+    return found ?? "none"
+}
+variant enum State {
+    Paid(Int)
+    Refused
+    Broken(String)
+}
+func total(states: Array<State>&): Int {
+    var sum = 0
+    for state in states {
+        sum += when state {
+            .Paid(amount) then amount
+            .Refused { continue }
+            .Broken(why) {
+                println("broken ${why}")
+                return -1
+            }
+        }
+    }
+    return sum
+}
+func main() {
+    println("${total([.Paid(3), .Refused, .Paid(4)])} ${total([.Paid(1), .Broken("x")])}")
+    println("${area(.Circle(2))} ${area(.Rect(2, 5))} ${area(.Row([1, 2, 3]))} ${area(.Empty)}")
+    println("${label(.Named("n"))} ${label(.Circle(1))} ${label(.Empty)}")
+    println("${early(.Rect(3, 1))} ${early(.Circle(4))} ${early(.Empty)}")
+    println("${moved(.Named("own"))} ${moved(.Circle(3))} ${moved(.Rect(1, 2))} ${moved(.Row([4]))} ${moved(.Empty)}")
+
+    // One in the branch of another, and in a value that is only sometimes asked for.
+    fin outer = Shape.Rect(3, 4)
+    fin inner = Shape.Row([5, 6])
+    fin both = when outer {
+        .Rect(w, h) then w + when inner {
+            .Row(items) then items[1] * h
+            else 0
+        }
+        else 0
+    }
+    fin some = if both > 100 then when inner { .Row(items) then items[0]  else 0 } else -1
+    println("${both} ${some}")
+}

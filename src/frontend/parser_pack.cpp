@@ -950,12 +950,15 @@ PackField Parser::parsePackField(const PackFieldOptions& options /*= {}*/) {
     else name = consumeIdentifierLike("Expected field name");
     TypeRef type;
     Expr defaultValue;
+    size_t mark = pendingPrelude.size();
     if (match(TokenType::COLON)) {
         type = parseTypeName();
         if (match(TokenType::EQUAL)) defaultValue = parseExpr();
+        refuseLoopsSince(mark, "a field's default");
     } else {
         consume(TokenType::EQUAL, "Expected ':' or '=' after pack field name");
         defaultValue = parseExpr();
+        refuseLoopsSince(mark, "a field's default");
         type = inferPackFieldType(defaultValue);
         if (!type) {
             fail("Cannot infer type of field '" + name + "' at line " + str(defaultValue.line()) +

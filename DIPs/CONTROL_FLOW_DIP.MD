@@ -141,6 +141,11 @@ Where a value may be passed over in a way a loop cannot follow - the condition o
 a `while`, what follows `??`, `?=` or `catch` - the loop is refused, and the
 message says what to do: name what it finds first, or `return` it from a function.
 
+It runs before the statement it stands in, also when it is written after other
+parts of it: in `total(f(), for …)` and in `"${f()} ${for …}"` the loop comes
+first. What stands outside a function has no statement for it to run before: it
+is refused in a global and in the default of a field or a parameter.
+
 The `else` value is worked out before the loop begins, also when the loop goes
 on to find something: keep it cheap, and free of effects.
 
@@ -188,9 +193,8 @@ else expression
 else { statements }
 ```
 
-- In a `return when`, and where a function's body is `= when …`, the last
-  expression of a block is its value. Elsewhere a `when` used as a value has
-  one expression in each block.
+- Where the `when` is a value, the last expression of a block is the block's
+  (§3.1).
 - `then` takes no block, and a block no `then`; `else` takes no `then`.
 - The `{` after a condition always opens the branch's block. A condition that
   ends in a trailing lambda is written in parentheses:
@@ -224,6 +228,51 @@ with arguments. They are checked as `Bool` and evaluated in written order until
 the first match. Comma-separated guards use short-circuit logical OR, and only
 the selected value is evaluated. Guard expressions require `else`: an arbitrary
 last condition cannot prove exhaustiveness or become an unconditional fallback.
+
+### 3.1 A `when` used as a value
+
+A `when` gives a value wherever one is written - to a binding, a place that is
+assigned, an argument, a `return`, a function's body after `=`. Its branches do
+all they do in a statement: they run statements and name the parts of a case.
+
+```azora
+fin area = when shape {
+    .Circle(r) then r * r * 3
+    .Rect(w, h) {
+        trace "a rectangle"
+        w * h
+    }
+    .Empty then 0
+}
+
+for order in orders {
+    total += when order.state {
+        .Paid(amount) then amount
+        .Refused { continue }
+        .Broken(why) { return -1 }
+    }
+}
+```
+
+- The last expression of a block is its value. A block may end in what leaves
+  instead - `return`, `break`, `continue`, `throw`, `panic` - and so may a
+  branch after `then`; at least one branch gives a value.
+- One branch is always taken: every case is covered, or there is an `else`.
+- A local the block made and ends in goes out with the value, as one a function
+  returns does. Anything else follows the rules of an assignment: a value that
+  is not `Copy` is given with `take` or copied with `.clone()`.
+- A branch may lend, with `.&`, what is still there after it; then all of them
+  lend. What the block made, a part of a case and `.!` are not lent.
+- The type is the one the place names, and otherwise the one the branches meet
+  at, as for an `if`: a number written plainly takes the type of the others, and
+  `null` makes it optional. A `.Case` needs one of the two:
+  `fin color: Color = when …`.
+
+A `when` whose branches only choose one of several values, naming no parts, is
+the same as the chain of `if`s it stands for. One that does more runs before the
+statement it stands in, and is refused where a loop used as a value is (§2): in
+the condition of a `while`, after `??`, `?=` or `catch`, in a global and in the
+default of a field or a parameter.
 
 ## 6. Deferred execution
 

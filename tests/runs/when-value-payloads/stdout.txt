@@ -1,0 +1,10 @@
+broken x
+7 -1
+rect
+13 11 7 1
+name n other! other!
+circle leaves
+30 -4 -100
+named
+own big none none empty
+27 -1

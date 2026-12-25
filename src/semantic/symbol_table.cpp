@@ -514,6 +514,21 @@ IrType SymbolTable::lookupBranchSpec(const ExprIfExpr& choice) const {
     return found == branchSpecs.end() ? IrType{} : found->second;
 }
 
+const SymbolTable::LateBinding* SymbolTable::lookupLateBinding(const StmtVarDecl& binding) const {
+    auto found = lateBindings.find(&binding);
+    return found == lateBindings.end() ? nullptr : &found->second;
+}
+
+void SymbolTable::settleVariable(const VariableSymbol& symbol, const LateBinding& holds) {
+    for (size_t i = scopes.size(); i-- > 0;) {
+        const std::shared_ptr<VariableSymbol>* found = scopes[i].get(symbol.name);
+        if (!found || found->get() != &symbol) continue;
+        (*found)->type = holds.type;
+        (*found)->declaredRef = holds.ref;
+        return;
+    }
+}
+
 OrderedMap<std::string, CaptureMode> SymbolTable::lookupLambdaCaptures(const ExprLambda& lambda) const {
     auto found = lambdaCaptures.find(lambda.site);
     return found == lambdaCaptures.end() ? OrderedMap<std::string, CaptureMode>{} : found->second;

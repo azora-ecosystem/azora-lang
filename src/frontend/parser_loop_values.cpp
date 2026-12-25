@@ -20,6 +20,7 @@ bool yields(const Expr& value, const std::string& temp) {
     if (!value) return false;
     if (const ExprIdentifier* id = as<ExprIdentifier>(value)) return id->name == temp;
     if (const ExprGrouping* grouping = as<ExprGrouping>(value)) return yields(grouping->expr, temp);
+    if (const ExprIsolated* taken = as<ExprIsolated>(value)) return taken->op == OwnershipOp::TAKE && yields(taken->value, temp);
     const ExprIfExpr* choice = as<ExprIfExpr>(value);
     return choice && (yields(choice->thenExpr, temp) || yields(choice->elseExpr, temp));
 }
@@ -270,19 +271,23 @@ Expr Parser::reachedWithLoops(const Expr& left, TokenType op, const Expr& right,
 /** Refuses a loop used as a value, put before the statement since [mark], in [place], where it cannot run when it should. */
 void Parser::refuseLoopsSince(size_t mark, const std::string& place) {
     if (pendingPrelude.size() == mark) return;
-    fail("a 'for' used as a value cannot stand in " + place + " at line " + str(pendingPrelude[mark].line()) +
-         ": name what it finds first, or 'return' it from a function");
+    const StmtVarDecl* binding = as<StmtVarDecl>(pendingPrelude[mark]);
+    bool chooses = binding && binding->late;
+    std::string value = chooses ? "a 'when' whose branches hold statements or name the parts of a case" : "a 'for' used as a value";
+    fail(value + " cannot stand in " + place + " at line " + str(pendingPrelude[mark].line()) + ": name what it " + (chooses ? "gives" : "finds") +
+         " first, or 'return' it from a function");
 }
 
 /**
- * Gives the bindings that [before] holds for the `for`s used as values in [stmt] the type of what they are for:
+ * Gives the bindings that [before] holds for the `for`s and `when`s used as values in [stmt] the type of what they are for:
  * `var x: Double = for … else 0.0` finds a `Double`. An assignment writes no type, so there each value goes
  * straight to the place it is assigned to.
  */
 void Parser::typeForValues(std::vector<Stmt>& before, Stmt& stmt) {
+    giveInBranches(before, stmt);
     for (size_t i = 0; i + 1 < before.size(); i++) {
         const StmtVarDecl* binding = as<StmtVarDecl>(before[i]);
-        if (!binding || binding->name.rfind("__for_value_", 0) != 0) continue;
+        if (!binding || (!binding->late && binding->name.rfind("__for_value_", 0) != 0)) continue;
         std::string temp = binding->name;
         TypeAnnotation type;
         if (const StmtVarDecl* s = as<StmtVarDecl>(stmt); s && yields(s->initializer, temp)) type = s->type;
@@ -294,7 +299,7 @@ void Parser::typeForValues(std::vector<Stmt>& before, Stmt& stmt) {
             before[i] = make(arena, typed);
             continue;
         }
-        if (!isWrittenNumber(binding->initializer)) continue;
+        if (binding->late || !isWrittenNumber(binding->initializer)) continue;
         // The last loop, whose value is all that is assigned.
         std::optional<Stmt> written = i + 2 == before.size() && is<StmtFor>(before[i + 1]) ? assigning(stmt, temp, Expr(binding->initializer)) : std::nullopt;
         if (!written) continue;
@@ -328,7 +333,8 @@ void Parser::typeForValues(std::vector<Stmt>& before, Stmt& stmt) {
 /** [stmt], an assignment of what [temp] holds, assigning [value] instead; nothing where it is no such assignment. */
 std::optional<Stmt> Parser::assigning(const Stmt& stmt, const std::string& temp, const Expr& value) {
     auto holds = [&](const Expr& e) {
-        const ExprIdentifier* id = as<ExprIdentifier>(e);
+        const ExprIsolated* taken = as<ExprIsolated>(e);
+        const ExprIdentifier* id = as<ExprIdentifier>(taken && taken->op == OwnershipOp::TAKE ? taken->value : e);
         return id && id->name == temp;
     };
     // `x += v` is written `x = x + v` by now.

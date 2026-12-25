@@ -17,7 +17,8 @@ std::string refusalOf(const std::string& body) {
     std::string source = "enum Mode {\n    Off\n    On\n}\nfunc pick(a: Int, b: Bool, mode: Mode, xs: Rows&): Int {\n    var n = 0\n" + body +
                          "\n    return n\n}\nfunc main() {}\npack Rows {\n    var size: Int\n}\nimpl Rows {\n"
                          "    func &.any(keep: (Int) -> Bool): Bool = keep(self.size)\n"
-                         "    func &.filter(keep: (Int) -> Bool): Rows = Rows(if keep(self.size) then 1 else 0)\n}\n";
+                         "    func &.filter(keep: (Int) -> Bool): Rows = Rows(if keep(self.size) then 1 else 0)\n}\n"
+                         "pack File {\n    var id: Int\n}\nimpl File {\n    dtor .() { fin closed = self.id }\n}\n";
     CompileResult result = Compiler().compile(own, source, false);
     std::string out;
     for (const std::string& error : result.errors) out += error + "\n";
@@ -84,11 +85,86 @@ TEST(aChainGoesOnInsideABranch) {
 }
 
 TEST(aBodyThatIsAWhenHasStatementsInItsBlocks) {
-    // `= when …` is `return when …`; elsewhere a block of a `when` that is a value holds the one value.
+    // `= when …` is `return when …`.
     EXPECT_EQ("", refusalOf("return n\n}\nfunc body(a: Int): Int = when a {\n1 then 2\n3 {\n    fin twice = a * 2\n    twice + 1\n}\nelse {\n    if a > 9 then return 9\n    0\n}\n}\n"
                             "func rest(a: Int): Int {\nvar n = a"));
-    for (const std::string& block : {"fin twice = a\ntwice", "n = 2\na"}) {
-        EXPECT_IN("a block of a 'when' used as a value holds one value, and not statements, at line 9",
-                  refusalOf("n = when a {\n1 {\n" + block + "\n}\nelse 3\n}"));
+}
+
+TEST(aWhenUsedAsAValueRunsTheStatementsOfItsBranch) {
+    for (const std::string& block : {"fin twice = a\ntwice", "n = 2\na", "return 4", "if b then return 1\na"}) {
+        std::string branches = "when a {\n1 {\n" + block + "\n}\nelse 3\n}";
+        for (const std::string& place : {"n = ", "n += ", "fin x = ", "var x: Int = ", "n = 1 + ", "n = pick(1, b, mode, xs) + "}) {
+            EXPECT_EQ("", refusalOf(place + branches));
+        }
     }
+    EXPECT_IN("a `when` branch block must end in a value at line 9", refusalOf("n = when a {\n1 {\nfin twice = a\n}\nelse 3\n}"));
+    EXPECT_IN("no branch of the 'when' at line 7 gives a value: each of them leaves", refusalOf("n = when a {\n1 { return 2 }\nelse return 3\n}"));
+}
+
+TEST(aWhenUsedAsAValueNamesThePartsOfACase) {
+    const std::string shapes = "return n\n}\nvariant enum Shape {\n    Circle(Int)\n    Rect(Int, Int)\n    Empty\n}\nfunc area(shape: Shape): Int {\nvar n = 0\n";
+    EXPECT_EQ("", refusalOf(shapes + "n = when shape {\n.Circle(r) then r * r\n.Rect(w, h) {\n    fin all = w * h\n    all\n}\n.Empty then 0\n}"));
+    EXPECT_IN("non-exhaustive when: missing variants Empty", refusalOf(shapes + "n = when shape {\n.Circle(r) then r * r\n.Rect(w, h) then w\n}"));
+}
+
+TEST(aWhenThatRunsStatementsGivesAValueWhateverItIsAskedAbout) {
+    const std::string block = " {\n    n += 1\n    2\n}\n";
+    EXPECT_IN("a 'when' used as a value needs an 'else': its branches do not cover every Int", refusalOf("fin x = when a {\n1" + block + "2 then 3\n}"));
+    EXPECT_IN("non-exhaustive when: missing variants On", refusalOf("fin x = when mode {\n.Off" + block + "}"));
+    EXPECT_EQ("", refusalOf("fin x = when b {\ntrue" + block + "false then 3\n}"));
+    EXPECT_EQ("", refusalOf("fin x = when mode {\n.Off" + block + ".On then 3\n}"));
+}
+
+TEST(theBranchesOfAWhenThatRunsStatementsMeetAtOneType) {
+    auto given = [](const std::string& one, const std::string& other) { return refusalOf("fin x = when a {\n1 {\n    n = 2\n    " + one + "\n}\nelse " + other + "\n}"); };
+    for (const auto& [one, other] : std::vector<std::pair<std::string, std::string>>{
+             {"2", "0.5"}, {"0.5", "2"}, {"null", "2"}, {"2", "null"}, {"Long(1)", "2"}, {"[a]", "[1, 2]"}, {"[1, 2]", "[]"}, {"Mode.Off", ".On"}}) {
+        EXPECT_EQ("", given(one, other));
+    }
+    // A number written plainly is read at the type its place asks for.
+    const std::string taking = "return n\n}\nfunc long(x: Long) {}\nfunc byte(x: UByte) {}\nfunc other(a: Int): Int {\nvar n = 0\n";
+    EXPECT_EQ("", refusalOf(taking + "long(when a {\n1 {\n    n = 2\n    2\n}\nelse 3\n})"));
+    EXPECT_IN("integer literal 300 does not fit UByte", refusalOf(taking + "byte(when a {\n1 {\n    n = 2\n    300\n}\nelse 3\n})"));
+    EXPECT_IN("expected Long, got Int", refusalOf(taking + "long(when a {\n1 {\n    n = 2\n    n\n}\nelse 3\n})"));
+    EXPECT_IN("one branch of the 'when' gives Int and this one String", given("2", "\"two\""));
+    EXPECT_IN("nothing here says what type this value of the 'when' has", given("(.Off)", "Mode.On"));
+    EXPECT_EQ("", refusalOf("fin x: Mode = when a {\n1 {\n    n = 2\n    (.Off)\n}\nelse .On\n}"));
+    EXPECT_IN("this branch of the 'when' gives String, and its value is Int", refusalOf("n = 1 + 1\nfin x: Int = when a {\n1 {\n    n = 2\n    \"one\"\n}\nelse 2\n}"));
+}
+
+TEST(aTestedOptionalIsWhatItHoldsInABranchThatRunsStatements) {
+    EXPECT_EQ("", refusalOf("fin o: Int? = a\nn = when {\no != null {\n    n = 2\n    o + 1\n}\nelse 3\n}"));
+    EXPECT_EQ("", refusalOf("fin o: Int? = a\nn = when {\no == null {\n    n = 2\n    1\n}\nelse o + 1\n}"));
+}
+
+TEST(aBranchThatRunsStatementsLendsOnlyWhatIsThereAfterIt) {
+    auto given = [](const std::string& one, const std::string& other) {
+        return refusalOf("var p = Rows(1)\nvar q = Rows(2)\nfin x = when a {\n1 {\n    let own = Rows(3)\n    " + one + "\n}\nelse " + other + "\n}\nn = x.size");
+    };
+    EXPECT_EQ("", given("p.&", "q.&"));
+    EXPECT_EQ("", given("own", "Rows(4)"));
+    EXPECT_IN("'own' ends with this branch of the 'when', so its value cannot borrow it", given("own.&", "q.&"));
+    EXPECT_IN("cannot give 'f' as the value of the 'when' - 'File' is not Copy; transfer ownership with 'take f'",
+              refusalOf("fin f = File(1)\nfin x = when a {\n1 {\n    n = 2\n    f\n}\nelse File(2)\n}"));
+    EXPECT_IN("write '.clone()' where it lends", given("Rows(4)", "q.&"));
+    EXPECT_IN("write '.clone()' where that one lends", given("p.&", "Rows(4)"));
+    EXPECT_IN("cannot lend with '.!'", given("p.!", "q.!"));
+    // What was lent may be any of them.
+    for (const std::string& changed : {"p", "q"}) {
+        EXPECT_IN("'x' borrows something that may be gone",
+                  refusalOf("var p = Rows(1)\nvar q = Rows(2)\nfin x = when a {\n1 {\n    n = 2\n    p.&\n}\nelse q.&\n}\n" + changed + " = Rows(3)\nn = x.size"));
+    }
+}
+
+TEST(aWhenThatRunsStatementsStandsWhereAStatementCan) {
+    const std::string value = "when 1 {\n1 {\n    fin two = 2\n    two\n}\nelse 3\n}";
+    const std::string refusal = "a 'when' whose branches hold statements or name the parts of a case cannot stand in ";
+    EXPECT_IN(refusal + "the condition of a 'while'", refusalOf("while " + value + " == a { n += 1 }"));
+    EXPECT_IN(refusal + "what follows a '?" "?'", refusalOf("fin o: Int? = a\nn = o ?" "? " + value));
+    EXPECT_IN(refusal + "a parameter's default", refusalOf("return n\n}\nfunc other(k: Int = " + value + ") {\nvar n = 0"));
+    EXPECT_IN(refusal + "a field's default", refusalOf("return n\n}\npack Held { var k: Int = " + value + " }\nfunc other() {\nvar n = 0"));
+    EXPECT_IN(refusal + "a declaration outside a function", refusalOf("return n\n}\nfin outside = " + value + "\nfunc other() {\nvar n = 0"));
+    // Read where the value of one is, a `for` says so too.
+    EXPECT_IN("a 'for' used as a value cannot stand in a declaration outside a function",
+              refusalOf("return n\n}\nfin outside = for i: Int in 0..<3 { if i == 1 { break i } } else 0\nfunc other() {\nvar n = 0"));
 }

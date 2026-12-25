@@ -1415,6 +1415,22 @@ bool onlyTaken(Arena& arena, const std::vector<IrStmt>& stmts, const std::string
                      (!s.elseBranch || onlyTaken(arena, *s.elseBranch, name, retained));
                 break;
             }
+            case IrStmtKind::When: {
+                const IrStmtWhen& s = cast<IrStmtWhen>(stmt);
+                // A pattern that names a part of the case lends it out of what is asked about.
+                bool lends = false;
+                ok = !s.elseBranch || onlyTaken(arena, *s.elseBranch, name, retained);
+                for (const IrWhenBranch& b : s.branches) {
+                    for (const IrExpr& pattern : b.patterns) {
+                        const IrExprSlotPattern* parts = as<IrExprSlotPattern>(pattern);
+                        lends = lends || (parts && !parts->bindings.empty());
+                        ok = ok && (parts || expr(pattern, true));
+                    }
+                    ok = ok && onlyTaken(arena, b.body, name, retained);
+                }
+                ok = ok && expr(s.scrutinee, !lends);
+                break;
+            }
             case IrStmtKind::While:
                 ok = expr(cast<IrStmtWhile>(stmt).condition, true) && onlyTaken(arena, cast<IrStmtWhile>(stmt).body, name, retained);
                 break;
@@ -1500,6 +1516,20 @@ bool leavesUntaken(Arena& arena, const std::vector<IrStmt>& stmts, const std::st
                 if (leavesUntaken(arena, s.thenBranch, name, inner)) return true;
                 if (s.elseBranch && leavesUntaken(arena, *s.elseBranch, name, other)) return true;
                 if (inner && s.elseBranch && other) {
+                    taken = true;
+                    return false;
+                }
+                break;
+            }
+            case IrStmtKind::When: {
+                const IrStmtWhen& s = cast<IrStmtWhen>(stmt);
+                bool every = s.elseBranch.has_value();
+                for (const IrWhenBranch& b : s.branches) {
+                    if (leavesUntaken(arena, b.body, name, inner)) return true;
+                    every = every && inner;
+                }
+                if (s.elseBranch && leavesUntaken(arena, *s.elseBranch, name, inner)) return true;
+                if (every && inner) {
                     taken = true;
                     return false;
                 }

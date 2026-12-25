@@ -314,6 +314,22 @@ struct TypeResolver {
         bool inside = false;
         std::vector<std::string> through;
     };
+    /** What a binding that starts without a value has been given so far. */
+    struct LateValue {
+        struct Given {
+            Expr value;
+            IrType type;
+            TypeRef ref;
+        };
+        const StmtVarDecl* binding = nullptr;
+        std::vector<Given> given;
+        /** What any of them borrows. */
+        std::vector<HeldPlace> places;
+        bool lent = false;
+        /** Something about a value was reported already. */
+        bool failed = false;
+    };
+    std::unordered_map<const VariableSymbol*, LateValue> lateValues;
     /** What a binding borrows: the places it may be, what it is there, and the scope the binding is in. */
     struct HeldBorrow {
         std::vector<HeldPlace> places;
@@ -819,6 +835,13 @@ struct TypeResolver {
     void resolveIndexAssign(const StmtIndexAssign& stmt);
     void resolveMemberAssign(const StmtMemberAssign& stmt);
     void resolveWhenStmt(const StmtWhen& stmt, const IrType& returnType);
+    // late_bindings.cpp
+    void resolveLateBinding(const StmtVarDecl& stmt);
+    IrType resolveLateValue(LateValue& late, const VariableSymbol& symbol, const Expr& value);
+    const LateValue* lateValueRead(const Expr& value);
+    void settleWritten(const Expr& value, const IrType& wanted);
+    bool checkGivenOut(LateValue& late, const StmtAssignment& stmt);
+    void checkGivesValue(const StmtWhen& stmt, const IrType& scrutineeType);
     IrType literalWidthOf(const ExprCall& expr);
     Expr defaultTraceLevel(int32_t line);
     IrType resolveRepeatedConstruction(const Expr& construct, const Expr& count, int32_t /*line*/);

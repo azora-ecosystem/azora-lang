@@ -334,7 +334,7 @@ void TreeWriter::write(const Stmt& stmt, const std::string& indent) {
             break;
         case StmtKind::VarDecl: {
             const auto& decl = cast<StmtVarDecl>(stmt);
-            declaration(decl.valueMutable ? "VarDecl" : "ValDecl", decl);
+            declaration(decl.late ? "LateDecl" : decl.valueMutable ? "VarDecl" : "ValDecl", decl);
             break;
         }
         case StmtKind::FinDecl: declaration("FinDecl", cast<StmtFinDecl>(stmt)); break;

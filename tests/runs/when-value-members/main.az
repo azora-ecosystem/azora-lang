@@ -1,0 +1,59 @@
+import std.io
+import std.container.list
+import std.container.array
+
+// A `when` used as a value inside the members of generic packs, which are also compiled at the types they are used with.
+
+pack File { var id: Int }
+impl File { dtor .() { println("  close ${self.id}") } }
+pack Shelf<T> { var items: ArrayList<T>  var spare: T? }
+impl Shelf<T> {
+    func !.put(k: Int, item: T): Int {
+        fin at = when k {
+            1 {
+                println("spare")
+                self.spare = take item
+                -1
+            }
+            else {
+                fin before = self.items.size
+                self.items.add(take item)
+                before
+            }
+        }
+        return at
+    }
+    func &.count(k: Int): Long {
+        fin n: Long = when k { 1 { println("one")
+            1 } else 2 }
+        return n
+    }
+    func &.first(other: T&): T& {
+        return when self.items.size {
+            0 {
+                println("empty")
+                other.&
+            }
+            else self.items[0].&
+        }
+    }
+}
+pack Pair<A: Copy, B> { var a: A  var b: B }
+impl Pair<A, B> {
+    func &.pick(k: Int, other: A): A {
+        fin got = when k { 1 { println("mine")
+            self.a } else other }
+        return got
+    }
+}
+func main() {
+    let shelf = Shelf<File>(.(), null)
+    println("${shelf.put(1, File(1))} ${shelf.put(2, File(2))} ${shelf.put(2, File(3))} ${shelf.count(1)}")
+    fin other = File(9)
+    println("${shelf.first(other).id}")
+    let texts = Shelf<String>(.(), null)
+    println("${texts.put(1, "a")} ${texts.put(2, "b")} ${texts.first("z")}")
+    let nums = Shelf<Int>(.(), null)
+    println("${nums.first(7)} ${nums.put(2, 5)} ${nums.first(7)}")
+    println("${Pair(1.5, "x").pick(1, 2.5)} ${Pair("p", 3).pick(2, "q")}")
+}

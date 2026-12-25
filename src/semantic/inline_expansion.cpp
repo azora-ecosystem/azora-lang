@@ -227,7 +227,13 @@ struct Expansion {
 
     Stmt memberStmt(AstRewriter& rw, const Stmt& s) {
         switch (s.kind()) {
-            case StmtKind::VarDecl: return renamedDeclaration<StmtVarDecl>(rw, s);
+            case StmtKind::VarDecl: {
+                Stmt copy = renamedDeclaration<StmtVarDecl>(rw, s);
+                if (const SymbolTable::LateBinding* holds = table.lookupLateBinding(cast<StmtVarDecl>(s))) {
+                    table.defineLateBinding(cast<StmtVarDecl>(copy), SymbolTable::LateBinding(*holds));
+                }
+                return copy;
+            }
             case StmtKind::FinDecl: return renamedDeclaration<StmtFinDecl>(rw, s);
             case StmtKind::LetDecl: return renamedDeclaration<StmtLetDecl>(rw, s);
             case StmtKind::InlineVar: return renamedDeclaration<StmtInlineVar>(rw, s);

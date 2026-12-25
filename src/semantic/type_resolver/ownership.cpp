@@ -212,6 +212,8 @@ void TypeResolver::checkByValueTransfer(const Expr& arg, const IrType& argType, 
         action = "cannot take '" + *place + "' apart";
     } else if (bindTo) {
         action = "cannot initialise '" + *bindTo + "' from '" + *place + "'";
+    } else if (storeInto && startsWith(*storeInto, WHEN_VALUE)) {
+        action = "cannot give '" + *place + "' as the value of the 'when'";
     } else if (storeInto) {
         action = "cannot store '" + *place + "' in '" + *storeInto + "'";
     } else if (construction && aggregate) {

@@ -54,7 +54,9 @@ std::vector<Param> Parser::parseParams(const std::optional<std::string>& variadi
         if (nameSpread && !is<TypeRefArray>(unwrappedType)) type = make(arena, TypeRefArray{unwrappedType});
         ParamModifier normalizedModifier = reference ? paramModifier(reference->kind) : modifier;
         Expr defaultValue;
+        size_t mark = pendingPrelude.size();
         if (match(TokenType::EQUAL)) defaultValue = parseExpr();
+        refuseLoopsSince(mark, "a parameter's default");
         Param param;
         param.name = name;
         param.type = type;

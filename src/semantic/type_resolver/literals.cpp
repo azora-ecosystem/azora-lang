@@ -696,7 +696,10 @@ IrType TypeResolver::adoptLiteralType(const Expr& expr, const IrType& own, const
     // `1.0` is written the same whether it means a `Double` or a `Float`, so an
     // unsuffixed real literal takes the floating-point type asked for. So does
     // arithmetic on such literals, and on whole numbers beside them.
-    if (IrTypes::isFloat(own) && IrTypes::isFloat(wanted) && isUntypedReal(expr)) return wanted;
+    if (IrTypes::isFloat(own) && IrTypes::isFloat(wanted) && isUntypedReal(expr)) {
+        settleWritten(expr, wanted);
+        return wanted;
+    }
     if (!IrTypes::isInteger(own) || !IrTypes::isNumeric(wanted)) return own;
     // Arithmetic on literals alone takes an integer width the same way. Not a
     // float's: `7 / 2` is integer division, whatever it lands in.
@@ -706,6 +709,7 @@ IrType TypeResolver::adoptLiteralType(const Expr& expr, const IrType& own, const
     // declared type, a parameter, a cast or a named width all say so; where
     // nothing does, it is an `Int`, which is what `add(4, 5)` means by
     // `add<Int, Int>`.
+    settleWritten(expr, wanted);
     return wanted;
 }
 

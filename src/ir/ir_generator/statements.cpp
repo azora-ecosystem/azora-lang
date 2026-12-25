@@ -67,6 +67,19 @@ IrStmt IrGenerator::lowerUsing(const StmtUsingContext& stmt) {
     return make(arena, IrStmtScope{std::move(made)});
 }
 
+/** A binding that holds nothing until the `when` after it gives it a value, of the type those values meet at. */
+IrStmt IrGenerator::lowerLateBinding(const StmtVarDecl& s) {
+    const SymbolTable::LateBinding* holds = table.lookupLateBinding(s);
+    TypeRef ref = s.type.ref ? s.type.ref : holds ? holds->ref : TypeRef{};
+    IrType type = s.type.ref ? resolveType(s.type.ref, scopeTypeParams) : holds ? holds->type : IrTypes::any();
+    declareAs(s.name, ref);
+    std::string mangled = registerLocal(s.name);
+    table.defineVariable(variable(s.name, type, true));
+    knownEnumValues.remove(mangled);
+    bool owns = !lentRef(ref) && !(holds && holds->lent) && (hasOwner(type) || copiedByValue(type));
+    return make(arena, IrStmtVarDecl{mangled, type, lowerExpr(s.initializer), std::nullopt, s.valueMutable, false, owns});
+}
+
 IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
     switch (stmt.kind()) {
         case StmtKind::None:
@@ -75,6 +88,7 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
         case StmtKind::Import: return make(arena, IrStmtScope{});
         case StmtKind::VarDecl: {
             const StmtVarDecl& s = cast<StmtVarDecl>(stmt);
+            if (s.late) return lowerLateBinding(s);
             IrExpr init = expecting(s.type.ref, [&] {
                 if (IrExpr number = numberLiteralAs(s.initializer, s.type.ref)) return number;
                 IrExpr literal = literalAtDeclaredType(s.initializer, typeAnnotationOrNull(s.type));

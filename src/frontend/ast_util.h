@@ -48,6 +48,20 @@ TypeRefFailable* makeFailable(Arena& arena, const TypeRef& ok, const std::vector
 inline const char* const TYPE_HOLE = "_";
 bool isHole(const TypeRef& type);
 
+/** How the bindings start that hold what a `when` whose branches run statements gives (Parser::valueOfWhen). */
+inline const char* const WHEN_VALUE = "__when_value_";
+/** The one of them that [expr] reads whole, or empty. */
+std::string whenValueRead(const Expr& expr);
+
+/** What the values that [value] may be - an `if` has two - are: borrows of a place, `x.&` or `x.!`, or values of their own. */
+struct ValueKinds {
+    bool shared = false;
+    bool exclusive = false;
+    bool owned = false;
+    bool lent() const { return shared || exclusive; }
+};
+ValueKinds valueKinds(const Expr& value);
+
 /** A constant progression's first and last values, empty or not. */
 struct LongProgression {
     int64_t first = 1;

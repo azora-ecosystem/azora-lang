@@ -1,0 +1,14 @@
+spare
+one
+-1 0 1 1
+2
+spare
+-1 0 b
+empty
+7 0 5
+mine
+1.5 q
+  close 9
+  close 1
+  close 2
+  close 3

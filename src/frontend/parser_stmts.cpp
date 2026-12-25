@@ -548,7 +548,9 @@ Stmt Parser::parseInlineSplice() {
         fail("Expected string after 'inline' at line " + str(start.line));
     }
     Parser sub(arena, Lexer("func __mixin() {\n" + rendered + "\n}").tokenize(), nullptr, nullptr, true);
+    sub.forExprCounter = forExprCounter;
     Program wrapper = sub.parse();
+    forExprCounter = sub.forExprCounter;
     TopLevelFunc* func = wrapper.items.empty() ? nullptr : as<TopLevelFunc>(wrapper.items[0]);
     if (func == nullptr) fail("inline splice did not produce any statements at line " + str(start.line));
     consumeNewline();

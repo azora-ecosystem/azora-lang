@@ -181,6 +181,8 @@ struct MonoContext {
 
     /** In-scope value bindings to their pre-rewrite types, for inferring variadic call arguments. */
     TypeMap bindings;
+    /** The bindings that start without a value, and whether each is still to be given its first one. */
+    OrderedMap<std::string, bool> lateBindings;
     std::unordered_set<std::string> unresolvedTypeParams;
     /** Type arguments bound while a member is specialized. */
     TypeMap typeBindings;
@@ -313,6 +315,7 @@ struct MonoContext {
     TypeRef substituteTypeParams(const TypeRef& type, const TypeMap& substitutions);
     TypeRef tupleElementType(const TypeRef& type, int32_t index);
     void recordBinding(const std::string& name, const TypeAnnotation& type, const Expr& initializer);
+    void recordLateValue(const std::string& name, const Expr& value);
     Stmt rewriteStmt(const Stmt& s);
     // MEMBERS END
 };

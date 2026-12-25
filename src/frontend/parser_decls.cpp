@@ -9,6 +9,13 @@
 namespace azora {
 
 TopLevel Parser::parseTopLevel() {
+    size_t mark = pendingPrelude.size();
+    TopLevel item = parseTopLevelItem();
+    refuseLoopsSince(mark, "a declaration outside a function");
+    return item;
+}
+
+TopLevel Parser::parseTopLevelItem() {
     std::vector<Annotation> annotations = parseAnnotations();
     // Optional visibility modifier; public unless `confined` narrows it to the package.
     Visibility visibility = parseVisibility();

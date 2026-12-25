@@ -123,6 +123,9 @@ bool TypeResolver::isUntypedDoubleLiteral(const Expr& expr) {
 bool TypeResolver::isUntypedIntLiteral(const Expr& expr) {
     if (const ExprIfExpr* branch = as<ExprIfExpr>(expr)) return isUntypedIntLiteral(branch->thenExpr) && isUntypedIntLiteral(branch->elseExpr);
     if (const ExprGrouping* grouping = as<ExprGrouping>(expr)) return isUntypedIntLiteral(grouping->expr);
+    if (const LateValue* late = lateValueRead(expr)) {
+        return std::all_of(late->given.begin(), late->given.end(), [&](const LateValue::Given& given) { return isUntypedIntLiteral(given.value); });
+    }
     return untypedIntLiteral(expr).has_value();
 }
 
@@ -197,6 +200,17 @@ bool TypeResolver::isUntypedReal(const Expr& expr) {
             return (first || second) && (first || isUntypedIntLiteral(choice.thenExpr)) && (second || isUntypedIntLiteral(choice.elseExpr));
         }
         case ExprKind::Binary: return realOverWholes.count(nodeId(expr)) > 0;
+        case ExprKind::Isolated: {
+            const LateValue* late = lateValueRead(expr);
+            if (!late) return false;
+            bool real = false;
+            for (const LateValue::Given& given : late->given) {
+                bool fraction = isUntypedReal(given.value);
+                if (!fraction && !isUntypedIntLiteral(given.value)) return false;
+                real = real || fraction;
+            }
+            return real;
+        }
         default: return false;
     }
 }

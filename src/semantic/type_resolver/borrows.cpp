@@ -320,6 +320,8 @@ bool TypeResolver::borrowsParameter(const FunctionSymbol& func, int32_t index) {
 void TypeResolver::checkNotGivenToBorrow(const Expr& arg, int32_t index, const FunctionSymbol& func, const std::string& callee, int32_t line) {
     const ExprIsolated* isolated = as<ExprIsolated>(arg);
     if (!isolated || (isolated->op != OwnershipOp::TAKE && isolated->op != OwnershipOp::LEND)) return;
+    // What a `when` gives is a value made for the call, as what an `if` gives is.
+    if (!whenValueRead(arg).empty()) return;
     std::string name = index >= 0 && (size_t)index < func.paramNames.size() ? func.paramNames[(size_t)index] : str(index + 1);
     const TypeRefReference* shown = index >= 0 && (size_t)index < func.paramTypeRefs.size() ? lentOrNone(func.paramTypeRefs[(size_t)index]) : nullptr;
     std::string sigil = func.exclusiveParams.contains(index) || (shown && shown->kind == RefKind::MUTABLE) ? "!" : "&";

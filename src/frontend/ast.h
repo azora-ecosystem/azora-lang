@@ -1134,6 +1134,8 @@ struct StmtVarDecl {
     int32_t length = 0;
     bool valueMutable = true;
     bool lazy = false;
+    /** Holds nothing until the `when` after it gives it a value; [initializer] is `null`, whatever the type (see Parser::valueOfWhen). */
+    bool late = false;
 };
 
 struct StmtFinDecl {
@@ -1393,6 +1395,8 @@ struct StmtWhen {
     int32_t line = {};
     int32_t column = 0;
     int32_t length = 0;
+    /** Each branch gives a value or leaves, so one of them has to be taken. */
+    bool givesValue = false;
 };
 
 struct StmtThrow {

@@ -1,0 +1,119 @@
+-- 1
+first
+have 1
+  close 1
+  close 2
+first
+see 1
+again
+shown 2
+  close 2
+  close 1
+made
+shown 5
+  close 5
+after
+one
+kept 7
+  close 7
+after
+  close 11
+  close 10
+11
+new
+  close 30
+none
+31 34
+  close 34
+  close 31
+-- 2
+have 20
+  close 20
+  close 1
+see 2
+shown 1
+  close 2
+  close 1
+shown 6
+  close 6
+after
+kept 8
+  close 8
+after
+stays
+  close 12
+  close 10
+22
+  close 30
+had 33
+32 0
+  close 33
+  close 32
+-- 3
+have 3
+  close 3
+  close 2
+  close 1
+see 2
+shown 1
+  close 2
+  close 1
+shown 6
+  close 6
+after
+kept 8
+  close 8
+after
+stays
+  close 12
+  close 10
+22
+  close 30
+had 33
+32 0
+  close 33
+  close 32
+zero
+turn 0
+  close 0
+skip
+turn 20
+  close 20
+-- 1
+one
+  close 51
+one
+50 a
+one
+  close 53
+one
+52 1
+kinds
+real
+yes
+letter
+color
+point
+pair
+box
+lanes
+1 2.0 true a Color.Blue 2 1.5 one 40 [1.0, 2.0, 3.0, 4.0] 1 11
+  close 42
+  close 40
+inlined
+b 1
+0.25
+  close 52
+  close 50
+-- 2
+  close 50
+51 b
+  close 52
+53 2
+2 2.5 false b Color.Green 3 2.5 two 41 [0.5, 0.5, 0.5, 0.5] 0 2
+  close 41
+b 2
+0.5
+  close 53
+  close 51
+found 3

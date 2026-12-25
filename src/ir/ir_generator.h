@@ -479,6 +479,7 @@ struct IrGenerator {
     IrExpr lowerIncDec(const ExprIncDec& expr);
     IrExpr lowerBinary(const ExprBinary& expr);
     // statements.cpp
+    IrStmt lowerLateBinding(const StmtVarDecl& s);
     IrStmt lowerStmtInner(const Stmt& stmt);
     IrStmt lowerFor(const StmtFor& stmt);
     IrStmt lowerDescribedWhen(const StmtWhen& stmt);

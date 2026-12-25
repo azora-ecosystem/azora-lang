@@ -232,15 +232,11 @@ std::vector<Stmt> Parser::parseExpressionBody() {
     if (!currentFailSets.empty() || check(TokenType::FOR)) return {parseReturnTail(Token(peek()))};
     int32_t start = current;
     int32_t startGreater = pendingGreater;
-    Expr expr;
-    try {
-        expr = parseExpr();
-    } catch (const CompileFailure& failure) {
+    Expr expr = parseExpr();
+    if (typeIs(start, TokenType::WHEN) && !pendingPrelude.empty() && !whenValueRead(expr).empty()) {
         // `= when …` with statements in a branch is `return when …`.
-        if (failure.kind != FailureKind::IllegalState || !typeIs(start, TokenType::WHEN)) throw;
         current = start;
         pendingGreater = startGreater;
-        allowTrailingLambda = true;
         pendingPrelude.clear();
         return {parseReturnTail(Token(peek()))};
     }
@@ -497,27 +493,32 @@ Stmt Parser::parseReturnWhen(const Token& start) {
 std::vector<Stmt> Parser::parseWhenReturnValue() {
     Token at = peek();
     if (!check(TokenType::L_BRACE)) return {parseReturnedValue(at)};
-    advance();  // '{'
+    WhenValue branch = parseWhenValueBlock();
+    if (branch.value) branch.body.push_back(make(arena, StmtReturn{.value = branch.value, .line = branch.line, .column = branch.column}));
+    return branch.body;
+}
+
+/** `{ statements }` in a `when` that is a value: the last one gives it, or leaves. */
+Parser::WhenValue Parser::parseWhenValueBlock() {
+    Token at = consume(TokenType::L_BRACE, "Expected '{'");
     skipNewlines();
     std::vector<Stmt> body = parseBlock();
     consume(TokenType::R_BRACE, "Expected '}' after when branch body");
     if (body.empty()) fail("a `when` branch must produce a value (line " + str(at.line) + ")");
     Stmt lastStmt = body.back();
-    StmtExprStmt* tail = as<StmtExprStmt>(lastStmt);
-    if (tail == nullptr) {
-        // A branch that already returns, throws or panics is complete.
-        if (branchBodyYields(lastStmt)) return body;
-        fail("a `when` branch block must end in a value at line " + str(lastStmt.line()) + " - assign the trailing '" +
-             branchTailName(lastStmt) + "' to a `fin` and end with that, or return from inside it");
+    if (const StmtExprStmt* tail = as<StmtExprStmt>(lastStmt)) {
+        body.pop_back();
+        return {body, tail->expr, tail->line, tail->column};
     }
-    std::vector<Stmt> lifted(body.begin(), body.end() - 1);
-    lifted.push_back(make(arena, StmtReturn{.value = tail->expr, .line = tail->line, .column = tail->column}));
-    return lifted;
+    // A branch that already returns, throws or panics is complete.
+    if (branchBodyYields(lastStmt)) return {body, Expr{}};
+    fail("a `when` branch block must end in a value at line " + str(lastStmt.line()) + " - assign the trailing '" + branchTailName(lastStmt) +
+         "' to a `fin` and end with that, or return from inside it");
 }
 
-/** True when [stmt] already leaves the function, so a branch needs no value. */
+/** True when [stmt] already leaves the branch, so it needs no value. */
 bool Parser::branchBodyYields(const Stmt& stmt) {
-    return is<StmtReturn>(stmt) || is<StmtThrow>(stmt) || is<StmtPanic>(stmt) || is<StmtYield>(stmt);
+    return is<StmtReturn>(stmt) || is<StmtThrow>(stmt) || is<StmtPanic>(stmt) || is<StmtYield>(stmt) || is<StmtBreak>(stmt) || is<StmtContinue>(stmt);
 }
 
 /** A human name for the statement a branch block wrongly ended on. */
@@ -529,22 +530,66 @@ std::string Parser::branchTailName(const Stmt& stmt) {
     return "statement";
 }
 
-/** One `when`-branch value: `expr` or `{ expr }`. */
-Expr Parser::parseWhenBranchValue() {
-    if (match(TokenType::L_BRACE)) {
-        skipNewlines();
-        int32_t line = peek().line;
-        bool binds = check(TokenType::FIN) || check(TokenType::VAR) || check(TokenType::LET);
-        Expr value;
-        if (!binds) value = parseSealableValue();
-        skipNewlines();
-        if (!match(TokenType::R_BRACE)) {
-            fail("a block of a 'when' used as a value holds one value, and not statements, at line " + str(line) +
-                 ": write a function whose body is this 'when', and call it here");
+/** Whether the block that opens here is one value on its own, as far as its first line says. */
+bool Parser::opensValueBlock() {
+    int32_t first = current + 1;
+    while (typeIs(first, TokenType::NEWLINE)) first++;
+    if (typeIs(first, TokenType::IF) || typeIs(first, TokenType::WHEN) || typeIs(first, TokenType::FOR)) return true;
+    int32_t open = 0;
+    for (int32_t i = first; i < (int32_t)tokens.size(); i++) {
+        switch (tokens[(size_t)i].type) {
+            case TokenType::L_BRACE: case TokenType::L_PAREN: case TokenType::L_BRACKET: open++; break;
+            case TokenType::R_BRACE: case TokenType::R_PAREN: case TokenType::R_BRACKET:
+                if (open-- == 0) return true;
+                break;
+            case TokenType::NEWLINE:
+                if (open > 0) break;
+                while (typeIs(i + 1, TokenType::NEWLINE)) i++;
+                return typeIs(i + 1, TokenType::R_BRACE);
+            default: break;
         }
-        return value;
     }
-    return parseSealableValue();
+    return false;
+}
+
+/** One branch of a `when` used as a value: a value, `{ … }` ending in one, or what leaves instead of giving one. */
+Parser::WhenValue Parser::parseWhenBranchValue() {
+    // What a value puts before the statement it stands in is this branch's own to do.
+    std::vector<Stmt> around = std::exchange(pendingPrelude, {});
+    Finally restore{[&] { pendingPrelude = around; }};
+    auto valueHere = [&] {
+        Expr value = parseSealableValue();
+        return WhenValue{std::exchange(pendingPrelude, {}), value};
+    };
+    if (!check(TokenType::L_BRACE)) {
+        bool leaves = check(TokenType::RETURN) || check(TokenType::THROW) || check(TokenType::PANIC) || check(TokenType::BREAK) ||
+                      check(TokenType::CONTINUE);
+        return leaves ? WhenValue{parseStmts(), Expr{}} : valueHere();
+    }
+    if (opensValueBlock()) {
+        int32_t start = current;
+        int32_t startGreater = pendingGreater;
+        try {
+            advance();  // '{'
+            skipNewlines();
+            WhenValue branch = valueHere();
+            skipNewlines();
+            if (match(TokenType::R_BRACE)) return branch;
+        } catch (const CompileFailure& failure) {
+            if (failure.kind != FailureKind::IllegalState) throw;
+        }
+        // More than a value stands there.
+        current = start;
+        pendingGreater = startGreater;
+        allowTrailingLambda = true;
+        pendingPrelude.clear();
+    }
+    WhenValue branch = parseWhenValueBlock();
+    // What the block made for its value goes on in it, as what a function returns does.
+    if (branch.value && isOwnOf(branch.body, branch.value)) {
+        branch.value = make(arena, ExprIsolated{.value = branch.value, .line = branch.value.line(), .column = branch.value.column(), .op = OwnershipOp::TAKE});
+    }
+    return branch;
 }
 
 /** A branch value, optionally sealed: `seal "!! "`. */
@@ -585,13 +630,20 @@ Expr Parser::parseWhenExpr() {
     Expr scrutinee = head.scrutinee;
     ExprBoolLiteral* boolScrutinee = as<ExprBoolLiteral>(scrutinee);
     bool guardForm = head.guard || (boolScrutinee && boolScrutinee->value);
-    WhenParts<Expr> parts = parseWhenBranches<Expr>(scrutinee, [&] { return parseWhenBranchValue(); });
-    const std::vector<Expr>& values = parts.bodies;
-    if (values.empty()) fail("a `when` expression needs at least one branch (line " + str(start.line) + ")");
+    WhenParts<WhenValue> parts = parseWhenBranches<WhenValue>(scrutinee, [&] { return parseWhenBranchValue(); });
+    if (parts.bodies.empty() && !parts.elseBody) fail("a `when` expression needs at least one branch (line " + str(start.line) + ")");
     // Arbitrary Boolean guards do not establish exhaustiveness.
     if (guardForm && !parts.elseBody) {
         fail("a guard `when` expression requires an 'else' branch at line " + str(start.line));
     }
+    auto isValue = [](const WhenValue& branch) { return branch.body.empty() && branch.value; };
+    bool chosen = std::all_of(parts.bodies.begin(), parts.bodies.end(), isValue) && (!parts.elseBody || isValue(*parts.elseBody));
+    for (const std::vector<Expr>& group : parts.patterns) {
+        chosen = chosen && (guardForm || std::none_of(group.begin(), group.end(), [&](const Expr& pattern) { return destructures(pattern); }));
+    }
+    if (!chosen) return valueOfWhen(scrutinee, parts, start, guardForm);
+    std::vector<Expr> values;
+    for (const WhenValue& branch : parts.bodies) values.push_back(branch.value);
     // Each branch's patterns become one condition on the scrutinee.
     std::vector<Expr> conditions;
     for (const std::vector<Expr>& group : parts.patterns) {
@@ -603,7 +655,8 @@ Expr Parser::parseWhenExpr() {
         conditions.push_back(condition);
     }
     // No `else`: the last branch is the fallback.
-    Expr result = parts.elseBody ? *parts.elseBody : values.back();
+    if (values.empty()) return parts.elseBody->value;
+    Expr result = parts.elseBody ? parts.elseBody->value : values.back();
     int64_t i = parts.elseBody ? (int64_t)conditions.size() - 1 : (int64_t)conditions.size() - 2;
     while (i >= 0) {
         result = make(arena, ExprIfExpr{conditions[(size_t)i], values[(size_t)i], result, start.line, start.column});
@@ -612,23 +665,16 @@ Expr Parser::parseWhenExpr() {
     return result;
 }
 
-/**
- * One already-parsed `when` pattern, as a condition on the scrutinee. A
- * pattern that destructures a slot payload is refused.
- */
+/** Whether [pattern] names parts of the case it matches, as `.Circle(r)` does. */
+bool Parser::destructures(const Expr& pattern) {
+    if (const ExprMethodCall* call = as<ExprMethodCall>(pattern)) return !call->args.empty();
+    const ExprInferredMember* member = as<ExprInferredMember>(pattern);
+    return member && !member->name.empty() && member->ctorArgs && !member->ctorArgs->empty();
+}
+
+/** One already-parsed `when` pattern, as a condition on the scrutinee. */
 Expr Parser::whenExprCondition(const Expr& scrutinee, const Expr& pattern, const Token& start, bool guardForm) {
-    if (guardForm) return pattern;
-    if (is<ExprIsCheck>(pattern)) return pattern;
-    bool destructures = false;
-    if (ExprMethodCall* call = as<ExprMethodCall>(pattern)) {
-        destructures = !call->args.empty();
-    } else if (ExprInferredMember* member = as<ExprInferredMember>(pattern)) {
-        destructures = !member->name.empty() && member->ctorArgs && !member->ctorArgs->empty();
-    }
-    if (destructures) {
-        fail("a `when` expression cannot destructure a slot payload at line " + str(start.line) +
-             " - a binding has nowhere to live in an expression. Use `return when …` or a statement `when` instead.");
-    }
+    if (guardForm || is<ExprIsCheck>(pattern)) return pattern;
     return make(arena, ExprBinary{scrutinee, TokenType::EQUAL_EQUAL, pattern, start.line, start.column});
 }
 

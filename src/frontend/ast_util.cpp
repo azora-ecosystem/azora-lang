@@ -92,6 +92,25 @@ bool isHole(const TypeRef& type) {
     return n != nullptr && n->name == TYPE_HOLE;
 }
 
+std::string whenValueRead(const Expr& expr) {
+    const ExprIsolated* read = as<ExprIsolated>(expr);
+    const ExprIdentifier* id = as<ExprIdentifier>(read ? read->value : expr);
+    return id && startsWith(id->name, WHEN_VALUE) ? id->name : "";
+}
+
+ValueKinds valueKinds(const Expr& value) {
+    if (const ExprGrouping* grouping = as<ExprGrouping>(value)) return valueKinds(grouping->expr);
+    if (const ExprIfExpr* choice = as<ExprIfExpr>(value)) {
+        ValueKinds one = valueKinds(choice->thenExpr);
+        ValueKinds other = valueKinds(choice->elseExpr);
+        return {one.shared || other.shared, one.exclusive || other.exclusive, one.owned || other.owned};
+    }
+    const ExprIsolated* isolated = as<ExprIsolated>(value);
+    bool shared = isolated && isolated->op == OwnershipOp::SHARE;
+    bool exclusive = isolated && isolated->op == OwnershipOp::BORROW;
+    return {shared, exclusive, !shared && !exclusive};
+}
+
 std::vector<int64_t> LongProgression::values() const {
     std::vector<int64_t> out;
     if (isEmpty()) return out;

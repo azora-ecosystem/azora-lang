@@ -312,6 +312,17 @@ struct SymbolTable {
     /** The spec an `if` whose branches are different packs is, each branch seen as it. */
     void defineBranchSpec(const ExprIfExpr& choice, const IrType& spec) { branchSpecs[&choice] = spec; }
     IrType lookupBranchSpec(const ExprIfExpr& choice) const;
+    /** What a binding that starts without a value holds, and how its type is written where that is known. */
+    struct LateBinding {
+        IrType type;
+        TypeRef ref;
+        /** Whether it is a borrow of a place, which it does not own. */
+        bool lent = false;
+    };
+    void defineLateBinding(const StmtVarDecl& binding, const LateBinding& holds) { lateBindings[&binding] = holds; }
+    const LateBinding* lookupLateBinding(const StmtVarDecl& binding) const;
+    /** Says what the variable [symbol], still in scope, holds, once that is known. */
+    void settleVariable(const VariableSymbol& symbol, const LateBinding& holds);
 
     // -- Type aliases ------------------------------------------------------------------
     void defineAlias(const std::string& name, const TypeRef& type) { aliases.set(name, type); }
@@ -362,6 +373,7 @@ struct SymbolTable {
     std::unordered_map<uint64_t, InlineTarget> inlineTargets;
     std::unordered_map<uint64_t, BlockLeave> blockLeaves;
     std::unordered_map<const ExprIfExpr*, IrType> branchSpecs;
+    std::unordered_map<const StmtVarDecl*, LateBinding> lateBindings;
     OrderedMap<std::string, std::shared_ptr<SlotVariants>> slots;
     /** Import aliases: alias name -> real (mangled) name. */
     OrderedMap<std::string, std::string> aliasMap;

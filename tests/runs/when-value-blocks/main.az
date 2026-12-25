@@ -1,0 +1,227 @@
+import std.io
+
+enum Color { Red, Green, Blue }
+spec Sound { func &.play(): String }
+pack Dog { var name: String }
+pack Cat { var lives: Int }
+impl Sound for Dog { func &.play(): String = "woof ${self.name}" }
+impl Sound for Cat { func &.play(): String = "meow ${self.lives}" }
+pack File { var id: Int }
+impl File {
+    dtor .() { println("close ${self.id}") }
+}
+pack Desk { var color: Color  var total: Int  var rows: Array<Int> }
+
+func texts(k: Int): String {
+    var text: String = when k {
+        1 {
+            fin made = "one-${k}"
+            made
+        }
+        2 then "two"
+        else {
+            println("many")
+            "many-${k}"
+        }
+    }
+    text = when k {
+        1 then text + "+"
+        else {
+            fin old = text
+            "(${old})"
+        }
+    }
+    return text
+}
+func rows(k: Int): Array<Int> {
+    let list = when k {
+        1 {
+            var made: Array<Int> = [k, k, k]
+            for i: Int in 0..<3 { made[i] += i }
+            made
+        }
+        2 then [7, 8]
+        else {
+            println("none")
+            []
+        }
+    }
+    return list
+}
+func maybe(k: Int): Int? {
+    fin found = when k {
+        1 {
+            println("null")
+            null
+        }
+        else k
+    }
+    return found
+}
+func files(k: Int) {
+    fin file = when k {
+        1 {
+            fin first = File(1)
+            println("made ${first.id}")
+            first
+        }
+        else {
+            println("other")
+            File(k)
+        }
+    }
+    println("have ${file.id}")
+}
+func sound(k: Int): String {
+    fin made: Sound = when k {
+        1 {
+            println("dog")
+            Dog("rex")
+        }
+        else Cat(9)
+    }
+    return made.play()
+}
+func<T: Copy> pick(k: Int, a: T, b: T): T {
+    fin chosen = when k {
+        1 {
+            println("first")
+            a
+        }
+        else b
+    }
+    return chosen
+}
+func<T: Copy> same(value: T): T = value
+func number(k: Int): Float {
+    fin wide = when k {
+        1 {
+            println("half")
+            0.5
+        }
+        else 2
+    }
+    return wide + 0.25
+}
+
+// A number written plainly is read at the type its place asks for.
+func long(x: Long) { println("long ${x}") }
+func double(x: Double) { println("double ${x}") }
+func maybeLong(x: Long?) { println("maybe ${x ?? 9}") }
+func byte(x: UByte) { println("byte ${x}") }
+func numbers(k: Int) {
+    long(when k { 1 { println("a")
+        2 } else 3 })
+    double(when k { 1 { println("b")
+        2 } else 3.5 })
+    double(1.5 * when k { 1 { println("c")
+        2 } else 3 })
+    maybeLong(when k { 1 { println("d")
+        null } else 3 })
+    byte(when k { 1 { println("e")
+        200 } else 3 })
+    long(when k { 1 then when k { 1 { println("inner")
+            7 } else 8 }
+        else 3 })
+    fin start: Double = 0.5
+    var xs: Array<Long> = [1, 2]
+    xs[0] = when k { 1 { println("f")
+        5 } else 6 }
+    println("${start + when k { 1 { println("g")
+        2 } else 3 }} ${xs}")
+}
+func main() {
+    numbers(1)
+    numbers(2)
+    println("${texts(1)} ${texts(2)} ${texts(3)}")
+    for k: Int in 1..3 { println("${rows(k)}") }
+    println("${maybe(1) ?? -1} ${maybe(5) ?? -1}")
+    files(1)
+    files(2)
+    println("${sound(1)} ${sound(2)}")
+    println("${pick(1, 10, 20)} ${pick(2, 10, 20)} ${pick(1, "a", "b")} ${pick(2, "a", "b")}")
+    println("${number(1)} ${number(2)}")
+
+    // Assigned: to a field, an element, and onto what is there.
+    var desk = Desk(.Red, 1, [1, 2, 3])
+    for k: Int in 0..<3 {
+        desk.color = when k {
+            0 {
+                println("green")
+                Color.Green
+            }
+            1 then .Blue
+            else .Red
+        }
+        desk.total += when k {
+            1 {
+                fin twice = k * 2
+                twice
+            }
+            else 10
+        }
+        desk.rows[k] = when {
+            k > 1 {
+                fin big = k * 100
+                big
+            }
+            else k
+        }
+    }
+    println("${desk.color} ${desk.total} ${desk.rows}")
+
+    // Inside another value: it runs where it is reached.
+    var k = 1
+    println("in ${when k { 1 { println("inner")
+        "text" } else "no" } } out")
+    fin nested = 1 + when k {
+        1 {
+            fin deep = when k + 1 {
+                2 {
+                    println("deep")
+                    20
+                }
+                else 0
+            }
+            deep + 1
+        }
+        else 0
+    }
+    fin unreached = if k == 2 then when k { 2 { println("never")
+        5 } else 6 } else 7
+    fin asked = k == 2 && when k { 2 { println("never")
+        true } else false }
+    println("${nested} ${unreached} ${asked}")
+
+    // In a loop it may go on or leave it, and in a closure it may read what is captured.
+    var sum = 0
+    for i: Int in 0..<10 {
+        sum += when i {
+            2, 3 {
+                println("skip ${i}")
+                continue
+            }
+            6 { break }
+            else i
+        }
+    }
+    let twice = [sum.&] { x: Int ->
+        fin more = when x {
+            1 {
+                fin base = sum
+                base * 2
+            }
+            else x
+        }
+        more + 1
+    }
+    println("${sum} ${twice(1)} ${twice(5)}")
+    fin shown = when k {
+        1 {
+            fin word = "gen"
+            word
+        }
+        else "eric"
+    }
+    println(same(shown))
+}

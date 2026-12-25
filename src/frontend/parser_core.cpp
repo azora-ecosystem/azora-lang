@@ -945,7 +945,12 @@ bool Parser::exposeStartsAnotherForm() {
 Expr Parser::parseSubExpr(const StringPart& part) {
     std::vector<Token> subTokens = Lexer(part.text, part.line, part.column).tokenize();
     Parser sub(arena, std::move(subTokens));
-    return sub.parseExpr();
+    sub.forExprCounter = forExprCounter;
+    Expr expr = sub.parseExpr();
+    // What runs before the expression runs before the statement the string is in.
+    forExprCounter = sub.forExprCounter;
+    pendingPrelude.insert(pendingPrelude.end(), sub.pendingPrelude.begin(), sub.pendingPrelude.end());
+    return expr;
 }
 
 // peek()/advance()/peekNext() hand out the token in place, not a copy. A splice

@@ -212,6 +212,15 @@ struct Parser {
         bool guard;
     };
 
+    /** A branch of a `when` used as a value: what it does first, and the value it gives; none where it leaves instead. */
+    struct WhenValue {
+        std::vector<Stmt> body;
+        Expr value;
+        /** Where the value is written, when a block ends in it. */
+        int32_t line = 0;
+        int32_t column = 0;
+    };
+
     template <class B>
     struct WhenParts {
         std::vector<std::vector<Expr>> patterns;
@@ -386,6 +395,7 @@ struct Parser {
     TopLevel makeImpl(TopLevelImpl impl);
     // parser_decls.cpp
     TopLevel parseTopLevel();
+    TopLevel parseTopLevelItem();
     TopLevel withAnnotations(TopLevelSpec* spec, const std::vector<Annotation>& annotations);
     std::vector<Annotation> parseAnnotations();
     Annotation parseOneAnnotation(int32_t line, int32_t column);
@@ -608,12 +618,15 @@ struct Parser {
     std::optional<Stmt> parseBranchValueOrNull(const Token& at);
     Stmt parseReturnWhen(const Token& start);
     std::vector<Stmt> parseWhenReturnValue();
+    WhenValue parseWhenValueBlock();
     bool branchBodyYields(const Stmt& stmt);
     std::string branchTailName(const Stmt& stmt);
-    Expr parseWhenBranchValue();
+    bool opensValueBlock();
+    WhenValue parseWhenBranchValue();
     Expr parseSealableValue();
     bool startsExpression(const Token* token);
     Expr parseWhenExpr();
+    bool destructures(const Expr& pattern);
     Expr whenExprCondition(const Expr& scrutinee, const Expr& pattern, const Token& start, bool guardForm);
     Stmt parseExprStmt();
     Stmt nullConditionalCompound(const Expr& target, TokenType op, const Expr& value, const Token& start);
@@ -811,6 +824,10 @@ struct Parser {
     bool isModuleWordAt(int32_t index);
     bool isModuleHeaderAhead();
     std::string parseModule();
+    // parser_when_values.cpp
+    Expr valueOfWhen(const Expr& scrutinee, const WhenParts<WhenValue>& parts, const Token& start, bool guardForm);
+    bool isOwnOf(const std::vector<Stmt>& body, const Expr& value);
+    bool giveInBranches(std::vector<Stmt>& before, Stmt& stmt);
     // METHODS END
 };
 

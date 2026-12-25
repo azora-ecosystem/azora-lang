@@ -31,7 +31,8 @@ CASE ::= Name                        // no payload
        | Name(field: Type, …)        // named payload
 ```
 
-Match on a variant with `when` and destructure the payload. A `variant error` is
+Match on a variant with `when` and destructure the payload, as a statement or a
+value (CONTROL_FLOW_DIP §3). A `variant error` is
 additionally an error set: it can be thrown and named in a `?!` clause.
 
 ---

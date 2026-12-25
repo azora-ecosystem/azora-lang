@@ -1,0 +1,214 @@
+import std.io
+import std.container.array
+import std.container.list
+import std.simd::*
+
+// What a `when` whose branches run statements gives has one owner: what the
+// branch made, took or lent, of whatever type, on every way through it.
+
+pack File { var id: Int }
+impl File {
+    dtor .() { println("  close ${self.id}") }
+}
+pack Point { var x: Int  var y: Float }
+pack Box<T> { var item: T }
+enum Color { Red, Green, Blue }
+
+func shown(file: File&) { println("shown ${file.id}") }
+func kept(file: File) { println("kept ${file.id}") }
+
+func taken(k: Int) {
+    fin a = File(1)
+    let b = File(2)
+    fin file = when k {
+        1 {
+            println("first")
+            take a
+        }
+        2 {
+            b.id = 20
+            take b
+        }
+        else File(k)
+    }
+    println("have ${file.id}")
+}
+func lent(k: Int) {
+    fin a = File(1)
+    fin b = File(2)
+    fin file = when k {
+        1 {
+            println("first")
+            a.&
+        }
+        else b.&
+    }
+    println("see ${file.id}")
+    shown(when k {
+        1 {
+            println("again")
+            b.&
+        }
+        else a.&
+    })
+}
+func passed(k: Int) {
+    shown(when k {
+        1 {
+            fin made = File(5)
+            println("made")
+            made
+        }
+        else File(6)
+    })
+    println("after")
+    kept(when k {
+        1 {
+            println("one")
+            File(7)
+        }
+        else File(8)
+    })
+    println("after")
+}
+func left(k: Int): Int {
+    fin outer = File(10)
+    fin file = when k {
+        1 {
+            fin mine = File(11)
+            return mine.id
+        }
+        else {
+            fin mine = File(12)
+            println("stays")
+            mine
+        }
+    }
+    return file.id + outer.id
+}
+func looped() {
+    for i: Int in 0..<4 {
+        fin file = when i {
+            0 {
+                println("zero")
+                File(i)
+            }
+            1 {
+                println("skip")
+                continue
+            }
+            3 { break }
+            else File(i * 10)
+        }
+        println("turn ${file.id}")
+    }
+}
+func<T> hold(k: Int, a: T, b: T): T {
+    let made = when k {
+        1 {
+            println("one")
+            fin mine = take a
+            mine
+        }
+        else take b
+    }
+    return made
+}
+func<T> either(k: Int, a: T, b: T): T {
+    when k {
+        1 {
+            println("one")
+            return take a
+        }
+        else { return take b }
+    }
+}
+func replaced(k: Int) {
+    var file = File(30)
+    file = when k {
+        1 {
+            println("new")
+            File(31)
+        }
+        else {
+            fin id = file.id + 2
+            File(id)
+        }
+    }
+    fin held: File? = when k {
+        1 {
+            println("none")
+            null
+        }
+        else File(33)
+    }
+    fin next = when {
+        held != null {
+            println("had ${held.id}")
+            null
+        }
+        else File(34)
+    }
+    println("${file.id} ${if next != null then next.id else 0}")
+}
+func kinds(k: Int) {
+    fin long: Long = when k { 1 { println("kinds")
+        1 } else 2 }
+    fin real = when k { 1 { println("real")
+        2 } else 2.5 }
+    fin yes = when k { 1 { println("yes")
+        true } else false }
+    fin letter = when k { 1 { println("letter")
+        'a' } else 'b' }
+    fin color = when k { 1 { println("color")
+        Color.Blue } else .Green }
+    let point = when k { 1 { println("point")
+        Point(1, 1.5) } else Point(2, 2.5) }
+    point.x += 1
+    fin pair = when k { 1 { println("pair")
+        (1, "one") } else (2, "two") }
+    fin box = when k { 1 { println("box")
+        Box(File(40)) } else Box(File(41)) }
+    fin lanes = when k { 1 { println("lanes")
+        Float4(1.0, 2.0, 3.0, 4.0) } else Float4(0.5) }
+    let list: ArrayList<File> = when k { 1 { var made: ArrayList<File> = .()
+        made.add(File(42))
+        made } else .() }
+    fin add = when k { 1 { fin step = 10
+        fin adds = [step] { x: Int -> x + step }
+        adds } else ({ x: Int -> x + 1 }) }
+    println("${long} ${real} ${yes} ${letter} ${color} ${point.x} ${point.y} ${pair.1} ${box.item.id} ${lanes} ${list.size} ${add(1)}")
+}
+inline func twice(k: Int, body: (Int) -> Unit) {
+    fin x = when k {
+        1 {
+            println("inlined")
+            0.25
+        }
+        else 0.5
+    }
+    body(k)
+    println("${x}")
+}
+func main() {
+    for k: Int in 1..3 {
+        println("-- ${k}")
+        taken(k)
+        lent(k)
+        passed(k)
+        println("${left(k)}")
+        replaced(k)
+    }
+    looped()
+    for k: Int in 1..2 {
+        println("-- ${k}")
+        fin one = hold(k, File(50), File(51))
+        println("${one.id} ${hold(k, "a", "b")}")
+        fin other = either(k, File(52), File(53))
+        println("${other.id} ${either(k, 1, 2)}")
+        kinds(k)
+        twice(k) { println("b ${it}") }
+    }
+    // A `for` in a string is found before the string is made, as a `when` is.
+    println("found ${for i: Int in 0..<5 { if i * i > 5 { break i } } else 9}")
+}

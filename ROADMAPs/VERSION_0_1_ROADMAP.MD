@@ -1608,9 +1608,17 @@ lines).
   `return when`, `inline when` over fields and type computations. The old form
   is refused with the new one named. CONTROL_FLOW_DIP §3;
   `tests/runs/when-branches`, `tests/unit/when_test.cpp`.
-- ⬜ **A block of a `when` or an `if` used as a value holds one expression**,
-  except where it is a function's body or returned: `fin x = when a { 1 { f()
-  2 } else 3 }` is refused with advice.
+- ✅ *(2026-12-25)* **A `when` used as a value runs statements and names the
+  parts of a case**: `fin area = when shape { .Rect(w, h) { log()  w * h } else 0 }`,
+  wherever a value stands in a function. A branch may also leave, with `return`,
+  `break` or `continue`. One that lends uses `.&`, and lends only what outlives
+  it. In the same change a `for` used as a value works inside `"${…}"`, and a
+  generic function whose `when` takes a parameter destroys the ones it did not
+  take. CONTROL_FLOW_DIP §3.1; `tests/runs/when-value-blocks`,
+  `when-value-owners`, `when-value-payloads`, `when-value-members`,
+  `tests/unit/when_test.cpp`.
+- ⬜ **A block of an `if` used as a value holds one expression**:
+  `fin x = if a { f()  2 } else { 3 }` is refused; a `when` takes it.
 
 ### 2.3 Types with behaviour
 

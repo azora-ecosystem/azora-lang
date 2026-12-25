@@ -136,6 +136,7 @@ FuncDecl MonoContext::rewriteFuncDecl(const FuncDecl& decl, const std::optional<
     unresolvedTypeParams = std::move(unresolved);
     Finally restore{[&] { unresolvedTypeParams = savedParams; }};
     bindings.clear();
+    lateBindings.clear();
     for (const Param& p : decl.params) bindings.set(p.name, p.type);
     // The receiver, so `self.field` can be typed.
     if (owner) bindings.set(decl.receiverName, named(arena, *owner));
@@ -1079,6 +1080,17 @@ void MonoContext::recordBinding(const std::string& name, const TypeAnnotation& t
     if (t) bindings.set(name, t);
 }
 
+/** Records the type of the late binding [name] as long as every value it is given says the same one. */
+void MonoContext::recordLateValue(const std::string& name, const Expr& value) {
+    bool* first = lateBindings.get(name);
+    if (!first) return;
+    TypeRef given = inferExprType(value);
+    const TypeRef* bound = bindings.get(name);
+    if (given && (*first || (bound && sameTypeRef(*bound, given)))) bindings.set(name, given);
+    else bindings.remove(name);
+    *first = false;
+}
+
 Stmt MonoContext::rewriteStmt(const Stmt& s) {
     auto exprOpt = [&](const Expr& e) { return e ? rewriteExpr(e) : e; };
     // A loop over types may stand in any body, not only in a function's own.
@@ -1104,14 +1116,18 @@ Stmt MonoContext::rewriteStmt(const Stmt& s) {
     };
     switch (s.kind()) {
         case StmtKind::Import: return s;
-        case StmtKind::VarDecl: return edit<StmtVarDecl>(arena, s, declaration);
+        case StmtKind::VarDecl:
+            if (const StmtVarDecl& late = cast<StmtVarDecl>(s); late.late && !late.type.isExplicit()) lateBindings.set(late.name, true);
+            return edit<StmtVarDecl>(arena, s, declaration);
         case StmtKind::FinDecl: return edit<StmtFinDecl>(arena, s, declaration);
         case StmtKind::LetDecl: return edit<StmtLetDecl>(arena, s, declaration);
         case StmtKind::InlineVar: return edit<StmtInlineVar>(arena, s, declaration);
         case StmtKind::InlineFin: return edit<StmtInlineFin>(arena, s, declaration);
         case StmtKind::InlineLet: return edit<StmtInlineLet>(arena, s, declaration);
         case StmtKind::RemDecl: return edit<StmtRemDecl>(arena, s, declaration);
-        case StmtKind::Assignment: return edit<StmtAssignment>(arena, s, [&](auto& c) { c.value = rewriteExpr(c.value); });
+        case StmtKind::Assignment:
+            recordLateValue(cast<StmtAssignment>(s).name, cast<StmtAssignment>(s).value);
+            return edit<StmtAssignment>(arena, s, [&](auto& c) { c.value = rewriteExpr(c.value); });
         case StmtKind::InlineAssignment: return edit<StmtInlineAssignment>(arena, s, [&](auto& c) { c.value = rewriteExpr(c.value); });
         case StmtKind::Exchange:
             return edit<StmtExchange>(arena, s, [&](auto& c) {

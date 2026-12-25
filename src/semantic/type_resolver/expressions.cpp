@@ -500,6 +500,8 @@ IrType TypeResolver::resolveIdentifier(const ExprIdentifier& expr) {
         reportUndefined(expr.name, SemanticSymbolNamespace::VALUE, expr.line, expr.column, expr.length);
         return IrType{};
     }
+    // What is wrong with the `when` that gives this one its value has been said.
+    if (auto late = lateValues.find(sym); late != lateValues.end() && late->second.failed) return IrType{};
     table.semanticFacts.reference(Expr(const_cast<ExprIdentifier*>(&expr)), *sym);
     // A test proved this binding non-null here (TYPE_DIP §2.1), unless the
     // read is the optional `.require()` asks.

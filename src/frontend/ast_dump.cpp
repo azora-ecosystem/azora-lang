@@ -1020,6 +1020,10 @@ static void dumpStmtVarDecl(Dumper& d, const StmtVarDecl& v, int ind) {
     dumpValue(d, v.valueMutable, ind + 2);
     d.field("lazy", ind);
     dumpValue(d, v.lazy, ind + 2);
+    if (v.late) {
+        d.field("late", ind);
+        dumpValue(d, v.late, ind + 2);
+    }
     d.close(ind);
 }
 static void dumpStmtFinDecl(Dumper& d, const StmtFinDecl& v, int ind) {
@@ -1480,6 +1484,10 @@ static void dumpStmtWhen(Dumper& d, const StmtWhen& v, int ind) {
     dumpValue(d, v.column, ind + 2);
     d.field("length", ind);
     dumpValue(d, v.length, ind + 2);
+    if (v.givesValue) {
+        d.field("givesValue", ind);
+        dumpValue(d, v.givesValue, ind + 2);
+    }
     d.close(ind);
 }
 static void dumpStmtThrow(Dumper& d, const StmtThrow& v, int ind) {

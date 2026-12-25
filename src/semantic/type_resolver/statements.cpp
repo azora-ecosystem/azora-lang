@@ -127,6 +127,10 @@ void TypeResolver::resolveStmtInner(const Stmt& stmt, const IrType& returnType) 
         // `var` and `val` both rebind; only `var` may be mutated through.
         case StmtKind::VarDecl: {
             const StmtVarDecl& s = cast<StmtVarDecl>(stmt);
+            if (s.late) {
+                resolveLateBinding(s);
+                break;
+            }
             resolveBinding(s.name, s.type, s.initializer, s.line, true, s.valueMutable, s.lazy);
             break;
         }
@@ -197,19 +201,23 @@ void TypeResolver::resolveStmtInner(const Stmt& stmt, const IrType& returnType) 
                 if (rebinds) placeRestored(s.name);
                 return;
             }
+            // What a branch of a `when` gives the binding that waits for its value.
+            auto waiting = lateValues.find(varSym);
+            LateValue* late = waiting == lateValues.end() ? nullptr : &waiting->second;
             // `total += 1 << 70` - the operand meets the target's value, as in `total + (1 << 70)`.
-            if (!s.compoundOp) {
-                seedExpectedValue(s.value, varSym->type);
-            } else {
+            if (s.compoundOp) {
                 seedLiteralWidth(s.value, varSym->type);
+            } else if (!late) {
+                seedExpectedValue(s.value, varSym->type);
             }
-            IrType valueType = resolveExpr(s.value);
+            IrType valueType = late ? resolveLateValue(*late, *varSym, s.value) : resolveExpr(s.value);
             if (rebinds) placeRestored(s.name);
             if (!valueType) return;
+            if (late && !checkGivenOut(*late, s)) return;
             // Replacing an owner's value hands it the new one. A borrow binding
             // (`var x: T& = …`) is re-pointed instead: nothing moves. An `x: T!`
             // parameter is the caller's place, which the new value goes into.
-            bool borrowBinding = varSym->sharedBorrow ||
+            bool borrowBinding = varSym->sharedBorrow || (late && late->lent) ||
                                  std::find(borrowBindings.begin(), borrowBindings.end(), varSym) != borrowBindings.end();
             if (borrowedNames.contains(s.name)) checkReplacedParameter(s, varSym->type);
             if (!walkedArrays.empty() && !s.compoundOp) checkNotWalked(std::vector<std::string>{s.name}, "replace", s.line);
@@ -220,12 +228,14 @@ void TypeResolver::resolveStmtInner(const Stmt& stmt, const IrType& returnType) 
             rememberClosureBorrows(varSym, s.value, true);
             // A borrow binding borrows something else from here on; any other place is given another value.
             if (!borrowBinding) variableReplaced(s.name, varSym->type, s.line);
-            holdBorrow(s.name, placesHeldBy(s.value, borrowBinding));
+            // After its `when`, a value may be what any of the branches gave.
+            holdBorrow(s.name, late ? late->places : placesHeldBy(s.value, borrowBinding));
             if (table.variableScopeIndex(s.name) == 0) checkEscapingValue(s.value, "is stored in global storage");
             if ((varSym->nonNullGeneric && irIs<IrTypeNullable>(valueType)) ||
                 !isCompatible(varSym->type, adoptLiteralType(s.value, valueType, varSym->type))) {
-                errors.push_back("line " + str(s.line) + ": cannot assign " + toString(valueType) + " to '" + s.name + "' of type " +
-                                 toString(varSym->type));
+                errors.push_back("line " + str(s.line) + ": " +
+                                 (late ? "this branch of the 'when' gives " + shown(valueType) + ", and its value is " + shown(varSym->type)
+                                       : "cannot assign " + toString(valueType) + " to '" + s.name + "' of type " + toString(varSym->type)));
             }
             break;
         }
@@ -905,6 +915,7 @@ void TypeResolver::resolveWhenStmt(const StmtWhen& stmt, const IrType& returnTyp
         goOnFrom(ways, true);
         return;
     }
+    if (stmt.givesValue) checkGivesValue(stmt, scrutineeType);
     // Without an `else` the cases are all there are, which is checked below, or one of them is.
     goOnFrom(ways, true);
     // Exhaustiveness check for enum/slot
