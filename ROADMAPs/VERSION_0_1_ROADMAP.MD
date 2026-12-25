@@ -290,11 +290,10 @@ Each lets a program be silently wrong. This list must be empty to ship.
   checker requests a typed copy when generic code builds a tuple. Returning
   `(p.1, p.0)` moves the owned parts before the old tuple is destroyed.
   `tests/runs/generic-parts` checks the order of destruction.
-- 🟨 **A generic function's own `T` is never destroyed, nor copied** (found
-  2026-12-23). *(2026-12-24)* `HashMap.put` of a key already there destroys
-  the new key, and `xs.add(x)` twice for a `T: Copy` that holds memory gives
-  each its own, where it shared one and crashed natively. What is left: a `T`
-  generic code copies only to look at it leaks natively.
+- ✅ **Generic copies and discarded arguments (#19).** A repeated map key is
+  destroyed, and two insertions of a `T: Copy` give the collection independent
+  values. A local copy also gets concrete cleanup even when it never leaves
+  the function. `tests/runs/generic-copy` checks all three paths.
 - ⬜ **A closure given to generic code with a real, narrow or optional
   parameter is called wrongly** (found 2026-12-23): wrong values natively, a
   trap on WebAssembly.

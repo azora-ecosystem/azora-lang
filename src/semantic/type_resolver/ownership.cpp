@@ -581,6 +581,12 @@ void TypeResolver::resolveBinding(const std::string& name, const TypeAnnotation&
         errors.push_back("line " + str(line) + ": '" + spelled + "' lends a mutable borrow ('" + lentTypeSpelling(value) +
                          "'), which only 'let' holds - " + why + "; " + fixes);
     } else if (!synthesized && !borrowTyped && !holdsLent) {
+        // A local copy of T can own storage even when the function never
+        // passes it on. Its concrete type supplies both the copy and the drop.
+        if (irIs<IrTypeAny>(initType) && std::any_of(currentFuncTypeParams.begin(), currentFuncTypeParams.end(),
+                                                    [&](const std::string& p) { return typeParamBoundBy(p, "Copy"); })) {
+            noteComputed();
+        }
         checkByValueTransfer(initializer, initType, line, false, std::nullopt, name, false, typeAnn.isExplicit(), mutable_ && !lentOrNone(typeAnn.ref),
                              (bool)lentOrNone(typeAnn.ref));
     }

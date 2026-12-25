@@ -1,0 +1,26 @@
+import std.io
+import std.traits
+import std.container.list
+import std.container.map
+
+pack Key derives (Equal, Hash) { var n: Int }
+pack Path derives (Copy, Clone) { var steps: Array<Int> }
+func<T: Copy> twice(xs: ArrayList<T>!, x: T) {
+    xs.add(x)
+    xs.add(x)
+}
+func<T: Copy> look(x: T) {
+    fin y = x
+}
+func main() {
+    var xs: ArrayList<Path> = .()
+    var p = Path([2])
+    twice(xs!, p)
+    look(p)
+    p.steps[0] = 9
+    println(xs[0].steps[0])
+    println(xs[1].steps[0])
+    var map: HashMap<Key, Int> = .()
+    for i: Int in 0..<4 { map.put(Key(1), i) }
+    println(map.size)
+}
