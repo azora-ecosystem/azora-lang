@@ -1,0 +1,49 @@
+import std.io
+import std.traits::*
+
+// The tuple a member of a generic pack builds of its type's parameters owns
+// what is in it, as one built by a generic function does (generic-parts).
+
+pack Item {
+    var n: Int
+}
+
+impl Item {
+    dtor .() {
+        println("drop ${self.n}")
+    }
+}
+
+pack Keep<A, B> {
+    var a: A
+    var b: B
+}
+
+impl Keep<A, B> {
+    func &.pair(a: A, b: B): (A, B) = (take a, take b)
+    func &.turned(p: (A, B)): (B, A) = (take p.1, take p.0)
+    func &.nested(a: A, b: B): ((A, B), Int) = ((take a, take b), 3)
+    func &.held(a: A, b: B): Int {
+        fin p = (take a, take b)
+        return 5
+    }
+    func !.swapIn(a: A, b: B): (A, B) {
+        fin old = (take self.a, take self.b)
+        self.a = take a
+        self.b = take b
+        return old
+    }
+}
+
+func main() {
+    var keep = Keep(Item(8), "z${0}")
+    fin p = keep.pair(Item(1), "s${1}")
+    println(p.1)
+    fin q = keep.turned((Item(2), "s${2}"))
+    println("${q.0} ${q.1.n}")
+    println(keep.nested(Item(3), "s${3}").1)
+    println(keep.held(Item(4), "s${4}"))
+    fin old = keep.swapIn(Item(5), "s${5}")
+    println("${old.0.n} ${old.1} ${keep.a.n} ${keep.b}")
+    println("end")
+}

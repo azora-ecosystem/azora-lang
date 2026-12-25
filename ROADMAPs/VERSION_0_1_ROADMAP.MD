@@ -286,14 +286,13 @@ Each lets a program be silently wrong. This list must be empty to ship.
   one is read as the other. `tests/runs/{optional-cells,optional-cells-heap,
   optional-half,tuple-owners,tuple-parts}`, `codegen/OptionalCellTest`,
   `codegen/TupleOwnershipTest`.
-- 🟨 **Tuples built from type parameters own their parts (#18).** The
+- ✅ *(2026-12-25)* **Tuples built from type parameters own their parts (#18).** The
   checker requests a typed copy when generic code builds a tuple. Returning
   `(p.1, p.0)` moves the owned parts before the old tuple is destroyed.
-  `tests/runs/generic-parts` checks the order of destruction.
-  Still open *(2026-12-25)*: in a member of a generic pack, as in
-  `func &.pair(a: A, b: B): (A, B) = (take a, take b)`, the parts are never
-  destroyed, on any backend, and leak natively.
-- 🟨 **Generic copies and discarded arguments (#19).** A repeated map key is
+  `tests/runs/generic-parts` checks the order of destruction. A member of a
+  generic pack, `func &.pair(a: A, b: B): (A, B) = (take a, take b)`, gets the
+  same copy: `tests/runs/generic-member-parts`.
+- ✅ *(2026-12-25)* **Generic copies and discarded arguments (#19).** A repeated map key is
   destroyed, and two insertions of a `T: Copy` give the collection independent
   values. A local copy also gets concrete cleanup even when it never leaves
   the function. `tests/runs/generic-copy` checks all three paths.

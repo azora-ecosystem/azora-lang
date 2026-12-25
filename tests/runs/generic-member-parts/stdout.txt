@@ -1,0 +1,12 @@
+s1
+s2 2
+drop 3
+3
+drop 4
+5
+8 z0 5 s5
+end
+drop 8
+drop 2
+drop 1
+drop 5
