@@ -441,6 +441,12 @@ void TypeResolver::checkCaptureMode(const Capture& capture, const IrType& type) 
 
 std::optional<std::string> TypeResolver::ownedPlaceSpelling(const Expr& value) {
     switch (value.kind()) {
+        case ExprKind::InferredMember: {
+            const ExprInferredMember& member = cast<ExprInferredMember>(value);
+            if (!member.scopeRead) return std::nullopt;
+            if (auto owner = table.lookupInferredMember(member)) return *owner + "::" + member.name;
+            return ownedPlaceSpelling(Expr(member.scopeRead));
+        }
         case ExprKind::Identifier: {
             const std::string& name = cast<ExprIdentifier>(value).name;
             return table.lookupVariable(name) ? std::optional<std::string>(name) : std::nullopt;
@@ -678,6 +684,7 @@ bool TypeResolver::isComputedMember(const ExprMember& member) {
 
 std::string TypeResolver::borrowSpelling(const Expr& value) {
     switch (value.kind()) {
+        case ExprKind::InferredMember: return ownedPlaceSpelling(value).value_or("…");
         case ExprKind::Identifier: return cast<ExprIdentifier>(value).name;
         case ExprKind::Member: {
             const ExprMember& member = cast<ExprMember>(value);

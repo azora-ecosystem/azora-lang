@@ -121,7 +121,7 @@ void TypeResolver::checkByValueTransfer(const Expr& arg, const IrType& argType, 
     // be copied or held, never given away.
     Expr lender = lentThere ? value : lendingRoot(value);
     const TypeRefReference* lent = lentThere ? lentThere : lender ? lentBorrow(lender) : nullptr;
-    bool borrowedRoot = lender || rootIsBorrowed(*place);
+    bool borrowedRoot = lender || rootIsBorrowed(*place) || contains(*place, "::");
     // A name that only shows a value has nothing to give; the place it shows may have.
     const VariableSymbol* shownName = is<ExprIdentifier>(value) ? table.lookupVariable(*place) : nullptr;
     std::string owner = shownName && shownName->shownPlace ? *shownName->shownPlace : *place;
@@ -168,6 +168,7 @@ void TypeResolver::checkByValueTransfer(const Expr& arg, const IrType& argType, 
     } else if (!construction && !storeInto && !bindTo) {
         fixes.push_back("declare the parameter '" + shownType + "&" + orNull + "' to borrow it");
     }
+    if (fixes.empty()) fixes.push_back("construct an independent value");
     if (uncopiedParam) fixes.push_back("require 'where " + *uncopiedParam + ": Copy' to copy it");
     std::string action;
     if (returned) {

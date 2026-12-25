@@ -395,8 +395,10 @@ Each lets a program be silently wrong. This list must be empty to ship.
 - ✅ **Native `runCommand` captures the complete command (#24).** A shell
   group sends both streams to the capture file and preserves the exit code.
   `tests/runs/command-group` covers `&&`, combined output and a failing exit.
-- ⬜ **`var best: Mesh = ::none` names the constant** (found 2026-12-23) when
-  `Mesh` is not `Copy`, and changing it changes the constant.
+- ✅ **An inferred constant is a place (#25).** `var best: Mesh = ::none`
+  follows the ownership check for `Mesh::none`. For a non-`Copy` pack the
+  diagnostic suggests cloning when possible or borrowing the constant.
+  `anInferredStaticPackCannotBecomeAnotherOwner`.
 - ✅ *(2026-12-24)* **Some values a call makes were never destroyed**
   natively, nor ran their `dtor` in the interpreter: one a statement drops
   (`made(4)` alone), one given by value to a closure, one a borrow field is

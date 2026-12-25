@@ -107,6 +107,26 @@ std::string refusalOf(const std::string& body) {
 
 }  // namespace
 
+TEST(anInferredStaticPackCannotBecomeAnotherOwner) {
+    Arena own;
+    CompileResult result = Compiler().compile(own, R"(
+import std.io
+pack Mesh {
+    var n: Int
+    var data: Array<Int> = []
+}
+impl Mesh { fin none: Mesh = .(1) }
+func main() {
+    var best: Mesh = ::none
+    best.n = 5
+    println(Mesh::none.n)
+}
+)", false);
+    EXPECT(!result.errors.empty());
+    EXPECT_IN("cannot initialise 'best' from 'Mesh::none'", result.errors.front());
+    EXPECT_IN("Mesh::none.clone()", result.errors.front());
+}
+
 TEST(optionalOperandsNeedAProofOrAnExplicitUnwrap) {
     std::string start = "var x: Int? = 1\n";
     for (const char* expr : {"x + 1", "1 - x", "x < 2", "x & 1", "x * x"}) {
