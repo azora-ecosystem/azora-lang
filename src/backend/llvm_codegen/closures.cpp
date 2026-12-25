@@ -662,7 +662,8 @@ std::string LlvmCodegen::emitOwnershipTake(const IrExpr& place) {
             data = nextTmp();
             emit("  " + data + " = getelementptr i8, i8* " + raw + ", i64 8");
         }
-        std::string type = mapType(placeType);
+        const IrTypePointer* buffer = irAs<IrTypePointer>(typeOf(ix.target));
+        std::string type = mapType(buffer ? buffer->slot() : placeType);
         std::string typed = nextTmp();
         std::string address = nextTmp();
         emit("  " + typed + " = bitcast i8* " + data + " to " + type + "*");
@@ -691,6 +692,7 @@ std::string LlvmCodegen::emitOwnershipTake(const IrExpr& place) {
     emit("  store " + storedType + " null, " + storedType + "* " + address + ", align 1");
     std::string type = mapType(placeType);
     if (type == storedType) return loaded;
+    if (!endsWith(type, "*")) return coerceNumeric(loaded, IrTypes::any(), placeType);
     std::string cast = nextTmp();
     emit("  " + cast + " = bitcast " + storedType + " " + loaded + " to " + type);
     return cast;
@@ -1071,7 +1073,7 @@ IrType LlvmCodegen::ownershipFieldType(const IrTopLevelStruct& def, int32_t inde
         }
         case IrTypeKind::Pointer: {
             const IrTypePointer& p = irCast<IrTypePointer>(type);
-            return make(arena, IrTypePointer{substitute(p.inner), p.mutable_});
+            return make(arena, IrTypePointer{substitute(p.inner), p.mutable_, p.stored});
         }
         default:
             return type;

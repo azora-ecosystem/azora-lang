@@ -1496,7 +1496,7 @@ std::string LlvmCodegen::emitIndexRead(const IrExprIndex& expr) {
         return tmp;
     }
     if (const IrTypePointer* pointer = irAs<IrTypePointer>(tt)) {
-        std::string et = mapType(pointer->inner);
+        std::string et = mapType(pointer->slot());
         std::string raw = emitExpr(expr.target);
         std::string data = nextTmp();
         emit("  " + data + " = bitcast i8* " + raw + " to " + et + "*");
@@ -1506,7 +1506,7 @@ std::string LlvmCodegen::emitIndexRead(const IrExprIndex& expr) {
         emit("  " + ep + " = getelementptr " + et + ", " + et + "* " + data + ", i64 " + idx);
         std::string tmp = nextTmp();
         emit("  " + tmp + " = load " + et + ", " + et + "* " + ep + ", align 1");
-        return tmp;
+        return pointer->stored ? coerceNumeric(tmp, pointer->stored, expr.type) : tmp;
     }
     if (const IrTypeMap* map = irAs<IrTypeMap>(tt)) return emitMapIndexRead(expr, *map);
     if (irIs<IrTypeString>(tt)) {
@@ -1643,7 +1643,8 @@ void LlvmCodegen::emitIndexAssign(const IrStmtIndexAssign& stmt) {
         return;
     }
     if (const IrTypePointer* pointer = irAs<IrTypePointer>(tt)) {
-        std::string et = mapType(pointer->inner);
+        const IrType& slot = pointer->slot();
+        std::string et = mapType(slot);
         std::string raw = emitExpr(stmt.target);
         std::string data = nextTmp();
         emit("  " + data + " = bitcast i8* " + raw + " to " + et + "*");
@@ -1653,9 +1654,10 @@ void LlvmCodegen::emitIndexAssign(const IrStmtIndexAssign& stmt) {
         emit("  " + ep + " = getelementptr " + et + ", " + et + "* " + data + ", i64 " + idx);
         std::string rawValue = emitExpr(stmt.value);
         std::string value = coerceNumeric(rawValue, typeOf(stmt.value), pointer->inner);
+        if (pointer->stored) value = coerceNumeric(value, pointer->inner, slot);
         std::string old = nextTmp();
         emit("  " + old + " = load " + et + ", " + et + "* " + ep + ", align 1");
-        emitArrayElementDrop(raw, old, pointer->inner, value);
+        emitArrayElementDrop(raw, old, slot, value);
         emit("  store " + et + " " + value + ", " + et + "* " + ep + ", align 1");
         return;
     }

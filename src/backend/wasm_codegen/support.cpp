@@ -35,7 +35,7 @@ std::string WasmCodegen::elemAddr(const IrExpr& target, const IrExpr& index) {
 IrType WasmCodegen::elementType(const IrExpr& target) {
     IrType type = typeOf(target);
     if (const IrTypeArray* array = irAs<IrTypeArray>(type)) return array->element;
-    if (const IrTypePointer* pointer = irAs<IrTypePointer>(type)) return pointer->inner;
+    if (const IrTypePointer* pointer = irAs<IrTypePointer>(type)) return pointer->slot();
     fail("indexed storage must have an element type");
 }
 

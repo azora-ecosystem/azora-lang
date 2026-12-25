@@ -13,6 +13,18 @@
 
 namespace azora {
 
+TypeRef erasedSlot(Arena& arena, const TypeRef& element, const OrderedMap<std::string, TypeRef>& params) {
+    if (const TypeRefNullable* optional = as<TypeRefNullable>(element)) {
+        TypeRef held = erasedSlot(arena, optional->inner, params);
+        return held ? TypeRef(make(arena, TypeRefNullable{held})) : TypeRef{};
+    }
+    const TypeRefNamed* named = as<TypeRefNamed>(element);
+    if (!named || !named->args.empty() || !params.contains(named->name)) return TypeRef{};
+    TypeRefNamed any;
+    any.name = "Any";
+    return make(arena, std::move(any));
+}
+
 TypeRef substituteMemberType(Arena& arena, const TypeRef& ref, const OrderedMap<std::string, TypeRef>& bindings) {
     auto each = [&](const std::vector<TypeRef>& refs) {
         std::vector<TypeRef> out;
@@ -57,6 +69,7 @@ TypeRef substituteMemberType(Arena& arena, const TypeRef& ref, const OrderedMap<
         }
         case TypeRefKind::Pointer: {
             TypeRefPointer c = cast<TypeRefPointer>(ref);
+            if (!c.stored) c.stored = erasedSlot(arena, c.inner, bindings);
             c.inner = substituteMemberType(arena, c.inner, bindings);
             return make(arena, std::move(c));
         }

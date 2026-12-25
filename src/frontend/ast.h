@@ -1529,6 +1529,8 @@ struct TypeRefReference {
     RefKind kind = {};
     TypeRef inner;
     std::vector<std::string> origins;
+    /** What a slot holds where [inner] was written as a type parameter (see IrTypePointer::stored); the program writes none. */
+    TypeRef stored = {};
 };
 
 struct TopLevelFunc {

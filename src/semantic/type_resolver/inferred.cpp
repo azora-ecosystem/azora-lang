@@ -65,7 +65,10 @@ void TypeResolver::seedExpectedValue(const Expr& expr, const IrType& expected) {
             const IrTypePointer* pointer = irAs<IrTypePointer>(expected);
             IrType pointee = pointer ? pointer->inner : expected;
             if (std::optional<std::string> owner = elementOwnerName(pointee)) {
-                if (ExprInferredMember* head = inferredHead(alloc.value)) table.defineInferredMember(*head, *owner);
+                if (ExprInferredMember* head = inferredHead(alloc.value)) {
+                    table.defineInferredMember(*head, *owner);
+                    if (pointer) table.defineBufferSlots(*head, pointer->stored);
+                }
             }
             // `alloc [10, 20, 30]` - the literal is the run of slots the pointer points at.
             bool slots = is<ExprArrayLiteral>(alloc.value) && pointee && !irIs<IrTypeArray>(pointee);

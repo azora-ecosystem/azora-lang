@@ -2300,7 +2300,7 @@ struct Body {
                     const std::string* drop = buffer ? context.dropFor(typeOf(buffer->target), buffer->name) : nullptr;
                     IrType bufferType = typeOf(s.target);
                     IrType element;
-                    if (const IrTypePointer* p = irAs<IrTypePointer>(bufferType)) element = p->inner;
+                    if (const IrTypePointer* p = irAs<IrTypePointer>(bufferType)) element = p->slot();
                     else if (const IrTypeArray* a = irAs<IrTypeArray>(bufferType)) element = a->element;
                     if (!drop || !element || !irIs<IrTypeAny>(element) || !purePlace(buffer->target) || !ownValue(s.value)) {
                         result.push_back(stmt);

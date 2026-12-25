@@ -354,7 +354,8 @@ IrType resolve(Arena& arena, const TypeRef& ref, const OrderedSet<std::string>& 
         case TypeRefKind::Tuple: return tupleOf(cast<TypeRefTuple>(ref).elements);
         case TypeRefKind::Nullable: return make(arena, IrTypeNullable{resolve(arena, cast<TypeRefNullable>(ref).inner, typeParams)});
         case TypeRefKind::Pointer:
-            return make(arena, IrTypePointer{resolve(arena, cast<TypeRefPointer>(ref).inner, typeParams), cast<TypeRefPointer>(ref).mutable_});
+            return make(arena, IrTypePointer{resolve(arena, cast<TypeRefPointer>(ref).inner, typeParams), cast<TypeRefPointer>(ref).mutable_,
+                                             cast<TypeRefPointer>(ref).stored ? resolve(arena, cast<TypeRefPointer>(ref).stored, typeParams) : IrType{}});
         // Checked references are erased after ownership analysis.
         case TypeRefKind::Reference: return resolve(arena, cast<TypeRefReference>(ref).inner, typeParams);
         // `T!ErrSet` is a T at runtime.

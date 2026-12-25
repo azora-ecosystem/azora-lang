@@ -1115,8 +1115,9 @@ void write(const IrType& type, std::string& out) {
         case IrTypeKind::Nullable: put("?"); write(irCast<IrTypeNullable>(type).inner, out); return;
         case IrTypeKind::Pointer: {
             const IrTypePointer& pointer = irCast<IrTypePointer>(type);
-            put(pointer.mutable_ ? "^" : "*");
+            put(pointer.stored ? (pointer.mutable_ ? "@^" : "@*") : (pointer.mutable_ ? "^" : "*"));
             write(pointer.inner, out);
+            if (pointer.stored) write(pointer.stored, out);
             return;
         }
         case IrTypeKind::Tuple: {
@@ -1221,6 +1222,10 @@ IrType decode(Arena& arena, const std::string& text) {
         if (token == "?") return make(arena, IrTypeNullable{read()});
         if (token == "*") return make(arena, IrTypePointer{read(), false});
         if (token == "^") return make(arena, IrTypePointer{read(), true});
+        if (token == "@*" || token == "@^") {
+            IrType inner = read();
+            return make(arena, IrTypePointer{inner, token == "@^", read()});
+        }
         if (token == "(" || token == "V") {
             int32_t count = parseIntStrict(next(), 10);
             OrderedMap<int32_t, RefKind> lent;

@@ -237,7 +237,7 @@ TypeRef typeRefOf(Arena& arena, const IrType& type) {
         case IrTypeKind::Nullable: return make(arena, TypeRefNullable{typeRefOf(arena, irCast<IrTypeNullable>(type).inner)});
         case IrTypeKind::Pointer: {
             const IrTypePointer& p = irCast<IrTypePointer>(type);
-            return make(arena, TypeRefPointer{typeRefOf(arena, p.inner), p.mutable_});
+            return make(arena, TypeRefPointer{typeRefOf(arena, p.inner), p.mutable_, p.stored ? typeRefOf(arena, p.stored) : TypeRef{}});
         }
         case IrTypeKind::Named: {
             const IrTypeNamed& n = irCast<IrTypeNamed>(type);

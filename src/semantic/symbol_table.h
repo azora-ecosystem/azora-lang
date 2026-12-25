@@ -271,6 +271,12 @@ struct SymbolTable {
     TypeRef lookupRangeBounds(const Expr& range) const;
     void defineWalkStride(const Expr& range, const TypeRef& stride) { walkStrides[structuralKey(range)] = stride; }
     TypeRef lookupWalkStride(const Expr& range) const;
+    /** `alloc^ .() * n` where a buffer of slots of [stored] is expected (see IrTypePointer::stored), kept by the site of its `.()`. */
+    void defineBufferSlots(const ExprInferredMember& member, const IrType& stored) { bufferSlots[member.site] = stored; }
+    IrType lookupBufferSlots(const ExprInferredMember& member) const {
+        auto found = bufferSlots.find(member.site);
+        return found == bufferSlots.end() ? IrType{} : found->second;
+    }
     /** `.(args)` as the `Type<…>(args)` call the resolver decided it stands for, or null. */
     ExprCall* inferredConstructionCall(Arena& arena, const ExprInferredMember& expr) const;
     void defineLambdaType(const ExprLambda& lambda, const IrType& type) { lambdaTypes[lambda.site] = type; }
@@ -364,14 +370,14 @@ struct SymbolTable {
     std::unordered_map<std::string, TypeRef> rangeBounds;
     std::unordered_map<std::string, TypeRef> walkStrides;
     OrderedMap<std::string, TypeRef> aliases;
+    std::unordered_map<int32_t, TypeRef> declaredConstructions;
+    std::unordered_map<int32_t, IrType> bufferSlots;
     /**
      * Every variable symbol ever defined, kept alive for the table's lifetime:
      * passes key maps by a symbol's identity, and a freed symbol's address reused by a new one would alias a stale entry.
      */
     std::vector<std::shared_ptr<VariableSymbol>> allVariables;
 
-    std::unordered_map<int32_t, TypeRef> declaredConstructions;
-    std::unordered_map<int32_t, IrType> bufferSlots;
   private:
     void indexTails(const std::string& name);
     bool isDeclaredType(const std::string& name) const;

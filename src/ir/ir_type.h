@@ -139,6 +139,14 @@ struct IrTypeNullable {
 struct IrTypePointer {
     IrType inner;
     bool mutable_ = false;
+    /**
+     * What a slot of the buffer holds, where that is not an [inner]: a `T^` declared by generic code is allocated and moved by code
+     * that knows no `T`, so it keeps erased slots where the type is known too. None where the slots are [inner]s.
+     */
+    IrType stored = {};
+
+    /** The type a slot is read and written as. */
+    const IrType& slot() const { return stored ? stored : inner; }
 };
 /** A user-declared type, with the type arguments it was written with and the concrete const ones. */
 struct IrTypeNamed {

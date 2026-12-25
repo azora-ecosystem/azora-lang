@@ -17,6 +17,8 @@ namespace azora {
 
 /** [ref] with each named type in [bindings] replaced. */
 TypeRef substituteMemberType(Arena& arena, const TypeRef& ref, const OrderedMap<std::string, TypeRef>& bindings);
+/** What a slot of a buffer of [element]s holds when [element] is one of [params], or an optional one; none for any other. */
+TypeRef erasedSlot(Arena& arena, const TypeRef& element, const OrderedMap<std::string, TypeRef>& params);
 
 namespace Bounds {
 

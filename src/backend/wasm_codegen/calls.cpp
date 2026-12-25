@@ -214,14 +214,14 @@ std::string WasmCodegen::emitCallValue(const IrExprCall& expr, bool cellResult) 
     if (expr.name == "__deref") {
         const IrExpr& pointer = single(expr.args);
         const IrTypePointer* pointerType = irAs<IrTypePointer>(typeOf(pointer));
-        IrType pointee = pointerType ? pointerType->inner : expr.type;
+        IrType pointee = pointerType ? pointerType->slot() : expr.type;
         return coerceWasm(cat({"(", wasmLoad(pointee), " ", emitExpr(pointer), ")"}), pointee, expr.type);
     }
     if (expr.name == "__derefAssign") {
         const IrExpr& pointer = component(expr.args, 0);
         const IrExpr& value = component(expr.args, 1);
         const IrTypePointer* pointerType = irAs<IrTypePointer>(typeOf(pointer));
-        IrType pointee = pointerType ? pointerType->inner : typeOf(value);
+        IrType pointee = pointerType ? pointerType->slot() : typeOf(value);
         std::string stored = coerceWasm(emitExpr(value), typeOf(value), pointee);
         if (TextCleanup::isText(pointee)) return wrapCallResult(expr.type, storeText(pointee, emitExpr(pointer), stored));
         return wrapCallResult(expr.type, cat({"(", wasmStore(pointee), " ", emitExpr(pointer), " ", stored, ")"}));
@@ -682,7 +682,7 @@ std::string WasmCodegen::emitPointerAlloc(const IrExprCall& expr) {
     const IrTypePointer* pointerType = irAs<IrTypePointer>(expr.type);
     if (const IrTypeArray* array = irAs<IrTypeArray>(valueType)) {
         int32_t stride = wasmSize(array->element);
-        if (pointerType != nullptr && wasmSize(pointerType->inner) != stride) {
+        if (pointerType != nullptr && wasmSize(pointerType->slot()) != stride) {
             fail("alloc of " + toString(valueType) + " as " + toString(pointerType->inner) + " changes the element slot width");
         }
         std::string source = newTemp("i32");
@@ -697,7 +697,7 @@ std::string WasmCodegen::emitPointerAlloc(const IrExprCall& expr) {
                block + ") " + items + bytes + ") " + emptied + "(local.get " + block + "))";
     }
     // The block holds the pointee type, which is erased behind a `T*`.
-    IrType pointee = pointerType ? pointerType->inner : valueType;
+    IrType pointee = pointerType ? pointerType->slot() : valueType;
     std::string slot = newTemp(wasmType(pointee));
     return cat({"(block (result i32) (local.set ", slot, " ", coerceWasm(value, valueType, pointee), ") ", "(local.set ", block,
                 " (call $__alloc_buffer (i32.const 1) (i32.const ", str(wasmSize(pointee)), "))) ", "(", wasmStore(pointee), " (local.get ", block,
@@ -709,7 +709,7 @@ std::string WasmCodegen::emitPointerBufferAlloc(const IrExprCall& expr) {
     usesAlloc = true;
     const IrTypePointer* pointerType = irAs<IrTypePointer>(expr.type);
     if (pointerType == nullptr) fail("buffer allocation must produce a pointer, got " + toString(expr.type));
-    IrType element = pointerType->inner;
+    IrType element = pointerType->slot();
     const IrExpr& countExpr = single(expr.args);
     IrType countType = typeOf(countExpr);
     std::string countWasm = wasmType(countType);
@@ -734,10 +734,13 @@ std::string WasmCodegen::emitOwnershipTake(const IrExpr& place) {
     IrType placeType = typeOf(place);
     std::string result = newTemp(wasmType(placeType));
     std::optional<std::string> address;
+    IrType stored = placeType;
     if (const IrExprMember* member = as<IrExprMember>(place)) {
         address = fieldAddr(member->target, member->name);
+        stored = fieldSlot(member->target, member->name).type;
     } else if (const IrExprIndex* index = as<IrExprIndex>(place)) {
         address = elemAddr(index->target, index->index);
+        if (irIs<IrTypePointer>(typeOf(index->target))) stored = elementType(index->target);
     } else if (const IrExprTupleAccess* part = as<IrExprTupleAccess>(place)) {
         IrType targetType = typeOf(part->target);
         const IrTypeTuple* tuple = irAs<IrTypeTuple>(targetType);
@@ -753,8 +756,6 @@ std::string WasmCodegen::emitOwnershipTake(const IrExpr& place) {
     }
     if (address) {
         std::string slot = newTemp("i32");
-        const IrExprMember* member = as<IrExprMember>(place);
-        IrType stored = member ? fieldSlot(member->target, member->name).type : placeType;
         std::string zero = wasmZero(stored);
         return cat({"(block (result ", wasmType(placeType), ") (local.set ", slot, " ", *address, ") ", "(local.set ", result, " ",
                     coerceWasm(cat({"(", wasmLoad(stored), " (local.get ", slot, "))"}), stored, placeType), ") ", "(",

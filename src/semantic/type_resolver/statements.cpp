@@ -984,7 +984,8 @@ IrType TypeResolver::resolveRepeatedConstruction(const Expr& construct, const Ex
         if (!irEquals(countType, IrTypes::intType()) && !irEquals(countType, IrTypes::longType())) return IrType{};
         IrType element = repeatedElementType(alloc->value);
         if (!element) return IrType{};
-        return make(arena, IrTypePointer{element, alloc->mutable_});
+        const ExprInferredMember* member = as<ExprInferredMember>(alloc->value);
+        return make(arena, IrTypePointer{element, alloc->mutable_, member ? table.lookupBufferSlots(*member) : IrType{}});
     }
     const ExprCall* call = nullptr;
     if (const ExprCall* c = as<ExprCall>(construct)) {

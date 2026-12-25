@@ -1158,7 +1158,7 @@ std::string LlvmCodegen::emitPointerBufferAlloc(const IrExprCall& expr) {
         emit("  " + count64 + " = sext " + countType + " " + count + " to i64");
     }
     const IrTypePointer* pointer = irAs<IrTypePointer>(expr.type);
-    IrType elementType = pointer ? pointer->inner : IrTypes::any();
+    IrType elementType = pointer ? pointer->slot() : IrTypes::any();
     // Zeroed, as `.()` is each element's default.
     usesAllocatorRuntime = true;
     usesZeroedAlloc = true;
@@ -1170,12 +1170,14 @@ std::string LlvmCodegen::emitPointerBufferAlloc(const IrExprCall& expr) {
 
 std::string LlvmCodegen::emitPointerDeref(const IrExpr& ptrExpr, const IrType& resultType) {
     std::string ptr = emitExpr(ptrExpr);
+    const IrTypePointer* pointer = irAs<IrTypePointer>(typeOf(ptrExpr));
+    const IrType& slot = pointer && pointer->stored ? pointer->stored : resultType;
     std::string typed = nextTmp();
-    std::string ptrType = mapType(resultType) + "*";
+    std::string ptrType = mapType(slot) + "*";
     emit("  " + typed + " = bitcast i8* " + ptr + " to " + ptrType);
     std::string value = nextTmp();
-    emit("  " + value + " = load " + mapType(resultType) + ", " + ptrType + " " + typed + ", align 1");
-    return value;
+    emit("  " + value + " = load " + mapType(slot) + ", " + ptrType + " " + typed + ", align 1");
+    return coerceNumeric(value, slot, resultType);
 }
 
 void LlvmCodegen::emitPointerAssign(const IrExpr& ptrExpr, const IrExpr& valueExpr) {
@@ -1184,11 +1186,16 @@ void LlvmCodegen::emitPointerAssign(const IrExpr& ptrExpr, const IrExpr& valueEx
     IrType pointee = pointer ? pointer->inner : typeOf(valueExpr);
     std::string raw = emitExpr(valueExpr);
     std::string value = coerceNumeric(raw, typeOf(valueExpr), pointee);
+    bool text = TextCleanup::isText(pointee);
+    if (pointer && pointer->stored) {
+        value = coerceNumeric(value, pointee, pointer->stored);
+        pointee = pointer->stored;
+    }
     std::string typed = nextTmp();
     std::string ptrType = mapType(pointee) + "*";
     emit("  " + typed + " = bitcast i8* " + ptr + " to " + ptrType);
     std::string before;
-    if (TextCleanup::isText(pointee)) {
+    if (text) {
         before = nextTmp();
         emit("  " + before + " = load i8*, " + ptrType + " " + typed + ", align 1");
     }

@@ -1,0 +1,40 @@
+import std.io
+import std.traits::*
+
+// The buffer of a generic pack is allocated and moved by code that knows no
+// `T`: its slots are as wide where the type is known, and read and written so.
+
+pack Buffer<T> {
+    var data: T^ = alloc^ .() * 4
+}
+
+impl Buffer<T: Copy> {
+    func !.set(i: Int, v: T) {
+        self.data[i] = v
+    }
+
+    func &.at(i: Int): T = self.data[i]
+}
+
+func main() {
+    var ints = Buffer<Int>()
+    ints.set(0, 5)
+    ints.set(1, 6)
+    println("${ints.data[0]} ${ints.data[1]}")
+    ints.data[1] = 9
+    println(ints.at(1))
+    var bytes = Buffer<Byte>()
+    for i: Int in 0..<4 { bytes.set(i, i as Byte) }
+    println("${bytes.data[2]} ${bytes.data[3]}")
+    bytes.data[2] = 7
+    println("${bytes.at(1)} ${bytes.at(2)} ${bytes.at(3)}")
+    var reals = Buffer<Double>()
+    reals.set(3, 2.5)
+    println(reals.data[3])
+    reals.data[3] = reals.data[3] * 2.0
+    println(reals.at(3))
+    var flags = Buffer<Bool>()
+    flags.set(0, false)
+    flags.data[1] = true
+    println("${flags.at(0)} ${flags.at(1)}")
+}

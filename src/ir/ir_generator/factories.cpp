@@ -100,7 +100,9 @@ IrExpr IrGenerator::lowerRepeatedConstruction(const Expr& construct, const Expr&
     if (const ExprAlloc* alloc = as<ExprAlloc>(construct)) {
         IrType element = repeatedElementType(alloc->value);
         if (!element) return IrExpr{};
-        return call("__allocBuffer", {lowerExpr(count)}, make(arena, IrTypePointer{element, alloc->mutable_}));
+        const ExprInferredMember* member = as<ExprInferredMember>(alloc->value);
+        return call("__allocBuffer", {lowerExpr(count)},
+                    make(arena, IrTypePointer{element, alloc->mutable_, member ? table.lookupBufferSlots(*member) : IrType{}}));
     }
     const ExprCall* callExpr = nullptr;
     if (const ExprCall* c = as<ExprCall>(construct)) callExpr = c;
