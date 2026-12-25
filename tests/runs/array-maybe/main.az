@@ -1,0 +1,14 @@
+import std.io
+pack Item { var n: Int }
+impl Item { dtor .() { println("drop ${self.n}") } }
+pack Store<T> { var held: Array<T> }
+impl Store<T> {
+    func !.maybe(xs: Array<T>, yes: Bool) { if yes then self.held = take xs }
+}
+func main() {
+    var s = Store<Item>([])
+    s.maybe([Item(1)], false)
+    println("next")
+    s.maybe([Item(2)], true)
+    println(s.held[0].n)
+}

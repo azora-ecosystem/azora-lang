@@ -3463,7 +3463,18 @@ IrProgram lower(Arena& arena, const IrProgram& source, SpecViews& views, const s
             std::vector<IrExprVar*> owners;
             for (size_t i = 0; i < function.params.size(); i++) {
                 const auto& [name, type] = function.params[i];
-                if ((isClosure(type) || context.ownsParameter(function, (int32_t)i)) && !function.refParams.contains((int32_t)i)) {
+                int32_t at = (int32_t)i;
+                if (function.refParams.contains(at)) continue;
+                // An array carries its own element cleanup. When a callee
+                // sometimes takes it, the caller cannot discharge that duty.
+                const IrTypeArray* array = irAs<IrTypeArray>(type);
+                bool conditional = false;
+                if (array && erased(array->element) && orEmpty(kept, function.name).contains(at) &&
+                    onlyTaken(arena, function.body, name, context.retained)) {
+                    bool taken = false;
+                    conditional = leavesUntaken(arena, function.body, name, taken) || !taken;
+                }
+                if (conditional || isClosure(type) || context.ownsParameter(function, at)) {
                     owners.push_back(make(arena, IrExprVar{name, type}));
                 }
             }

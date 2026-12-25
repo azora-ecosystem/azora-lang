@@ -1,0 +1,12 @@
+import std.io
+pack Store<T> { var held: Array<T> }
+impl Store<T> {
+    func !.maybe(xs: Array<T>, yes: Bool) { if yes then self.held = take xs }
+}
+func main() {
+    var s = Store<Long>([])
+    s.maybe([1], false)
+    println("next")
+    s.maybe([2], true)
+    println(s.held[0])
+}

@@ -353,9 +353,10 @@ Each lets a program be silently wrong. This list must be empty to ship.
   every ECS storage. The caller destroys it now, with what nobody took out of
   it. Found on the way: a fill in generic code reserved four bytes for each
   slot on WebAssembly and wrote eight. `tests/runs/{filled-arrays,generic-given}`.
-- ⬜ **An array generic code keeps on one path only leaks on the other** (found
-  2026-12-24): `func !.maybe(xs: Array<T>, yes: Bool) { if yes then self.held =
-  take xs }`. A `T` given so is destroyed.
+- ✅ **An array kept on one path is released on the others (#22).** The
+  callee cleans up the array on exit. Taking it clears the parameter, so
+  only the path that leaves it behind runs its element cleanup.
+  `tests/runs/{array-maybe,array-maybe-wide}` cover both paths.
 - ✅ *(2026-12-24)* **A text nothing holds was never freed.** One handed
   straight to a function (`f("x${i}")`, `toChars("line ${n}")`), compared,
   measured, looked up by, answered by a function that built it, written over
