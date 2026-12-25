@@ -1,0 +1,40 @@
+import std.io
+variant enum Step {
+    Done(Unit)
+    More(Int)
+}
+pack Holder {
+    var u: Unit
+    var n: Int
+}
+func<T: Copy> twice(x: T): (T, T) = (x, x)
+func nothing() {}
+func show(s: Step) {
+    when s {
+        .Done(u) -> println("done")
+        .More(n) -> println(n)
+    }
+}
+func main() {
+    fin a = Step.More(1)
+    fin b = a
+    show(b)
+    show(a)
+    fin done = Step.Done(nothing())
+    fin again = done
+    show(again)
+    show(done)
+    println(a == b)
+    println(a == done)
+    fin h = Holder(nothing(), 3)
+    fin h2 = h
+    println(h2.n + h.n)
+    fin u = nothing()
+    fin v = u
+    fin pair = twice(u)
+    fin s = a.clone()
+    show(s)
+    show(done.clone())
+    fin h3 = h.clone()
+    println(h3.n)
+}

@@ -739,8 +739,11 @@ Each lets a program be silently wrong. This list must be empty to ship.
   addresses, and an `Int` `0` reads as absent; `azora run` is right. The
   helper's part stays `T?` (`substituteTypeParams` has no `Nullable` case), and
   an erased `T?` is a pointer (found 2026-12-19).
-- ⬜ **`Unit` is not `Copy`**: a `variant enum` with a `Unit` payload is "not
-  Copy", so `fin b = a` is refused (found 2026-12-19).
+- ✅ *(2026-12-25)* **`Unit` is `Copy` (#38)**, and so is a pack or a
+  `variant enum` whose other parts are: `fin b = a` was refused for one with a
+  `Unit` payload. `tests/runs/unit-is-copy`.
+- ⬜ **A field read from a clone nobody names leaks the clone natively** (found
+  2026-12-25): `println(h.clone().n)`.
 - ✅ *(2026-12-24)* **Two `List<T>` values compare by their elements in
   order.** The list implementation compares each pair using the element
   type's equality. This also compares `SerialValue.Array` and `.Object`

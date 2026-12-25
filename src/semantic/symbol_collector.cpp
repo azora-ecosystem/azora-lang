@@ -1077,6 +1077,13 @@ struct Collector {
 
     void deriveOwnershipCapabilities() {
         static const char* const capabilities[] = {"Clone", "Copy"};
+        // `Unit` carries nothing, so std has no `clone` for it to call; copying it is no work at all.
+        if (table.conformsTo("Int", "Copy")) {
+            TraitConformance nothing;
+            nothing.typeName = "Unit";
+            nothing.contractName = "Copy";
+            table.defineConformance(nothing);
+        }
         // A plain `enum` case is a name and nothing else, so it has every capability.
         for (const TopLevel& item : program.items) {
             const TopLevelEnum* e = as<TopLevelEnum>(item);
@@ -1180,7 +1187,7 @@ struct Collector {
                 const TypeRefNamed& named = cast<TypeRefNamed>(ref);
                 const std::string& name = named.name;
                 // A field typed by the pack's own parameter says nothing until instantiation.
-                if (typeParams.count(name)) return true;
+                if (typeParams.count(name) || name == "Unit") return true;
                 if (table.conformsTo(name, capability)) return conditionHolds(named, capability, typeParams);
                 // A field written through an alias (`var at: Vector3`) has what the aliased type has.
                 if (named.args.empty()) {
