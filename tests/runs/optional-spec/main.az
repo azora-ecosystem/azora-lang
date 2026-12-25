@@ -1,0 +1,57 @@
+import std.io
+import std.traits
+
+spec Shape { func &.area(): Int }
+pack Square { var n: Int }
+impl Square { dtor .() { println("drop ${self.n}") } }
+impl Shape for Square { func &.area(): Int = self.n }
+pack Other { var n: Int }
+impl Shape for Other { func &.area(): Int = self.n + 100 }
+pack Tile derives (Copy, Clone) { var n: Int }
+impl Shape for Tile { func &.area(): Int = self.n * 10 }
+pack Holder { var held: Shape? = null }
+
+func show(s: Shape?) {
+    if s == null {
+        println("none")
+        return
+    }
+    println(s.area())
+}
+func keep(s: Shape?): Holder = Holder(take s)
+func make(n: Int): Shape? {
+    if n == 0 then return null
+    return Square(n)
+}
+func given(n: Int): Shape? {
+    fin s = Square(n)
+    return take s
+}
+func borrowed(t: Tile&) {
+    let u: Shape? = t
+    if u != null then println(u.area())
+}
+
+func main() {
+    let v: Shape? = Square(7)
+    if v != null then println(v.area())
+    show(Square(1))
+    show(Other(1))
+    show(null)
+    borrowed(Tile(3))
+    fin tile = Tile(4)
+    let seen: Shape? = tile
+    show(tile)
+    if seen != null then println(seen.area())
+    fin m = make(2)
+    if m != null then println(m.area())
+    fin g = given(8)
+    if g != null then println(g.area())
+    println(make(0) == null)
+    var h = Holder()
+    h.held = Square(3)
+    h.held = Other(4)
+    fin first = Holder(Square(5))
+    fin kept = keep(Square(6))
+    println("end")
+}

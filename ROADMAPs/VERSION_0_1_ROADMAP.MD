@@ -1200,10 +1200,12 @@ Each lets a program be silently wrong. This list must be empty to ship.
 - ✅ *(2026-12-24)* **A member called on a returned spec value leaked it**
   natively: `pick(i).area()` where `pick` returns a `Shape`, and `pick(i) is
   Box` (found 2026-12-18).
-- ⬜ **A borrowed pack cannot initialise a local of optional spec type**:
-  `let u: Shape? = a` with `a: Square&` is refused as a type mismatch, though
-  `let u: Shape = a` and `let u: Shape? = if c { a } else { b }` are accepted
-  (found 2026-12-18).
+- ✅ *(2026-12-25)* **A pack is accepted where an optional spec is declared
+  (#62)**: a local, a parameter, a field and a result of type `Shape?` take a
+  `Square`, owned or borrowed, as one of type `Shape` does, and its view is
+  freed with it. `tests/runs/optional-spec`. An optional parameter tested for
+  null is now narrowed in compiled code too, where a call on it was refused;
+  `tests/runs/optional-parameter-narrows`.
 - ✅ *(2026-12-24)* **WebAssembly never destroyed a buffer's elements**, so
   lists and maps of owned values grew the heap for any element type
   (`HashMap<Int, Pt>` too), nor packs and arrays lent to a call. A block's

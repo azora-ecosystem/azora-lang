@@ -142,6 +142,8 @@ bool TypeResolver::isCompatible(const IrType& declared, const IrType& actual) {
     if (isAnyType(actual) && declaredNullable) return true;
     // non-nullable is compatible with its nullable version
     if (declaredNullable && irEquals(declaredNullable->inner, actual)) return true;
+    // A pack that implements a spec, where there may be a value of that spec, or none
+    if (declaredNullable && actualNamed && irIs<IrTypeNamed>(declaredNullable->inner)) return isCompatible(declaredNullable->inner, actual);
     // `[1, 2]` where there may be an array of any length, or none
     if (declaredNullable && actualArray && irIs<IrTypeArray>(declaredNullable->inner)) return isCompatible(declaredNullable->inner, actual);
     // Any is compatible with anything

@@ -63,6 +63,7 @@ private:
     bool openMembers = false;
     bool openClosures = false;
 
+    /** Whether [type] is a spec, or an optional one. */
     bool isSpec(const IrType& type) const;
     /** Whether a closure's parameter of [type] may be given a view: a spec's, or one written for any type (`T`). */
     bool mayBeSpec(const IrType& type) const;

@@ -289,7 +289,8 @@ SpecViews::SpecViews(const IrProgram& program, const OrderedMap<std::string, Ord
 }
 
 bool SpecViews::isSpec(const IrType& type) const {
-    const IrTypeNamed* named = irAs<IrTypeNamed>(type);
+    const IrTypeNullable* optional = irAs<IrTypeNullable>(type);
+    const IrTypeNamed* named = irAs<IrTypeNamed>(optional ? optional->inner : type);
     return named && specs.contains(named->name);
 }
 

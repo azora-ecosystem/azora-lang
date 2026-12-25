@@ -81,9 +81,10 @@ int32_t LlvmCodegen::integerBitWidth(const IrType& type) {
     return parseIntStrict(removePrefix(mapType(type), "i"), 10);
 }
 
-/** Whether a value of type [from], a pack, reaches type [to], a spec it implements, through a view of it. */
+/** Whether a value of type [from], a pack, reaches type [to], a spec it implements or an optional one, through a view of it. */
 bool LlvmCodegen::seenThroughView(const IrType& from, const IrType& to) {
-    const IrTypeNamed* toNamed = irAs<IrTypeNamed>(to);
+    const IrTypeNullable* optional = irAs<IrTypeNullable>(to);
+    const IrTypeNamed* toNamed = irAs<IrTypeNamed>(optional ? optional->inner : to);
     const IrTypeNamed* fromNamed = irAs<IrTypeNamed>(from);
     return !irEquals(from, to) && toNamed && specDispatch.contains(toNamed->name) && fromNamed && specTypeIds.contains(fromNamed->name);
 }

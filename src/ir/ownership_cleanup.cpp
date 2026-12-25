@@ -524,10 +524,10 @@ struct Context {
         return byField ? byField->get(name) : nullptr;
     }
 
-    /** Whether a value of [type], a pack, reaches a parameter of type [parameter], a spec, through a view of it. */
+    /** Whether a value of [type], a pack, reaches a parameter of type [parameter], a spec or an optional one, through a view of it. */
     bool seenThroughView(const IrType& type, const IrType& parameter) const {
         const IrTypeNamed* pack = irAs<IrTypeNamed>(type);
-        const IrTypeNamed* spec = irAs<IrTypeNamed>(parameter);
+        const IrTypeNamed* spec = irAs<IrTypeNamed>(presentType(parameter));
         return pack && spec && fields.contains(pack->name) && specs.contains(spec->name);
     }
 

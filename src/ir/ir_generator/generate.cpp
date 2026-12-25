@@ -1277,14 +1277,14 @@ IrFunction IrGenerator::lowerFunction(const FuncDecl& func) {
     reactiveNames.clear();
     lazyReactiveDependencies.clear();
 
-    // Register parameters (all mutable for simplicity; mut is enforced at type level).
     std::vector<IrParam> mangledParams;
     for (const auto& [name, type] : symbol->params) {
         std::string mangled = registerName(name);
         VariableSymbol v;
         v.name = name;
         v.type = type;
-        v.mutable_ = true;
+        // One not lent for writing is never rebound, so a test that it is not null holds for what follows.
+        v.mutable_ = std::any_of(func.params.begin(), func.params.end(), [&](const Param& p) { return p.name == name && p.modifier == ParamModifier::EXCLUSIVE; });
         table.defineVariable(v);
         mangledParams.emplace_back(mangled, type);
     }

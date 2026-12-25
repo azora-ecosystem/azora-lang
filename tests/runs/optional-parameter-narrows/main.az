@@ -1,0 +1,35 @@
+import std.io
+
+pack Square { var n: Int }
+impl Square { func &.area(): Int = self.n }
+
+func early(s: Square?) {
+    if s == null then return
+    println(s.area())
+}
+func inIf(s: Square?) {
+    if s != null then println(s.area()) else println("none")
+}
+func both(a: Square?, b: Square?): Int {
+    if a != null && b != null then return a.area() + b.area()
+    return -1
+}
+func number(n: Int?): Int {
+    if n == null then return 0
+    return n + 1
+}
+func lent(s: Square?&) {
+    if s != null { println(s.area()) }
+}
+
+func main() {
+    early(Square(1))
+    early(null)
+    inIf(Square(2))
+    inIf(null)
+    println(both(Square(3), Square(4)))
+    println(both(Square(3), null))
+    println(number(5))
+    fin q: Square? = Square(6)
+    lent(q)
+}
