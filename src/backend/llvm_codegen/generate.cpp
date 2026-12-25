@@ -161,6 +161,8 @@ std::string LlvmCodegen::generate(const IrProgram& source) {
     usesCalloc = false;
     usesZeroedAlloc = false;
     usesTaskRuntime = false;
+    usesLazyClaim = false;
+    tasksShareLazies = startsTasks(program);
     usesIndexFail = false;
     loopStack.clear();
     taskScopeStack.clear();
@@ -780,19 +782,19 @@ void LlvmCodegen::collectLocalSlots(const std::vector<IrStmt>& stmts, OrderedMap
         case IrStmtKind::VarDecl: {
             const IrStmtVarDecl& s = cast<IrStmtVarDecl>(stmt);
             if (!irIs<IrTypeNothing>(s.type)) add(s.name, mapType(s.type));
-            if (s.lazy) add(lazyFlagName(s.name), "i1");
+            if (s.lazy) add(lazyFlagName(s.name), lazyFlagType());
             break;
         }
         case IrStmtKind::FinDecl: {
             const IrStmtFinDecl& s = cast<IrStmtFinDecl>(stmt);
             if (!irIs<IrTypeNothing>(s.type)) add(s.name, mapType(s.type));
-            if (s.lazy) add(lazyFlagName(s.name), "i1");
+            if (s.lazy) add(lazyFlagName(s.name), lazyFlagType());
             break;
         }
         case IrStmtKind::LetDecl: {
             const IrStmtLetDecl& s = cast<IrStmtLetDecl>(stmt);
             if (!irIs<IrTypeNothing>(s.type)) add(s.name, mapType(s.type));
-            if (s.lazy) add(lazyFlagName(s.name), "i1");
+            if (s.lazy) add(lazyFlagName(s.name), lazyFlagType());
             break;
         }
         case IrStmtKind::If: {

@@ -58,12 +58,9 @@ std::string WasmCodegen::emitRawExpr(const IrExpr& expr) {
         // the heap both start above the string base. It is typed `Any`, so
         // each destination narrows it to its own slot.
         if (e.name == "__null") return WASM_NULL;
-        ensureLazyInitialized(e.name);
-        const ReactiveStorage* alias = reactiveAliases.get(e.name);
-        std::string target = alias ? alias->valueGlobal : e.name;
-        if (const std::string* boxed = boxedLocals.get(target)) return cat({"(", wasmLoad(e.type), " (local.get $", *boxed, "))"});
-        bool global = alias != nullptr || (globalTypes.contains(target) && !localIrTypes.contains(target));
-        return std::string("(") + (global ? "global.get" : "local.get") + " $" + target + ")";
+        std::string worked = lazyInitialization(e.name);
+        std::string value = loadVariable(e.name, e.type);
+        return worked.empty() ? value : cat({"(block (result ", wasmType(e.type), ") ", worked, " ", value, ")"});
     }
     case IrExprKind::Unary: {
         const IrExprUnary& e = cast<IrExprUnary>(expr);

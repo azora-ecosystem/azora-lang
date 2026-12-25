@@ -464,6 +464,7 @@ private:
     Value wideCast(const Value& value, const IrType& from, const IrType& to);
     int compare(const Value& left, const Value& right);
     Value takeOwnedPlace(const IrExpr& place);
+    bool neverRead(const IrExpr& place);
     void destroyOwned(const Value& value);
     std::string repeated(const std::string& text, int64_t count);
     Value evalCall(const IrExprCall& expr);
@@ -832,6 +833,10 @@ Value Machine::lookupVar(const std::string& name) {
                 std::vector<CellRef>* parentCollector = st.lazyDependencyCollector;
                 std::vector<CellRef> dependencies;
                 st.lazyDependencyCollector = &dependencies;
+                // A closure that reads it may have variables of the same names.
+                std::vector<ScopeRef> reading = std::move(st.scopes);
+                st.scopes.clear();
+                for (const std::weak_ptr<Scope>& scope : lazy.scopes) st.scopes.push_back(scope.lock());
                 try {
                     lazy.value = evalExpr(lazy.initializer);
                     std::vector<std::pair<CellRef, int64_t>> versions;
@@ -842,10 +847,12 @@ Value Machine::lookupVar(const std::string& name) {
                     lazy.dependencies = std::move(versions);
                     lazy.initialized = true;
                 } catch (...) {
+                    st.scopes = std::move(reading);
                     st.lazyDependencyCollector = parentCollector;
                     endTurn(lazy.turn);
                     throw;
                 }
+                st.scopes = std::move(reading);
                 st.lazyDependencyCollector = parentCollector;
             }
             if (st.lazyDependencyCollector) {
@@ -1484,6 +1491,7 @@ void Machine::executeDeclaration(const std::string& name, const IrType& type, co
             auto binding = std::make_shared<LazyBinding>();
             binding->type = type;
             binding->initializer = initializer;
+            binding->scopes.assign(state().scopes.begin(), state().scopes.end());
             defineVar(name, lazyValue(binding));
         } else {
             defineVar(name, evalExpr(initializer));
@@ -2250,8 +2258,9 @@ Value Machine::evalLambda(const IrExprLambda& expr) {
             Variable* variable = findVar(name);
             if (!variable) continue;
             Value value = readPlace(variable->place);
-            // A copy of a borrowed parameter is of what was lent.
+            // A copy of a borrowed parameter is of what was lent, and one of a lazy value of the value.
             if (value.kind() == ValueKind::RefCell) value = readPlace(value.asRefCell()->place());
+            if (value.kind() == ValueKind::Lazy) value = lookupVar(name);
             Value captured;
             if (const IrExpr* initializer = expr.captureInitializers.get(name)) {
                 captured = evalExpr(*initializer);
@@ -2614,6 +2623,20 @@ Value Machine::takeOwnedPlace(const IrExpr& place) {
     }
 }
 
+/** Whether [place] is a lazy value that was not worked out. */
+bool Machine::neverRead(const IrExpr& place) {
+    const IrExprVar* var = as<IrExprVar>(place);
+    Variable* variable = var ? findVar(var->name) : nullptr;
+    if (!variable) return false;
+    Value value = readPlace(variable->place);
+    if (value.kind() != ValueKind::Lazy) return false;
+    LazyBinding& lazy = *value.asLazy();
+    if (!takeTurn(lazy.turn)) return true;
+    bool made = lazy.initialized;
+    endTurn(lazy.turn);
+    return !made;
+}
+
 /** Gives up one owner of what a closure captured, and destroys it with the last. */
 void Machine::releaseCaptures(ClosureLifetime& lifetime) {
     {
@@ -2846,6 +2869,7 @@ Value Machine::evalCallValue(const IrExprCall& expr) {
     }
     if (expr.name == "__take" || expr.name == "__lift" || expr.name == "__purge") {
         if (expr.args.size() != 1) raise(Throwable::IllegalArgument, expr.args.empty() ? "List is empty." : "List has more than one element.");
+        if (expr.name == "__purge" && neverRead(expr.args.front())) return Value{};
         Value value = takeOwnedPlace(expr.args.front());
         if (expr.name == "__purge") {
             destroyOwned(value);

@@ -211,7 +211,13 @@ std::string WasmCodegen::emitCallValue(const IrExprCall& expr, bool cellResult) 
         if (TextCleanup::isText(pointee)) return wrapCallResult(expr.type, storeText(pointee, emitExpr(pointer), stored));
         return wrapCallResult(expr.type, cat({"(", wasmStore(pointee), " ", emitExpr(pointer), " ", stored, ")"}));
     }
-    if (expr.name == "__take" || expr.name == "__lift") return emitOwnershipTake(single(expr.args));
+    if (expr.name == "__take" || expr.name == "__lift") {
+        const IrExpr& place = single(expr.args);
+        const IrExprVar* var = as<IrExprVar>(place);
+        std::string worked = var ? lazyInitialization(var->name) : "";
+        if (worked.empty()) return emitOwnershipTake(place);
+        return cat({"(block (result ", wasmType(typeOf(place)), ") ", worked, " ", emitOwnershipTake(place), ")"});
+    }
     if (expr.name == TextCleanup::FREE_TEXT) {
         // A variable is left without one: its block's end and the function's may both come here.
         const IrExpr& text = single(expr.args);
@@ -745,7 +751,7 @@ std::string WasmCodegen::emitOwnershipTake(const IrExpr& place) {
         }
         std::string clear = globalTypes.contains(var->name) ? cat({"(global.set $", var->name, " ", wasmZero(placeType), ")"})
                                                             : cat({"(local.set $", var->name, " ", wasmZero(placeType), ")"});
-        return cat({"(block (result ", wasmType(placeType), ") (local.set ", result, " ", emitExpr(place), ") ", clear,
+        return cat({"(block (result ", wasmType(placeType), ") (local.set ", result, " ", loadVariable(var->name, placeType), ") ", clear,
                     " (local.get ", result, "))"});
     }
     return emitExpr(place);

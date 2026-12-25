@@ -138,21 +138,20 @@ std::string LlvmCodegen::emitClosure(const IrExprLambda& lambda) {
         emit("  " + context + " = bitcast i8* " + raw + " to " + ctxType + "*");
         for (size_t index = 0; index < captures.size(); index++) {
             const Capture& capture = captures[index];
-            const LocalVar* found = localVar(capture.name);
-            if (!found) failWith(FailureKind::NoSuchElement, "Key " + capture.name + " is missing in the map.");
-            LocalVar storage = *found;
             std::string field = nextTmp();
             emit("  " + field + " = getelementptr " + ctxType + ", " + ctxType + "* " + context + ", i32 0, i32 " + str((int)index));
             if (capture.byRef) {
                 // The address of the original binding: both sides see one value.
-                emit("  store " + capture.fieldType() + " " + storage.address + ", " + capture.fieldType() + "* " + field + ", align 1");
+                emit("  store " + capture.fieldType() + " " + capture.address + ", " + capture.fieldType() + "* " + field + ", align 1");
             } else {
                 std::string value;
                 if (const IrExpr* init = lambda.captureInitializers.get(capture.name)) {
                     value = emitExpr(*init);
                 } else {
+                    // A copy of a lazy value is of the value, not of the promise of one.
+                    ensureLazyInitialized(capture.name);
                     std::string loaded = nextTmp();
-                    emit("  " + loaded + " = load " + capture.llvmType + ", " + capture.llvmType + "* " + storage.address);
+                    emit("  " + loaded + " = load " + capture.llvmType + ", " + capture.llvmType + "* " + capture.address);
                     // A copied capture is the environment's own: the context's drop releases it.
                     value = copiedCapture(loaded, capture);
                 }
@@ -367,6 +366,7 @@ void LlvmCodegen::emitClosureBody(const std::string& name, const std::string& co
                 localVars[capture.name] = LocalVar{field, capture.llvmType, capture.declared};
             }
         }
+        bindCapturedLazies(captures);
     }
     for (size_t i = 0; i < lambda.params.size(); i++) {
         const auto& [paramName, type] = lambda.params[i];
@@ -1240,20 +1240,18 @@ std::string LlvmCodegen::emitLambdaTaskSpawn(const IrExprLambda& lambda, const I
         emit("  " + ctx + " = bitcast i8* " + raw + " to " + ctxType + "*");
         for (size_t i = 0; i < captures.size(); i++) {
             const Capture& capture = captures[i];
-            const LocalVar* found = localVar(capture.name);
-            if (!found) continue;
-            LocalVar storage = *found;
             std::string field = nextTmp();
             emit("  " + field + " = getelementptr " + ctxType + ", " + ctxType + "* " + ctx + ", i32 0, i32 " + str((int)i));
             if (capture.byRef) {
-                emit("  store " + capture.fieldType() + " " + storage.address + ", " + capture.fieldType() + "* " + field + ", align 1");
+                emit("  store " + capture.fieldType() + " " + capture.address + ", " + capture.fieldType() + "* " + field + ", align 1");
             } else {
                 std::string value;
                 if (const IrExpr* init = lambda.captureInitializers.get(capture.name)) {
                     value = emitExpr(*init);
                 } else {
+                    ensureLazyInitialized(capture.name);
                     std::string loaded = nextTmp();
-                    emit("  " + loaded + " = load " + storage.type + ", " + storage.type + "* " + storage.address);
+                    emit("  " + loaded + " = load " + capture.llvmType + ", " + capture.llvmType + "* " + capture.address);
                     value = loaded;
                 }
                 emit("  store " + capture.fieldType() + " " + value + ", " + capture.fieldType() + "* " + field + ", align 1");
@@ -1354,6 +1352,7 @@ void LlvmCodegen::emitLambdaTaskBody(const std::string& name, const std::vector<
             localVars[capture.name] = LocalVar{slot, capture.llvmType, capture.declared};
         }
     }
+    bindCapturedLazies(captures);
     emitEntryAllocas(body);
     prepareDefers(body);
     emitStmts(body);
@@ -1389,6 +1388,11 @@ std::string LlvmCodegen::renderDeferredFunction(const std::function<void()>& blo
     bool savedEmittingDefers = emittingDefers;
     std::vector<std::pair<std::string, IrType>> savedConstructionOwners = constructionOwners;
     constructionOwners.clear();
+    // What encloses the place a closure is written in does not enclose its body.
+    std::vector<std::string> savedErrorHandlers = std::move(errorHandlers);
+    errorHandlers.clear();
+    OrderedMap<std::string, LazyLocal> savedLazyLocals = std::move(lazyLocals);
+    lazyLocals = {};
     std::string savedMainArguments = std::move(mainArguments);
     mainArguments.clear();
 
@@ -1412,6 +1416,8 @@ std::string LlvmCodegen::renderDeferredFunction(const std::function<void()>& blo
         deferSlots = std::move(savedDeferSlots);
         emittingDefers = savedEmittingDefers;
         constructionOwners = std::move(savedConstructionOwners);
+        errorHandlers = std::move(savedErrorHandlers);
+        lazyLocals = std::move(savedLazyLocals);
     };
     std::string result;
     try {
@@ -1433,11 +1439,14 @@ std::vector<LlvmCodegen::Capture> LlvmCodegen::collectCaptures(const IrExprLambd
     collectReferencedVars(lambda.body, refs);
     std::vector<Capture> captures;
     for (const auto& [name, type] : refs) {
-        if (declared.contains(name) || !localVars.count(name)) continue;
         const LocalVar* local = localVar(name);
-        std::string llvmType = local ? local->type : mapType(type);
-        captures.push_back(Capture{name, type || !local ? type : local->declared, llvmType, lambda.allCapturesByRef || lambda.byRefCaptures.contains(name),
-                                    local ? local->declared : IrType{}});
+        if (!local || declared.contains(name)) continue;
+        bool byRef = lambda.allCapturesByRef || lambda.byRefCaptures.contains(name);
+        captures.push_back(Capture{name, type ? type : local->declared, local->type, byRef, local->declared, local->address});
+        const LazyLocal* lazy = byRef ? lazyLocals.get(name) : nullptr;
+        if (!lazy) continue;
+        captures.back().lazy = std::make_shared<const LazyLocal>(*lazy);
+        captureLazy(name, *lazy, captures);
     }
     return captures;
 }

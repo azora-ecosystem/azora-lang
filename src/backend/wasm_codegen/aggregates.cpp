@@ -257,25 +257,11 @@ std::string WasmCodegen::emitClosure(const IrExprLambda& lambda) {
         for (const ClosureCapture& capture : captures) {
             std::string address = wasmAddress(environment, capture.offset);
             if (capture.byRef) {
-                const std::string* existingBox = boxedLocals.get(capture.name);
-                std::string box = existingBox ? *existingBox : removePrefix(newTemp("i32"), "$");
-                if (existingBox == nullptr) {
-                    std::string currentValue = "(local.get $" + capture.name + ")";
-                    sb += pad + "(local.set $" + box + " (call $__alloc (i32.const " + str(wasmSize(capture.type)) + ")))\n";
-                    sb += cat({pad, "(", wasmStore(capture.type), " (local.get $", box, ") ", currentValue, ")\n"});
-                    boxedLocals.set(capture.name, box);
-                }
-                sb += pad + "(i32.store " + address + " (local.get $" + box + "))\n";
+                sb += pad + "(i32.store " + address + " (local.get $" + capture.box + "))\n";
             } else {
-                const std::string* boxed = boxedLocals.get(capture.name);
-                std::string value;
-                if (const IrExpr* initializer = lambda.captureInitializers.get(capture.name)) {
-                    value = emitAs(*initializer, capture.type);
-                } else if (boxed != nullptr) {
-                    value = cat({"(", wasmLoad(capture.type), " (local.get $", *boxed, "))"});
-                } else {
-                    value = "(local.get $" + capture.name + ")";
-                }
+                // A copy of a lazy value is of the value, not of the promise of one.
+                const IrExpr* initializer = lambda.captureInitializers.get(capture.name);
+                std::string value = emitAs(initializer ? *initializer : IrExpr(make(arena, IrExprVar{capture.name, capture.type})), capture.type);
                 sb += cat({pad, "(", wasmStore(capture.type), " ", address, " ", value, ")\n"});
             }
         }
@@ -329,6 +315,12 @@ std::string WasmCodegen::emitClosureFunction(const ClosureFunction& closure) {
             line("(local.set $" + box + " " + wasmAddress("$__env", capture.offset) + ")");
         }
     }
+    lazyLocals.clear();
+    for (const ClosureCapture& capture : closure.captures) {
+        if (capture.lazy) lazyLocals.set(capture.name, capturedLazy(capture.name, *capture.lazy));
+    }
+    gatherBorrowed(lambda.body);
+    for (const IrParam& param : lambda.params) boxParameter(param);
     for (const IrStmt& stmt : lambda.body) emitStmt(stmt);
     if (!endsWithTerminator(lambda.body)) {
         std::string deferred = exitCode(false);
@@ -359,14 +351,24 @@ std::vector<WasmCodegen::ClosureCapture> WasmCodegen::collectCaptures(const IrEx
 
     int32_t offset = 8;
     std::vector<ClosureCapture> captures;
+    auto add = [&](ClosureCapture capture) {
+        offset = alignTo(offset, capture.byRef ? 4 : wasmAlignment(capture.type));
+        capture.offset = offset;
+        offset += capture.byRef ? 4 : wasmSize(capture.type);
+        captures.push_back(std::move(capture));
+    };
     for (const std::string& name : references.items) {
         if (declared.contains(name) || !localIrTypes.contains(name)) continue;
-        bool byRef = lambda.allCapturesByRef || lambda.byRefCaptures.contains(name);
         IrType storedType = *localIrTypes.get(name);
-        int32_t alignment = byRef ? 4 : wasmAlignment(storedType);
-        offset = alignTo(offset, alignment);
-        captures.push_back(ClosureCapture{name, storedType, offset, byRef});
-        offset += byRef ? 4 : wasmSize(storedType);
+        if (!lambda.allCapturesByRef && !lambda.byRefCaptures.contains(name)) {
+            add(ClosureCapture{name, storedType});
+            continue;
+        }
+        const std::string* box = boxedLocals.get(name);
+        if (!box) fail("'" + name + "' is borrowed by a closure and has no place in memory");
+        const LazyLocal* lazy = lazyLocals.get(name);
+        add(ClosureCapture{name, storedType, 0, true, *box, lazy ? std::make_shared<const LazyLocal>(*lazy) : nullptr});
+        if (lazy) captureLazy(name, *lazy, add);
     }
     return captures;
 }

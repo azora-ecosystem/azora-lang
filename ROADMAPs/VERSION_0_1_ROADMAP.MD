@@ -505,6 +505,24 @@ Each lets a program be silently wrong. This list must be empty to ship.
 - ✅ *(2026-12-24)* **On WebAssembly a closure's body destroys what it makes to
   lend (#51)**: `{ show(place.inside(7)) }` runs the `dtor` once `show` is
   done. `tests/runs/closure-lends` *(2026-12-25)*.
+- ✅ *(2026-12-25)* **A pack only calls make and use runs its `dtor`** in
+  compiled code. `println(made(3).n)` freed the `Item` without it in a program
+  where no variable holds one: the destructor was left out as unused.
+  `tests/runs/temporary-dtor`.
+- ✅ *(2026-12-25)* **The array made for a loop goes with it where the body makes
+  closures**: `for item in items() { fin shows = [item.&] { … } }` never freed
+  it natively, and no backend destroyed its elements.
+  `tests/runs/loop-array-closures`.
+- ✅ *(2026-12-25)* **A variable a closure borrows is one variable on
+  WebAssembly**: what a loop's next turn read of it, and what followed a branch
+  that did not run, was not what the closure had written.
+  `tests/runs/borrowed-in-memory`.
+- ⬜ **A closure that borrows a loop's variable can leave the turn** (found
+  2026-12-25): `for i: Int in 0..<3 { late.calls.add([i.&] { println(i) }) }` is
+  accepted, and natively each of them reads the last `i`.
+- ⬜ **A call that may fail can stand in a closure whose type does not say so**
+  (found 2026-12-25): `try { fin f = { println(fails(6)) }; f() } catch { … }` is
+  accepted; the interpreter catches it and compiled code ends the program.
 - ⬜ **A pack that shows a local by a borrow field can leave the function**
   (found 2026-12-24): `func f(): Shown { let m = made(5); fin w = Shown(m);
   return w }` is accepted and reads freed memory natively.
@@ -1874,9 +1892,19 @@ generation. Every form the parser accepts:
   arbitrary writes hidden behind aliases, pointers, or calls
 - ⬜ Native reactive owner storage is not yet atomic, and durable `preserve`
   storage still requires a host adapter
-- ⬜ **A `lazy` value a closure captures does not compile** natively or on
-  WebAssembly (found 2026-12-24): `lazy fin value = work()`, `[value.&] { value
-  + 1 }`.
+- ✅ *(2026-12-25)* **A closure can capture a `lazy` value (#146)** natively and
+  on WebAssembly, and so can a task natively: whichever read comes first works
+  the value out, once, from the variables of the place it was written in, which
+  a closure's own of the same names hid from it in the interpreter; `[value]`
+  copies the value. Compiled code worked a value out again after a plain `var`
+  it reads was written, and could use what that held before the first read;
+  WebAssembly worked it out before the statement that reads it, even in a
+  branch that does not run. The block that declares a lazy value destroys it if
+  anything read it; no backend did, and compiled code made one that nothing
+  reads. `tests/runs/{lazy-shared,lazy-tasks}`.
+- ⬜ **A derived value worked out again does not destroy the one before**
+  (found 2026-12-25): `lazy fin item = made(count)` in a `react func` leaves the
+  old `Item` once `count` is written. A borrow of it may still be in use.
 - ✅ *(2026-12-24)* **An effect that runs inside a closure can read the other
   remembered variables.** LLVM looks up their current values in the enclosing
   function's reactive storage. `tests/runs/effect-closure`.

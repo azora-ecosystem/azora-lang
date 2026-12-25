@@ -1,0 +1,118 @@
+import std.io
+import std.traits::Clone
+
+// A closure that borrows a lazy value reads the value itself: whichever read
+// comes first works it out, once, from the variables of the place it was
+// written in. A copy is of the value. The block that declares it destroys it,
+// if anything read it.
+
+pack Item derives Clone { var n: Int }
+impl Item { dtor .() { println("drop ${self.n}") } }
+
+func work(k: Int): Int {
+    println("work $k")
+    return k
+}
+func made(k: Int): Item {
+    println("make $k")
+    return Item(k)
+}
+func show(item: Item&) { println("show ${item.n}") }
+func grow(item: Item!) { item.n += 1 }
+func text(item: Item&): String = "text ${item.n}"
+
+func reads() {
+    lazy fin value = work(7)
+    fin next = [value.&] { value + 1 }
+    println("made")
+    println(next())
+    println(next())
+    println(value)
+}
+
+func copies() {
+    lazy fin value = work(8)
+    fin next = [value] { value + 1 }
+    println("made")
+    println(next())
+    println(value)
+}
+
+func never() {
+    lazy fin value = work(9)
+    lazy fin item = made(9)
+    fin next = [value.&, item.&] { value + item.n }
+    println("nothing")
+}
+
+func inputs() {
+    var from = work(1)
+    lazy fin one = work(from + 1)
+    lazy fin two = work(one + 10)
+    // Its own `from`, copied, is not the one the values are worked out from.
+    fin sum = [two.&, from] {
+        fin nested = [two.&] { two + 1 }
+        nested() + from
+    }
+    from = 5
+    println(sum())
+    println(one)
+    from = 50
+    println(one + two)
+}
+
+func order() {
+    lazy fin value = work(4)
+    println(work(1) + value)
+    lazy fin other = work(6)
+    fin yes = work(0) > 0
+    println(if yes then other else 1)
+    println(yes && other > 3)
+}
+
+func turns() {
+    for i: Int in 0..<2 {
+        lazy fin value = work(i)
+        fin shows = [value.&] { println(value) }
+        shows()
+        shows()
+    }
+}
+
+func owned() {
+    lazy let item = made(2)
+    fin more = [item.!] {
+        grow(item)
+        show(item)
+    }
+    more()
+    more()
+    println("end")
+}
+
+func given(early: Bool): Item {
+    lazy fin item = made(3)
+    if early { return Item(30) }
+    return item
+}
+
+func texts() {
+    lazy fin title = text(made(4))
+    fin shows = [title.&] { println(title) }
+    println("before")
+    shows()
+    shows()
+}
+
+func main() {
+    reads()
+    copies()
+    never()
+    inputs()
+    order()
+    turns()
+    owned()
+    show(given(true))
+    show(given(false))
+    texts()
+}

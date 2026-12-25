@@ -24,12 +24,14 @@ struct Local {
     bool ownsValue = false;
     /** Evaluated later or more than once: lazy and reactive locals. */
     bool deferred = false;
+    /** Evaluated by the first read alone. */
+    bool lazy = false;
 };
 
 inline std::optional<Local> localOf(const IrStmt& stmt) {
-    if (const IrStmtVarDecl* d = as<IrStmtVarDecl>(stmt)) return Local{d->name, d->type, d->initializer, d->ownsValue, d->lazy || d->reactiveLifetime};
-    if (const IrStmtFinDecl* d = as<IrStmtFinDecl>(stmt)) return Local{d->name, d->type, d->initializer, d->ownsValue, d->lazy || d->reactiveLifetime};
-    if (const IrStmtLetDecl* d = as<IrStmtLetDecl>(stmt)) return Local{d->name, d->type, d->initializer, d->ownsValue, d->lazy || d->reactiveLifetime};
+    if (const IrStmtVarDecl* d = as<IrStmtVarDecl>(stmt)) return Local{d->name, d->type, d->initializer, d->ownsValue, d->lazy || d->reactiveLifetime, d->lazy && !d->reactiveLifetime};
+    if (const IrStmtFinDecl* d = as<IrStmtFinDecl>(stmt)) return Local{d->name, d->type, d->initializer, d->ownsValue, d->lazy || d->reactiveLifetime, d->lazy && !d->reactiveLifetime};
+    if (const IrStmtLetDecl* d = as<IrStmtLetDecl>(stmt)) return Local{d->name, d->type, d->initializer, d->ownsValue, d->lazy || d->reactiveLifetime, d->lazy && !d->reactiveLifetime};
     return std::nullopt;
 }
 

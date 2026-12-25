@@ -1,0 +1,76 @@
+import std.io
+
+// A variable a closure borrows is one variable, whether or not the closure was
+// made yet, and in each turn of a loop.
+
+func work(k: Int): Int = k
+
+func outside() {
+    var count = 0
+    for i: Int in 0..<3 {
+        println(count)
+        fin more = [count.!] { count += 1 }
+        more()
+    }
+    println(count)
+}
+
+func branches() {
+    var count = 0
+    for i: Int in 0..<3 {
+        if i == 1 {
+            fin more = [count.!] { count += 10 }
+            more()
+        }
+        count += 1
+        println(count)
+    }
+}
+
+func notMade() {
+    var count = work(2)
+    if count == 1 {
+        fin more = [count.!] { count += 5 }
+        more()
+    }
+    println(count)
+}
+
+func either(k: Int) {
+    var count = k
+    if count == 1 {
+        fin more = [count.!] { count += 5 }
+        more()
+    } else {
+        fin more = [count.!] { count += 7 }
+        more()
+    }
+    println(count)
+}
+
+func parameter(k: Int, name: String) {
+    fin shows = [k.&, name.&] { println("$name $k") }
+    shows()
+    println(k)
+}
+
+func loops() {
+    for x: Int in [5, 6] {
+        fin shows = [x.&] { println(x) }
+        shows()
+    }
+    for i: Int in 0..<2 {
+        fin shows = [i.&] { println(i) }
+        shows()
+    }
+}
+
+func main() {
+    outside()
+    branches()
+    notMade()
+    either(1)
+    either(2)
+    parameter(3, "k")
+    loops()
+}

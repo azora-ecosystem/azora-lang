@@ -1,0 +1,43 @@
+made
+work 7
+8
+8
+7
+work 8
+made
+9
+8
+nothing
+work 1
+work 6
+work 16
+18
+6
+22
+work 1
+work 4
+5
+work 0
+1
+false
+work 0
+0
+0
+work 1
+1
+1
+make 2
+show 3
+show 4
+end
+drop 4
+show 30
+drop 30
+make 3
+show 3
+drop 3
+before
+make 4
+drop 4
+text 4
+text 4

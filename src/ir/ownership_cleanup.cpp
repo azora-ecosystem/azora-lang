@@ -2095,12 +2095,13 @@ struct Body {
                 if (std::optional<std::string> place = memberPlace(alias->second)) frame->memberAliases.add(*place);
             }
             IrExprVar* declaration = nullptr;
-            auto owning = [&](const std::string& name, const IrType& type, bool ownsValue, bool lazy, bool reactive) {
-                if (ownsValue && !lazy && !reactive) declaration = make(arena, IrExprVar{name, type});
+            // A lazy value nobody read was never made: the backends leave its place empty.
+            auto owning = [&](const std::string& name, const IrType& type, bool ownsValue, bool reactive) {
+                if (ownsValue && !reactive) declaration = make(arena, IrExprVar{name, type});
             };
-            if (const IrStmtVarDecl* v = as<IrStmtVarDecl>(stmt)) owning(v->name, v->type, v->ownsValue, v->lazy, (bool)v->reactiveLifetime);
-            else if (const IrStmtFinDecl* f = as<IrStmtFinDecl>(stmt)) owning(f->name, f->type, f->ownsValue, f->lazy, (bool)f->reactiveLifetime);
-            else if (const IrStmtLetDecl* l = as<IrStmtLetDecl>(stmt)) owning(l->name, l->type, l->ownsValue, l->lazy, (bool)l->reactiveLifetime);
+            if (const IrStmtVarDecl* v = as<IrStmtVarDecl>(stmt)) owning(v->name, v->type, v->ownsValue, (bool)v->reactiveLifetime);
+            else if (const IrStmtFinDecl* f = as<IrStmtFinDecl>(stmt)) owning(f->name, f->type, f->ownsValue, (bool)f->reactiveLifetime);
+            else if (const IrStmtLetDecl* l = as<IrStmtLetDecl>(stmt)) owning(l->name, l->type, l->ownsValue, (bool)l->reactiveLifetime);
             if (declaration) {
                 const IrTypeFunction* fn = irAs<IrTypeFunction>(declaration->type);
                 if (fn && fn->isForeign) declaration = nullptr;  // an address owns nothing

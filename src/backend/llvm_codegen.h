@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <tuple>
@@ -163,13 +164,30 @@ struct LlvmCodegen {
     /** Globals holding each conditional effect's last answer; see emitReactiveEffect. */
     OrderedSet<std::string> reactiveEffectEdges;
     bool emittingReactiveEffect = false;
+    struct LazyLocal;
+    /** A variable a lazy value's initializer reads, where the value is declared. */
+    struct LazyInput {
+        std::string name;
+        LocalVar variable;
+        /** Set where the variable is a lazy value itself. */
+        std::shared_ptr<const LazyLocal> lazy;
+    };
+    /** A `lazy` binding: worked out by the first read of it, from the variables of the place it was written in. */
     struct LazyLocal {
         IrType type;
         IrExpr initializer;
+        LocalVar slot;
+        /** Whether it was worked out: an `i1`, or where tasks may share it an `i8` (0 not yet, 1 being worked out, 2 done). */
+        LocalVar flag;
+        std::vector<LazyInput> inputs;
+        /** The remembered variables, and the lazy values, it was worked out from: a write to one has it worked out again. */
         OrderedSet<std::string> dependencies;
-        std::string flagName;
+        bool isShared() const { return flag.type != "i1"; }
     };
     OrderedMap<std::string, LazyLocal> lazyLocals;
+    /** Whether the program starts tasks, two of which may read one lazy value at once. */
+    bool tasksShareLazies = false;
+    bool usesLazyClaim = false;
     struct ReactiveStorage {
         std::string valueGlobal;
         std::string initGlobal;
@@ -314,6 +332,10 @@ struct LlvmCodegen {
         bool byRef = false;
         /** The declared type of the binding captured, where known. */
         IrType declared = {};
+        /** Where the binding is kept while the closure is made. */
+        std::string address = {};
+        /** The lazy value a borrowed capture is of. What it takes to work it out is captured along with it. */
+        std::shared_ptr<const LazyLocal> lazy = {};
         /** The type stored in the environment struct. */
         std::string fieldType() const { return byRef ? llvmType + "*" : llvmType; }
     };
@@ -702,6 +724,7 @@ struct LlvmCodegen {
     void emitReturnZero();
     void emitTry(const IrStmtTry& stmt);
     void emitErrorCheck();
+    void emitFailure();
     std::string emitCatchExpr(const IrExprCatchExpr& expr);
     void emitScope(const IrStmtScope& stmt);
     void emitLocalDecl(const std::string& name, const IrType& type, const IrExpr& initializer, bool lazy = false);
@@ -710,8 +733,16 @@ struct LlvmCodegen {
     void forEachStatementExpr(const IrStmt& stmt, const std::function<void(const IrExpr&)>& visit);
     void registerReactiveStorage(const std::string& owner, const std::string& name, const IrType& type);
     void emitReactiveDecl(const std::string& name, const IrType& type, const IrExpr& initializer);
-    std::string lazyFlagName(const std::string& name);
+    static std::string lazyFlagName(const std::string& name);
+    std::string lazyFlagType() const { return tasksShareLazies ? "i8" : "i1"; }
+    void declareLazy(const std::string& name, const IrType& type, const IrExpr& initializer);
     void ensureLazyInitialized(const std::string& name);
+    void emitLazyInitializer(const LazyLocal& lazy);
+    void captureLazy(const std::string& path, const LazyLocal& lazy, std::vector<Capture>& captures);
+    LazyLocal capturedLazy(const std::string& path, const LazyLocal& lazy) const;
+    void bindCapturedLazies(const std::vector<Capture>& captures);
+    void lazyClaimHelper();
+    static bool startsTasks(const IrProgram& program);
     OrderedSet<std::string> invalidateLazyDependents(const std::string& changed, OrderedSet<std::string>* seen = nullptr);
     std::string emitInitializerForDeclaredType(const IrType& type, const IrExpr& initializer);
     std::optional<std::string> emitStdlibCollectionInitializer(const IrType& type, const IrExpr& initializer);

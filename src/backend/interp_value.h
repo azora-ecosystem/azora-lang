@@ -321,6 +321,8 @@ struct ReactiveBinding {
 struct LazyBinding {
     IrType type;
     IrExpr initializer;
+    /** The scopes it was declared in, whose variables the initializer reads. One of them holds this. */
+    std::vector<std::weak_ptr<Scope>> scopes;
     /** Taken to evaluate it, or to read what follows. */
     Turn turn;
     bool initialized = false;

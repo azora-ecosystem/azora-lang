@@ -165,6 +165,7 @@ std::string WasmCodegen::generate(const IrProgram& source) {
     std::string funcText;
     for (const IrFunction* f : funcs) funcText += emitFunction(*f);
     lentParameters.clear();
+    borrowedLocals = OrderedSet<std::string>();
     std::string globalInitText = emitGlobalInitializer(globals);
     size_t closureIndex = 0;
     while (closureIndex < closureFunctions.size()) {
@@ -432,6 +433,8 @@ std::string WasmCodegen::emitFunction(const IrFunction& func) {
 
     out.clear();
     indent = 2;
+    gatherBorrowed(func.body);
+    for (const IrParam& p : func.params) boxParameter(p);
     for (const IrStmt& stmt : func.body) emitStmt(stmt);
     if (!endsWithTerminator(func.body)) {
         std::string deferred = exitCode(false);

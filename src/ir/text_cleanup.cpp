@@ -1126,7 +1126,9 @@ struct Pass {
         }
         if (local.deferred) {
             out.push_back(startingWith(stmts[at], own(value)));
-            declare(local.name, local.type, true, false, true);
+            // One that nothing read has no text to let go of.
+            if (local.lazy) declareOwner(local.name, local.type, endsFunction(stmts, at + 1), out);
+            else declare(local.name, local.type, true, false, true);
             return;
         }
         // A text that is someone's needs no owner here if nothing lets go of it while the local is in use.

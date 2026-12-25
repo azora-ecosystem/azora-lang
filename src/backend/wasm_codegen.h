@@ -31,6 +31,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <initializer_list>
 #include <optional>
 #include <string>
@@ -77,23 +78,41 @@ struct WasmCodegen {
 
     // -- Types of state ------------------------------------------------------------------
 
+    struct LazyLocal;
+    /** A variable a lazy value's initializer reads, where the value is declared. */
+    struct LazyInput {
+        std::string name;
+        IrType type;
+        /** The local that holds its address; none for one no closure borrows. */
+        std::optional<std::string> box;
+        /** Set where the variable is a lazy value itself. */
+        std::shared_ptr<const LazyLocal> lazy;
+    };
+    /** A `lazy` binding: worked out by the first read of it, from the variables of the place it was written in. */
+    struct LazyLocal {
+        IrType type;
+        IrExpr initializer;
+        /** The variable that says whether it was worked out. */
+        std::string flag;
+        std::vector<LazyInput> inputs;
+        /** The remembered variables, and the lazy values, it was worked out from: a write to one has it worked out again. */
+        OrderedSet<std::string> dependencies;
+    };
     struct ClosureCapture {
         std::string name;
         IrType type;
         int32_t offset = 0;
         bool byRef = false;
+        /** The local that holds the address of a borrowed binding while the closure is made. */
+        std::string box = {};
+        /** The lazy value a borrowed capture is of. What it takes to work it out is captured along with it. */
+        std::shared_ptr<const LazyLocal> lazy = {};
     };
     struct ClosureFunction {
         int32_t index = 0;
         const IrExprLambda* lambda = nullptr;
         std::vector<ClosureCapture> captures;
         std::string typeName;
-    };
-    struct LazyLocal {
-        IrType type;
-        IrExpr initializer;
-        OrderedSet<std::string> dependencies;
-        std::string flagName;
     };
     struct ReactiveStorage {
         std::string valueGlobal;
@@ -162,6 +181,8 @@ struct WasmCodegen {
     OrderedMap<std::string, IrType> localIrTypes;
     /** Source binding -> local containing its shared closure-cell address. */
     OrderedMap<std::string, std::string> boxedLocals;
+    /** The variables of the function a closure in it borrows: they live in memory from where they are declared. */
+    OrderedSet<std::string> borrowedLocals;
     OrderedSet<std::string> params;
     int32_t tempCounter = 0;
     int32_t blockCounter = 0;
@@ -460,7 +481,14 @@ struct WasmCodegen {
     static std::string reactiveKey(const std::string& owner, const std::string& name);
     void registerReactiveStorage(const std::string& owner, const std::string& name, const IrType& type);
     void emitReactiveDecl(const std::string& name, const IrType& type, const IrExpr& initializer);
-    void ensureLazyInitialized(const std::string& name);
+    std::string lazyInitialization(const std::string& name);
+    void declareLazy(const std::string& name, const IrType& type, const IrExpr& initializer);
+    void captureLazy(const std::string& path, const LazyLocal& lazy, const std::function<void(ClosureCapture)>& capture);
+    LazyLocal capturedLazy(const std::string& path, const LazyLocal& lazy) const;
+    void gatherBorrowed(const std::vector<IrStmt>& body);
+    void declareVariable(const std::string& name, const IrType& type);
+    void boxParameter(const IrParam& param);
+    std::string loadVariable(const std::string& name, const IrType& type);
     OrderedSet<std::string> invalidateLazyDependents(const std::string& changed);
     OrderedSet<std::string> invalidateLazyDependents(const std::string& changed, std::unordered_set<std::string>& seen);
     void emitIf(const IrStmtIf& stmt);

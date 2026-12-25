@@ -506,8 +506,9 @@ std::vector<IrStmt> IrOptimizer::propagateStmts(const std::vector<IrStmt>& stmts
             for (const std::string& n : lambda.byRefCaptures) constants.remove(n);
         });
         auto declare = [&](const std::string& name, const IrType& type, const IrExpr& initializer,
-                           const std::optional<ReactiveLifetime>& lifetime) {
-            IrExpr folded = foldExpr(propagateExpr(initializer, constants));
+                           const std::optional<ReactiveLifetime>& lifetime, bool lazy) {
+            // A lazy value is worked out where it is first read, from what the variables hold by then.
+            IrExpr folded = foldExpr(lazy ? initializer : propagateExpr(initializer, constants));
             if (isConstant(folded) && !lifetime && keepsItsType(type, folded)) constants.set(name, folded);
             else constants.remove(name);
             return folded;
@@ -516,19 +517,19 @@ std::vector<IrStmt> IrOptimizer::propagateStmts(const std::vector<IrStmt>& stmts
             case IrStmtKind::None: out.push_back(stmt); break;
             case IrStmtKind::VarDecl: {
                 IrStmtVarDecl c = cast<IrStmtVarDecl>(stmt);
-                c.initializer = declare(c.name, c.type, c.initializer, c.reactiveLifetime);
+                c.initializer = declare(c.name, c.type, c.initializer, c.reactiveLifetime, c.lazy);
                 out.push_back(make(a, std::move(c)));
                 break;
             }
             case IrStmtKind::FinDecl: {
                 IrStmtFinDecl c = cast<IrStmtFinDecl>(stmt);
-                c.initializer = declare(c.name, c.type, c.initializer, c.reactiveLifetime);
+                c.initializer = declare(c.name, c.type, c.initializer, c.reactiveLifetime, c.lazy);
                 out.push_back(make(a, std::move(c)));
                 break;
             }
             case IrStmtKind::LetDecl: {
                 IrStmtLetDecl c = cast<IrStmtLetDecl>(stmt);
-                c.initializer = declare(c.name, c.type, c.initializer, c.reactiveLifetime);
+                c.initializer = declare(c.name, c.type, c.initializer, c.reactiveLifetime, c.lazy);
                 out.push_back(make(a, std::move(c)));
                 break;
             }
@@ -813,6 +814,15 @@ void IrOptimizer::forEachLambda(const IrStmt& stmt, const std::function<void(con
     OrderedSet<std::string> scratch;
     collectReferencedNamesFromStmt(stmt, scratch);
     lambdaSink = saved;
+}
+
+/** Runs [action] with the name and the initializer of each `lazy` binding in [stmts]. */
+void IrOptimizer::forEachLazy(const std::vector<IrStmt>& stmts, const std::function<void(const std::string&, const IrExpr&)>& action) {
+    auto saved = lazySink;
+    lazySink = action;
+    OrderedSet<std::string> scratch;
+    for (const IrStmt& stmt : stmts) collectReferencedNamesFromStmt(stmt, scratch);
+    lazySink = saved;
 }
 
 OrderedSet<std::string> IrOptimizer::collectExchanged(const IrStmt& stmt) {
@@ -1314,17 +1324,17 @@ bool IrOptimizer::hasSideEffects(const IrExpr& expr) {
 std::vector<IrStmt> IrOptimizer::removeUnusedDeclsFromBody(const std::vector<IrStmt>& body, const OrderedSet<std::string>& usedVars) {
     std::vector<IrStmt> out;
     for (const IrStmt& stmt : body) {
-        // An unused declaration is dropped, but its initializer may have side effects.
-        auto declaration = [&](const std::string& name, const IrExpr& initializer) {
+        // An unused declaration is dropped, but its initializer may have side effects. A lazy one never runs.
+        auto declaration = [&](const std::string& name, const IrExpr& initializer, bool lazy) {
             if (usedVars.contains(name)) out.push_back(stmt);
-            else if (hasSideEffects(initializer)) out.push_back(make(*arena, IrStmtExprStmt{initializer}));
+            else if (!lazy && hasSideEffects(initializer)) out.push_back(make(*arena, IrStmtExprStmt{initializer}));
         };
         if (const IrStmtVarDecl* v = as<IrStmtVarDecl>(stmt)) {
-            declaration(v->name, v->initializer);
+            declaration(v->name, v->initializer, v->lazy);
         } else if (const IrStmtFinDecl* f = as<IrStmtFinDecl>(stmt)) {
-            declaration(f->name, f->initializer);
+            declaration(f->name, f->initializer, f->lazy);
         } else if (const IrStmtLetDecl* l = as<IrStmtLetDecl>(stmt)) {
-            declaration(l->name, l->initializer);
+            declaration(l->name, l->initializer, l->lazy);
         } else if (const IrStmtIf* i = as<IrStmtIf>(stmt)) {
             IrStmtIf c = *i;
             c.thenBranch = removeUnusedDeclsFromBody(i->thenBranch, usedVars);
@@ -1357,11 +1367,15 @@ void IrOptimizer::collectReferencedNamesFromStmt(const IrStmt& stmt, OrderedSet<
         for (const IrStmt& s : body) collectReferencedNamesFromStmt(s, names);
     };
     auto ex = [&](const IrExpr& e) { collectReferencedNamesFromExpr(e, names); };
+    auto declared = [&](const auto& s) {
+        if (lazySink && s.lazy) lazySink(s.name, s.initializer);
+        ex(s.initializer);
+    };
     switch (stmt.kind()) {
         case IrStmtKind::None: break;
-        case IrStmtKind::VarDecl: ex(cast<IrStmtVarDecl>(stmt).initializer); break;
-        case IrStmtKind::FinDecl: ex(cast<IrStmtFinDecl>(stmt).initializer); break;
-        case IrStmtKind::LetDecl: ex(cast<IrStmtLetDecl>(stmt).initializer); break;
+        case IrStmtKind::VarDecl: declared(cast<IrStmtVarDecl>(stmt)); break;
+        case IrStmtKind::FinDecl: declared(cast<IrStmtFinDecl>(stmt)); break;
+        case IrStmtKind::LetDecl: declared(cast<IrStmtLetDecl>(stmt)); break;
         case IrStmtKind::Assignment:
             if (!namesLocal(cast<IrStmtAssignment>(stmt).name)) names.add(cast<IrStmtAssignment>(stmt).name);
             ex(cast<IrStmtAssignment>(stmt).value);
@@ -1512,6 +1526,8 @@ void IrOptimizer::collectReferencedNamesFromExpr(const IrExpr& expr, OrderedSet<
         case IrExprKind::StructCtor: {
             const IrExprStructCtor& e = cast<IrExprStructCtor>(expr);
             if (implicitSink) implicitSink->types.add(e.name);
+            // Whatever has the pack last destroys it, without naming its destructor.
+            noteMember(e.type, "dtor");
             all(e.args);
             break;
         }
@@ -1526,8 +1542,6 @@ void IrOptimizer::collectReferencedNamesFromExpr(const IrExpr& expr, OrderedSet<
                 ex(v);
             }
             break;
-            // Whatever has the pack last destroys it, without naming its destructor.
-            noteMember(e.type, "dtor");
         case IrExprKind::TupleLit: all(cast<IrExprTupleLit>(expr).elements); break;
         case IrExprKind::VariantLit: all(cast<IrExprVariantLit>(expr).elements); break;
         case IrExprKind::TupleAccess: ex(cast<IrExprTupleAccess>(expr).target); break;

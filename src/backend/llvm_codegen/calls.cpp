@@ -501,6 +501,7 @@ std::string LlvmCodegen::emitCallValue(const IrExprCall& expr) {
     if (expr.name == "__take") {
         // What was taken out of a value made only for that outlives it.
         size_t mark = pendingTemporaries.size();
+        if (const IrExprVar* v = as<IrExprVar>(single(expr.args))) ensureLazyInitialized(v->name);
         std::string taken = emitOwnershipTake(single(expr.args));
         releaseTemporaries(mark);
         return taken;
@@ -708,7 +709,8 @@ std::string LlvmCodegen::emitArgumentSlot(const IrExpr& arg, const IrType& param
     switch (arg.kind()) {
     case IrExprKind::Var: {
         const IrExprVar& v = cast<IrExprVar>(arg);
-        if (lazyLocals.contains(v.name) || reactiveStorage.contains(slotKey(currentFunctionName, v.name))) break;
+        if (reactiveStorage.contains(slotKey(currentFunctionName, v.name))) break;
+        ensureLazyInitialized(v.name);
         if (const LocalVar* local = localVar(v.name)) {
             direct = std::make_pair(local->address, local->type);
         } else if (globalVars.count(v.name)) {

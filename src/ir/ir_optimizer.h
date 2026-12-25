@@ -67,6 +67,7 @@ struct IrOptimizer {
     OrderedMap<std::string, OrderedSet<int32_t>> borrowedParams;
     ImplicitUses* implicitSink = nullptr;
     std::function<void(const IrExprLambda&)> lambdaSink;
+    std::function<void(const std::string&, const IrExpr&)> lazySink;
     std::function<void(const IrStmtExchange&)> exchangeSink;
     std::function<void(const IrExprIncDec&)> incrementSink;
     /** While [reach] follows a program, its functions: a variable that is no function is a local that shares one's name. */
@@ -90,6 +91,7 @@ struct IrOptimizer {
     static void invalidate(OrderedMap<std::string, IrExpr>& constants, const OrderedSet<std::string>& names);
     OrderedSet<std::string> collectAssigned(const std::vector<IrStmt>& stmts);
     void forEachLambda(const IrStmt& stmt, const std::function<void(const IrExprLambda&)>& action);
+    void forEachLazy(const std::vector<IrStmt>& stmts, const std::function<void(const std::string&, const IrExpr&)>& action);
     OrderedSet<std::string> collectExchanged(const IrStmt& stmt);
     OrderedSet<std::string> borrowedArguments(const IrStmt& stmt);
     void forEachCall(const IrStmt& stmt, const std::function<void(const IrExprCall&)>& action);

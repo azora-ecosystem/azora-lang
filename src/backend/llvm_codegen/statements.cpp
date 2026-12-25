@@ -395,6 +395,13 @@ void LlvmCodegen::emitErrorCheck() {
 
     startBlock(onError);
     emitConstructionCleanup();
+    emitFailure();
+
+    startBlock(onOk);
+}
+
+/** Passes on the error raised: to the handler around this place, or out of the function. */
+void LlvmCodegen::emitFailure() {
     if (!errorHandlers.empty()) {
         emitTerminator("  br label %" + errorHandlers.back());
     } else if (currentIsFailable) {
@@ -406,8 +413,6 @@ void LlvmCodegen::emitErrorCheck() {
         emit("  call void @__azora_abort()");
         emitTerminator("  unreachable");
     }
-
-    startBlock(onOk);
 }
 
 /** `expr catch fallback` - the expression's value, or the fallback if it failed. */
@@ -460,17 +465,7 @@ void LlvmCodegen::emitLocalDecl(const std::string& name, const IrType& type, con
     }
     localVars[name] = LocalVar{alloca, t, type};
     if (lazy) {
-        std::string flagName = lazyFlagName(name);
-        const std::string* flag = allocaSlot(flagName, "i1");
-        if (!flag) fail("lazy initialization flag for '" + name + "' was not allocated");
-        std::string flagAddress = *flag;
-        localVars[flagName] = LocalVar{flagAddress, "i1"};
-        emit("  store i1 0, i1* " + flagAddress);
-        OrderedMap<std::string, IrType> refs;
-        collectReferencedVars(initializer, refs);
-        OrderedSet<std::string> dependencies;
-        for (const auto& [ref, _] : refs) dependencies.add(ref);
-        lazyLocals.set(name, LazyLocal{type, initializer, std::move(dependencies), flagName});
+        declareLazy(name, type, initializer);
     } else {
         std::string value = emitInitializerForDeclaredType(type, initializer);
         emit("  store " + t + " " + value + ", " + t + "* " + alloca);
@@ -625,48 +620,6 @@ void LlvmCodegen::emitReactiveDecl(const std::string& name, const IrType& type, 
     emit("  store i1 1, i1* @" + storage.initGlobal);
     emitTerminator("  br label %" + ready);
     startBlock(ready);
-}
-
-std::string LlvmCodegen::lazyFlagName(const std::string& name) { return "__lazy_init_" + name; }
-
-void LlvmCodegen::ensureLazyInitialized(const std::string& name) {
-    const LazyLocal* found = lazyLocals.get(name);
-    if (!found) return;
-    LazyLocal lazy = *found;
-    const LocalVar* flagVar = localVar(lazy.flagName);
-    if (!flagVar) failWith(FailureKind::NoSuchElement, "Key " + lazy.flagName + " is missing in the map.");
-    std::string flag = flagVar->address;
-    std::string loaded = nextTmp();
-    std::string initialize = nextLabel("lazy_init");
-    std::string ready = nextLabel("lazy_ready");
-    emit("  " + loaded + " = load i1, i1* " + flag);
-    emitTerminator("  br i1 " + loaded + ", label %" + ready + ", label %" + initialize);
-    startBlock(initialize);
-    std::string value = emitInitializerForDeclaredType(lazy.type, lazy.initializer);
-    const LocalVar* slot = localVar(name);
-    if (!slot) failWith(FailureKind::NoSuchElement, "Key " + name + " is missing in the map.");
-    LocalVar local = *slot;
-    emit("  store " + local.type + " " + value + ", " + local.type + "* " + local.address);
-    emit("  store i1 1, i1* " + flag);
-    emitTerminator("  br label %" + ready);
-    startBlock(ready);
-}
-
-OrderedSet<std::string> LlvmCodegen::invalidateLazyDependents(const std::string& changed, OrderedSet<std::string>* seen /*= nullptr*/) {
-    OrderedSet<std::string> own;
-    if (!seen) seen = &own;
-    if (!seen->add(changed)) return {};
-    OrderedSet<std::string> invalidated;
-    std::vector<std::pair<std::string, LazyLocal>> entries = lazyLocals.entries;
-    for (const auto& [name, lazy] : entries) {
-        if (!lazy.dependencies.contains(changed)) continue;
-        const LocalVar* flag = localVar(lazy.flagName);
-        if (!flag) continue;
-        emit("  store i1 0, i1* " + flag->address);
-        invalidated.add(name);
-        for (const std::string& n : invalidateLazyDependents(name, seen)) invalidated.add(n);
-    }
-    return invalidated;
 }
 
 std::string LlvmCodegen::emitInitializerForDeclaredType(const IrType& type, const IrExpr& initializer) {

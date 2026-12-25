@@ -361,7 +361,7 @@ void WasmCodegen::emitTry(const IrStmtTry& stmt) {
     indent--;
     line(")");
     if (stmt.catchName) {
-        declareLocal(*stmt.catchName, IrTypes::any());
+        declareVariable(*stmt.catchName, IrTypes::any());
         line(storeVariable(*stmt.catchName, IrTypes::any(), "(global.get $__azora_err)"));
     }
     line("(global.set $__azora_failed (i32.const 0))");
@@ -432,17 +432,11 @@ std::optional<IrType> WasmCodegen::variableType(const std::string& name) {
 }
 
 void WasmCodegen::emitLocalDecl(const std::string& name, const IrType& type, const IrExpr& initializer, bool lazy) {
-    declareLocal(name, type);
-    if (!lazy) {
-        line(cat({"(local.set $", name, " ", emitAs(initializer, type), ")"}));
-        return;
-    }
-    std::string flagName = "__lazy_init_" + name;
-    declareLocal(flagName, IrTypes::boolean());
-    line("(local.set $" + flagName + " (i32.const 0))");
-    OrderedSet<std::string> dependencies;
-    collectReferencedVars(initializer, dependencies);
-    lazyLocals.set(name, LazyLocal{type, initializer, std::move(dependencies), flagName});
+    if (lazy) return declareLazy(name, type, initializer);
+    // The initializer reads what the name stood for before.
+    std::string value = emitAs(initializer, type);
+    declareVariable(name, type);
+    line(storeVariable(name, type, value));
 }
 
 void WasmCodegen::collectReactiveStorage(const std::string& owner, const std::vector<IrStmt>& stmts) {
@@ -524,41 +518,6 @@ void WasmCodegen::emitReactiveDecl(const std::string& name, const IrType& type, 
     indent--;
     line("))");
     indent--;
-}
-
-void WasmCodegen::ensureLazyInitialized(const std::string& name) {
-    const LazyLocal* found = lazyLocals.get(name);
-    if (found == nullptr) return;
-    LazyLocal lazy = *found;
-    line("(if (i32.eqz (local.get $" + lazy.flagName + "))");
-    indent++;
-    line("(then");
-    indent++;
-    line(cat({"(local.set $", name, " ", emitAs(lazy.initializer, lazy.type), ")"}));
-    line("(local.set $" + lazy.flagName + " (i32.const 1))");
-    indent--;
-    line("))");
-    indent--;
-}
-
-OrderedSet<std::string> WasmCodegen::invalidateLazyDependents(const std::string& changed) {
-    std::unordered_set<std::string> seen;
-    return invalidateLazyDependents(changed, seen);
-}
-
-OrderedSet<std::string> WasmCodegen::invalidateLazyDependents(const std::string& changed,
-                                                              std::unordered_set<std::string>& seen) {
-    if (!seen.insert(changed).second) return {};
-    OrderedSet<std::string> invalidated;
-    for (size_t i = 0; i < lazyLocals.size(); i++) {
-        std::string name = lazyLocals.entries[i].first;
-        LazyLocal lazy = lazyLocals.entries[i].second;
-        if (!lazy.dependencies.contains(changed)) continue;
-        line("(local.set $" + lazy.flagName + " (i32.const 0))");
-        invalidated.add(name);
-        for (const std::string& further : invalidateLazyDependents(name, seen)) invalidated.add(further);
-    }
-    return invalidated;
 }
 
 void WasmCodegen::emitIf(const IrStmtIf& stmt) {
@@ -713,9 +672,9 @@ void WasmCodegen::emitWhen(const IrStmtWhen& stmt) {
             for (size_t bi = 0; bi < sp->bindings.size(); bi++) {
                 const std::string& name = sp->bindings[bi];
                 IrType type = bi < sp->bindingTypes.size() ? sp->bindingTypes[bi] : IrTypes::any();
-                declareLocal(name, type);
+                declareVariable(name, type);
                 std::string cell = cat({"(i32.load (i32.add (local.get ", tmp, ") (i32.const ", str((long long)((bi + 1) * 4)), ")))"});
-                line(cat({"(local.set $", name, " ", coerceWasm(cell, IrTypes::intType(), type), ")"}));
+                line(storeVariable(name, type, coerceWasm(cell, IrTypes::intType(), type)));
             }
         }
         for (const IrStmt& s : b.body) emitStmt(s);
@@ -788,8 +747,6 @@ void WasmCodegen::emitForEach(const IrStmtForEach& stmt) {
     std::string raw = newTemp("i32");
     std::string length = newTemp("i32");
     std::string index = newTemp("i32");
-    declareLocal(stmt.elem, array->element);
-    if (stmt.indexName) declareLocal(*stmt.indexName, IrTypes::intType());
     line(cat({"(local.set ", raw, " ", emitExpr(stmt.iterable), ")"}));
     line("(local.set " + length + " (i32.load (local.get " + raw + ")))");
     line("(local.set " + index + " (i32.const 0))");
@@ -799,7 +756,9 @@ void WasmCodegen::emitForEach(const IrStmtForEach& stmt) {
         [&] {
             std::string address = cat({"(i32.add (local.get ", raw, ") (i32.add (i32.const 4) ", "(i32.mul (local.get ", index,
                                        ") (i32.const ", str(wasmSize(array->element)), "))))"});
+            declareVariable(stmt.elem, array->element);
             line(storeVariable(stmt.elem, array->element, cat({"(", wasmLoad(array->element), " ", address, ")"})));
+            if (stmt.indexName) declareVariable(*stmt.indexName, IrTypes::intType());
             if (stmt.indexName) line(storeVariable(*stmt.indexName, IrTypes::intType(), "(local.get " + index + ")"));
         },
         [&] { line("(local.set " + index + " (i32.add (local.get " + index + ") (i32.const 1)))"); });
@@ -813,7 +772,6 @@ void WasmCodegen::emitFor(const IrStmtFor& stmt) {
     std::string cursor = "__range_cursor_" + n;
     std::string bound = "__range_bound_" + n;
     std::string step = "__range_step_" + n;
-    declareLocal(stmt.counter, IrTypes::intType());
     declareLocal(cursor, IrTypes::longType());
     declareLocal(bound, IrTypes::longType());
     declareLocal(step, IrTypes::longType());
@@ -823,21 +781,25 @@ void WasmCodegen::emitFor(const IrStmtFor& stmt) {
     line("(local.set $" + step + " (i64.extend_i32_s " + stepExpr + "))");
     line("(if (i64.le_s (local.get $" + step + ") (i64.const 0)) (then unreachable))");
     if (stmt.descending) line("(local.set $" + cursor + " (i64.sub (local.get $" + cursor + ") (i64.const 1)))");
+    std::string row = "__range_row_" + n;
     if (stmt.indexName) {
-        declareLocal(*stmt.indexName, IrTypes::intType());
-        line("(local.set $" + *stmt.indexName + " (i32.const 0))");
+        declareLocal(row, IrTypes::intType());
+        line("(local.set $" + row + " (i32.const 0))");
     }
     std::string cmp = stmt.descending ? "i64.ge_s" : stmt.inclusive ? "i64.le_s" : "i64.lt_s";
-    // Set the visible row as the condition is entered. Progression remains
-    // wide even when the last step leaves the Int range.
-    std::string cond = "(block (result i32) (local.set $" + stmt.counter + " (i32.wrap_i64 (local.get $" + cursor + "))) " +
-                       "(" + cmp + " (local.get $" + cursor + ") (local.get $" + bound + ")))";
+    // Progression remains wide even when the last step leaves the Int range.
+    std::string cond = "(" + cmp + " (local.get $" + cursor + ") (local.get $" + bound + "))";
     std::string op = stmt.descending ? "i64.sub" : "i64.add";
-    emitWhile(stmt.label, cond, stmt.body, true, nullptr, [&] {
+    auto turn = [&] {
+        declareVariable(stmt.counter, IrTypes::intType());
+        line(storeVariable(stmt.counter, IrTypes::intType(), "(i32.wrap_i64 (local.get $" + cursor + "))"));
+        if (!stmt.indexName) return;
+        declareVariable(*stmt.indexName, IrTypes::intType());
+        line(storeVariable(*stmt.indexName, IrTypes::intType(), "(local.get $" + row + ")"));
+    };
+    emitWhile(stmt.label, cond, stmt.body, true, turn, [&] {
         line("(local.set $" + cursor + " (" + op + " (local.get $" + cursor + ") (local.get $" + step + ")))");
-        if (stmt.indexName) {
-            line("(local.set $" + *stmt.indexName + " (i32.add (local.get $" + *stmt.indexName + ") (i32.const 1)))");
-        }
+        if (stmt.indexName) line("(local.set $" + row + " (i32.add (local.get $" + row + ") (i32.const 1)))");
     });
 }
 

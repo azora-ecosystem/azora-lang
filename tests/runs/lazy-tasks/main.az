@@ -1,0 +1,22 @@
+import std.io
+
+// Tasks that borrow a lazy value share it: the first to read it works it out,
+// and the others wait for that.
+
+func slow(name: String, k: Int): Int {
+    println(name)
+    delay 5
+    return k
+}
+
+async func main() {
+    lazy fin first = slow("first", 7)
+    lazy fin second = first + slow("second", 3)
+    fin one = async [second.&] { second + 1 }
+    fin two = async [first.&] { first + 2 }
+    fin three = async [second.&] { second + 3 }
+    println(await one + await two + await three + first)
+    lazy fin unread = slow("unread", 1)
+    fin four = async [unread.&] { unread + 1 }
+    println(await four)
+}
