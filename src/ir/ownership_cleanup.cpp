@@ -2872,7 +2872,7 @@ struct Body {
             if (same(first, e->args[0]) && same(second, e->args[1])) return value;
             return call(e->name, {first, second}, e->type);
         }
-        if (isNull(value) || !context.copied(typeOf(value))) return value;
+        if (isNull(value) || !(context.copied(typeOf(value)) || isClosure(presentType(typeOf(value))))) return value;
         return isPlace(value) || (!viewed && lentByCall(value)) ? call("__isolated", {holdMade(value)}, typeOf(value)) : value;
     }
 

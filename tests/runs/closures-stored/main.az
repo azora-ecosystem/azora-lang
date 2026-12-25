@@ -1,0 +1,35 @@
+import std.io
+import std.container.list
+
+// A closure a local names is stored as one of the place's own.
+func stored(): Array<(Int) -> Unit> {
+    var k = 100
+    fin add = [k] { n: Int -> println(n + k) }
+    return [add, add]
+}
+
+func main() {
+    fin first = { n: Int -> println(n) }
+    fin second = { n: Int -> println(n + 1) }
+    fin both = [first, second]
+    for f in both then f(1)
+    var k = 10
+    fin add = [k] { n: Int -> println(n + k) }
+    fin nested = [[add], [add, first]]
+    nested[1][0](3)
+    for f in stored() then f(4)
+    fin picked = [if k > 1 then add else both[0]]
+    picked[0](5)
+    var again = add
+    again = add
+    again(6)
+    var slots = [add]
+    slots[0] = first
+    slots[0](7)
+    fin copied = [slots[0], both[1]]
+    copied[1](8)
+    fin list: List<(Int) -> Unit> = [add, add]
+    list[1](9)
+    add(10)
+    println("end")
+}

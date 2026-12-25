@@ -539,9 +539,11 @@ Each lets a program be silently wrong. This list must be empty to ship.
   }; … }`. WebAssembly does not assemble (`unknown local '$k'`), even when the
   inner one only reads `k`; LLVM refuses to assign an `Int` captured so. The
   interpreter runs both.
-- ⬜ **An array of closures that locals also name crashes when the program
-  ends (#150)** (found 2026-12-25): `fin fs = [a, b]`, natively and on
-  WebAssembly. Closures written in the array itself work.
+- ✅ *(2026-12-25)* **A closure a local names is copied where it is stored
+  (#150)**, as a `Copy` pack is: in an array or a list, by an assignment, and
+  chosen by an `if`. The place and the local held one closure and both freed
+  it, so `fin fs = [a, b]` crashed natively and trapped on WebAssembly when
+  the program ended. `tests/runs/closures-stored`.
 - ⬜ **Taking a row apart depends on how its type is written** (found
   2026-12-23): in `let (id, box) = walk.next()`, where `box` is a `Copy` pack,
   changing `box` changes the element if the result is a `Tuple<Id, Box!>`, and
