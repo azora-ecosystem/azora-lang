@@ -144,3 +144,7 @@ std::vector<std::string> TypeResolver::makeTypedCopies() {
 }
 
 }  // namespace azora
+    struct Settling {
+        SymbolTable& table;
+        ~Settling() { table.settleDefaults(); }
+    } settling{table};

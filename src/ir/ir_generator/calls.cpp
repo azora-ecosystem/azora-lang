@@ -227,6 +227,21 @@ IrExpr IrGenerator::lowerCall(const ExprCall& expr) {
                 auto argument = [&](const Expr& value, bool left, size_t parameter) {
                     TypeRef declared = parameter < physicalCtor.paramTypeRefs.size() ? physicalCtor.paramTypeRefs[parameter] : TypeRef{};
                     if (!left) return expecting(builtWith(actualCallee, built, declared), [&] { return lowerExpr(value); });
+                    // `value: T = .()` builds whatever type this construction gives `T`.
+                    const ExprInferredMember* made = as<ExprInferredMember>(value);
+                    const TypeRefNamed* parameterType = as<TypeRefNamed>(declared);
+                    if (made && made->name.empty() && made->ctorArgs && parameterType &&
+                        std::find(structType->typeParams.begin(), structType->typeParams.end(), parameterType->name) != structType->typeParams.end()) {
+                        if (const IrTypeNamed* given = irAs<IrTypeNamed>(ctor.params.at(parameter).second)) {
+                            ExprCall construction;
+                            construction.callee = given->name;
+                            construction.args = *made->ctorArgs;
+                            for (const IrType& type : given->args) construction.typeArgs.push_back(typeRefOf(arena, type));
+                            construction.line = expr.line;
+                            construction.column = expr.column;
+                            return lowerExpr(make(arena, std::move(construction)));
+                        }
+                    }
                     return defaulting(declared, drops, [&] { return lowerExpr(value); });
                 };
                 // `.(1, 2, 3)` into `ctor .(...args: T)`: the fixed parameters take theirs, the rest one array.

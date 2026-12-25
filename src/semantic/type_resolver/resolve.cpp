@@ -396,9 +396,11 @@ std::vector<std::string> TypeResolver::resolve(const Program& source) {
                     expectedLambdaCallable = declared;
                 }
             }
+            bool savedDeclares = std::exchange(table.declaresDefaults, true);
             seedExpectedValue(initializer, declared);
             IrType actual;
             asDeclared(pack->name, [&] { actual = resolveExpr(initializer); });
+            table.declaresDefaults = savedDeclares;
             expectedLambdaParamTypes = savedParams;
             expectedLambdaReceiverTypes = savedReceivers;
             expectedLambdaCallable = savedCallable;
@@ -826,9 +828,11 @@ void TypeResolver::checkParameterDefaults(const std::vector<Param>& params, cons
         seedLiteralWidth(defaultValue, *declared);
         IrType actual = resolveExpr(defaultValue);
         if (!actual) continue;
+        bool savedDeclares = std::exchange(table.declaresDefaults, true);
         if (!isCompatible(*declared, adoptLiteralType(defaultValue, actual, *declared))) {
             errors.push_back("line " + str(lineOf(defaultValue)) + ": the default of '" + param.name + "' is " + shown(actual) +
                              ", but the parameter is " + shown(*declared));
+        table.declaresDefaults = savedDeclares;
         } else if (param.modifier == ParamModifier::NONE && !lentOrNone(param.type)) {
             // Each call that leaves the argument out is given it, to own.
             checkByValueTransfer(defaultValue, *declared, lineOf(defaultValue), true);

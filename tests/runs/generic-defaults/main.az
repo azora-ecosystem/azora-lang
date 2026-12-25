@@ -1,0 +1,61 @@
+import std.io
+import std.container.list
+
+// A default value is written once, for every call that leaves its argument out:
+// what it builds is settled by its declaration, or, where that says `T`, by the
+// types of the call.
+
+pack Zero {
+    var n: Int = 4
+}
+
+pack One {
+    var s: String = "one"
+}
+
+pack Slot<T> {
+    var v: T
+}
+
+impl Slot<T> {
+    ctor .(v: T = .()) {
+        self.v = take v
+    }
+}
+
+pack Bag<T> {
+    var items: ArrayList<T>
+}
+
+impl Bag<T> {
+    ctor .(first: T, items: ArrayList<T> = .()) {
+        self.items = take items
+        self.items.add(take first)
+    }
+
+    func &.has(x: T): Bool = self.items.contains(take x)
+}
+
+func name(i: Int): String = "k${i}"
+
+func<T> filled(x: T, y: T, xs: ArrayList<T> = .()): Bool {
+    var l = take xs
+    l.add(take x)
+    return l.contains(take y)
+}
+
+// Checked for its own types after `main`, and calls each of them for an Int.
+func<T> numbers(t: T): Bool {
+    fin b = Bag<Int>(1)
+    return b.has(1) && filled<Int>(y: 2, x: 2)
+}
+
+func main() {
+    fin zero = Slot<Zero>()
+    fin one = Slot<One>()
+    println("${zero.v.n} ${one.v.s}")
+    fin b = Bag<String>(name(0))
+    println(b.has(name(0)))
+    println(filled<String>(y: name(1), x: name(1)))
+    println(numbers(name(0)))
+}

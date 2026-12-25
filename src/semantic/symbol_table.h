@@ -253,7 +253,19 @@ struct SymbolTable {
     // -- What the resolver decided, for lowering -------------------------------------
     void defineInferredMember(const ExprInferredMember& member, const std::string& typeName) { inferredMembers[member.site] = typeName; }
     std::optional<std::string> lookupInferredMember(const ExprInferredMember& member) const;
-    void defineInferredConstruction(const ExprInferredMember& member, const TypeRef& type) { inferredConstructions[member.site] = type; }
+    void defineInferredConstruction(const ExprInferredMember& member, const TypeRef& type) {
+        inferredConstructions[member.site] = type;
+        if (declaresDefaults) declaredConstructions[member.site] = type;
+    }
+    /**
+     * A default value is one expression, which every call leaving its argument out
+     * checks for types of its own. What it builds is what its declaration says.
+     */
+    void settleDefaults() {
+        for (const auto& [site, type] : declaredConstructions) inferredConstructions[site] = type;
+    }
+    /** Whether what is being checked is a default value where it is declared. */
+    bool declaresDefaults = false;
     TypeRef lookupInferredConstruction(const ExprInferredMember& member) const;
     void defineRangeBounds(const Expr& range, const TypeRef& type) { rangeBounds[structuralKey(range)] = type; }
     TypeRef lookupRangeBounds(const Expr& range) const;
@@ -358,6 +370,8 @@ struct SymbolTable {
      */
     std::vector<std::shared_ptr<VariableSymbol>> allVariables;
 
+    std::unordered_map<int32_t, TypeRef> declaredConstructions;
+    std::unordered_map<int32_t, IrType> bufferSlots;
   private:
     void indexTails(const std::string& name);
     bool isDeclaredType(const std::string& name) const;
