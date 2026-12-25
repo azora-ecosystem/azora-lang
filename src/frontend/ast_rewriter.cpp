@@ -272,6 +272,7 @@ Stmt AstRewriter::baseStmt(const Stmt& s) {
         }
         case StmtKind::For: {
             StmtFor c = cast<StmtFor>(s);
+            if (c.declaredType) c.declaredType = typeRef(c.declaredType);
             c.iterable = expr(c.iterable);
             if (c.step) c.step = expr(c.step);
             c.body = stmts(c.body);
