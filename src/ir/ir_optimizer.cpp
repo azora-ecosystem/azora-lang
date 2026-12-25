@@ -1526,6 +1526,8 @@ void IrOptimizer::collectReferencedNamesFromExpr(const IrExpr& expr, OrderedSet<
                 ex(v);
             }
             break;
+            // Whatever has the pack last destroys it, without naming its destructor.
+            noteMember(e.type, "dtor");
         case IrExprKind::TupleLit: all(cast<IrExprTupleLit>(expr).elements); break;
         case IrExprKind::VariantLit: all(cast<IrExprVariantLit>(expr).elements); break;
         case IrExprKind::TupleAccess: ex(cast<IrExprTupleAccess>(expr).target); break;

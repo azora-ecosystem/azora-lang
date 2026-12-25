@@ -1,0 +1,7 @@
+drop 3
+4
+drop 4
+text 4
+drop 5
+after
+text 5

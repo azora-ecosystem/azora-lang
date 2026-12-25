@@ -1,0 +1,18 @@
+import std.io
+
+// What only calls make and use is destroyed like anything else, in a program
+// where nothing holds one.
+
+pack Item { var n: Int }
+impl Item { dtor .() { println("drop ${self.n}") } }
+
+func made(k: Int): Item = Item(k)
+func text(item: Item&): String = "text ${item.n}"
+
+func main() {
+    println(made(3).n + 1)
+    println(text(made(4)))
+    fin kept = text(made(5))
+    println("after")
+    println(kept)
+}
