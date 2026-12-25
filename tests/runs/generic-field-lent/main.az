@@ -1,0 +1,44 @@
+import std.io
+
+// A field declared as a type parameter is an erased slot. What is left in one
+// lent with `!` goes back into it as the bits of its own type.
+
+pack Item {
+    var n: Int
+}
+
+impl Item {
+    dtor .() {
+        println("drop ${self.n}")
+    }
+}
+
+pack Box<T> {
+    var held: T
+}
+
+func set(x: Int!) {
+    x = 7
+}
+
+func main() {
+    var number = Box(5)
+    set(number.held!)
+    println(number.held)
+    var small = Box<Byte>(3)
+    var f: (Byte!) -> Unit = { x -> x = 9 }
+    f(small.held!)
+    println(small.held)
+    var real = Box<Double>(2.5)
+    var g: (Double!) -> Unit = { x -> x *= 3.0 }
+    g(real.held!)
+    println(real.held)
+    var flag = Box(false)
+    var h: (Bool!) -> Unit = { x -> x = true }
+    h(flag.held!)
+    println(flag.held)
+    var item = Box(Item(1))
+    var k: (Item!) -> Unit = { x -> x = Item(2) }
+    k(item.held!)
+    println("end")
+}

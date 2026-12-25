@@ -813,7 +813,8 @@ std::string LlvmCodegen::emitArgumentSlot(const IrExpr& arg, const IrType& param
         if (direct) {
             std::string updated = nextTmp();
             emit("  " + updated + " = load " + type + ", " + type + "* " + spill);
-            std::string stored = direct->second == type ? updated : coerceNumeric(updated, param, argType);
+            // A field declared as a type parameter is an erased slot, whatever type the value in it has here.
+            std::string stored = direct->second == type ? updated : coerceNumeric(updated, param, mapType(argType) == direct->second ? argType : IrTypes::any());
             emit("  store " + direct->second + " " + stored + ", " + direct->second + "* " + direct->first);
         }
         emit("  call void @llvm.stackrestore(i8* " + mark + ")");
