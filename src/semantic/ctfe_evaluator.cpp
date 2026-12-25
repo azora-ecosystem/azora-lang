@@ -112,6 +112,7 @@ CtfeEvaluator::CtfeResult CtfeEvaluator::evaluate(const Program& program) {
         inlineTypes = topLevelTypes;
         reflectionTypes.clear();
         enclosingNames = {};
+        enclosingClosures = {};
     };
 
     auto foldParams = [&](const FuncDecl& decl) {
@@ -142,6 +143,9 @@ CtfeEvaluator::CtfeResult CtfeEvaluator::evaluate(const Program& program) {
         for (const Param& p : decl.params) names.push_back(p.name);
         names.push_back(decl.receiverName);
         shadowConstants(names, body);
+        for (const Param& p : decl.params) {
+            if (is<TypeRefFunction>(p.type)) enclosingClosures.add(p.name);
+        }
     };
     // A field's default is code the construction runs, folded as a parameter's is.
     // It sees the fields before it, and one of those hides a constant of its name.
@@ -313,6 +317,7 @@ void CtfeEvaluator::shadowConstants(const std::vector<std::string>& params, cons
     enclosingNames = localNamesDeclaredIn(body);
     for (const std::string& name : enclosingNames) inlineEnv.remove(name);
     for (const std::string& name : params) enclosingNames.add(name);
+    enclosingClosures = closuresDeclaredIn(body);
 }
 
 // -- Top-level inline resolution ----------------------------------------------

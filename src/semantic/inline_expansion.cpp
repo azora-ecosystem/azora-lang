@@ -69,6 +69,12 @@ bool intersects(const std::unordered_set<std::string>& a, const std::unordered_s
     return false;
 }
 
+/** What [call] calls by name: a function, or a closure that hides one (see TypeResolver::resolveFunctionCall). */
+const std::string& calledName(const ExprCall& call) {
+    const ExprIdentifier* value = as<ExprIdentifier>(call.receiver);
+    return value ? value->name : call.callee;
+}
+
 bool isBorrowed(const Param& p) { return p.modifier != ParamModifier::NONE || is<TypeRefReference>(p.type); }
 
 /** Whether a value of [type] is converted on its way in: a number to its width, a value to an optional or a spec. */
@@ -275,8 +281,8 @@ struct Expansion {
         rw.onExpandStmt = [this](AstRewriter& w, const Stmt& s) -> std::vector<Stmt> {
             const StmtExprStmt* statement = as<StmtExprStmt>(s);
             const ExprCall* called = statement ? as<ExprCall>(statement->expr) : nullptr;
-            if (called && !called->receiver) {
-                if (const ExprLambda* const* given = blocks.get(called->callee)) return {runBlock(w, **given, *called)};
+            if (called) {
+                if (const ExprLambda* const* given = blocks.get(calledName(*called))) return {runBlock(w, **given, *called)};
             }
             return {w.stmt(s)};
         };
@@ -294,7 +300,7 @@ struct Expansion {
         }
         const TypeRefFunction* declared = nullptr;
         for (const Param& p : callee.params) {
-            if (p.name == called.callee) declared = as<TypeRefFunction>(p.type);
+            if (p.name == calledName(called)) declared = as<TypeRefFunction>(p.type);
         }
         IrType type = table.lookupLambdaType(given);
         const IrTypeFunction* function = irAs<IrTypeFunction>(type);

@@ -476,6 +476,7 @@ struct TypeResolver {
     IrType resolveCall(ExprCall& expr);
     IrType resolveConstruction(ExprCall& expr, const StructType& structType, const std::string& calleeName);
     IrType resolveFunctionCall(ExprCall& expr);
+    IrType resolveNamedClosure(const VariableSymbol& v, const std::string& name, ExprCall& expr);
     std::optional<IrType> resolveGenericCall(ExprCall& expr, const FunctionSymbol& func, const FuncDecl& funcDecl, const std::vector<Expr>& effectiveArgs, const std::vector<IrType>& argTypes, const OrderedMap<int32_t, std::optional<int64_t>>& spreadSizes, const OrderedMap<std::string, TypeRef>& fromResult);
     bool takesItsTypeFromContext(const Expr& arg);
     // typed_copies.cpp

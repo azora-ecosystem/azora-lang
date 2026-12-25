@@ -16,4 +16,7 @@ namespace azora {
  */
 OrderedSet<std::string> localNamesDeclaredIn(const std::vector<Stmt>& body);
 
+/** The bindings among them that are seen to hold a closure: by a function type, or by the lambda they start as. */
+OrderedSet<std::string> closuresDeclaredIn(const std::vector<Stmt>& body);
+
 }  // namespace azora

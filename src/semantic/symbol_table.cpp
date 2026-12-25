@@ -614,6 +614,13 @@ const VariableSymbol* SymbolTable::lookupVariable(const std::string& name) const
     return nullptr;
 }
 
+const VariableSymbol* SymbolTable::lookupLocal(const std::string& name) const {
+    for (size_t i = scopes.size(); i-- > 1;) {
+        if (const std::shared_ptr<VariableSymbol>* found = scopes[i].get(name)) return found->get();
+    }
+    return nullptr;
+}
+
 bool SymbolTable::isInScope(const VariableSymbol& symbol) const {
     for (size_t i = scopes.size(); i-- > 0;) {
         const std::shared_ptr<VariableSymbol>* found = scopes[i].get(symbol.name);

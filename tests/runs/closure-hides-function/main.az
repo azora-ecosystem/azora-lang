@@ -1,0 +1,50 @@
+import std.io
+
+func f(x: Int): Int = 100
+inline func g(x: Int): Int = 200
+func<T> h(x: T): T = x
+
+func apply(x: Int, f: (Int) -> Int): Int = f(x)
+func three(f: (Int) -> Int): Int = f(3)
+func hidesInline(g: (Int) -> Int): Int = g(3) + g(4)
+func hidesGeneric(h: (Int) -> Int): Int = h(3)
+func make(): (Int) -> Int = { y: Int -> y * 3 }
+func made(): Int {
+    fin f = make()
+    return f(4)
+}
+func local(): Int {
+    fin f = { y: Int -> y * 2 }
+    return f(4)
+}
+func captured(f: (Int) -> Int): Int {
+    fin through = [f.&] { y: Int -> f(y) }
+    return through(1)
+}
+func inLambda(): Int {
+    fin outer = { f: (Int) -> Int -> f(3) }
+    return outer({ y: Int -> y + 1 })
+}
+// A local that is no closure hides nothing.
+func number(): Int {
+    fin f = 5
+    return f(4) + f
+}
+func each(n: Int, f: inline (Int) -> Unit) { for i: Int in 0..<n { f(i) } }
+
+func main() {
+    println(apply(1, { y: Int -> y + 1 }))
+    println(three({ y: Int -> y + 1 }))
+    println(hidesInline({ y: Int -> y }))
+    println(hidesGeneric({ y: Int -> y * 5 }))
+    println(made())
+    println(local())
+    println(captured({ y: Int -> y + 7 }))
+    println(inLambda())
+    println(number())
+    var sum = 0
+    each(4) { i: Int -> sum += i }
+    println(sum)
+    for f in [{ y: Int -> y }, { y: Int -> y + 2 }] then println(f(9))
+    println(f(1))
+}

@@ -520,9 +520,12 @@ Each lets a program be silently wrong. This list must be empty to ship.
 - ⬜ **A `when` inside a branch of another that names its payload the same
   does not compile natively** (found 2026-12-24), and fails in the interpreter:
   `when a { .Loaded(m) -> when b { .Loaded(m) -> … } }`.
-- ⬜ **A parameter that is a closure is hidden by a function of its name**
-  (found 2026-12-24): with a `func f()` in the program, `f(x)` inside `func
-  apply(x: Int, f: (Int) -> Int)` calls the function.
+- ✅ *(2026-12-25)* **A closure in scope hides a function of its name (#56).**
+  A parameter, a local or a loop variable that holds a closure is what a call
+  of its name calls, `inline` and generic functions included, and a call of
+  constants is no longer worked out with the function. The call is written as
+  one of a value once types are known, so no later pass looks the name up.
+  `tests/runs/closure-hides-function`.
 - ✅ **A closure can replace a pack captured with `.!` (#27).** Assignment
   uses the captured place, even when the body never otherwise reads it.
   `tests/runs/captured-assignment` checks the write and destruction of both

@@ -59,6 +59,8 @@ struct CtfeEvaluator {
     std::unordered_map<std::string, std::string> reflectionTypes;
     /** Every name the function being folded declares: what an inline body reads from its module must not become one of them. */
     OrderedSet<std::string> enclosingNames;
+    /** The closures among them: a call of one is not of the function it hides. */
+    OrderedSet<std::string> enclosingClosures;
     /** The functions made for calls whose inline body could not stand in their place, for the program to declare. */
     std::vector<TopLevel> madeFunctions;
     int compileTimeDepth = 0;

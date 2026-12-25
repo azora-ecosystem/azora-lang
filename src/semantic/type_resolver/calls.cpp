@@ -86,6 +86,8 @@ IrType TypeResolver::resolveCall(ExprCall& expr) {
     if (expr.receiver) {
         IrType recvType = resolveExpr(expr.receiver);
         if (const IrTypeFunction* function = irAs<IrTypeFunction>(recvType)) {
+            const ExprIdentifier* named = as<ExprIdentifier>(expr.receiver);
+            if (const VariableSymbol* v = named ? table.lookupVariable(named->name) : nullptr) return resolveNamedClosure(*v, named->name, expr);
             return resolveCallableArguments("callable value", *function, expr.args, expr.line);
         }
         for (const Expr& arg : expr.args) resolveExpr(arg);
@@ -548,9 +550,28 @@ IrType TypeResolver::resolveConstruction(ExprCall& expr, const StructType& struc
     return make(arena, std::move(built));
 }
 
+/** A call of the closure [v], which the call names as [name]. */
+IrType TypeResolver::resolveNamedClosure(const VariableSymbol& v, const std::string& name, ExprCall& expr) {
+    const IrTypeFunction& type = irCast<IrTypeFunction>(v.type);
+    // A closure's ABI is the one at its definition. A call through
+    // (T) -> U must use those same parameter and result types.
+    if (v.declaredRef && mentionsOwnTypeParameter(v.declaredRef, currentFuncTypeParams)) noteComputed();
+    IrType result = resolveCallableArguments(name, type, expr.args, expr.line);
+    closureChanges(&v, name, type, expr.args, expr.line);
+    return result;
+}
+
 /** Calls whose callee names a function. */
 IrType TypeResolver::resolveFunctionCall(ExprCall& expr) {
     const FunctionSymbol* func = table.lookupFunction(expr.callee);
+    // A closure in scope hides a function of its name. The call is written as
+    // one of a value from here on, so no later pass finds the function.
+    if (const VariableSymbol* closure = func ? table.lookupLocal(expr.callee) : nullptr; closure && irIs<IrTypeFunction>(closure->type)) {
+        expr.receiver = make(arena, ExprIdentifier{expr.callee, expr.line, expr.column, expr.length});
+        expr.callee.clear();
+        expr.inferredTypeArgs = std::nullopt;
+        return resolveCall(expr);
+    }
     // `convert::toString(x)` is a compiler builtin (special-cased in CTCE and
     // every backend); it stringifies any value. A program's own `toString` is
     // an ordinary function with its own signature.
@@ -569,14 +590,7 @@ IrType TypeResolver::resolveFunctionCall(ExprCall& expr) {
         const VariableSymbol* v = table.lookupVariable(expr.callee);
         if (v && (irIs<IrTypeFunction>(v->type) || irEquals(v->type, IrTypes::any()))) checkCapture(expr.callee, expr.line);
         if (v) checkHeldBorrow(expr.callee, expr.line);
-        if (v && irIs<IrTypeFunction>(v->type)) {
-            // A closure's ABI is the one at its definition. A call through
-            // (T) -> U must use those same parameter and result types.
-            if (v->declaredRef && mentionsOwnTypeParameter(v->declaredRef, currentFuncTypeParams)) noteComputed();
-            IrType result = resolveCallableArguments(expr.callee, irCast<IrTypeFunction>(v->type), expr.args, expr.line);
-            closureChanges(v, expr.callee, irCast<IrTypeFunction>(v->type), expr.args, expr.line);
-            return result;
-        }
+        if (v && irIs<IrTypeFunction>(v->type)) return resolveNamedClosure(*v, expr.callee, expr);
         // A function value whose concrete type was erased to `Any` (e.g. a loop
         // variable over `Array<(Int) -> Int>`, whose element type erases).
         // Trust it is callable; the result type is unknown.

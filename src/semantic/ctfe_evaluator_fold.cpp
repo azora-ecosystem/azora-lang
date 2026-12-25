@@ -11,6 +11,7 @@
 #include "base/text.h"
 #include "frontend/ast_rewriter.h"
 #include "frontend/ast_util.h"
+#include "frontend/local_names.h"
 #include "ir/ir_type.h"
 #include "semantic/decorator_metadata.h"
 #include "semantic/type_resolver.h"
@@ -521,8 +522,15 @@ CtfeEvaluator::Exprs CtfeEvaluator::foldExprInner(const Expr& expr, const Progra
         }
         // A lambda body is a block like any other.
         case ExprKind::Lambda: {
+            const ExprLambda& lambda = cast<ExprLambda>(expr);
             std::vector<std::string> discarded;
-            Stmts body = foldScopedBody(cast<ExprLambda>(expr).body, program, activeErrors ? *activeErrors : discarded);
+            OrderedSet<std::string> outside = enclosingClosures;
+            for (const Param& p : lambda.params) {
+                if (is<TypeRefFunction>(p.type)) enclosingClosures.add(p.name);
+            }
+            for (const std::string& name : closuresDeclaredIn(lambda.body)) enclosingClosures.add(name);
+            Stmts body = foldScopedBody(lambda.body, program, activeErrors ? *activeErrors : discarded);
+            enclosingClosures = std::move(outside);
             if (!body.second) return unchanged;
             return {edit<ExprLambda>(arena, expr, [&](auto& n) { n.body = std::move(body.first); }), true};
         }
@@ -739,9 +747,13 @@ CtfeEvaluator::Exprs CtfeEvaluator::foldCall(const ExprCall& call, const Expr& e
     }
     // `Vec(inline for i in 0..<N { … })` supplies one argument per iteration.
     auto [newArgs, anyChanged] = foldArguments(call.args, program);
+    if (enclosingClosures.contains(call.callee)) {
+        return {edit<ExprCall>(arena, expr, [&, args = std::move(newArgs)](auto& n) { n.args = args; }), anyChanged};
+    }
     // A call of constants is worked out here, at the types its parameters state.
+    // Where a local has the function's name only its type says which of the two is called, so run-time code makes the call.
     bool allConst = std::all_of(newArgs.begin(), newArgs.end(), [&](const Expr& a) { return isConstant(a); });
-    if (allConst) {
+    if (allConst && (compileTimeDepth > 0 || !enclosingNames.contains(call.callee))) {
         Expr value = tryEvalCall(call.callee, newArgs, program, call.line, call.typeArgs);
         // `func limit(): Long? = 5`: `5` alone does not say it is a `Long`, so run-time code makes the call.
         if (value && losesOptionalWidth(call.callee, value, program)) value = Expr{};

@@ -5,16 +5,29 @@ namespace azora {
 
 namespace {
 
-void visitAll(const std::vector<Stmt>& body, OrderedSet<std::string>& names);
+struct Names {
+    OrderedSet<std::string> all;
+    OrderedSet<std::string> closures;
 
-void visit(const Stmt& s, OrderedSet<std::string>& names) {
+    void add(const std::string& name) { all.add(name); }
+
+    template <typename Declaration>
+    void binding(const Declaration& d) {
+        all.add(d.name);
+        if (is<TypeRefFunction>(d.type.ref) || is<ExprLambda>(d.initializer)) closures.add(d.name);
+    }
+};
+
+void visitAll(const std::vector<Stmt>& body, Names& names);
+
+void visit(const Stmt& s, Names& names) {
     switch (s.kind()) {
-        case StmtKind::VarDecl: names.add(cast<StmtVarDecl>(s).name); break;
-        case StmtKind::FinDecl: names.add(cast<StmtFinDecl>(s).name); break;
-        case StmtKind::LetDecl: names.add(cast<StmtLetDecl>(s).name); break;
-        case StmtKind::InlineFin: names.add(cast<StmtInlineFin>(s).name); break;
-        case StmtKind::InlineLet: names.add(cast<StmtInlineLet>(s).name); break;
-        case StmtKind::InlineVar: names.add(cast<StmtInlineVar>(s).name); break;
+        case StmtKind::VarDecl: names.binding(cast<StmtVarDecl>(s)); break;
+        case StmtKind::FinDecl: names.binding(cast<StmtFinDecl>(s)); break;
+        case StmtKind::LetDecl: names.binding(cast<StmtLetDecl>(s)); break;
+        case StmtKind::InlineFin: names.binding(cast<StmtInlineFin>(s)); break;
+        case StmtKind::InlineLet: names.binding(cast<StmtInlineLet>(s)); break;
+        case StmtKind::InlineVar: names.binding(cast<StmtInlineVar>(s)); break;
         case StmtKind::RemDecl: names.add(cast<StmtRemDecl>(s).name); break;
         case StmtKind::For: {
             const StmtFor& f = cast<StmtFor>(s);
@@ -68,16 +81,22 @@ void visit(const Stmt& s, OrderedSet<std::string>& names) {
     }
 }
 
-void visitAll(const std::vector<Stmt>& body, OrderedSet<std::string>& names) {
+void visitAll(const std::vector<Stmt>& body, Names& names) {
     for (const Stmt& s : body) visit(s, names);
 }
 
 }  // namespace
 
 OrderedSet<std::string> localNamesDeclaredIn(const std::vector<Stmt>& body) {
-    OrderedSet<std::string> names;
+    Names names;
     visitAll(body, names);
-    return names;
+    return std::move(names.all);
+}
+
+OrderedSet<std::string> closuresDeclaredIn(const std::vector<Stmt>& body) {
+    Names names;
+    visitAll(body, names);
+    return std::move(names.closures);
 }
 
 }  // namespace azora
