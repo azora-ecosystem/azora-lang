@@ -238,7 +238,7 @@ impl Point {
 - `for x in a..b by N` (step), `for x in a>..b` (descending, exclusive start)
 - `for` / `while` / `loop` with an `else` that runs unless `break` fired
 - Labeled loops: `lbl: for …`, `break:lbl`, `continue:lbl`
-- `when expr { pattern -> { } else -> { } }`, exhaustive over enums and variants,
+- `when expr { pattern then value, pattern { }, else value }`, exhaustive over enums and variants,
   with payload destructuring
 
 ## Types with behaviour
@@ -299,11 +299,11 @@ derive Equal for Version         // Order requires Equal
 
 impl Order for Version {
     oper<=> &.(rhs: Self&): Compare = when {
-        self.major < rhs.major -> .Less
-        self.major > rhs.major -> .Greater
-        self.minor < rhs.minor -> .Less
-        self.minor > rhs.minor -> .Greater
-        else -> .Equal
+        self.major < rhs.major then .Less
+        self.major > rhs.major then .Greater
+        self.minor < rhs.minor then .Less
+        self.minor > rhs.minor then .Greater
+        else .Equal
     }
 }
 ```

@@ -705,9 +705,9 @@ So is a variant enum, by the branches of a `when`. A payload belongs to the enum
 
 ```azora
 when event {
-    .Loaded(mesh) -> { kept.add(take mesh) }
-    .Moved(at) -> { println("${at}") }
-    .Gone -> {}
+    .Loaded(mesh) { kept.add(take mesh) }
+    .Moved(at) { println("${at}") }
+    .Gone {}
 }
 see(event)                  // error: taken in the first branch, or not
 event = .Gone               // fine: it has a value again

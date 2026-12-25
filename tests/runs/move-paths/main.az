@@ -45,12 +45,12 @@ func search(crates: Array<Crate>, wanted: String): Crate? {
 func byCase(n: Int) {
     fin crate: Crate = .("case")
     when n {
-        0 -> show(take crate)
-        1 -> {
+        0 then show(take crate)
+        1 {
             println("one")
             return
         }
-        else -> show(take crate)
+        else show(take crate)
     }
 }
 pack Pile {

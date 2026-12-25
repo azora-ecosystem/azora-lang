@@ -7,9 +7,9 @@ variant enum Shape {
 }
 func area(s: Shape): Int {
     when s {
-        Shape.Circle(r) -> { return r * r * 3 }
-        Shape.Rect(w, h) -> { return w * h }
-        Shape.Empty -> { return 0 }
+        Shape.Circle(r) { return r * r * 3 }
+        Shape.Rect(w, h) { return w * h }
+        Shape.Empty { return 0 }
     }
 }
 func main() {

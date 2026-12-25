@@ -24,8 +24,8 @@ func<T> countAbove(values: Array<T>&, limit: T): Int where T: Copy {
 func<T> negated(value: T): T = -value
 func<T> twice(value: T, step: (T) -> T): T where T: Copy = step(step(value)) + value
 func<T, U> firstIsLess(a: T, b: T, label: U): U = when {
-    a < b -> label
-    else -> label
+    a < b then label
+    else label
 }
 func<T> same(a: T, b: T): Bool where T: Copy = !(a < b) && !(b < a)
 func half(): Double = 0.5

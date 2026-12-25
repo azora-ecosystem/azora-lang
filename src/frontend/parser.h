@@ -7,6 +7,7 @@
 #pragma once
 
 #include "base/arena.h"
+#include "base/collections.h"
 #include "base/ordered.h"
 #include "frontend/ast.h"
 #include "frontend/ast_util.h"
@@ -269,6 +270,9 @@ struct Parser {
     std::vector<TypeRef> reflectTargetArgs;
     int32_t forExprCounter = 0;
 
+    /** Where the body of the `when` branch being read starts, when it is one after `then`; -1 otherwise. */
+    int32_t branchBodyStart = -1;
+
     /**
      * The branches of a `when`, with each body read by [parseBody] (one
      * generic `parseWhenBranches<B>`). The three `when` forms differ only in
@@ -279,19 +283,27 @@ struct Parser {
     WhenParts<B> parseWhenBranches(const Expr& scrutinee, const std::function<B()>& parseBody) {
         consume(TokenType::L_BRACE, "Expected '{' after when scrutinee");
         skipNewlines();
+        int32_t outerBody = branchBodyStart;
+        bool outerTrailing = allowTrailingLambda;
+        Finally restore{[&] {
+            branchBodyStart = outerBody;
+            allowTrailingLambda = outerTrailing;
+        }};
         WhenParts<B> parts;
         while (!check(TokenType::R_BRACE) && !isAtEnd()) {
             skipNewlines();
             if (check(TokenType::R_BRACE)) break;
             if (match(TokenType::ELSE)) {
-                consume(TokenType::ARROW, "Expected '->' after else");
+                openWhenBranch(true);
                 parts.elseBody = parseBody();
-                skipNewlines();
+                closeWhenBranches();
                 break;
             }
+            // The `{` after a condition opens the branch's block.
+            allowTrailingLambda = false;
             std::vector<Expr> group;
             group.push_back(parseWhenPattern(scrutinee));
-            // `.Start, else -> 0.0`: the named cases share the fallback.
+            // `.Start, else 0.0`: the named cases share the fallback.
             bool joinsElse = false;
             while (match(TokenType::COMMA)) {
                 if (match(TokenType::ELSE)) {
@@ -300,15 +312,16 @@ struct Parser {
                 }
                 group.push_back(parseWhenPattern(scrutinee));
             }
-            consume(TokenType::ARROW, joinsElse ? "Expected '->' after else" : "Expected '->' after when patterns");
+            openWhenBranch(joinsElse);
             parts.patterns.push_back(group);
             B body = parseBody();
             parts.bodies.push_back(body);
-            skipNewlines();
             if (joinsElse) {
                 parts.elseBody = body;
+                closeWhenBranches();
                 break;
             }
+            closeWhenBranch();
         }
         consume(TokenType::R_BRACE, "Expected '}' after when body");
         return parts;
@@ -353,8 +366,8 @@ struct Parser {
     const Token& peek();
     const Token* peekNext();
     bool peekNextIs(TokenType type);
-    /** Takes an `else` that goes on with a condition: `else ->` is a branch of the `when` around it. */
-    bool matchElse() { return !peekNextIs(TokenType::ARROW) && match(TokenType::ELSE); }
+    /** Takes an `else` that goes on with the statement before it. */
+    bool matchElse() { return !isElseOfWhen() && match(TokenType::ELSE); }
     bool typeIs(int32_t index, TokenType type);
     bool lexemeIs(int32_t index, const std::string& lexeme);
     const Token* tokenOrNull(int32_t index);
@@ -784,6 +797,12 @@ struct Parser {
     void withoutTrailingLambdaRun(const std::function<void()>& parse);
     std::vector<Expr> withinExpressionDelimiter(const std::function<std::vector<Expr>()>& parse);
     Parser::WhenHead parseWhenHead();
+    void openWhenBranch(bool isElse);
+    void closeWhenBranch();
+    void closeWhenBranches();
+    bool isDirectlyInWhen(int32_t index);
+    bool isElseOfWhen();
+    void consumeValueElse(const std::string& message);
     std::vector<Stmt> parseWhenStatementBody();
     std::vector<WhenBranch> whenBranches(const WhenParts<std::vector<Stmt>>& parts, const Token& start);
     Expr parseWhenPattern(const Expr& scrutinee);

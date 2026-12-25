@@ -46,9 +46,9 @@ func apply(measure: (Shape&) -> Int, square: Square&, circle: Circle&, yes: Bool
 func looked(i: Int, a: Square&, b: Circle&): Int {
     var n = lent(if i % 2 == 0 { a } else { b })
     n += lent(when i % 3 {
-        0 -> a
-        1 -> b
-        else -> a
+        0 then a
+        1 then b
+        else a
     })
     n += lent(if i % 3 == 0 { a } else if i % 3 == 1 { b } else { a })
     let first: Shape = a

@@ -21,16 +21,16 @@ pack Sample {
 impl Sample {
     func &.value(): Float {
         return when self.adjustment {
-            .Multiply(factor) -> self.weight * factor
-            .Range(low, high) -> clamp(self.weight, low, high)
+            .Multiply(factor) then self.weight * factor
+            .Range(low, high) then clamp(self.weight, low, high)
         }
     }
 }
 
 func adjustmentFor(mode: Mode): Adjustment {
     return when mode {
-        .Scale -> .Multiply(2.0)
-        .Clamp -> .Range(0.0, 1.0)
+        .Scale then .Multiply(2.0)
+        .Clamp then .Range(0.0, 1.0)
     }
 }
 

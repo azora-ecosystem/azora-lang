@@ -51,25 +51,25 @@ func number(n: Int): Tag<Int>? = Tag(n)
 
 func which(x: P?): String {
     when x {
-        P("n${1}", 0) -> { return "one" }
-        P("n${2}", 0), P("n${3}", 0) -> { return "two or three" }
-        null -> { return "none" }
-        else -> { return "other" }
+        P("n${1}", 0) { return "one" }
+        P("n${2}", 0), P("n${3}", 0) { return "two or three" }
+        null { return "none" }
+        else { return "other" }
     }
 }
 
 func pairs(x: (String, Int)): String {
     when x {
-        ("a${1}", 1) -> { return "a" }
-        ("b${2}", 2) -> { return "b" }
-        else -> { return "other" }
+        ("a${1}", 1) { return "a" }
+        ("b${2}", 2) { return "b" }
+        else { return "other" }
     }
 }
 
 func chosen(x: P?): Int = when x {
-    P("n${1}", 0) -> 1
-    null -> 0
-    else -> 2
+    P("n${1}", 0) then 1
+    null then 0
+    else 2
 }
 
 func main() {
@@ -85,13 +85,13 @@ func main() {
     println("when expression ${chosen(p(1, 5))} ${chosen(none())} ${chosen(p(2, 0))}")
     fin q = present(1, 7)
     when q {
-        P("n${1}", 0) -> { println("when pack same") }
-        else -> { println("when pack other") }
+        P("n${1}", 0) { println("when pack same") }
+        else { println("when pack other") }
     }
     fin t = text(4)
     when t {
-        Tag("t${4}") -> { println("when tag same") }
-        null -> { println("when tag none") }
-        else -> { println("when tag other") }
+        Tag("t${4}") { println("when tag same") }
+        null { println("when tag none") }
+        else { println("when tag other") }
     }
 }

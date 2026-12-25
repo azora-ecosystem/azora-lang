@@ -1,6 +1,6 @@
 deepinline prop<T> Widen: Type {
     return when T {
-        Int => Long
-        else => T
+        Int then Long
+        else T
     }
 }

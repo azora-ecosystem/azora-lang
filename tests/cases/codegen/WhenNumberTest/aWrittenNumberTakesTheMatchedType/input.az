@@ -8,43 +8,43 @@ func maybe(i: Int): Double? {
 }
 func plain(x: Double): String {
     when x {
-        0.1 -> { return "tenth" }
-        1.5, -2.5 -> { return "exact" }
-        else -> { return "no" }
+        0.1 { return "tenth" }
+        1.5, -2.5 { return "exact" }
+        else { return "no" }
     }
 }
 func some(x: Double?): String {
     when x {
-        null -> { return "null" }
-        0.1 -> { return "tenth" }
-        else -> { return "no" }
+        null { return "null" }
+        0.1 { return "tenth" }
+        else { return "no" }
     }
 }
 func value(x: Double): String {
     fin r = when x {
-        0.1 -> "tenth"
-        else -> "no"
+        0.1 then "tenth"
+        else "no"
     }
     return r
 }
 func single(x: Float): String {
     when x {
-        0.1 -> { return "tenth" }
-        2 -> { return "two" }
-        else -> { return "no" }
+        0.1 { return "tenth" }
+        2 { return "two" }
+        else { return "no" }
     }
 }
 func wide(x: Long): String {
     when x {
-        5000000000 -> { return "big" }
-        3, -4 -> { return "small" }
-        else -> { return "no" }
+        5000000000 { return "big" }
+        3, -4 { return "small" }
+        else { return "no" }
     }
 }
 func narrow(x: Byte): String {
     when x {
-        1 -> { return "one" }
-        else -> { return "no" }
+        1 { return "one" }
+        else { return "no" }
     }
 }
 func main() {

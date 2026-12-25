@@ -81,8 +81,8 @@ func choices() {
     var cased: Point = ::none
     for each in made() {
         cased = when each.x {
-            5 -> each
-            else -> ::none
+            5 then each
+            else ::none
         }
     }
     show("a when", cased.x)

@@ -11,24 +11,24 @@ func<T> eq(a: T, b: T): Bool = a == b
 func<T> eqLent(a: T&, b: T&): Bool = a == b
 func<T> same(a: T, b: T): Int {
     when a {
-        b -> { return 1 }
-        else -> { return 0 }
+        b { return 1 }
+        else { return 0 }
     }
 }
 func<T> sameExpr(a: T, b: T): Int = when a {
-    b -> 1
-    else -> 0
+    b then 1
+    else 0
 }
 func<T> sameBounded(a: T, b: T): Int where T: Equal {
     when a {
-        b -> { return 1 }
-        else -> { return 0 }
+        b { return 1 }
+        else { return 0 }
     }
 }
 func<T> among(xs: List<T>&, b: T, c: T): Int {
     when xs[0] {
-        b, c -> { return 1 }
-        else -> { return 0 }
+        b, c { return 1 }
+        else { return 0 }
     }
 }
 func<T> through(a: T, b: T): Bool = eq(take a, take b)

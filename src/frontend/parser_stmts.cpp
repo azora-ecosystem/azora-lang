@@ -178,7 +178,7 @@ Stmt Parser::parseWhile(const std::optional<std::string>& label /*= std::nullopt
 
 /** Parses an optional `else { body }` trailing a `while`/`for`/`loop`. */
 std::optional<std::vector<Stmt>> Parser::parseLoopElse() {
-    if (!match(TokenType::ELSE)) return std::nullopt;
+    if (!matchElse()) return std::nullopt;
     return parseElseBody("loop");
 }
 

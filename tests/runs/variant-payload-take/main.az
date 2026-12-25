@@ -12,9 +12,9 @@ variant enum Tree {
 }
 func size(t: Tree&): Int {
     return when t {
-        Tree.Many(items) -> items.size
-        Tree.Named(label, items) -> items.size
-        Tree.Leaf(n) -> n
+        Tree.Many(items) then items.size
+        Tree.Named(label, items) then items.size
+        Tree.Leaf(n) then n
     }
 }
 func made(): Tree {
@@ -41,9 +41,9 @@ func cloned(l: ArrayList<Int>&): Int {
 func main() {
     fin t = made()
     when t {
-        Tree.Many(items) -> { println("${items.size}") }
-        Tree.Named(label, items) -> { println("${label} ${items.size}") }
-        Tree.Leaf(n) -> { println("${n}") }
+        Tree.Many(items) { println("${items.size}") }
+        Tree.Named(label, items) { println("${label} ${items.size}") }
+        Tree.Leaf(n) { println("${n}") }
     }
     var kept: ArrayList<Int> = ArrayList()
     kept.add(4)

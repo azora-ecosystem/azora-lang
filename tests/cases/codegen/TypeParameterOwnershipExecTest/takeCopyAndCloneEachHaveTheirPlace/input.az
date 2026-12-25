@@ -15,9 +15,9 @@ func<T> choose(c: Bool, a: T, b: T): T {
 }
 func<T> chooseWhen(n: Int, a: T, b: T, d: T): T {
     fin chosen = when n {
-        0 -> take a
-        1 -> take b
-        else -> take d
+        0 then take a
+        1 then take b
+        else take d
     }
     return chosen
 }

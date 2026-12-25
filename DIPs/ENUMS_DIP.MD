@@ -59,9 +59,9 @@ var day = Weekday.Monday
 
 func label(t: Target): String {
     when t {
-        Target.Compiler -> { return "native" }
-        Target.WebAssembly -> { return "wasm" }
-        else -> { return "other" }
+        Target.Compiler { return "native" }
+        Target.WebAssembly { return "wasm" }
+        else { return "other" }
     }
 }
 ```
@@ -81,9 +81,9 @@ func step() { … }
 
 ```azora
 when day {
-    Weekday.Saturday -> { … }
-    Weekday.Sunday   -> { … }
-    else -> { … }
+    Weekday.Saturday { … }
+    Weekday.Sunday { … }
+    else { … }
 }
 ```
 

@@ -5,9 +5,9 @@ variant error Fault {
 }
 
 func check(i: Int): Int ?! Fault = when {
-    i > 100 -> .Over(i - 100)
-    i < 0 -> .Missing(if i == -1 then null else i)
-    else -> i
+    i > 100 then .Over(i - 100)
+    i < 0 then .Missing(if i == -1 then null else i)
+    else i
 }
 
 func named(i: Int): Int ?! Fault {

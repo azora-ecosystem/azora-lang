@@ -2,9 +2,9 @@ import std.io
 variant enum Value { Integer(Int) Real(Double) Text(String) }
 func describe(v: Value): String {
     when v {
-        Value.Integer(n) -> { return "int" }
-        Value.Real(n) -> { return "real" }
-        Value.Text(n) -> { return "str" }
+        Value.Integer(n) { return "int" }
+        Value.Real(n) { return "real" }
+        Value.Text(n) { return "str" }
     }
     return "?"
 }

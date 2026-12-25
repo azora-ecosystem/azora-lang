@@ -12,25 +12,25 @@ func maybe(i: Int): String? {
 func statement(i: Int): Int {
     fin text = key(i)
     when text {
-        "k0" -> { return 10 }
-        "k1", "k2" -> { return 20 }
-        else -> { return 0 }
+        "k0" { return 10 }
+        "k1", "k2" { return 20 }
+        else { return 0 }
     }
 }
 
 func returned(i: Int): Int {
     return when key(i) {
-        "k0" -> 10
-        "k1", "k2" -> 20
-        else -> 0
+        "k0" then 10
+        "k1", "k2" then 20
+        else 0
     }
 }
 
 func value(i: Int): Int {
     fin found = when key(i) {
-        "k0" -> 10
-        "k1", "k2" -> 20
-        else -> 0
+        "k0" then 10
+        "k1", "k2" then 20
+        else 0
     }
     return found
 }
@@ -39,35 +39,35 @@ func value(i: Int): Int {
 func computed(i: Int, other: String): String {
     fin text = key(i)
     when text {
-        other -> { return "other" }
-        "k${i}" -> { return "built" }
-        else -> { return "none" }
+        other { return "other" }
+        "k${i}" { return "built" }
+        else { return "none" }
     }
 }
 
 func nullableStatement(i: Int): Int {
     fin text = maybe(i)
     when text {
-        "k0" -> { return 10 }
-        "k1", "k2" -> { return 20 }
-        else -> { return 0 }
+        "k0" { return 10 }
+        "k1", "k2" { return 20 }
+        else { return 0 }
     }
 }
 
 func nullPattern(i: Int): Int {
     when maybe(i) {
-        "k0" -> { return 10 }
-        null -> { return -1 }
-        else -> { return 0 }
+        "k0" { return 10 }
+        null { return -1 }
+        else { return 0 }
     }
 }
 
 func nullableValue(i: Int): Int {
     fin found = when maybe(i) {
-        null -> -1
-        "k0" -> 10
-        "k1", "k2" -> 20
-        else -> 0
+        null then -1
+        "k0" then 10
+        "k1", "k2" then 20
+        else 0
     }
     return found
 }
@@ -75,9 +75,9 @@ func nullableValue(i: Int): Int {
 // No branch for null: it matches no text.
 func nullableValueElse(i: Int): Int {
     fin found = when maybe(i) {
-        "k0" -> 10
-        "" -> 5
-        else -> 0
+        "k0" then 10
+        "" then 5
+        else 0
     }
     return found
 }
@@ -85,24 +85,24 @@ func nullableValueElse(i: Int): Int {
 func nullablePattern(i: Int, want: Int): Bool {
     fin wanted = maybe(want)
     when maybe(i) {
-        wanted -> { return true }
-        else -> { return false }
+        wanted { return true }
+        else { return false }
     }
 }
 
 func nullablePatternOfText(i: Int, want: Int): Bool {
     fin wanted = maybe(want)
     when key(i) {
-        wanted -> { return true }
-        else -> { return false }
+        wanted { return true }
+        else { return false }
     }
 }
 
 func emptyOrNull(text: String?): String {
     when text {
-        "" -> { return "empty" }
-        null -> { return "null" }
-        else -> { return "text" }
+        "" { return "empty" }
+        null { return "null" }
+        else { return "text" }
     }
 }
 

@@ -58,6 +58,23 @@ bool comparison(const std::vector<Piece>& pieces, size_t i) {
     return false;
 }
 
+// Whether the dot at [i], which starts a line, opens a branch of a `when` rather than going on with a chain: `.North,`, or
+// `.North then` and `.North {`, where a case is told from a member (`.filter {`) by its capital.
+bool opensWhenBranch(const std::vector<Piece>& pieces, size_t i) {
+    if (++i >= pieces.size() || pieces[i].type != T::IDENTIFIER) return false;
+    bool capital = pieces[i].text[0] >= 'A' && pieces[i].text[0] <= 'Z';
+    if (++i < pieces.size() && pieces[i].type == T::L_PAREN) {
+        int depth = 0;
+        for (; i < pieces.size() && !pieces[i].newline(); i++) {
+            if (opens(pieces[i].type)) depth++;
+            else if (closes(pieces[i].type) && --depth == 0) break;
+        }
+        i++;
+    }
+    if (i >= pieces.size()) return false;
+    return pieces[i].type == T::COMMA || (capital && (pieces[i].type == T::THEN || pieces[i].type == T::L_BRACE));
+}
+
 bool needsSpace(const std::vector<Piece>& pieces, size_t i, bool compact) {
     const auto& left = pieces[i - 1];
     const auto& right = pieces[i];
@@ -202,13 +219,8 @@ std::string format(const std::string& text, int width) {
             groups.pop_back();
         }
         if (start) {
-            bool chain = p.type == T::DOT && previous == T::R_PAREN;
-            if (chain) {
-                // A new when arm can also start with a dot after a call.
-                for (size_t j = i + 1; j < pieces.size() && !pieces[j].newline(); j++) {
-                    if (pieces[j].type == T::ARROW) { chain = false; break; }
-                }
-            }
+            // A new branch of a `when` can also start with a dot after a call.
+            bool chain = p.type == T::DOT && previous == T::R_PAREN && !opensWhenBranch(pieces, i);
             bool continuation = (binary(previous) && previous != T::ARROW) || previous == T::PLUS ||
                                 previous == T::MINUS || previous == T::DOT || previous == T::PANIC ||
                                 previous == T::COLON || p.type == T::QMARK_DOT || chain;

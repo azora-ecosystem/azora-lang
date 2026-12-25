@@ -17,19 +17,19 @@ pack Kv
 impl Kv {
     func &.encode(value: SerialValue&): String ?! SerializationError {
         when value {
-            SerialValue.Object(fields) -> {
+            SerialValue.Object(fields) {
                 var text = ""
                 for i in 0..<fields.size {
                     let field: SerialField& = fields[i].&
                     when field.value {
-                        SerialValue.Text(t) -> { text = text + field.name + "=" + t + ";" }
-                        SerialValue.Number(n) -> { text = text + field.name + "=" + n + ";" }
-                        else -> { return .UnexpectedType }
+                        SerialValue.Text(t) { text = text + field.name + "=" + t + ";" }
+                        SerialValue.Number(n) { text = text + field.name + "=" + n + ";" }
+                        else { return .UnexpectedType }
                     }
                 }
                 return text
             }
-            else -> { return .UnexpectedType }
+            else { return .UnexpectedType }
         }
     }
 }

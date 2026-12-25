@@ -77,8 +77,8 @@ func main() {
     for i in 0..<2 {
         var b = Box(6, i)
         when 9 + i {
-            append(l.!, b) -> println("matched")
-            else -> println("missed")
+            append(l.!, b) then println("matched")
+            else println("missed")
         }
         b.w = 9
     }

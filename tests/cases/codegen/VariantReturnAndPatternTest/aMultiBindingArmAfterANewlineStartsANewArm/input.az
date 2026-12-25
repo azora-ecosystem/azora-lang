@@ -6,9 +6,9 @@ variant enum Shape {
 }
 func describe(shape: Shape): String {
     return when shape {
-        .Circle(radius) -> "circle ${radius}"
-        .Rect(width, height) -> "rect ${width}x${height}"
-        else -> "point"
+        .Circle(radius) then "circle ${radius}"
+        .Rect(width, height) then "rect ${width}x${height}"
+        else "point"
     }
 }
 func main() {

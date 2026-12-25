@@ -1,6 +1,6 @@
 enum Alignment { Start, Center, End }
 func offset(a: Alignment): Int = when a {
-    .Center -> 1
-    .Strat, else -> 0
+    .Center then 1
+    .Strat, else 0
 }
 func main() { offset(.End) }

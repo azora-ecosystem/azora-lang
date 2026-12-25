@@ -15,14 +15,14 @@ func enums(i: Int): Int {
     k = kind(i + 1)
     var n = 0
     when other {
-        .Word(w) -> n += w.length
-        .Pair(a, b) -> n += a.length + b.length
-        .None -> n += 1
+        .Word(w) then n += w.length
+        .Pair(a, b) then n += a.length + b.length
+        .None then n += 1
     }
     when k {
-        .Word(w) -> n += w.length
-        .Pair(a, b) -> n += a.length + b.length
-        .None -> n += 1
+        .Word(w) then n += w.length
+        .Pair(a, b) then n += a.length + b.length
+        .None then n += 1
     }
     return n + (if other == k then 1 else 0)
 }

@@ -6,9 +6,9 @@ enum Direction {
 }
 func step(d: Direction): Int {
     when d {
-        Direction.Up -> { return 20 }
-        Direction.Down -> { return 10 }
-        else -> { return 0 }
+        Direction.Up { return 20 }
+        Direction.Down { return 10 }
+        else { return 0 }
     }
 }
 func main() {

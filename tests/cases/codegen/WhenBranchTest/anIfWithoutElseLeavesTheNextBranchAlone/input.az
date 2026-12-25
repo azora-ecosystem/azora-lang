@@ -6,9 +6,9 @@ enum Mood { Calm, Angry, Asleep }
 
 func shout(mood: Mood, loud: Bool) {
     when mood {
-        .Calm -> if loud then println("hm")
-        .Angry -> if loud then println("HEY") else println("hey")
-        else -> println("zzz")
+        .Calm then if loud then println("hm")
+        .Angry then if loud then println("HEY") else println("hey")
+        else println("zzz")
     }
 }
 

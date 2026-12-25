@@ -524,11 +524,11 @@ func _roundedQuotient(numerator: Cent, denominator: Cent, rounding: Rounding): C
     var away = false
     if remainder != 0 {
         away = when rounding {
-            .Down -> false
-            .Up -> true
-            .Floor -> negative
-            .Ceiling -> !negative
-            else -> _beyondHalf(remainder, right, quotient, rounding)
+            .Down then false
+            .Up then true
+            .Floor then negative
+            .Ceiling then !negative
+            else _beyondHalf(remainder, right, quotient, rounding)
         }
     }
 
@@ -560,8 +560,8 @@ func _beyondHalf(remainder: Cent, right: Cent, quotient: Cent, rounding: Roundin
         return false
     }
     return when rounding {
-        .HalfUp -> true
-        .HalfDown -> false
-        else -> quotient % 2 != 0
+        .HalfUp then true
+        .HalfDown then false
+        else quotient % 2 != 0
     }
 }

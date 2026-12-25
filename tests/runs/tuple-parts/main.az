@@ -64,8 +64,8 @@ variant enum Shape {
 
 func number(shape: Shape&): Int {
     return when shape {
-        Shape.Pair(pair) -> pair.1.n
-        Shape.None -> 0
+        Shape.Pair(pair) then pair.1.n
+        Shape.None then 0
     }
 }
 

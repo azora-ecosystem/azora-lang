@@ -6,9 +6,9 @@ enum Light {
 }
 func action(l: String): String {
     when l {
-        Light.Red -> { return "stop" }
-        Light.Green -> { return "go" }
-        else -> { return "unknown" }
+        Light.Red { return "stop" }
+        Light.Green { return "go" }
+        else { return "unknown" }
     }
 }
 func main() {

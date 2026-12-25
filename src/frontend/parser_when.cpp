@@ -8,7 +8,7 @@
 
 namespace azora {
 
-/** `when scrutinee { patterns -> { body } ... else -> { body } }`. */
+/** `when scrutinee { patterns { body } ... else { body } }`, where a body of one statement is written `patterns then statement`. */
 StmtWhen* Parser::parseWhen() {
     Token start = peek();
     Expr scrutinee = parseWhenHead().scrutinee;
@@ -48,7 +48,7 @@ std::vector<Expr> Parser::withinExpressionDelimiter(const std::function<std::vec
 
 Parser::WhenHead Parser::parseWhenHead() {
     consume(TokenType::WHEN, "Expected 'when'");
-    // `when { condition -> value ... }` is the guard form, with `true` as its
+    // `when { condition then value ... }` is the guard form, with `true` as its
     // implicit subject.
     if (check(TokenType::L_BRACE)) {
         Token at = peek();
@@ -59,10 +59,89 @@ Parser::WhenHead Parser::parseWhenHead() {
     return WhenHead{withoutTrailingLambda([&] { return parseExpr(); }), false};
 }
 
-/** A statement-form branch body: `-> { statements }`, or `-> statement`. */
+/**
+ * Reads what stands between a branch's condition and its body: `then` before a value, nothing before a block. After `else`
+ * there is nothing before either.
+ */
+void Parser::openWhenBranch(bool isElse) {
+    std::string form = isElse ? "the last branch of a 'when' is written 'else value' or 'else { … }'"
+                              : "a 'when' branch is written 'condition then value' or 'condition { … }'";
+    if (check(TokenType::ARROW) || check(TokenType::FAT_ARROW)) {
+        fail(form + ", without '" + peek().lexeme + "' at line " + str(peek().line));
+    }
+    if (isElse && check(TokenType::THEN)) fail(form + ", without 'then' at line " + str(peek().line));
+    allowTrailingLambda = true;
+    branchBodyStart = -1;
+    if (check(TokenType::L_BRACE)) return;
+    if (!isElse) {
+        int32_t line = peek().line;
+        consume(TokenType::THEN, "Expected 'then' or '{' after a 'when' condition");
+        skipNewlines();
+        if (check(TokenType::L_BRACE)) {
+            fail("a 'when' branch with a block is written 'condition { … }', without 'then' at line " + str(line));
+        }
+        branchBodyStart = current;
+    }
+    skipNewlines();
+}
+
+/** Ends a branch that another may follow. */
+void Parser::closeWhenBranch() {
+    if (branchBodyStart < 0 && check(TokenType::THEN)) {
+        fail("the '{' after a 'when' condition opens the branch's block: put a condition that ends in a lambda in "
+             "parentheses, at line " + str(peek().line));
+    }
+    branchBodyStart = -1;
+    skipNewlines();
+}
+
+/** Ends the last branch: nothing follows `else`. */
+void Parser::closeWhenBranches() {
+    skipNewlines();
+    if (check(TokenType::ELSE)) {
+        fail("an 'else' that opens a line in a 'when' belongs to the 'when', which has another at line " + str(peek().line) +
+             ": put an 'if' that has its own in braces");
+    }
+    if (!check(TokenType::R_BRACE)) fail("'else' is the last branch of a 'when', and another follows it at line " + str(peek().line));
+}
+
+/** Whether [index] is in the `when` around the branch body being read, and not in brackets that body opened. */
+bool Parser::isDirectlyInWhen(int32_t index) {
+    if (branchBodyStart < 0) return false;
+    int32_t closed = 0;
+    for (int32_t i = index - 1; i >= branchBodyStart; i--) {
+        switch (tokens[(size_t)i].type) {
+            case TokenType::R_BRACE: case TokenType::R_PAREN: case TokenType::R_BRACKET:
+                closed++;
+                break;
+            case TokenType::L_BRACE: case TokenType::L_PAREN: case TokenType::L_BRACKET:
+                if (closed-- == 0) return false;
+                break;
+            default:
+                break;
+        }
+    }
+    return true;
+}
+
+/** Whether an `else` is here that is the last branch of the `when` around it: one that opens a line of it. */
+bool Parser::isElseOfWhen() {
+    return check(TokenType::ELSE) && typeIs(current - 1, TokenType::NEWLINE) && isDirectlyInWhen(current);
+}
+
+/** Consumes the `else` that a value written with `if` or `for` needs. */
+void Parser::consumeValueElse(const std::string& message) {
+    if (isElseOfWhen()) {
+        fail(message + "; an 'else' that opens a line in a 'when' belongs to the 'when', so write this one before the line ends, at line " +
+             str(peek().line));
+    }
+    consume(TokenType::ELSE, message);
+}
+
+/** A statement-form branch body: `{ statements }`, or one statement. */
 std::vector<Stmt> Parser::parseWhenStatementBody() {
     if (!check(TokenType::L_BRACE)) return parseStmts();
-    consume(TokenType::L_BRACE, "Expected '{' after '->'");
+    advance();  // '{'
     skipNewlines();
     std::vector<Stmt> body = parseBlock();
     consume(TokenType::R_BRACE, "Expected '}'");

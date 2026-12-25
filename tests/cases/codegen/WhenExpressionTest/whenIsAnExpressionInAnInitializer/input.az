@@ -2,9 +2,9 @@ import std.io
 enum Kind { A, B, C }
 func pick(k: Kind): Int {
     fin v = when k {
-        Kind.A -> 1
-        Kind.B -> 2
-        else -> 3
+        Kind.A then 1
+        Kind.B then 2
+        else 3
     }
     return v
 }

@@ -9,8 +9,8 @@ variant enum Tree {
 }
 func sum(tree: Tree&): Int {
     when tree {
-        .Leaf(value) -> return value
-        .Branch(parts) -> {
+        .Leaf(value) then return value
+        .Branch(parts) {
             var all = 0
             for i: Int in 0..<parts.size then all += sum(parts[i])
             return all

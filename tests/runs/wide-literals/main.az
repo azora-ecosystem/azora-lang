@@ -21,8 +21,8 @@ func main() {
     fin o: Long? = 5_000_000_000
     println(o ?? 6_000_000_000)
     when l {
-        5_000_000_001 -> println("yes")
-        else -> println("no")
+        5_000_000_001 then println("yes")
+        else println("no")
     }
     for i: Long in 5_000_000_000..5_000_000_001 { println(i) }
     println(l << 2)

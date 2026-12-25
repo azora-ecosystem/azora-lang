@@ -3,8 +3,8 @@ impl ReflectedParam {
 
     deepinline func<T> DefaultValueType(hasDefault: Bool): Type {
         return when {
-            hasDefault => T
-            else => Nothing
+            hasDefault then T
+            else Nothing
         }
     }
 }

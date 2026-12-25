@@ -156,10 +156,10 @@ func<T: Order> _mergeRange(
     var at: Int = lo
     while at < hi {
         into[at++] = when {
-            left >= mid -> take values[right++]
-            right >= hi -> take values[left++]
-            _outOfOrder<T>(values[right], values[left], ascending) -> take values[left++]
-            else -> take values[right++]
+            left >= mid then take values[right++]
+            right >= hi then take values[left++]
+            _outOfOrder<T>(values[right], values[left], ascending) then take values[left++]
+            else take values[right++]
         }
     }
 }

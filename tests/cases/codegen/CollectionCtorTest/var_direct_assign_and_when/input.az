@@ -3,8 +3,8 @@ variant enum Value { Integer(Int) Real(Double) Text(String) }
 func main() {
     fin v = Value.Integer(42)
     when v {
-        Value.Integer(n) -> { println("int " + n) }
-        Value.Real(n) -> { println("real " + n) }
-        Value.Text(n) -> { println("str " + n) }
+        Value.Integer(n) { println("int " + n) }
+        Value.Real(n) { println("real " + n) }
+        Value.Text(n) { println("str " + n) }
     }
 }

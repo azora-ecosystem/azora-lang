@@ -10,8 +10,8 @@ variant enum Shape {
 }
 func size(shape: Shape&): Int {
     when shape {
-        .Named(corners) -> return corners.size
-        else -> return 0
+        .Named(corners) then return corners.size
+        else return 0
     }
 }
 func pick(list: ArrayList<Shape>&, at: Int): Shape = list[at].clone()

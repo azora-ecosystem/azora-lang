@@ -466,40 +466,40 @@ Expr Parser::parseUnary() {
 }
 
 /**
- * True when the tokens at [index] open a `when` arm of leading-dot patterns:
- * `.Startup ->`, `.Rect(w, h) ->`, or several, `.North, .South ->`; an
- * `inline when` over fields writes `.RowMajor =>`.
+ * True when the line that opens at [index] with a dot is the next branch of
+ * the `when` around the branch body being read, and not a member of the value
+ * before it: `.Startup then`, `.Rect(w, h) {`, or several, `.North, .South {`.
+ * `.name {` is also how a member takes a trailing lambda, so there the name
+ * tells: a case is written `.Startup {`, a member `.filter {`.
  */
 bool Parser::opensWhenArmAt(int32_t index) {
-    int32_t at = index;
-    while (true) {
-        if (!typeIs(at, TokenType::DOT)) return false;
-        if (!typeIs(at + 1, TokenType::IDENTIFIER)) return false;
-        at += 2;
-        if (typeIs(at, TokenType::L_PAREN)) {
-            int depth = 0;
-            while (at < (int32_t)tokens.size()) {
-                TokenType t = tokens[(size_t)at].type;
-                if (t == TokenType::L_PAREN) {
-                    depth++;
-                } else if (t == TokenType::R_PAREN) {
-                    if (--depth == 0) break;
-                } else if (t == TokenType::NEWLINE || t == TokenType::EOF_) {
-                    return false;
-                }
-                at++;
+    // In a header (`if xs \n .any() then`) the `then` is the header's.
+    if (!allowTrailingLambda || !typeIs(index, TokenType::DOT) || !typeIs(index + 1, TokenType::IDENTIFIER) ||
+        !isDirectlyInWhen(index)) {
+        return false;
+    }
+    int32_t at = index + 2;
+    if (typeIs(at, TokenType::L_PAREN)) {
+        int depth = 0;
+        while (at < (int32_t)tokens.size()) {
+            TokenType t = tokens[(size_t)at].type;
+            if (t == TokenType::L_PAREN) {
+                depth++;
+            } else if (t == TokenType::R_PAREN) {
+                if (--depth == 0) break;
+            } else if (t == TokenType::NEWLINE || t == TokenType::EOF_) {
+                return false;
             }
             at++;
         }
-        if (typeIs(at, TokenType::ARROW) || typeIs(at, TokenType::FAT_ARROW)) return true;
-        if (typeIs(at, TokenType::COMMA)) {
-            at++;
-            // `.Start, else ->` - the group joins the fallback.
-            if (typeIs(at, TokenType::ELSE)) return typeIs(at + 1, TokenType::ARROW);
-            continue;
-        }
-        return false;
+        at++;
     }
+    if (typeIs(at, TokenType::L_BRACE)) {
+        char first = tokens[(size_t)index + 1].lexeme[0];
+        return first >= 'A' && first <= 'Z';
+    }
+    // An arrow is no longer written here, and is refused as part of a branch.
+    return typeIs(at, TokenType::THEN) || typeIs(at, TokenType::COMMA) || typeIs(at, TokenType::ARROW) || typeIs(at, TokenType::FAT_ARROW);
 }
 
 }  // namespace azora

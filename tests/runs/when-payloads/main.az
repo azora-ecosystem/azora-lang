@@ -1,0 +1,40 @@
+import std.io
+
+variant enum Shape {
+    Circle(Int)
+    Rect(Int, Int)
+    Line(Int)
+    Empty
+}
+
+func area(shape: Shape): Int {
+    return when shape {
+        .Circle(r) then three(r * r)
+        .Rect(w, h) {
+            fin total = w * h
+            total
+        }
+        .Line(_), else 0
+    }
+}
+func three(times: Int): Int = times * 3
+
+func show(shape: Shape) {
+    when shape {
+        .Circle(r) then println("circle ${r}")
+        .Rect(w, h) {
+            println("rect")
+            println(w + h)
+        }
+        .Line(n) then println("line ${n}")
+        .Empty {}
+    }
+}
+
+func main() {
+    fin shapes: Array<Shape> = [.Circle(2), .Rect(3, 4), .Line(5), .Empty]
+    for shape in shapes {
+        println(area(shape))
+        show(shape)
+    }
+}

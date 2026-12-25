@@ -2,8 +2,8 @@ import std.io
 enum Kind { A, B, C }
 func pick(k: Kind): Int {
     return when k {
-        Kind.A, Kind.B -> 10
-        else -> 20
+        Kind.A, Kind.B then 10
+        else 20
     }
 }
 func main() {

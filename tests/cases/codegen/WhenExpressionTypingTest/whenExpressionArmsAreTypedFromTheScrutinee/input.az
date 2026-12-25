@@ -3,8 +3,8 @@ enum Color { Red, Blue }
 enum Width { Thin, Thick }
             func pick(c: Color): Width {
                 fin w: Width = when c {
-                    .Red -> .Thin
-                    else -> .Thick
+                    .Red then .Thin
+                    else .Thick
                 }
                 return w
             }

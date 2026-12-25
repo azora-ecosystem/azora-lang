@@ -10,7 +10,9 @@ IFEXPR ::= if COND { EXPR } else { EXPR }              // as an expression
 WHILE  ::= while COND { … }
 FOR    ::= for NAME in ITERABLE { … }
 LOOP   ::= loop { … }                                  // infinite; exit via break
-WHEN   ::= when SCRUTINEE { PATTERN -> { … } … [else -> { … }] }
+WHEN   ::= when [SCRUTINEE] { BRANCH … [ELSE] }          // without a SCRUTINEE, a PATTERN is a condition
+BRANCH ::= PATTERN [, PATTERN …] (then STMT | { … })
+ELSE   ::= [PATTERN, …] else (STMT | { … })
 JUMP   ::= break [:label] | continue [:label]
 LABEL  ::= label: (for … | while … | loop …)
 ```
@@ -165,15 +167,45 @@ outer: for i in 0..<3 {
 
 ```azora
 when value {
-    Shape.Circle(r)  -> { return r * r * 3 }
-    Shape.Rect(w, h) -> { return w * h }
-    Shape.Empty      -> { return 0 }
-    else             -> { return -1 }
+    Shape.Circle(r) then return r * r * 3
+    Shape.Rect(w, h) {
+        trace "a rectangle"
+        return w * h
+    }
+    else return 0
 }
 ```
 
+A branch is written one of two ways, in every `when` - a statement, a value, a
+`return when`, an `inline when` over a pack's fields and a `when` in a type
+computation:
+
+```
+condition then expression
+condition { statements }
+
+else expression
+else { statements }
+```
+
+- In a `return when`, and where a function's body is `= when …`, the last
+  expression of a block is its value. Elsewhere a `when` used as a value has
+  one expression in each block.
+- `then` takes no block, and a block no `then`; `else` takes no `then`.
+- The `{` after a condition always opens the branch's block. A condition that
+  ends in a trailing lambda is written in parentheses:
+  `(xs.any { it > 1 }) then …`.
+- An `else` that opens a line of a `when` is the `when`'s own. An `if` in a
+  branch that has an `else` writes it before the line ends, or stands in
+  braces. After the `when`'s `else` no other can follow, so an `if` there may
+  go on over several lines.
+- A line that opens with a dot is the next branch when it is `.Case then`,
+  `.Case {` or `.Case, …`, and otherwise goes on with the value above it. Since
+  a member can take a trailing lambda, `.name {` in lower case is a member:
+  after a value on the line above, a case in lower case is written with `then`.
+
 - Matches enum variants, variant cases (with destructuring), and value patterns.
-- A whole number written as a pattern takes the type of what is matched: `0 ->`
+- A whole number written as a pattern takes the type of what is matched: `0 then`
   stands for a `Long`, a `UByte` or a `Double` as it does for an `Int`.
 - Multiple patterns per arm are comma-separated.
 - Exhaustive over a slot/enum, or ends with `else`.
@@ -182,8 +214,8 @@ Boolean guard expressions use the following form, or `when true { ... }`:
 
 ```azora
 fin chosen = when {
-    condition -> value
-    else -> fallback
+    condition then value
+    else fallback
 }
 ```
 

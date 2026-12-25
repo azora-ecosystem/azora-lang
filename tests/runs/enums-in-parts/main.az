@@ -22,9 +22,9 @@ func isGrass(shape: Shape): Bool = shape == .Grass
 
 func named(slot: Slot): String {
     return when slot {
-        .Slot1 -> "first"
-        .Slot2 -> "second"
-        else -> "tenth"
+        .Slot1 then "first"
+        .Slot2 then "second"
+        else "tenth"
     }
 }
 

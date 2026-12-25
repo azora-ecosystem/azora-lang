@@ -325,16 +325,16 @@ bridge func _fsPathQuery(op: String, argument: String): Array<String>
 @Experimental(since: "0.1")
 func _fail(name: String): Unit ?! FileError {
     return when name {
-        "NotFound" -> .NotFound
-        "PermissionDenied" -> .PermissionDenied
-        "AlreadyExists" -> .AlreadyExists
-        "NotADirectory" -> .NotADirectory
-        "IsADirectory" -> .IsADirectory
-        "DirectoryNotEmpty" -> .DirectoryNotEmpty
-        "InvalidPath" -> .InvalidPath
-        "WriteFailed" -> .WriteFailed
-        "Unsupported" -> .Unsupported
-        else -> .ReadFailed
+        "NotFound" then .NotFound
+        "PermissionDenied" then .PermissionDenied
+        "AlreadyExists" then .AlreadyExists
+        "NotADirectory" then .NotADirectory
+        "IsADirectory" then .IsADirectory
+        "DirectoryNotEmpty" then .DirectoryNotEmpty
+        "InvalidPath" then .InvalidPath
+        "WriteFailed" then .WriteFailed
+        "Unsupported" then .Unsupported
+        else .ReadFailed
     }
 }
 
@@ -454,10 +454,10 @@ func fileInfo(target: Path): FileInfo ?! FileError {
     if parts.size < 5 { return .ReadFailed }
     if stringLength(parts[0]) > 0 { try _fail(parts[0]) }
     fin kind: FileKind = when parts[1] {
-        "File" -> .File
-        "Directory" -> .Directory
-        "Symlink" -> .Symlink
-        else -> .Other
+        "File" then .File
+        "Directory" then .Directory
+        "Symlink" then .Symlink
+        else .Other
     }
     return .(kind, _digits(parts[2]), Instant(_digits(parts[3]), _digits(parts[4]) as Int))
 }

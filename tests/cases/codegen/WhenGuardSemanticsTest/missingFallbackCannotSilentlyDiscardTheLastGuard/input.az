@@ -1,1 +1,1 @@
-func main() { fin x = when { false -> 42 } }
+func main() { fin x = when { false then 42 } }

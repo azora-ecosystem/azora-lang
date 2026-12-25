@@ -8,8 +8,8 @@ annot @Spot for .Pack {
 }
 func index(area: Area): Int {
     return when area {
-        Area.Left -> 0
-        else -> 1
+        Area.Left then 0
+        else 1
     }
 }
 @Spot(area: .Center)

@@ -4,8 +4,8 @@ enum Width { Thin, Thick }
             pack Pen {
                 color: Color = .Blue
                 width: Width = when color {
-                    .Red -> .Thin
-                    else -> .Thick
+                    .Red then .Thin
+                    else .Thick
                 }
             }
             func main() {

@@ -12,7 +12,7 @@ func made(): Tree {
 func main() {
     fin t = made()
     when t {
-        Tree.Many(items) -> { println("${items.size}") }
-        Tree.Leaf(n) -> { println("${n}") }
+        Tree.Many(items) { println("${items.size}") }
+        Tree.Leaf(n) { println("${n}") }
     }
 }

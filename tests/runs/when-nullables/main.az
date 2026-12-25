@@ -35,59 +35,59 @@ func real(i: Int): Double? {
 func integers(i: Int): Int {
     fin key = make(i)
     when key {
-        null -> { return -1 }
-        0, 1 -> { return 10 }
-        else -> { return 0 }
+        null { return -1 }
+        0, 1 { return 10 }
+        else { return 0 }
     }
 }
 
 // No branch for null: it matches no value.
 func withoutNull(i: Int): Int {
     when make(i) {
-        0 -> { return 10 }
-        1, 2 -> { return 20 }
-        else -> { return 0 }
+        0 { return 10 }
+        1, 2 { return 20 }
+        else { return 0 }
     }
 }
 
 func valueAndNull(i: Int): Int {
     when make(i) {
-        0, null -> { return 1 }
-        else -> { return 0 }
+        0, null { return 1 }
+        else { return 0 }
     }
 }
 
 func value(i: Int): Int {
     fin found = when make(i) {
-        null -> -1
-        0, 1 -> 10
-        else -> 0
+        null then -1
+        0, 1 then 10
+        else 0
     }
     return found
 }
 
 func flags(i: Int): String {
     when flag(i) {
-        false -> { return "false" }
-        true -> { return "true" }
-        null -> { return "null" }
+        false { return "false" }
+        true { return "true" }
+        null { return "null" }
     }
     return "none"
 }
 
 func letters(i: Int): String {
     when letter(i) {
-        null -> { return "null" }
-        'a' -> { return "a" }
-        else -> { return "other" }
+        null { return "null" }
+        'a' { return "a" }
+        else { return "other" }
     }
 }
 
 func reals(i: Int): String {
     when real(i) {
-        0.0 -> { return "zero" }
-        1.5 -> { return "one and a half" }
-        else -> { return "none" }
+        0.0 { return "zero" }
+        1.5 { return "one and a half" }
+        else { return "none" }
     }
 }
 
@@ -96,9 +96,9 @@ func always(i: Int): Int? = i
 // A subject known to hold a value is never null.
 func known(): String {
     when always(0) {
-        null -> { return "null" }
-        0 -> { return "zero" }
-        else -> { return "other" }
+        null { return "null" }
+        0 { return "zero" }
+        else { return "other" }
     }
 }
 
@@ -106,33 +106,33 @@ func known(): String {
 func nullablePattern(i: Int, want: Int): Bool {
     fin wanted = make(want)
     when i {
-        wanted -> { return true }
-        else -> { return false }
+        wanted { return true }
+        else { return false }
     }
 }
 
 func bothNullable(i: Int, want: Int): Bool {
     fin wanted = make(want)
     when make(i) {
-        wanted -> { return true }
-        else -> { return false }
+        wanted { return true }
+        else { return false }
     }
 }
 
 // Numbers of different widths compare by value.
 func widths(i: Long): Int {
     when wide(i) {
-        make(1) -> { return 1 }
-        2, 3 -> { return 2 }
-        else -> { return 0 }
+        make(1) { return 1 }
+        2, 3 { return 2 }
+        else { return 0 }
     }
 }
 
 func<T> generic(a: T?, b: T?): Int {
     when a {
-        null -> { return -1 }
-        b -> { return 1 }
-        else -> { return 0 }
+        null { return -1 }
+        b { return 1 }
+        else { return 0 }
     }
 }
 
@@ -153,23 +153,23 @@ func word(i: Int): String {
 
 func ordered(i: Int) {
     when key(i) {
-        key(0), key(1), key(2) -> { println("first") }
-        key(3), 4, key(5) -> { println("second") }
-        else -> { println("neither") }
+        key(0), key(1), key(2) { println("first") }
+        key(3), 4, key(5) { println("second") }
+        else { println("neither") }
     }
 }
 
 func orderedNullable(i: Int) {
     when maybeKey(i) {
-        maybeKey(0), null, maybeKey(1) -> { println("matched") }
-        else -> { println("not matched") }
+        maybeKey(0), null, maybeKey(1) { println("matched") }
+        else { println("not matched") }
     }
 }
 
 func orderedText(i: Int) {
     when word(i) {
-        word(0), "w1", word(2) -> { println("matched") }
-        else -> { println("not matched") }
+        word(0), "w1", word(2) { println("matched") }
+        else { println("not matched") }
     }
 }
 
@@ -177,15 +177,15 @@ func orderedText(i: Int) {
 func lazyPattern(i: Int) {
     lazy fin other = key(1)
     when i {
-        0, other -> { println("matched") }
-        else -> { println("not matched") }
+        0, other { println("matched") }
+        else { println("not matched") }
     }
 }
 
 func warm(color: Color): Bool {
     when color {
-        .Red, .Green -> { return true }
-        .Blue -> { return false }
+        .Red, .Green { return true }
+        .Blue { return false }
     }
 }
 

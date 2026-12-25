@@ -841,12 +841,12 @@ void prettyPrint(std::string& sb, const IrStmt& stmt, int indent) {
             const IrStmtWhen& s = cast<IrStmtWhen>(stmt);
             appendLine(sb, pad + "when " + prettyPrint(s.scrutinee) + " {");
             for (const IrWhenBranch& b : s.branches) {
-                appendLine(sb, pad + "    " + joinPretty(b.patterns) + " -> {");
+                appendLine(sb, pad + "    " + joinPretty(b.patterns) + " {");
                 block(b.body, indent + 2);
                 appendLine(sb, pad + "    }");
             }
             if (s.elseBranch) {
-                appendLine(sb, pad + "    else -> {");
+                appendLine(sb, pad + "    else {");
                 block(*s.elseBranch, indent + 2);
                 appendLine(sb, pad + "    }");
             }

@@ -593,7 +593,7 @@ IrStmt IrGenerator::lowerFor(const StmtFor& stmt) {
 }
 
 /**
- * A `when` over a value of a type parameter: `when { x == a, x == b -> … }`, each
+ * A `when` over a value of a type parameter: `when { x == a, x == b { … } }`, each
  * pattern compared by the concrete type's own `==`. The value is read once.
  */
 IrStmt IrGenerator::lowerDescribedWhen(const StmtWhen& stmt) {

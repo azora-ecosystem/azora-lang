@@ -7,8 +7,8 @@ variant enum V {
 fin g: Color = .Green
 func show(v: V): String {
     when v {
-        V.Text(s) -> { return s }
-        else -> { return "?" }
+        V.Text(s) { return s }
+        else { return "?" }
     }
 }
 func main() {

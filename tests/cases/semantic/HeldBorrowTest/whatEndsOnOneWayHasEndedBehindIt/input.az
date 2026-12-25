@@ -15,8 +15,8 @@ func inTheOther(xs: Array<Point>!, more: Bool) {
 func inAWhen(xs: Array<Point>!, kind: Kind) {
     let p = xs[0].&
     when kind {
-        .Small -> print(p.x)
-        .Large -> { xs.add(Point(2)) }
+        .Small then print(p.x)
+        .Large { xs.add(Point(2)) }
     }
     print(p.x)
 }

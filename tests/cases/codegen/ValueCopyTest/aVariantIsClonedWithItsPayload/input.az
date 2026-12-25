@@ -13,15 +13,15 @@ pack Holder {
 }
 func tell(shape: Shape&) {
     when shape {
-        .Dot -> println("dot")
-        .Circle(radius) -> println("circle ${radius}")
-        .Named(name, corners) -> println("${name} ${corners}")
+        .Dot then println("dot")
+        .Circle(radius) then println("circle ${radius}")
+        .Named(name, corners) then println("${name} ${corners}")
     }
 }
 func main() {
     var a: Shape = Shape.Named("tri", [1, 2, 3])
     var b = a.clone()
-    when b { .Named(name, corners) -> { println("${corners.size}") } else -> {} }
+    when b { .Named(name, corners) { println("${corners.size}") } else {} }
     b = Shape.Circle(0.5)
     tell(a)
     tell(b)

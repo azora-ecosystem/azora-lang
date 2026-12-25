@@ -4,22 +4,22 @@ enum Alignment { Start, Center, End }
 
 func offset(alignment: Alignment, available: Double, extent: Double): Double {
     return when alignment {
-        .Center -> (available - extent) * 0.5
-        .End -> available - extent
-        .Start, else -> 0.0
+        .Center then (available - extent) * 0.5
+        .End then available - extent
+        .Start, else 0.0
     }
 }
 
 func edge(a: Alignment): String = when a {
-    .Center -> "center"
-    .Start, .End, else -> "edge"
+    .Center then "center"
+    .Start, .End, else "edge"
 }
 
 func score(a: Alignment): Int {
     var r = 0
     when a {
-        .Center -> r = 1
-        .Start, else -> {
+        .Center then r = 1
+        .Start, else {
             r = 7
             r++
         }

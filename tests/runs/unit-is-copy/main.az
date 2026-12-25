@@ -11,8 +11,8 @@ func<T: Copy> twice(x: T): (T, T) = (x, x)
 func nothing() {}
 func show(s: Step) {
     when s {
-        .Done(u) -> println("done")
-        .More(n) -> println(n)
+        .Done(u) then println("done")
+        .More(n) then println(n)
     }
 }
 func main() {

@@ -2,9 +2,9 @@ import std.io
 func value(): Int { return 2 }
 func main() {
     fin name = when value() {
-        1 -> "one"
-        2 -> "two"
-        else -> "many"
+        1 then "one"
+        2 then "two"
+        else "many"
     }
     println(name)
 }

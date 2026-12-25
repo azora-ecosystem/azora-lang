@@ -6,7 +6,7 @@ variant enum Option {
 func main() {
     var o = Option.None
     when o {
-        Option.None -> { println("nothing") }
-        else -> { println("some") }
+        Option.None { println("nothing") }
+        else { println("some") }
     }
 }

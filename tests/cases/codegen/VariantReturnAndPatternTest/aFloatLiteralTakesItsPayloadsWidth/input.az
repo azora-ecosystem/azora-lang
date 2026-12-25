@@ -5,6 +5,6 @@ variant enum Size {
 func main() {
     fin size = Size.Exact(2.5)
     when size {
-        .Exact(v) -> { println(v) }
+        .Exact(v) { println(v) }
     }
 }

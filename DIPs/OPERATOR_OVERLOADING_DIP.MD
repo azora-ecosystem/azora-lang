@@ -292,9 +292,9 @@ backends already emit, and `when` over them is exhaustive with no `else`:
 
 ```azora
 when a <=> b {
-    .Less    -> { … }
-    .Equal   -> { … }
-    .Greater -> { … }
+    .Less { … }
+    .Equal { … }
+    .Greater { … }
 }
 ```
 
@@ -1092,9 +1092,9 @@ cannot express a key of a different type) becomes `sortByKey`.
 
   ```azora
   when key <=> self.keys[elem] {
-      .Less    -> { elem = self.left[elem] }
-      .Greater -> { elem = self.right[elem] }
-      .Equal   -> { return elem }
+      .Less { elem = self.left[elem] }
+      .Greater { elem = self.right[elem] }
+      .Equal { return elem }
   }
   ```
 

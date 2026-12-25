@@ -230,7 +230,20 @@ Stmt Parser::parseReturnTail(const Token& start) {
  */
 std::vector<Stmt> Parser::parseExpressionBody() {
     if (!currentFailSets.empty() || check(TokenType::FOR)) return {parseReturnTail(Token(peek()))};
-    Expr expr = parseExpr();
+    int32_t start = current;
+    int32_t startGreater = pendingGreater;
+    Expr expr;
+    try {
+        expr = parseExpr();
+    } catch (const CompileFailure& failure) {
+        // `= when …` with statements in a branch is `return when …`.
+        if (failure.kind != FailureKind::IllegalState || !typeIs(start, TokenType::WHEN)) throw;
+        current = start;
+        pendingGreater = startGreater;
+        allowTrailingLambda = true;
+        pendingPrelude.clear();
+        return {parseReturnTail(Token(peek()))};
+    }
     consumeNewline();
     std::vector<Stmt> before = pendingPrelude;
     pendingPrelude.clear();
@@ -247,7 +260,7 @@ Stmt Parser::parseReturnFor(const Token& start) {
     StmtFor* forLoop = as<StmtFor>(loop);
     if (forLoop == nullptr) fail("a 'for' used as a value has one loop and one 'else' at line " + str(start.line));
     skipNewlines();
-    consume(TokenType::ELSE, "Expected 'else' - 'return for' needs one for when nothing is produced");
+    consumeValueElse("Expected 'else' - 'return for' needs one for when nothing is produced");
     // The `else` is a return branch like `return if`'s.
     std::vector<Stmt> fallback = parseReturnBranchBody("else");
     std::pair<std::vector<Stmt>, bool> rewritten = rewriteForReturns(forLoop->body);
@@ -379,9 +392,10 @@ Stmt Parser::parseReturnIf(const Token& start) {
     allowTrailingLambda = savedTrailing;
     std::vector<Stmt> thenBranch = parseReturnBranchBody("if");
     skipNewlines();  // tolerate newlines between } and else
-    if (!match(TokenType::ELSE)) {
+    if (!check(TokenType::ELSE)) {
         fail("'return if' needs an 'else' - every path has to produce a value, at line " + str(start.line));
     }
+    consumeValueElse("'return if' needs an 'else'");
     std::vector<Stmt> elseBranch;
     if (check(TokenType::IF)) elseBranch = {parseReturnIf(start)};
     else elseBranch = parseReturnBranchBody("else");
@@ -468,7 +482,7 @@ std::optional<Stmt> Parser::parseBranchValueOrNull(const Token& at) {
 }
 
 /**
- * `return when scrutinee { pattern -> value … else -> value }`: the statement
+ * `return when scrutinee { pattern then value … else value }`: the statement
  * form with every branch body a `return`.
  */
 Stmt Parser::parseReturnWhen(const Token& start) {
@@ -479,7 +493,7 @@ Stmt Parser::parseReturnWhen(const Token& start) {
     return make(arena, StmtWhen{scrutinee, whenBranches(parts, start), parts.elseBody, start.line, start.column});
 }
 
-/** One `return when` branch body: `-> expr`, or `-> { … }` ending in the value. */
+/** One `return when` branch body: a value, or `{ … }` ending in one. */
 std::vector<Stmt> Parser::parseWhenReturnValue() {
     Token at = peek();
     if (!check(TokenType::L_BRACE)) return {parseReturnedValue(at)};
@@ -515,13 +529,19 @@ std::string Parser::branchTailName(const Stmt& stmt) {
     return "statement";
 }
 
-/** One `when`-branch value: `-> expr` or `-> { expr }`. */
+/** One `when`-branch value: `expr` or `{ expr }`. */
 Expr Parser::parseWhenBranchValue() {
     if (match(TokenType::L_BRACE)) {
         skipNewlines();
-        Expr value = parseSealableValue();
+        int32_t line = peek().line;
+        bool binds = check(TokenType::FIN) || check(TokenType::VAR) || check(TokenType::LET);
+        Expr value;
+        if (!binds) value = parseSealableValue();
         skipNewlines();
-        consume(TokenType::R_BRACE, "Expected '}' after when branch value");
+        if (!match(TokenType::R_BRACE)) {
+            fail("a block of a 'when' used as a value holds one value, and not statements, at line " + str(line) +
+                 ": write a function whose body is this 'when', and call it here");
+        }
         return value;
     }
     return parseSealableValue();

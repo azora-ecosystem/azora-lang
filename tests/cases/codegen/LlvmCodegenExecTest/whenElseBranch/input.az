@@ -2,8 +2,8 @@ import std.io
 func main() {
 let x = 99
 when x {
-    1 -> { println("one") }
-    2 -> { println("two") }
-    else -> { println("other") }
+    1 { println("one") }
+    2 { println("two") }
+    else { println("other") }
 }
 }

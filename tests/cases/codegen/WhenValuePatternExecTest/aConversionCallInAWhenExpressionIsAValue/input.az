@@ -1,13 +1,13 @@
 import std.io
 func label(x: Long): String = when x {
-    Long(53) -> "fifty-three"
-    Long(7), Long(8) -> "small"
-    else -> "other"
+    Long(53) then "fifty-three"
+    Long(7), Long(8) then "small"
+    else "other"
 }
 func width(b: UByte): Int = when b {
-    UByte(255) -> 8
-    UByte(1) -> 1
-    else -> 0
+    UByte(255) then 8
+    UByte(1) then 1
+    else 0
 }
 func main() {
     var x: Long = 50
@@ -20,7 +20,7 @@ func main() {
     println(label(x - 46))
     println(label(x - 45))
     println(label(x + 1))
-    fin hit = when x { Long(53) -> 1  else -> 0 }
+    fin hit = when x { Long(53) then 1  else 0 }
     println(hit)
     var b: UByte = 254
     b = b + 1

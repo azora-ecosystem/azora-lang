@@ -56,16 +56,16 @@ func main() {
     fin value = User("Alice", 0, true, take tags, take scores, take metrics, "ally", Address("Bucharest"), "secret")
     fin tree = prototype.toSerialValue(value) catch SerialValue.Null
     when tree {
-        SerialValue.Object(fields) -> {
+        SerialValue.Object(fields) {
             println(fields.size)
             let first: SerialField& = fields[0].&
             println(first.name)
             when first.value {
-                SerialValue.Text(text) -> { println(text) }
-                else -> { println("wrong-value") }
+                SerialValue.Text(text) { println(text) }
+                else { println("wrong-value") }
             }
         }
-        else -> { println("wrong-tree") }
+        else { println("wrong-tree") }
     }
 
     var validFields = validUserFields()

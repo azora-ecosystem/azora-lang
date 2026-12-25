@@ -76,7 +76,7 @@ Expr Parser::parseForExpr() {
     StmtFor* forLoop = as<StmtFor>(loop);
     if (forLoop == nullptr) fail("a 'for' used as a value has one loop and one 'else' at line " + str(start.line));
     skipNewlines();
-    consume(TokenType::ELSE, "Expected 'else' - a 'for' used as a value needs one for when nothing is produced");
+    consumeValueElse("Expected 'else' - a 'for' used as a value needs one for when nothing is produced");
     Expr fallback;
     if (match(TokenType::L_BRACE)) {
         skipNewlines();

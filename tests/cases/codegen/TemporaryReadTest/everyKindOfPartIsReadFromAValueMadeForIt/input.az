@@ -37,9 +37,9 @@ func keep(leaf: Leaf): Leaf = take leaf
 
 func wordOf(shape: Shape): String {
     return when shape {
-        .Dot -> "dot"
-        .Line(p) -> "line ${p.x}"
-        .Path(steps) -> "path ${steps.size}"
+        .Dot then "dot"
+        .Line(p) then "line ${p.x}"
+        .Path(steps) then "path ${steps.size}"
     }
 }
 

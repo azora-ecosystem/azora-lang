@@ -37,8 +37,8 @@ TEST(taggedVariantsAndStorageLowerToEachBackend) {
         impl State {
             func &.value(): Float {
                 return when self.mode {
-                    .Fixed(v) -> saturate(v)
-                    .Automatic -> 0.0
+                    .Fixed(v) then saturate(v)
+                    .Automatic then 0.0
                 }
             }
         }
@@ -99,7 +99,7 @@ TEST(cpuFeaturesAndInvalidGpuProgramsAreRefused) {
         {"func f() {\n fin value = 1\n value = 2\n}", "writable"},
         {"import std.io", "unknown GPU module"},
         {"@Compute(1, 1, 1)\nfunc f(input: @ReadOnlyStorage(0) UInt) { input[0] = 1 }", "writable"},
-        {"variant enum Choice {\n    One(Float)\n    Two\n}\nfunc f(value: Choice): Float {\n    return when value {\n        .One(x) -> x\n    }\n}",
+        {"variant enum Choice {\n    One(Float)\n    Two\n}\nfunc f(value: Choice): Float {\n    return when value {\n        .One(x) then x\n    }\n}",
          "must return Float on every path"},
     };
     for (const auto& [source, expected] : invalid) {

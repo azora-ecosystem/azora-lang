@@ -5,6 +5,6 @@ variant enum Work {
 func main() {
     fin work = Work.Run { "variant" }
     when work {
-        Work.Run(action) -> { println(action()) }
+        Work.Run(action) { println(action()) }
     }
 }

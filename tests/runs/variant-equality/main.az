@@ -59,7 +59,7 @@ impl PartialEqual for Parity {
     oper== &.(rhs: Self&): Bool = half(self) == half(rhs)
 }
 func half(p: Parity&): Int {
-    return when p { .Number(n) -> n % 2 }
+    return when p { .Number(n) then n % 2 }
 }
 
 func circle(i: Int): Shape = .Circle(i)
@@ -84,49 +84,49 @@ func tree(i: Int): Shape {
 
 func described(s: Shape): String {
     return when s {
-        .Dot -> "dot"
-        .Circle(r) -> "circle ${r}"
-        .Blank -> "blank"
-        else -> "other"
+        .Dot then "dot"
+        .Circle(r) then "circle ${r}"
+        .Blank then "blank"
+        else "other"
     }
 }
 func matched(s: Shape, wanted: Shape): String {
     when s {
-        .Dot, .Blank -> return "nothing"
-        wanted -> return "wanted"
-        .Circle(r) -> return "circle ${r}"
-        else -> return "other"
+        .Dot, .Blank then return "nothing"
+        wanted then return "wanted"
+        .Circle(r) then return "circle ${r}"
+        else return "other"
     }
 }
 func matchedMaybe(s: Shape?): String {
     return when s {
-        null -> "absent"
-        Shape.Dot -> "dot"
-        Shape.Circle(r) -> "circle ${r}"
-        else -> "other"
+        null then "absent"
+        Shape.Dot then "dot"
+        Shape.Circle(r) then "circle ${r}"
+        else "other"
     }
 }
 func matchedLate(s: Shape?): String {
     return when s {
-        Shape.Circle(r) -> "circle ${r}"
-        Shape.Dot -> "dot"
-        named(1) -> "first"
-        null -> "absent"
-        else -> "other"
+        Shape.Circle(r) then "circle ${r}"
+        Shape.Dot then "dot"
+        named(1) then "first"
+        null then "absent"
+        else "other"
     }
 }
 func chosen(s: Shape): Int = when s {
-    circle(1) -> 1
-    .Dot -> 2
-    else -> 3
+    circle(1) then 1
+    .Dot then 2
+    else 3
 }
 
 func<T> same(a: T, b: T): Bool = a == b
 func<T> differ(a: T, b: T): Bool = a != b
 func<T> matches(a: T, b: T): Bool {
     when a {
-        b -> return true
-        else -> return false
+        b then return true
+        else return false
     }
 }
 func<T> some(value: T): Option<T> = .Some(take value)

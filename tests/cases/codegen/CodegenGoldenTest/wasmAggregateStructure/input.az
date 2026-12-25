@@ -13,8 +13,8 @@ func main() {
     println(nums[1])
     let grade = 2
     when grade {
-        1 -> { println("one") }
-        2, 3 -> { println("two or three") }
-        else -> { println("other") }
+        1 { println("one") }
+        2, 3 { println("two or three") }
+        else { println("other") }
     }
 }

@@ -13,7 +13,7 @@ pack Kv
 impl Kv {
     func &.encode(value: SerialValue&): String ?! SerializationError {
         when value {
-            SerialValue.Object(fields) -> {
+            SerialValue.Object(fields) {
                 var text = ""
                 for i in 0..<fields.size {
                     let field: SerialField& = fields[i].&
@@ -21,15 +21,15 @@ impl Kv {
                 }
                 return text
             }
-            else -> { return .UnexpectedType }
+            else { return .UnexpectedType }
         }
     }
 
     func &.scalar(value: SerialValue&): String ?! SerializationError {
         when value {
-            SerialValue.Text(t) -> { return t }
-            SerialValue.Number(n) -> { return n }
-            else -> { return .UnexpectedType }
+            SerialValue.Text(t) { return t }
+            SerialValue.Number(n) { return n }
+            else { return .UnexpectedType }
         }
     }
 

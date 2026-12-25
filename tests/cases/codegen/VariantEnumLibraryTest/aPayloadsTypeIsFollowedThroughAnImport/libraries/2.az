@@ -12,8 +12,8 @@ func secs(d: Duration&): Double = d.seconds as Double
 impl Plan {
     func !.wait(): Double {
         return when self.pace {
-            .Always -> 0
-            .Every(d) -> secs(d)
+            .Always then 0
+            .Every(d) then secs(d)
         }
     }
 }

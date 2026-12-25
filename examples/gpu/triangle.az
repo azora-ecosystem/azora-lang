@@ -13,9 +13,9 @@ pack VertexOutput {
 @Vertex
 func triangleVertex(index: @VertexIndex UInt): VertexOutput {
     return when index {
-        0 -> VertexOutput(Float4(-0.6, -0.6, 0.0, 1.0), Float3(1.0, 0.0, 0.0))
-        1 -> VertexOutput(Float4(0.6, -0.6, 0.0, 1.0), Float3(0.0, 1.0, 0.0))
-        else -> VertexOutput(Float4(0.0, 0.6, 0.0, 1.0), Float3(0.0, 0.0, 1.0))
+        0 then VertexOutput(Float4(-0.6, -0.6, 0.0, 1.0), Float3(1.0, 0.0, 0.0))
+        1 then VertexOutput(Float4(0.6, -0.6, 0.0, 1.0), Float3(0.0, 1.0, 0.0))
+        else VertexOutput(Float4(0.0, 0.6, 0.0, 1.0), Float3(0.0, 0.0, 1.0))
     }
 }
 

@@ -38,9 +38,9 @@ func main() {
     for i in 0..<100000 {
         n += lent(if i % 2 == 0 { a } else { b })
         n += lent(when i % 3 {
-            0 -> a
-            1 -> b
-            else -> a
+            0 then a
+            1 then b
+            else a
         })
         let first: Shape = a
         if first.covers(if i % 2 == 0 { b } else { a }) { n += 1 }

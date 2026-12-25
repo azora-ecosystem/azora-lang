@@ -38,11 +38,11 @@ func areaOf(s: Shape&): Int = s.area()
 func eat(m: Mesh): Int = m.name
 func see(e: Event&): Int {
     return when e {
-        Event.Loaded(m) -> m.name
-        Event.Both(a, b) -> a.name + b.name
-        Event.Walked(p) -> p.name
-        Event.Moved(n) -> n
-        Event.Gone -> 0
+        Event.Loaded(m) then m.name
+        Event.Both(a, b) then a.name + b.name
+        Event.Walked(p) then p.name
+        Event.Moved(n) then n
+        Event.Gone then 0
     }
 }
 func given(e: Event): Int = see(e)
@@ -80,26 +80,26 @@ func specs() {
 
 func taken(e: Event): Mesh {
     when e {
-        Event.Loaded(m) -> { return take m }
-        Event.Both(a, b) -> { return take b }
-        else -> { return made(0) }
+        Event.Loaded(m) { return take m }
+        Event.Both(a, b) { return take b }
+        else { return made(0) }
     }
 }
 
 func takenSometimes(e: Event, keep: Bool): Int {
     when e {
-        Event.Loaded(m) -> {
+        Event.Loaded(m) {
             if keep then return eat(take m)
             return m.name + 100
         }
-        else -> { return -1 }
+        else { return -1 }
     }
 }
 
 func walked(e: Event): Path {
     when e {
-        Event.Walked(p) -> { return take p }
-        else -> { return Path() }
+        Event.Walked(p) { return take p }
+        else { return Path() }
     }
 }
 
@@ -108,8 +108,8 @@ impl Slot {
     func !.pull(): Mesh {
         var found = made(20)
         when self.event {
-            Event.Loaded(m) -> { found = take m }
-            else -> {}
+            Event.Loaded(m) { found = take m }
+            else {}
         }
         self.event = Event.Gone
         return found
@@ -128,16 +128,16 @@ func payloads() {
     println("taken out of what a call made")
     var kept: Array<Mesh> = []
     when load(27) {
-        Event.Loaded(m) -> { kept.add(take m) }
-        else -> {}
+        Event.Loaded(m) { kept.add(take m) }
+        else {}
     }
     println("taken out of a list's elements")
     let all = [load(28), Event.Moved(1), Event.Both(made(29), made(30))]
     for e in all {
         when e {
-            Event.Loaded(m) -> { kept.add(take m) }
-            Event.Both(a, b) -> { kept.add(take a) }
-            else -> {}
+            Event.Loaded(m) { kept.add(take m) }
+            Event.Both(a, b) { kept.add(take a) }
+            else {}
         }
     }
     for m in kept { println("${m.name}") }

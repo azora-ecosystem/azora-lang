@@ -49,12 +49,12 @@ func loops(limit: Int): Int {
 func kind(i: Int): Int {
     fin key = "k${i % 3}"
     when i % 3 {
-        0 -> { return 10 }
-        1 -> {
+        0 { return 10 }
+        1 {
             fin more = key + "${i}"
             return more.length
         }
-        else -> {}
+        else {}
     }
     return if key == "k2" && key < "k3" then key.length else 0
 }

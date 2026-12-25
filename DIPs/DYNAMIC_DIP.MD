@@ -10,8 +10,8 @@ func main(): Unit ?! ScriptError = loop by 1.seconds {
     fin result: Any = try runScript("script.az", entry: "h1")
 
     when result {
-        is Int -> println(result) // Smart-cast to Int
-        else -> println("Unknown return type")
+        is Int then println(result) // Smart-cast to Int
+        else println("Unknown return type")
     }
 }
 ```

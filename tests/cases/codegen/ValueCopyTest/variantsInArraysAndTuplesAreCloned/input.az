@@ -8,8 +8,8 @@ variant enum Shape {
 }
 func size(shape: Shape&): Int {
     when shape {
-        .Named(name, corners) -> return corners.size
-        else -> return 0
+        .Named(name, corners) then return corners.size
+        else return 0
     }
 }
 func main() {

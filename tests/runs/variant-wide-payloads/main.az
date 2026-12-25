@@ -33,22 +33,22 @@ func lanes(i: Int): Float4 = Float4(i as Float, 2.0, 3.0, 4.0)
 
 func described(w: Wide&): String {
     return when w {
-        .Maybe(n) -> "maybe ${n}"
-        .Big(c) -> "big ${c}"
-        .Lanes(v) -> "lanes ${v[0]} ${v[3]}"
-        .Nothing(u) -> "nothing"
-        .Flags(b, l, ch) -> "flags ${b} ${l} ${ch}"
-        .Mixed(a, c, m) -> "mixed ${a} ${c} ${m}"
-        .Empty -> "empty"
+        .Maybe(n) then "maybe ${n}"
+        .Big(c) then "big ${c}"
+        .Lanes(v) then "lanes ${v[0]} ${v[3]}"
+        .Nothing(u) then "nothing"
+        .Flags(b, l, ch) then "flags ${b} ${l} ${ch}"
+        .Mixed(a, c, m) then "mixed ${a} ${c} ${m}"
+        .Empty then "empty"
     }
 }
 
 func kind(w: Wide&): String {
     return when w {
-        is Maybe, is Big -> "number"
-        is Lanes -> "vector"
-        is Empty -> "empty"
-        else -> "other"
+        is Maybe, is Big then "number"
+        is Lanes then "vector"
+        is Empty then "empty"
+        else "other"
     }
 }
 
@@ -56,15 +56,15 @@ func<T> some(x: T): Opt<T> = .Some(take x)
 func<T> none(): Opt<T> = .None
 func<T> state(o: Opt<T>&): String {
     return when o {
-        is Some -> "some"
-        else -> "none"
+        is Some then "some"
+        else "none"
     }
 }
 
 func check(i: Int): Int ?! Fault = when {
-    i > 100 -> .Over(big() - (i as Cent))
-    i < 0 -> .Missing(if i == -1 then null else i)
-    else -> i
+    i > 100 then .Over(big() - (i as Cent))
+    i < 0 then .Missing(if i == -1 then null else i)
+    else i
 }
 
 func faulted(i: Int): String {
@@ -72,8 +72,8 @@ func faulted(i: Int): String {
         return "fine ${check(i)}"
     } catch {
         e -> return when e {
-            Fault.Over(amount) -> "over ${amount}"
-            Fault.Missing(at) -> "missing ${at}"
+            Fault.Over(amount) then "over ${amount}"
+            Fault.Missing(at) then "missing ${at}"
         }
     }
 }

@@ -786,9 +786,9 @@ The result is handled normally:
 
 ```azora
 when outcome {
-    CaptureOutcome.Captured(team) -> { awardPoint(point, team) }
-    CaptureOutcome.Abandoned -> { resetProgress(point) }
-    CaptureOutcome.TimedOut -> { resetProgress(point) }
+    CaptureOutcome.Captured(team) { awardPoint(point, team) }
+    CaptureOutcome.Abandoned { resetProgress(point) }
+    CaptureOutcome.TimedOut { resetProgress(point) }
 }
 ```
 

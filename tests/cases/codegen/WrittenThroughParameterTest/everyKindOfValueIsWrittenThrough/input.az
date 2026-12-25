@@ -76,7 +76,7 @@ func main() {
     var s: Shape = .Dot
     shape(s)
     when s {
-        .Dot -> println(0)
-        .Ring(radius) -> println(radius)
+        .Dot then println(0)
+        .Ring(radius) then println(radius)
     }
 }

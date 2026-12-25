@@ -7,8 +7,8 @@ variant enum Shape {
 func main() {
     var s = Shape.Rect(3, 4)
     when s {
-        Shape.Circle(r)   -> { println(r) }
-        Shape.Rect(w, h)  -> { println(w + h) }
-        Shape.Point       -> { println("0") }
+        Shape.Circle(r) { println(r) }
+        Shape.Rect(w, h) { println(w + h) }
+        Shape.Point { println("0") }
     }
 }

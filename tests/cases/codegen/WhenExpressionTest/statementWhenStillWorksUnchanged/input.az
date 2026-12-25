@@ -2,7 +2,7 @@ import std.io
 enum Kind { A, B }
 func main() {
     when Kind.B {
-        Kind.A -> { println("hit A") }
-        Kind.B -> { println("hit B") }
+        Kind.A { println("hit A") }
+        Kind.B { println("hit B") }
     }
 }

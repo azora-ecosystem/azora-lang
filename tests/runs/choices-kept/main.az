@@ -29,7 +29,7 @@ func inArrays(n: Int, points: Array<Point>!, shelf: Shelf&, spare: Point?) {
         if n > 0 then points[0] else made(),
         if n > 0 then shelf.at(0) else made(),
         if n > 0 then own else made(),
-        when n { 1 -> points[1]  else -> made() },
+        when n { 1 then points[1]  else made() },
         shelf.find(0) ?? made(),
         shelf.find(9) ?? points[0],
         spare ?? made(),
@@ -55,7 +55,7 @@ func inPacksAndTuples(n: Int, points: Array<Point>!, shelf: Shelf&, spare: Point
     println("${a.at.x} ${b.at.x} ${c.at.x}")
     a.at = if n > 5 then points[0] else made()
     b.at = shelf.at(0)
-    c.at = when n { 1 -> points[0]  else -> made() }
+    c.at = when n { 1 then points[0]  else made() }
     println("${a.at.x} ${b.at.x} ${c.at.x}")
     var t = (if n > 0 then points[0] else made(), shelf.find(0) ?? made(), spare ?? made())
     t.0.x = 60

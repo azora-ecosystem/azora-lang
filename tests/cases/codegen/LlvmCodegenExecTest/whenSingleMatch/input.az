@@ -1,9 +1,9 @@
 import std.io
 func grade(n: Int): String {
     when n {
-        1 -> { return "low" }
-        2 -> { return "mid" }
-        else -> { return "high" }
+        1 { return "low" }
+        2 { return "mid" }
+        else { return "high" }
     }
     return "?"
 }

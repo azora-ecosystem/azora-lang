@@ -2,11 +2,11 @@ import std.io
 func main() {
 var x = 1
 when x {
-    1 -> {
+    1 {
         var x = 5
         println(x)
     }
-    else -> { println(0) }
+    else { println(0) }
 }
 println(x)
 }

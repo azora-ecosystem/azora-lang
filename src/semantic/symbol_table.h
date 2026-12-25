@@ -76,7 +76,7 @@ struct VariableSymbol {
     TypeRef declaredRef;
     /** What a fixed name shows without owning it: `c.maybe` of `fin seen = c.maybe`, `find(…)` of `fin seen = find(id)`. */
     std::optional<std::string> shownPlace;
-    /** The variant enum a `when` branch names a payload of, by its path: `e` of `m` in `when e { .Loaded(m) -> … }`. */
+    /** The variant enum a `when` branch names a payload of, by its path: `e` of `m` in `when e { .Loaded(m) { … } }`. */
     std::optional<std::string> payloadOf;
 };
 

@@ -2,8 +2,8 @@ enum Level { Error, Info }
 
 func label(l: Level): String {
     fin value: String = when l {
-        .Error -> seal "!! "
-        else -> ""
+        .Error then seal "!! "
+        else ""
     }
     return value
 }

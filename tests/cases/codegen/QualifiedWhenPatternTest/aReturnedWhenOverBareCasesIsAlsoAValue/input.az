@@ -9,9 +9,9 @@ enum Colour {
 impl Colour {
     prop &.next: Colour {
         return when self {
-            .Red -> .Green
-            .Green -> .Red
-            else -> .Blue
+            .Red then .Green
+            .Green then .Red
+            else .Blue
         }
     }
 }

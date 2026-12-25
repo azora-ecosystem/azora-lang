@@ -2,9 +2,9 @@ import std.io
 func main() {
     var n = 2
     when n {
-        1 -> { println("one") }
-        2 -> { println("two") }
-        3 -> { println("three") }
-        else -> { println("other") }
+        1 { println("one") }
+        2 { println("two") }
+        3 { println("three") }
+        else { println("other") }
     }
 }

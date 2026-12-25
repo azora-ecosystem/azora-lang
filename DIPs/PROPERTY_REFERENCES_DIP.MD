@@ -585,11 +585,11 @@ The program must branch or unwrap explicitly:
 
 ```azora
 when possibleUser {
-    is User -> {
+    is User {
         fin name = bind possibleUser::name
         println(name.read())
     }
-    else -> { }
+    else { }
 }
 ```
 

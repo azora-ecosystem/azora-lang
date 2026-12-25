@@ -49,9 +49,9 @@ variant error Fault {
 }
 
 func check(i: Int): Int ?! Fault = when {
-    i > 100 -> .Over(i - 100)
-    i < 0 -> .Missing(if i == -1 then null else i)
-    else -> i
+    i > 100 then .Over(i - 100)
+    i < 0 then .Missing(if i == -1 then null else i)
+    else i
 }
 ```
 
@@ -77,7 +77,7 @@ func decode(b: Bytes): Value ?! [ParseError, IoError] { … }
 - `return .Variant` / `return .Variant(payload)` **fails** the function with that
   variant; `return Set.Variant` is the same, naming the set (needed when the
   function declares several sets and the variant carries a payload).
-- In a `= when` / `= if` body each branch is a `return`, so `-> .Variant` fails.
+- In a `= when` / `= if` body each branch is a `return`, so `then .Variant` fails.
 - `return value` yields the success value.
 - In code made for several types, only some of which can fail, the error set is
   written as a fragment under an `inline if`, before the `where`:

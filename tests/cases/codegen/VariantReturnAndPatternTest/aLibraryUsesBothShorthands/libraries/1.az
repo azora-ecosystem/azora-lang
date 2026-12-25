@@ -10,9 +10,9 @@ variant enum Value {
 }
 func show(value: Value&): String {
     when value {
-        .Nothing -> { return "nothing" }
-        .Flag(on) -> { return if on { "on" } else { "off" } }
-        .Num(n) -> { return "num ${n}" }
+        .Nothing { return "nothing" }
+        .Flag(on) { return if on { "on" } else { "off" } }
+        .Num(n) { return "num ${n}" }
     }
 }
         func make(k: Int): Value ?! ParseError {
@@ -22,7 +22,7 @@ func show(value: Value&): String {
         func describe(k: Int): String {
             fin made = make(k) catch Value.Nothing
             return when made {
-                .Nothing -> "failed"
-                else -> show(made)
+                .Nothing then "failed"
+                else show(made)
             }
         }

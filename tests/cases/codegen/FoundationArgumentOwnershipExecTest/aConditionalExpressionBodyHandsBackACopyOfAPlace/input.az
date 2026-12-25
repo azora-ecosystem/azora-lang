@@ -6,8 +6,8 @@ pack Body {
     var half: Size
 }
 func halfOf(body: Body&): Size = when body.shape {
-    .Ball -> .(1.0)
-    else -> body.half
+    .Ball then .(1.0)
+    else body.half
 }
 func halfOrUnit(body: Body&, unit: Bool): Size = if unit then Size(1.0) else body.half
 func nested(body: Body&, a: Bool, b: Bool): Size = if a then (if b then body.half else Size(2.0)) else body.half

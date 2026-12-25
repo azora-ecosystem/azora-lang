@@ -15,9 +15,9 @@ variant error ReadError {
 }
 func size(t: Tree&): Int {
     return when t {
-        Tree.Many(items) -> items.size
-        Tree.Named(label, items) -> items.size
-        Tree.Leaf(n) -> n
+        Tree.Many(items) then items.size
+        Tree.Named(label, items) then items.size
+        Tree.Leaf(n) then n
     }
 }
 func made(): Tree {
@@ -54,8 +54,8 @@ func main() {
     println("${size(made().&)} ${size(shorthand().&)} ${size(named().&)} ${cloned(kept.&)} ${kept.size}")
     fin m: Maybe<ArrayList<Int>> = wrapped(take kept)
     when m {
-        Maybe.Some(value) -> { println("some") }
-        Maybe.Nothing -> { println("none") }
+        Maybe.Some(value) { println("some") }
+        Maybe.Nothing { println("none") }
     }
     try {
         fin r = try read(2)

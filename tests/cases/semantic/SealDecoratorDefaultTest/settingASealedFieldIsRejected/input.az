@@ -3,8 +3,8 @@
 annot @Log for .Pack {
     fin level: Level = .Info
     fin prefix: String = when level {
-        .Error -> seal "!! "
-        else -> ""
+        .Error then seal "!! "
+        else ""
     }
 }
 

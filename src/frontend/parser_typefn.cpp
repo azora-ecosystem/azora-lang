@@ -131,13 +131,13 @@ bool Parser::isValueFlagConditionAhead() {
     int32_t i = current;
     if (typeIs(i, TokenType::BANG)) i++;
     if (!typeIs(i, TokenType::IDENTIFIER)) return false;
-    return typeIs(i + 1, TokenType::AND_AND) || typeIs(i + 1, TokenType::FAT_ARROW);
+    return typeIs(i + 1, TokenType::AND_AND) || typeIs(i + 1, TokenType::THEN) || typeIs(i + 1, TokenType::L_BRACE);
 }
 
 TypeFunctionExpr Parser::parseTypeFunctionExpr() {
-    // `when { c => T; d => U; else => V }` - the arms are tried in order.
+    // `when { c then T; d { U }; else V }` - the arms are tried in order.
     if (match(TokenType::WHEN)) {
-        // `when b { true => T; false => U }` - a scrutinee named before the brace.
+        // `when b { true then T; false then U }` - a scrutinee named before the brace.
         std::optional<std::pair<std::string, TypeFunctionExpr>> scrutinee;
         if (!check(TokenType::L_BRACE)) {
             std::string name = consumeIdentifierLike("Expected a name or '{' after 'when'");
@@ -153,17 +153,29 @@ TypeFunctionExpr Parser::parseTypeFunctionExpr() {
         };
         std::vector<Arm> arms;
         TypeFunctionExpr fallback;
+        // One arm's type: `T`, or `{ T }`.
+        auto armType = [&](bool isElse) {
+            openWhenBranch(isElse);
+            bool braced = match(TokenType::L_BRACE);
+            if (braced) skipNewlines();
+            TypeFunctionExpr type = parseTypeFunctionExpr();
+            if (braced) {
+                skipNewlines();
+                consume(TokenType::R_BRACE, "Expected '}' after the type of a 'when' arm");
+            }
+            return type;
+        };
         while (!check(TokenType::R_BRACE)) {
             if (match(TokenType::ELSE)) {
-                consume(TokenType::FAT_ARROW, "Expected '=>' after 'else'");
-                fallback = parseTypeFunctionExpr();
+                fallback = armType(true);
+                closeWhenBranches();
             } else {
                 std::optional<bool> matched;
                 if (scrutinee) matched = booleanArmLiteral();
                 TypeFunctionCondition condition =
                     scrutinee ? typeFunctionArmCondition(*scrutinee, matched) : parseTypeFunctionCondition();
-                consume(TokenType::FAT_ARROW, "Expected '=>' after a 'when' condition");
-                TypeFunctionExpr value = parseTypeFunctionExpr();
+                TypeFunctionExpr value = armType(false);
+                branchBodyStart = -1;
                 arms.push_back(Arm{condition, value, matched});
             }
             skipNewlines();

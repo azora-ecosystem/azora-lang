@@ -6,6 +6,6 @@ variant enum Opt {
 func main() {
     fin c = Opt.Some(1)
     when c {
-        Opt.Some(v) -> { println(v) }
+        Opt.Some(v) { println(v) }
     }
 }

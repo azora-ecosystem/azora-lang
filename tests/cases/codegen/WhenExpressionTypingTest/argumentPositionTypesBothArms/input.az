@@ -6,8 +6,8 @@ enum Width { Thin, Thick }
             }
             func report(c: Color) {
                 show(when c {
-                    .Red -> .Thin
-                    else -> .Thick
+                    .Red then .Thin
+                    else .Thick
                 })
             }
             func main() {

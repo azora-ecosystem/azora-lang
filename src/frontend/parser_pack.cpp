@@ -527,7 +527,7 @@ std::vector<PackField> Parser::parseInlineFieldForm(bool enforceNumFields) {
             // `else` and `else inline if` chain, each guarded by the negation of
             // everything before it.
             Expr accumulated = condition;
-            while (check(TokenType::ELSE)) {
+            while (check(TokenType::ELSE) && !isElseOfWhen()) {
                 advance();
                 Expr negated = make(arena, ExprUnary{.op = TokenType::BANG, .operand = accumulated, .line = keyword.line});
                 if (check(TokenType::INLINE)) advance();
@@ -546,32 +546,38 @@ std::vector<PackField> Parser::parseInlineFieldForm(bool enforceNumFields) {
             break;
         }
         case TokenType::WHEN: {
-            // `inline when <subject> { <pattern> -> { fields } … }`; each arm is
-            // guarded by `subject == pattern`.
+            // `inline when <subject> { <pattern> { fields } … }`, or `<pattern> then field`;
+            // each arm is guarded by `subject == pattern`.
             Expr subject = withoutTrailingLambda([&] { return parseExpr(); });
             consume(TokenType::L_BRACE, "Expected '{' after 'inline when' subject");
             skipNewlines();
+            int32_t outerBody = branchBodyStart;
+            bool outerTrailing = allowTrailingLambda;
+            Finally restore{[&] {
+                branchBodyStart = outerBody;
+                allowTrailingLambda = outerTrailing;
+            }};
             while (!check(TokenType::R_BRACE) && !isAtEnd()) {
                 skipNewlines();
                 if (check(TokenType::R_BRACE)) break;
                 Expr guard;
-                if (check(TokenType::ELSE)) {
-                    advance();
-                } else {
-                    Expr pattern = parseArmPattern(subject);
+                bool isElse = match(TokenType::ELSE);
+                if (!isElse) {
+                    Expr pattern = withoutTrailingLambda([&] { return parseArmPattern(subject); });
                     guard = make(arena, ExprBinary{.left = subject, .op = TokenType::EQUAL_EQUAL, .right = pattern,
                                                    .line = keyword.line});
                 }
-                if (!match(TokenType::FAT_ARROW) && !match(TokenType::ARROW)) {
-                    fail("Expected '=>' in 'inline when' arm at line " + str(peek().line));
-                }
-                skipNewlines();
+                openWhenBranch(isElse);
                 std::vector<PackField> armFields = check(TokenType::L_BRACE) ? fieldBlock(enforceNumFields) : fieldOrForm(enforceNumFields);
                 for (PackField field : armFields) {
                     field.condition = conjoin(field.condition, guard);
                     result.push_back(field);
                 }
-                skipNewlines();
+                if (isElse) {
+                    closeWhenBranches();
+                    break;
+                }
+                closeWhenBranch();
             }
             consume(TokenType::R_BRACE, "Expected '}' after 'inline when' arms");
             consumeNewline();

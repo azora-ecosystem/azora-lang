@@ -1,6 +1,6 @@
 deepinline func<T> Nullable(b: Bool): Type {
     return when b {
-        true => Option<T?>
-        false => Option<T>
+        true then Option<T?>
+        false then Option<T>
     }
 }

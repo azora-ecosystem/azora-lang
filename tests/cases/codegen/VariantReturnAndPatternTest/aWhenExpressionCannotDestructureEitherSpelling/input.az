@@ -9,15 +9,15 @@ variant enum Value {
 }
 func show(value: Value&): String {
     when value {
-        .Nothing -> { return "nothing" }
-        .Flag(on) -> { return if on { "on" } else { "off" } }
-        .Num(n) -> { return "num ${n}" }
+        .Nothing { return "nothing" }
+        .Flag(on) { return if on { "on" } else { "off" } }
+        .Num(n) { return "num ${n}" }
     }
 }
         func main() {
             fin value = Value.Num(1)
             fin text = when value {
-                .Num(n) -> "n"
-                else -> "other"
+                .Num(n) then "n"
+                else "other"
             }
         }

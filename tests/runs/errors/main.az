@@ -6,9 +6,9 @@ error ParseError {
 }
 
 func digit(text: String): Int ?! ParseError = when {
-    text == "" -> .Empty
-    text != "7" -> .NotADigit
-    else -> 7
+    text == "" then .Empty
+    text != "7" then .NotADigit
+    else 7
 }
 
 func digitOrFail(text: String): Int ?! ParseError {

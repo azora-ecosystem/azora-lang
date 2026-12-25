@@ -25,15 +25,15 @@ func which(s: Shape&): Int {
 
 func matched(s: Shape&): Int {
     when s {
-        is Dot -> return 20
-        is Box -> return 10
-        else -> return 30
+        is Dot then return 20
+        is Box then return 10
+        else return 30
     }
 }
 
 func kind(s: Shape&): String = when s {
-    is Box -> "box"
-    else -> "other"
+    is Box then "box"
+    else "other"
 }
 
 func specs(s: Shape&): Int = (if s is Named { 1 } else { 0 }) + (if s is Marker { 10 } else { 0 }) + (if s is Other { 100 } else { 0 })

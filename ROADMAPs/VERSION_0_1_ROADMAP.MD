@@ -424,7 +424,7 @@ Each lets a program be silently wrong. This list must be empty to ship.
   a `var`, a parameter or an optional, is destroyed like a pack.
   `tests/runs/{dropped-answers,variant-payload-owners}`.
 - ✅ *(2026-12-24)* **`take` of a variant enum's payload freed it twice**
-  natively (`when e { .Loaded(m) -> kept.add(take m) }`): the enum kept the
+  natively (`when e { .Loaded(m) then kept.add(take m) }`): the enum kept the
   payload it gave away. It is moved out of the enum now, which is not whole
   afterwards, so `e` cannot be used again before it is given a new value; and
   a payload of an enum that is only borrowed cannot be taken or returned by
@@ -545,8 +545,8 @@ Each lets a program be silently wrong. This list must be empty to ship.
 - ⬜ **An element of an `Array<Dot!?>` is a copy** (found 2026-12-24), so what
   is written through it is lost.
 - ✅ *(2026-12-25)* **A `when` inside a branch of another may name its payload
-  the same (#55)**, and a payload may hide a local: `when a { .Loaded(m) ->
-  when b { .Loaded(m) -> … } }`. The pattern binds the name the body reads.
+  the same (#55)**, and a payload may hide a local: `when a { .Loaded(m) then
+  when b { .Loaded(m) { … } } }`. The pattern binds the name the body reads.
   `tests/runs/when-inside-when`.
 - ✅ *(2026-12-25)* **A closure in scope hides a function of its name (#56).**
   A parameter, a local or a loop variable that holds a closure is what a call
@@ -659,7 +659,7 @@ Each lets a program be silently wrong. This list must be empty to ship.
   own `==`. Both now compare the case and then each payload by its own `==`
   (VARIANTS_DIP §3), for `!=`, a value pattern in a `when`, an optional, a
   tuple, an array, a `T` and `ArrayList.contains` too. Natively a case without
-  a payload never matched in a `when` (`Shape.Empty -> …`), and a `when` over
+  a payload never matched in a `when` (`Shape.Empty then …`), and a `when` over
   an absent `Shape?` crashed. `tests/runs/variant-equality`.
 - ✅ *(2026-12-17)* **A member's or a constructor's parameter default that
   named an `inline fin` lost the constant's value.** The symbol table took the
@@ -1601,6 +1601,15 @@ lines).
 - ✅ `for x in a..b by N`, `for x in a>..b` (descending, exclusive start)
 - ✅ Labeled loops with `break @lbl` / `continue @lbl`
 - ✅ `when` with destructuring
+- ✅ *(2026-12-25)* **The branches of a `when` have no arrow.** A branch is
+  `condition then value` or `condition { statements }`, and the last one
+  `else value` or `else { statements }`, in every `when`: a statement, a value,
+  `return when`, `inline when` over fields and type computations. The old form
+  is refused with the new one named. CONTROL_FLOW_DIP §3;
+  `tests/runs/when-branches`, `tests/unit/when_test.cpp`.
+- ⬜ **A block of a `when` or an `if` used as a value holds one expression**,
+  except where it is a function's body or returned: `fin x = when a { 1 { f()
+  2 } else 3 }` is refused with advice.
 
 ### 2.3 Types with behaviour
 
@@ -1972,8 +1981,8 @@ import std.dynamic
 
 fin result: Any = try runScript("script.az", entry: "h1")
 when result {
-    is Int -> println(result)     // smart-cast
-    else -> println("Unknown return type")
+    is Int then println(result)     // smart-cast
+    else println("Unknown return type")
 }
 ```
 

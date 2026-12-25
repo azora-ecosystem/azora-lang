@@ -1,9 +1,9 @@
 import std.io
 func label(n: Int): String {
     return when true {
-        n < 0 -> "negative"
-        n == 0 -> "zero"
-        else -> "positive"
+        n < 0 then "negative"
+        n == 0 then "zero"
+        else "positive"
     }
 }
 func main() {

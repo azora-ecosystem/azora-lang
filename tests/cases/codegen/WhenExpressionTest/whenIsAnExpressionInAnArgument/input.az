@@ -2,5 +2,5 @@ import std.io
 enum Kind { A, B }
 func doubled(n: Int): Int { return n * 2 }
 func main() {
-    println(doubled(when Kind.A { Kind.A -> 7  else -> 1 }))
+    println(doubled(when Kind.A { Kind.A then 7  else 1 }))
 }

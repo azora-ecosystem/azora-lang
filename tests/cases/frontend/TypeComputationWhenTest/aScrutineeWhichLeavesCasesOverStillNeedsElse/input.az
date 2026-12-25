@@ -1,5 +1,5 @@
 deepinline func<T> Pick(b: Bool): Type {
     return when b {
-        true => T?
+        true then T?
     }
 }

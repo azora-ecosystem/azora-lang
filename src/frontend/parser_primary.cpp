@@ -43,7 +43,7 @@ Expr Parser::parseIfExpr() {
     }
     std::vector<Stmt> inThen = takePreludeFrom(mark);
     skipNewlines();
-    consume(TokenType::ELSE, "Expected 'else' - an if-expression needs both branches");
+    consumeValueElse("Expected 'else' - an if-expression needs both branches");
     skipNewlines();
     Expr elseExpr;
     if (check(TokenType::IF)) {

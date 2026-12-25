@@ -210,8 +210,8 @@ func div(x: Int, y: Int): Int ?! MathError {     // yields a value → declare i
 }
 
 func div(x: Int, y: Int): Int ?! MathError = when {  // preferred: expression body
-    y == 0 -> .DivisionByZero
-    else -> x / y
+    y == 0 then .DivisionByZero
+    else x / y
 }
 ```
 
@@ -265,8 +265,8 @@ func div(x: Int, y: Int): Int ?! MathError {
 
 func twice(n: Int): Int ?! MathError {
     return when n {
-        0 -> .Bad
-        else -> n * 2
+        0 then .Bad
+        else n * 2
     }
 }
 ```

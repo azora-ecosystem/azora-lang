@@ -10,16 +10,16 @@ func forbidden(): Int {
 func main() {
     var counter = Counter(0)
     fin selected = when {
-        matches(counter, 1, false) -> forbidden()
-        matches(counter, 2, true), matches(counter, 3, true) -> 42
-        matches(counter, 4, true) -> forbidden()
-        else -> forbidden()
+        matches(counter, 1, false) then forbidden()
+        matches(counter, 2, true), matches(counter, 3, true) then 42
+        matches(counter, 4, true) then forbidden()
+        else forbidden()
     }
     assert selected == 42 panic "wrong first matching branch"
     assert counter.value == 12 panic "guards must run once, in order, and short circuit"
     fin fallback = when {
-        matches(counter, 5, false) -> forbidden()
-        else -> 7
+        matches(counter, 5, false) then forbidden()
+        else 7
     }
     assert fallback == 7 && counter.value == 125 panic "wrong fallback"
     counter.value = 0

@@ -47,10 +47,10 @@ inline func<T> folderOf(): String = reflect<T>.annotMeta<Kept>.folder
 // CONTROL_FLOW
 func firstBig(xs: Array<Int>&, limit: Int): Int = for x in xs { if x > limit then break x } else -1
 func sizeOf(n: Int): String = when n {
-    0 -> "none"
-    1, 2 -> "few"
-    3 -> "three"
-    else -> "many"
+    0 then "none"
+    1, 2 then "few"
+    3 then "three"
+    else "many"
 }
 
 // OWNERSHIP

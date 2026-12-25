@@ -2,11 +2,11 @@ import std.io
 enum Kind { A, B }
 func pick(k: Kind, n: Int): Int {
     fin v = when k {
-        Kind.A -> when true {
-            n > 5 -> 100
-            else -> 50
+        Kind.A then when true {
+            n > 5 then 100
+            else 50
         }
-        else -> 0
+        else 0
     }
     return v
 }

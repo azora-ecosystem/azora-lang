@@ -6,7 +6,7 @@ enum Color {
 func main() {
     fin c = Color.Red
     when c {
-        Color.Red -> { println("r") }
-        else -> { println("o") }
+        Color.Red { println("r") }
+        else { println("o") }
     }
 }

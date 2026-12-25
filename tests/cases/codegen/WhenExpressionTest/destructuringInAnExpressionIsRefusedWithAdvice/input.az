@@ -4,8 +4,8 @@ variant enum Shape {
 }
 func area(s: Shape): Int {
     fin v = when s {
-        Shape.Circle(r) -> r * r
-        else -> 0
+        Shape.Circle(r) then r * r
+        else 0
     }
     return v
 }

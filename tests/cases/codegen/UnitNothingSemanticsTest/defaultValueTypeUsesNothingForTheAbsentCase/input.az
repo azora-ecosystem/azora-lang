@@ -1,8 +1,8 @@
 deepinline func<T> DefaultValueType(hasDefault: Bool, isNullable: Bool): Type {
     return when {
-        hasDefault && isNullable => T?
-        hasDefault => T
-        else => Nothing
+        hasDefault && isNullable then T?
+        hasDefault then T
+        else Nothing
     }
 }
 

@@ -10,8 +10,8 @@ enum Order2 {
 
 pack Grid<T, R: Int, C: Int, O: Order2 = .Rows> where T is Number && R in 2..3 && C in 2..3 {
     inline when O {
-        .Rows => inline for r in 0..<R then inline for c in 0..<C then var m$r$c: T = 0
-        .Columns => inline for c in 0..<C then inline for r in 0..<R then var m$r$c: T = 0
+        .Rows then inline for r in 0..<R then inline for c in 0..<C then var m$r$c: T = 0
+        .Columns then inline for c in 0..<C then inline for r in 0..<R then var m$r$c: T = 0
     }
 }
 

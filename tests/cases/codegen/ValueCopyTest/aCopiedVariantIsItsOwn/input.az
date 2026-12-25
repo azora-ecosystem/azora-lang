@@ -12,9 +12,9 @@ pack Item {
 }
 func tell(shape: Shape&) {
     when shape {
-        .Dot -> println("dot")
-        .Circle(radius) -> println("circle ${radius}")
-        .Box(width, depth) -> println("box ${width} ${depth ?? -1}")
+        .Dot then println("dot")
+        .Circle(radius) then println("circle ${radius}")
+        .Box(width, depth) then println("box ${width} ${depth ?? -1}")
     }
 }
 func main() {

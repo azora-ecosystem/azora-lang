@@ -1,0 +1,8 @@
+12
+circle 2
+12
+rect
+7
+0
+line 5
+0

@@ -213,7 +213,7 @@ constexpr const char* CASE_LOCAL = "__owner_case_";
 
 /**
  * [body] taking a payload out of the variant enum a `when` looks at, not out
- * of the name its branch gives the payload: `take m` in `.Loaded(m) -> …`
+ * of the name its branch gives the payload: `take m` in `.Loaded(m) { … }`
  * empties the enum's own cell, or the payload would have two owners. So does
  * a `return m`, unless the function [lends] what it returns. A `Copy` payload
  * stays where it is, and what is taken is a copy.

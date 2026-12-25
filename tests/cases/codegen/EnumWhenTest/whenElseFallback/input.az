@@ -6,7 +6,7 @@ enum E {
 func main() {
     fin x = E.A
     when x {
-        E.B -> { println("b") }
-        else -> { println("unknown") }
+        E.B { println("b") }
+        else { println("unknown") }
     }
 }

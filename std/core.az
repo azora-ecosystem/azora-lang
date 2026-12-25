@@ -106,8 +106,8 @@ variant enum Option<T> {
 
 deepinline func<T> Nullable(b: Bool): Type {
     return when b {
-        true => Option<T?>
-        false => Option<T>
+        true then Option<T?>
+        false then Option<T>
     }
 }
 
@@ -181,9 +181,9 @@ impl Compare {
 
     /** The comparison with its operands swapped. `Less` becomes `Greater`. */
     prop &.reversed: Compare = when self {
-        .Less -> .Greater
-        .Greater -> .Less
-        else -> .Equal
+        .Less then .Greater
+        .Greater then .Less
+        else .Equal
     }
 
     /** `self` when it is decisive, otherwise `next`. Lexicographic chaining. */
@@ -212,10 +212,10 @@ impl PartialCompare {
     /** The comparison with its operands swapped. `Unordered` stays unordered. */
     prop &.reversed: PartialCompare {
         return when self {
-            .Less -> .Greater
-            .Greater -> .Less
-            .Unordered -> .Unordered
-            else -> .Equal
+            .Less then .Greater
+            .Greater then .Less
+            .Unordered then .Unordered
+            else .Equal
         }
     }
 

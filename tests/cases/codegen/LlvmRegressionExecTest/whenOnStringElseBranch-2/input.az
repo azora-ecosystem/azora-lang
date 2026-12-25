@@ -2,7 +2,7 @@ import std.io
 func main() {
 let s = "x" + "y"
 when s {
-    "ab" -> { println("AB") }
-    else -> { println("?") }
+    "ab" { println("AB") }
+    else { println("?") }
 }
 }

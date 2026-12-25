@@ -7,9 +7,9 @@ enum Light {
 func main() {
     fin l = Light.Red
     when l {
-        Light.Red -> { println("stop") }
-        Light.Green -> { println("go") }
-        Light.Yellow -> { println("slow") }
-        else -> { println("unknown") }
+        Light.Red { println("stop") }
+        Light.Green { println("go") }
+        Light.Yellow { println("slow") }
+        else { println("unknown") }
     }
 }

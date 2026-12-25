@@ -1,8 +1,8 @@
 import std.io
 error MathError { Bad }
 func twice(n: Int): Int ?! MathError {
-    return when n { 0 -> .Bad
-        else -> n * 2 }
+    return when n { 0 then .Bad
+        else n * 2 }
 }
 func main() {
     try { println(twice(4)) } catch { e -> println("caught") }

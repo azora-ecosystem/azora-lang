@@ -4,7 +4,7 @@ enum Width { Thin, Thick }
             func main() {
                 fin c = Color.Blue
                 when c {
-                    .Red -> { println("red") }
-                    .Blue -> { println("blue") }
+                    .Red { println("red") }
+                    .Blue { println("blue") }
                 }
             }

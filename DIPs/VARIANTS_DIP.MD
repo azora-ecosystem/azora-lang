@@ -84,9 +84,9 @@ and takes nothing.
 ```azora
 func area(s: Shape): Int {
     when s {
-        Shape.Circle(radius)   -> { return radius * radius * 3 }
-        Shape.Rect(w, h)       -> { return w * h }
-        Shape.Empty            -> { return 0 }
+        Shape.Circle(radius) { return radius * radius * 3 }
+        Shape.Rect(w, h) { return w * h }
+        Shape.Empty { return 0 }
     }
 }
 ```

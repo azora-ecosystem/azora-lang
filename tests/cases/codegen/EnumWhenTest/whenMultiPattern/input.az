@@ -2,7 +2,7 @@ import std.io
 func main() {
     var n = 2
     when n {
-        0, 1, 2, 3 -> { println("small") }
-        else -> { println("big") }
+        0, 1, 2, 3 { println("small") }
+        else { println("big") }
     }
 }

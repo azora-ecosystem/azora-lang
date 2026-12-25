@@ -236,7 +236,7 @@ func serialNumber(value: String): SerialValue ?! SerializationError {
 @Experimental(since: "0.1")
 func serialField(value: SerialValue&, name: String): SerialValue& ?! SerializationError {
     when value {
-        SerialValue.Object(fields) -> {
+        SerialValue.Object(fields) {
             for i in 0..<fields.size {
                 if fields[i].name == name {
                     return fields[i].value
@@ -244,7 +244,7 @@ func serialField(value: SerialValue&, name: String): SerialValue& ?! Serializati
             }
             return .MissingField
         }
-        else -> return .UnexpectedType
+        else return .UnexpectedType
     }
 }
 
@@ -264,8 +264,8 @@ func serialValueAt(values: List<SerialValue>&, index: Int): SerialValue& {
 @Experimental(since: "0.1")
 func serialAsText(value: SerialValue&): String ?! SerializationError {
     return when value {
-        .Text(text) -> text
-        else -> .UnexpectedType
+        .Text(text) then text
+        else .UnexpectedType
     }
 }
 
@@ -273,8 +273,8 @@ func serialAsText(value: SerialValue&): String ?! SerializationError {
 @Experimental(since: "0.1")
 func serialAsBool(value: SerialValue&): Bool ?! SerializationError {
     return when value {
-        .Bool(boolean) -> boolean
-        else -> .UnexpectedType
+        .Bool(boolean) then boolean
+        else .UnexpectedType
     }
 }
 
@@ -297,7 +297,7 @@ func serialAsChar(value: SerialValue&): Char ?! SerializationError {
 @Experimental(since: "0.1")
 func serialAsLong(value: SerialValue&): Long ?! SerializationError {
     when value {
-        SerialValue.Number(text) -> {
+        SerialValue.Number(text) {
             if stringLength(text) == 0 {
                 return .InvalidNumber
             }
@@ -330,7 +330,7 @@ func serialAsLong(value: SerialValue&): Long ?! SerializationError {
             }
             return if negative { 0 - result } else { result }
         }
-        else -> return .UnexpectedType
+        else return .UnexpectedType
     }
 }
 
@@ -424,7 +424,7 @@ func serialAsUCent(value: SerialValue&): UCent ?! SerializationError {
 @Experimental(since: "0.1")
 func serialAsReal(value: SerialValue&): Double ?! SerializationError {
     when value {
-        SerialValue.Number(text) -> {
+        SerialValue.Number(text) {
             if !isValidSerialNumber(text) {
                 return .InvalidNumber
             }
@@ -473,7 +473,7 @@ func serialAsReal(value: SerialValue&): Double ?! SerializationError {
             }
             return sign * result
         }
-        else -> return .UnexpectedType
+        else return .UnexpectedType
     }
 }
 
@@ -841,16 +841,16 @@ func _encodeSerialValueAtDepth(
         return .MaxDepthExceeded
     }
     when value {
-        .Null -> { return "null" }
-        .Bool(v) -> { return if v { "true" } else { "false" } }
-        .Number(v) -> {
+        .Null { return "null" }
+        .Bool(v) { return if v { "true" } else { "false" } }
+        .Number(v) {
             if !isValidSerialNumber(v) {
                 return .InvalidNumber
             }
             return v
         }
-        .Text(v) -> { return _quoteSerialString(v) }
-        .Array(values) -> {
+        .Text(v) { return _quoteSerialString(v) }
+        .Array(values) {
             var result = "["
             for i in 0..<values.size {
                 if i > 0 {
@@ -866,7 +866,7 @@ func _encodeSerialValueAtDepth(
             }
             return result + "]"
         }
-        .Object(fields) -> {
+        .Object(fields) {
             var result = "{"
             var i = 0
             var written = 0
@@ -1011,8 +1011,8 @@ test scope {
             value: SerialValue&
         ): _ManualTextValue ?! SerializationError {
             return when value {
-                .Text(text) -> .(text)
-                else -> .UnexpectedType
+                .Text(text) then .(text)
+                else .UnexpectedType
             }
         }
     }

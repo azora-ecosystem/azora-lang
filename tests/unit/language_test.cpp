@@ -219,7 +219,7 @@ std::string moveRefusalOf(const std::string& body) {
 
 TEST(whatAnyWayTookIsGone) {
     EXPECT_IN("use of taken value 'one'", moveRefusalOf("if now then keep(take one)\nkeep(one)"));
-    EXPECT_IN("use of taken value 'one'", moveRefusalOf("when now {\n    true -> keep(take one)\n    else -> {}\n}\nkeep(one)"));
+    EXPECT_IN("use of taken value 'one'", moveRefusalOf("when now {\n    true then keep(take one)\n    else {}\n}\nkeep(one)"));
     EXPECT_IN("use of taken value 'one'", moveRefusalOf("for i in 0..<2 {\n    keep(take one)\n    break\n}\nkeep(one)"));
     EXPECT_IN("'one' is moved inside a loop", moveRefusalOf("for i in 0..<2 {\n    if now {\n        keep(take one)\n        continue\n    }\n}"));
 }

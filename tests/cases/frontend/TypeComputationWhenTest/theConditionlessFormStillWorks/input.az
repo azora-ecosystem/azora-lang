@@ -1,6 +1,6 @@
 deepinline prop<A, B> Widest: Type {
     return when {
-        A.rank >= B.rank => A
-        else => B
+        A.rank >= B.rank then A
+        else B
     }
 }

@@ -3,7 +3,7 @@ scope shapes { variant enum Kind { Sized(n: Int) Empty } }
 func main() {
     fin kind = shapes::Kind.Sized(3)
     when kind {
-        shapes::Kind.Sized(n) -> { println(n) }
-        else -> { println("empty") }
+        shapes::Kind.Sized(n) { println(n) }
+        else { println("empty") }
     }
 }

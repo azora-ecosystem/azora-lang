@@ -54,9 +54,9 @@ func handedOn(n: Int): String {
     return text
 }
 func kind(text: String): Int = when text {
-    "n1" -> 10
-    "n2" -> 20
-    else -> 1
+    "n1" then 10
+    "n2" then 20
+    else 1
 }
 func odd(text: String): Int ?! Refused {
     if text.length % 2 == 0 { return .Even }
@@ -127,8 +127,8 @@ func round(i: Int, ages: HashMap<String, Int>&, names: ArrayList<String>&, speak
     if "x${i}"[0] == 'x' { sum += 1 }
     label(i)
     when "case ${i}" {
-        "case 3" -> sum += 100
-        else -> sum += 1
+        "case 3" then sum += 100
+        else sum += 1
     }
     return sum
 }

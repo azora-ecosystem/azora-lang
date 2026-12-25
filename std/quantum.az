@@ -159,9 +159,9 @@ impl Circuit {
     @Experimental(since: "0.1")
     func !.measure(target: Int, basis: MeasurementBasis): Unit
     scope self.add(Gate(.Measure, target, -1, when {
-        basis == MeasurementBasis.X -> 1.0
-        basis == MeasurementBasis.Y -> 2.0
-        else -> 0.0
+        basis == MeasurementBasis.X then 1.0
+        basis == MeasurementBasis.Y then 2.0
+        else 0.0
     }))
 
     /** Appends the portable marked-state phase oracle used by Grover. */

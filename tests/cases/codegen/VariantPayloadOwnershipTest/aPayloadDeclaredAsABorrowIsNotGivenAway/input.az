@@ -6,7 +6,7 @@ variant enum View {
 func viewed(l: ArrayList<Int>&): Int {
     fin v = View.Of(l)
     return when v {
-        View.Of(items) -> items.size
+        View.Of(items) then items.size
     }
 }
 func main() {

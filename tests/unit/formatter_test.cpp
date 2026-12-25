@@ -40,13 +40,15 @@ TEST(formatterRejectsUnbalancedInput) {
 
 TEST(chainsAndNestedCallsIndentByLine) {
     std::string original = "func f() {\n    fin x = Modifier()\n        .size(1)\n        .finish()\n"
-                           "    f(g(when {\n        else -> 0\n    }))\n}\n";
+                           "    f(g(when {\n        else 0\n    }))\n}\n";
     EXPECT_EQ(original, source::format(original));
 }
 
 TEST(whenArmsAndLeadingNamespaceReferencesKeepTheirSpacing) {
     std::string original = "func f() {\n    if fail then return ::zero\n    when mode {\n"
-                           "        .Scale -> .Multiply(2.0)\n        .Clamp -> .Range(0.0, 1.0)\n    }\n}\n";
+                           "        .Scale then .Multiply(2.0)\n        .Clamp then .Range(0.0, 1.0)\n        .Off, .Low { f() }\n"
+                           "        .Rect(w, h) {\n            g()\n        }\n        .Both(w) then g()\n            .size { it }\n"
+                           "        .Last then g()\n        .Any, else ::zero\n    }\n}\n";
     EXPECT_EQ(original, source::format(original));
 }
 

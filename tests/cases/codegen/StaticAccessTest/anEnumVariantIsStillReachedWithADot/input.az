@@ -6,7 +6,7 @@ enum Color {
 func main() {
     fin c: Color = Color.Red
     when c {
-        .Red -> println(1)
-        .Green -> println(2)
+        .Red then println(1)
+        .Green then println(2)
     }
 }

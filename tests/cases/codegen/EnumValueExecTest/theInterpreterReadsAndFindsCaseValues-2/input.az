@@ -31,9 +31,9 @@ enum Scale: Double {
 }
 func code(k: Key): Int = k.value
 func describe(p: Pointer): String = when p {
-    .Mouse -> "mouse"
-    .Touch -> "touch"
-    .None -> "none"
+    .Mouse then "mouse"
+    .Touch then "touch"
+    .None then "none"
 }
 func main() {
     println(Key.W.value)

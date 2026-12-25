@@ -342,7 +342,7 @@ void appendDecodedCollection(Source& out, const FieldPlan& plan, const Helpers& 
         out.line("                var " + decodedName + ": Mutable" + renderType(field.type) + " = [:]");
         out.line("                if __seen_" + field.name + " {");
         out.line("                    when __raw_" + field.name + " {");
-        out.line("                        SerialValue.Object(" + fieldsName + ") -> {");
+        out.line("                        SerialValue.Object(" + fieldsName + ") {");
         out.line("                            var " + indexName + " = 0");
         out.line("                            while " + indexName + " < " + fieldsName + ".size {");
         std::string fieldName = "__map_field_" + field.name;
@@ -353,7 +353,7 @@ void appendDecodedCollection(Source& out, const FieldPlan& plan, const Helpers& 
         out.line("                                " + indexName + " += 1");
         out.line("                            }");
         out.line("                        }");
-        out.line("                        else -> { return .UnexpectedType }");
+        out.line("                        else { return .UnexpectedType }");
         out.line("                    }");
         out.line("                }");
         return;
@@ -364,7 +364,7 @@ void appendDecodedCollection(Source& out, const FieldPlan& plan, const Helpers& 
     out.line("                var " + decodedName + ": Mutable" + renderType(field.type) + " = []");
     out.line("                if __seen_" + field.name + " {");
     out.line("                    when __raw_" + field.name + " {");
-    out.line("                        SerialValue.Array(" + valuesName + ") -> {");
+    out.line("                        SerialValue.Array(" + valuesName + ") {");
     out.line("                            var " + indexName + " = 0");
     out.line("                            while " + indexName + " < " + valuesName + ".size {");
     std::string rawElement = qualifiedName(helpers.provider, "serialValueAt") + "(" + valuesName + ", " + indexName + ")";
@@ -372,7 +372,7 @@ void appendDecodedCollection(Source& out, const FieldPlan& plan, const Helpers& 
     out.line("                                " + indexName + " += 1");
     out.line("                            }");
     out.line("                        }");
-    out.line("                        else -> { return .UnexpectedType }");
+    out.line("                        else { return .UnexpectedType }");
     out.line("                    }");
     out.line("                }");
 }
@@ -413,7 +413,7 @@ std::string generateImpl(const TopLevelPack& pack, const std::vector<FieldPlan>&
     out.line();
     out.line("    func &.fromSerialValue(value: SerialValue&): " + pack.name + " ?! SerializationError {");
     out.line("        when value {");
-    out.line("            SerialValue.Object(__serialFields) -> {");
+    out.line("            SerialValue.Object(__serialFields) {");
     std::vector<const FieldPlan*> active;
     for (const FieldPlan& plan : fields) {
         if (plan.ignored) continue;
@@ -469,7 +469,7 @@ std::string generateImpl(const TopLevelPack& pack, const std::vector<FieldPlan>&
     }
     out.line("                )");
     out.line("            }");
-    out.line("            else -> { return .UnexpectedType }");
+    out.line("            else { return .UnexpectedType }");
     out.line("        }");
     out.line("    }");
     appendTextMethods(out, pack.name, helpers);

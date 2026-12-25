@@ -127,9 +127,9 @@ out {
             var at: Int = lo
             while at < hi {
                 fin takeLeft: Bool = when {
-                    left >= mid -> false
-                    right >= hi -> true
-                    else -> keys[left] <= keys[right]
+                    left >= mid then false
+                    right >= hi then true
+                    else keys[left] <= keys[right]
                 }
                 if takeLeft {
                     scratch[at] = take result[left]

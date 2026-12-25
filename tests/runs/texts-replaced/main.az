@@ -56,9 +56,9 @@ func walking(i: Int): Int {
 func chosen(i: Int): Int {
     var n = Named(text(i % 3), null)
     when n.name {
-        "text 0" -> n.name = "zero"
-        "text ${1}" -> { n.name = text(77)  n.name = n.name + "x" }
-        else -> n.name = text(8)
+        "text 0" then n.name = "zero"
+        "text ${1}" { n.name = text(77)  n.name = n.name + "x" }
+        else n.name = text(8)
     }
     return n.name.length
 }
