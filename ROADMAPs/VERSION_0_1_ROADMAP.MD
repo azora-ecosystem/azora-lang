@@ -1823,9 +1823,10 @@ generation. Every form the parser accepts:
   three targets. A call borrowing a writable place must be awaited directly.
   It runs inline, with the same write-back as an ordinary call.
   `tests/runs/async-writes`.
-- ⬜ **WebAssembly: `async { }` does not assemble** (found 2026-12-24):
-  `unknown function '$async'` instead of a target error, or of running inline
-  as a call of an `async func` does.
+- ✅ *(2026-12-25)* **`async { }` runs on WebAssembly (#145)**, where it is
+  written, as the body of an `async func` does where that is called; it was
+  `unknown function '$async'`. A task that answers nothing can be kept and
+  awaited there too. `tests/runs/async-blocks`.
 - ✅ *(2026-12-25)* **The first function that starts a task waits for it and
   frees it** natively. Only functions compiled after the first use of a task
   got the scope that does: `func main() { fin worker = async { … } }` ended

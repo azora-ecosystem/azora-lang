@@ -381,6 +381,7 @@ struct WasmCodegen {
     std::string emitPointerBufferAlloc(const IrExprCall& expr);
     std::string emitOwnershipTake(const IrExpr& place);
     std::string emitPurge(const IrExpr& value);
+    std::string emitTaskBlock(const IrExprCall& expr);
     bool copiesInIsolation(const IrType& type);
     std::string isolatedCopyName(const IrType& type);
     std::string renderIsolatedCopy(const std::string& name, const IrType& type, bool blockOnly = false);

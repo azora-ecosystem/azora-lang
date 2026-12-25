@@ -86,6 +86,21 @@ std::string WasmCodegen::emitCall(const IrExprCall& expr, bool cellResult) {
     return freeLentValues(value, expr.type, mark);
 }
 
+/** `async { … }`: the block runs where it is written, as the body of an `async func` does where that is called. */
+std::string WasmCodegen::emitTaskBlock(const IrExprCall& expr) {
+    const IrExpr& block = expr.args[0];
+    IrType type = typeOf(block);
+    const IrType& answer = irCast<IrTypeFunction>(type).ret;
+    std::string closure = newTemp("i32");
+    std::string made = "(local.set " + closure + " " + emitExpr(block) + ")";
+    std::string called = cat({"(call_indirect (type $", closureTypeName(type), ") (i32.load offset=4 (local.get ", closure, ")) (i32.load (local.get ", closure, ")))"});
+    std::string freed = "(call $" + ownershipDropName(type) + " (local.get " + closure + "))";
+    if (!hasFunctionResult(answer)) return wrapCallResult(expr.type, cat({"(block ", made, " ", called, " ", freed, ")"}));
+    std::string result = newTemp(wasmType(answer));
+    return wrapCallResult(expr.type, cat({"(block (result ", wasmType(answer), ") ", made, " (local.set ", result, " ", called, ") ", freed,
+                                          " (local.get ", result, "))"}));
+}
+
 /** The instruction that takes one owner from [text], and frees it when that was the last; a constant stays. */
 std::string WasmCodegen::freeText(const std::string& text) {
     usesAlloc = true;
@@ -240,6 +255,7 @@ std::string WasmCodegen::emitCallValue(const IrExprCall& expr, bool cellResult) 
                     storeVariable(place.name, place.type, coerceWasm(read, type, place.type)), " ", read, ")"});
     }
     if (expr.name == "__purge") return wrapCallResult(expr.type, emitPurge(single(expr.args)));
+    if ((expr.name == "async" || expr.name == "__launch") && expr.args.size() == 1 && is<IrExprLambda>(expr.args[0])) return emitTaskBlock(expr);
     if (expr.receiver) {
         IrType receiverType = typeOf(expr.receiver);
         if (!irIs<IrTypeFunction>(receiverType)) fail("indirect call receiver is not a callable type");
@@ -645,6 +661,8 @@ std::string WasmCodegen::callResult(const std::string& call, const IrType& physi
 /** Turns an erased Unit/Nothing call into a value-shaped Wasm expression. */
 // static
 std::string WasmCodegen::wrapCallResult(const IrType& type, const std::string& call) {
+    // A task ran where it was started, so its value is what the call answered.
+    if (const IrTypeTask* task = irAs<IrTypeTask>(type)) return wrapCallResult(task->result, call);
     if (irIs<IrTypeUnit>(type)) return "(block (result i32) " + call + " (i32.const 0))";
     if (irIs<IrTypeNothing>(type)) return "(block (result i32) " + call + " unreachable)";
     return call;

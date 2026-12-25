@@ -1,0 +1,17 @@
+5
+2.5
+a5!
+work 1
+work 6
+6
+2
+2
+work 4
+5
+4
+4
+drop 4
+in
+direct
+say 3
+3

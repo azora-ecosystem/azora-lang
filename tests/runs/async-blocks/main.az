@@ -1,0 +1,64 @@
+import std.io
+
+// What `async { … }` answers is what `await` gives, whether the block runs
+// beside the code that started it or, as on WebAssembly, where it is written.
+
+pack Item { var n: Int }
+impl Item { dtor .() { println("drop ${self.n}") } }
+
+func work(k: Int): Int {
+    println("work $k")
+    return k
+}
+
+async func say(k: Int) { println("say $k") }
+async func add(a: Int, b: Int): Int = a + b
+
+async func answers() {
+    fin five = async { 5 }
+    println(await five)
+    fin half = async { 2.5 }
+    println(await half)
+    fin name = "a${await five}"
+    fin text = async [name] { "$name!" }
+    println(await text)
+}
+
+async func captures() {
+    fin k = work(1)
+    fin later = async [k] { work(k + 5) }
+    println(await later)
+    var count = 1
+    fin counted = async [count.!] {
+        count += 1
+        count
+    }
+    println(await counted)
+    println(count)
+    lazy fin value = work(4)
+    fin sum = async [value.&] { value + 1 }
+    println(await sum)
+    println(value)
+}
+
+async func owned() {
+    fin made = async { Item(4) }
+    fin item = await made
+    println(item.n)
+}
+
+async func nothing() {
+    fin block = async { println("in") }
+    await block
+    await async { println("direct") }
+    fin said = say(3)
+    await said
+}
+
+async func main() {
+    await answers()
+    await captures()
+    await owned()
+    await nothing()
+    println(await add(await async { 1 }, await async { 2 }))
+}
