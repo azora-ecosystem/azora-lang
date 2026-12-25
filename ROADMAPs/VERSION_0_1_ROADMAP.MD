@@ -1039,6 +1039,10 @@ Each lets a program be silently wrong. This list must be empty to ship.
   `Cent` gave a wrong number natively and trapped on WebAssembly. A generic
   function or member that answers a closure in terms of its `T` is copied per
   type. `tests/runs/generic-returned-closures`.
+- ✅ *(2026-12-25)* **A value only read from leaked when it was a `clone()`, a
+  moved field handed back by generic code, or a generic pack put into a tuple or
+  an array by the function it was given to**: `p.clone().x`,
+  `cell.lift() != null`, `two(Slot(3)).0.v`. `tests/runs/values-read-once`.
 - ✅ *(2026-12-08)* **A free generic function that keeps an argument on one
   path only destroys it on the other**, through its own hidden descriptor
   (`func<T> putIf(b: Box<T>!, x: T, yes: Bool)`; counted in the 3,000

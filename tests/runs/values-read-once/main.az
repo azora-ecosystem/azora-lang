@@ -1,0 +1,43 @@
+// A copy, a moved field or a part of a tuple that is only read from goes once it was read.
+import std.io
+import std.traits::*
+
+pack Pt derives (Copy, Clone) {
+    var x: Int
+    var name: String
+}
+
+pack Slot<T> derives (Copy, Clone) { var v: T }
+
+pack Cell<T> { var v: T? }
+
+impl Cell<T> {
+    func !.lift(): T? {
+        fin old = take self.v
+        self.v = null
+        return old
+    }
+}
+
+func<T> two(c: Slot<T>): (Slot<T>, Slot<T>) where T: Copy = (c, c)
+
+func<T> both(c: Slot<T>): Array<Slot<T>> where T: Copy = [c, c]
+
+func<T> kept(x: T): T? {
+    fin c: T? = take x
+    return c
+}
+
+func main() {
+    fin p = Pt(4, "q${1}")
+    println("${p.clone().x} ${p.clone().name} ${p.clone().clone().x}")
+
+    var points = [p.clone(), p.clone()]
+    points[0] = p.clone()
+    println("${points[0].clone().x} ${points.clone().size} ${points.clone()[1].x} ${[1, 2, 3].clone().size}")
+
+    var cell = Cell<Pt>(Pt(2, "c${1}"))
+    println("${cell.lift() != null} ${cell.lift() != null} ${kept(Pt(1, "a${1}")) != null}")
+
+    println("${two(Slot<Int>(3)).0.v} ${two(Slot<Pt>(Pt(1, "z${1}"))).1.v.name} ${both(Slot<Pt>(Pt(1, "z${2}")))[1].v.name}")
+}

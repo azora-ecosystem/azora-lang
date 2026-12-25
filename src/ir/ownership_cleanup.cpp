@@ -381,7 +381,7 @@ struct Context {
     /**
      * Whether a closure that answers [declared] may be called through a type that
      * says [seen]: an answer may be dropped, be there for sure where an optional is
-     * expected, or be seen as a spec, but a pack is never a number.
+     * expected, or be seen as a spec, but a pack is never a number or a text.
      */
     bool answers(const IrType& declared, const IrType& seen) const {
         const IrType& one = presentType(declared);
@@ -389,7 +389,8 @@ struct Context {
         if (reaches(one, other)) return true;
         auto closed = [&](const IrType& type) {
             const IrTypeNamed* named = irAs<IrTypeNamed>(type);
-            return named ? fields.contains(named->name) : irIs<IrTypeInteger>(type) || irIs<IrTypeBool>(type) || irIs<IrTypeArray>(type);
+            bool written = IrTypes::isNumeric(type) || irIs<IrTypeBool>(type) || irIs<IrTypeChar>(type) || irIs<IrTypeString>(type);
+            return named ? fields.contains(named->name) : written || irIs<IrTypeArray>(type);
         };
         return !closed(one) || !closed(other);
     }
@@ -877,9 +878,13 @@ OrderedSet<std::string> freshResults(const Context& context, const OrderedSet<st
                         case IrStmtKind::VarDecl:
                             if (cast<IrStmtVarDecl>(stmt).ownsValue) owned.add(cast<IrStmtVarDecl>(stmt).name);
                             break;
-                        case IrStmtKind::FinDecl:
-                            if (cast<IrStmtFinDecl>(stmt).ownsValue) owned.add(cast<IrStmtFinDecl>(stmt).name);
+                        case IrStmtKind::FinDecl: {
+                            const IrStmtFinDecl& s = cast<IrStmtFinDecl>(stmt);
+                            // An erased binding that never changes holds what it was given (`fin old = take self.v`).
+                            bool given = passed && irIs<IrTypeAny>(presentType(s.type)) && freshValue(s.initializer);
+                            if (s.ownsValue || given) owned.add(s.name);
                             break;
+                        }
                         case IrStmtKind::LetDecl:
                             if (cast<IrStmtLetDecl>(stmt).ownsValue) owned.add(cast<IrStmtLetDecl>(stmt).name);
                             break;
@@ -991,8 +996,8 @@ std::pair<IndexSets, IndexSets> keptAndReturned(const Context& context, const Fa
             };
             // A place that holds a `Copy` value has a copy of its own: what the caller lent is still the caller's.
             auto store = [&](const IrExpr& value) {
-                std::optional<int32_t> index = copies && is<IrExprVar>(value) ? parameter(value) : std::nullopt;
-                if (!index || !copies->contains(function->params[(size_t)*index].first)) keep(value);
+                std::optional<int32_t> index = is<IrExprVar>(value) ? parameter(value) : std::nullopt;
+                if (!index || !copied(function->params[(size_t)*index].second)) keep(value);
             };
             // The type of a closure does not say that what it answers is a borrow, so an answer that may show
             // a part of what the closure was given keeps all of that.
@@ -2507,7 +2512,8 @@ struct Body {
             // `fin id = ids[2]`, where a pack's own `[]` makes the value: there is nothing to copy it from.
             if (c->name == "__isolated" && c->args.size() == 1) {
                 const IrExprCall* made = as<IrExprCall>(c->args[0]);
-                if (made && !made->receiver && context.fresh.contains(made->name)) return expression(c->args[0]);
+                bool built = is<IrExprStructCtor>(c->args[0]) || is<IrExprArrayLiteral>(c->args[0]);
+                if (built || (made && !made->receiver && (made->name == "__isolated" || context.fresh.contains(made->name)))) return expression(c->args[0]);
             }
         }
         return expressionOf(expr, task);
@@ -3447,7 +3453,8 @@ struct Body {
                 return c.receiver && (size_t)i < c.args.size() && givenAway(c.args[(size_t)i]);
             });
         };
-        if (!c.receiver) return answers(c.name);
+        // `d.clone()` is a copy nobody holds yet.
+        if (!c.receiver) return c.name == "__isolated" || answers(c.name);
         if (!isClosure(typeOf(c.receiver))) return false;
         // Match the source signature, before adding the ownership arguments.
         const IrExprNumCast* adapted = as<IrExprNumCast>(c.receiver);
