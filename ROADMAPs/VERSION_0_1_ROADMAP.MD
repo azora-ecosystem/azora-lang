@@ -286,18 +286,27 @@ Each lets a program be silently wrong. This list must be empty to ship.
   one is read as the other. `tests/runs/{optional-cells,optional-cells-heap,
   optional-half,tuple-owners,tuple-parts}`, `codegen/OptionalCellTest`,
   `codegen/TupleOwnershipTest`.
-- ✅ **Tuples built from type parameters own their parts (#18).** The
+- 🟨 **Tuples built from type parameters own their parts (#18).** The
   checker requests a typed copy when generic code builds a tuple. Returning
   `(p.1, p.0)` moves the owned parts before the old tuple is destroyed.
   `tests/runs/generic-parts` checks the order of destruction.
-- ✅ **Generic copies and discarded arguments (#19).** A repeated map key is
+  Still open *(2026-12-25)*: in a member of a generic pack, as in
+  `func &.pair(a: A, b: B): (A, B) = (take a, take b)`, the parts are never
+  destroyed, on any backend, and leak natively.
+- 🟨 **Generic copies and discarded arguments (#19).** A repeated map key is
   destroyed, and two insertions of a `T: Copy` give the collection independent
   values. A local copy also gets concrete cleanup even when it never leaves
   the function. `tests/runs/generic-copy` checks all three paths.
-- ✅ **Closures called through generic parameters (#20).** A function that
+  Still open *(2026-12-25)*: the same local copy, `fin y = x`, leaks natively
+  in a member of a generic pack.
+- 🟨 **Closures called through generic parameters (#20).** A function that
   calls a closure through a type parameter gets a typed copy, including when
   another generic function forwards the call. `tests/runs/generic-apply`
   covers `Double`, `Byte`, `Cent` and `Int?` on all three targets.
+  Still open *(2026-12-25)*: a member of a generic pack that calls one, as in
+  `func &.over(f: (T) -> T): T = f(self.v)`, gives `0.0` for a `Double` and a
+  wrong number for a `Cent` natively, crashes there with an `Int?`, and traps
+  on WebAssembly.
 - ✅ *(2026-12-23)* **A place kept another's value: a loop variable of a list
   nobody keeps, or an optional.** `var kept: Entity = ::invalid`, then
   `for each in query.entities() then kept = each`, read freed memory natively:
@@ -500,6 +509,10 @@ Each lets a program be silently wrong. This list must be empty to ship.
 - ⬜ **A borrow of a temporary can leave through what a call hands back**
   (found 2026-12-25): `func f(): View = view(store())`, and `fin r =
   row(store())` with `return r.1`. The temporary is never destroyed.
+- ⬜ **A tuple literal and a default argument share a value that is not `Copy`
+  (#152)** (found 2026-12-25): `var b: (Mesh, Int) = (a, 1)` and
+  `func keep(m: Mesh = ::none): Hold = Hold(take m)` are accepted, and changing
+  `b.0` or what `keep()` gives changes `a` or `Mesh::none`, on every backend.
 - ⬜ **A pack kept from behind a pointer is freed twice natively** (found
   2026-12-24): `fin m = q.*`. The place it was read from has it too.
 - ⬜ **An element of an `Array<Dot!?>` is a copy** (found 2026-12-24), so what
@@ -514,6 +527,14 @@ Each lets a program be silently wrong. This list must be empty to ship.
   uses the captured place, even when the body never otherwise reads it.
   `tests/runs/captured-assignment` checks the write and destruction of both
   values on all three targets.
+- ⬜ **A closure inside a closure cannot use a variable both capture, in
+  compiled code (#151)** (found 2026-12-25): `[k.!] { fin inner = [k.!] { k = 7
+  }; … }`. WebAssembly does not assemble (`unknown local '$k'`), even when the
+  inner one only reads `k`; LLVM refuses to assign an `Int` captured so. The
+  interpreter runs both.
+- ⬜ **An array of closures that locals also name crashes when the program
+  ends (#150)** (found 2026-12-25): `fin fs = [a, b]`, natively and on
+  WebAssembly. Closures written in the array itself work.
 - ⬜ **Taking a row apart depends on how its type is written** (found
   2026-12-23): in `let (id, box) = walk.next()`, where `box` is a `Copy` pack,
   changing `box` changes the element if the result is a `Tuple<Id, Box!>`, and
@@ -644,11 +665,15 @@ Each lets a program be silently wrong. This list must be empty to ship.
   with all its arguments (GENERICS_DIP §21.2), and no recorded case changes.
   `tests/runs/witness-arguments`, unit test
   `eachInstanceOfAGenericPackKeepsItsOwnDescriptorInPrecompiledCode`.
-- ✅ **Descriptors for generic packs (#30).** When a generic function passes
+- 🟨 **Descriptors for generic packs (#30).** When a generic function passes
   a pack such as `ArrayList<T>` or `Tag<T>` to another type parameter, the
   compiler makes a copy of the caller for each concrete type. The inner call
   gets the descriptor for that particular pack. The `witness-arguments` test
   clones lists and compares tags for both `Int` and `String` in one program.
+  Still open *(2026-12-25)*: one more generic level,
+  `func<T> thrice(l: ArrayList<T>&): ArrayList<T> where T: Clone = twice(l)`,
+  and a member such as `func &.twice(): ArrayList<T> = copied(self.l)` are
+  refused with "cannot tell which type 'T' of 'ArrayList.clone' is here".
 - ⬜ **A program's own `==` for a package's generic pack is not seen by the
   package's precompiled code**: a package function comparing two of them
   through a `T` compares their bits, so two equal ones differ, unless the
@@ -1456,11 +1481,14 @@ Each lets a program be silently wrong. This list must be empty to ship.
   qualified on every backend, as TYPE_DIP itself says: division edge cases
   (`Int::minValue / -1`, division by zero), shift counts at or past the width,
   and 128-bit execution. These go into the conformance suite (§13, M2)
-- ✅ **Optional operands (#10).** Arithmetic, ordering and bitwise operators
+- 🟨 **Optional operands (#10).** Arithmetic, ordering and bitwise operators
   require a present value. A guarded update such as `x ?+= 1` unwraps only
   the target inside the guard. An optional fallback in `x ?? y` keeps the
   result optional. See `optionalOperandsNeedAProofOrAnExplicitUnwrap` and
   `tests/runs/optional-operators`.
+  Still open *(2026-12-25)*: `as` takes a `T?` to `T` without a check. For a
+  null `x: Int?`, `x as Int` is `null` in the interpreter and `0` natively and
+  on WebAssembly.
 
 ### 1.3 Memory and ownership
 
