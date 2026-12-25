@@ -1,0 +1,12 @@
+import std.io
+pack Item { var n: Int }
+impl Item { dtor .() { println("drop ${self.n}") } }
+
+func<A, B> pair(a: A, b: B): (A, B) = (take a, take b)
+func<A, B> swap(p: (A, B)): (B, A) = (p.1, p.0)
+func main() {
+    fin both = pair(Item(1), Item(2))
+    println(both.0.n)
+    fin reversed = swap((Item(3), Item(4)))
+    println(reversed.0.n)
+}

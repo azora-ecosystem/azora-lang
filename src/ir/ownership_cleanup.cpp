@@ -144,11 +144,12 @@ std::vector<IrType> parametersOf(const IrTypeFunction& type) {
  * out of that tuple. Generic code hands on a type parameter's value as it is,
  * so the caller owns the part and can free the tuple with what is left in it.
  */
-IrFunction returningTakenParts(Arena& arena, const IrFunction& function) {
+IrFunction returningTakenParts(Arena& arena, const IrFunction& function, const std::function<bool(const IrType&)>& transferred) {
     OrderedSet<std::string> given;
     for (size_t i = 0; i < function.params.size(); i++) {
         const auto& [name, type] = function.params[i];
-        if (erasedTuple(type) && !function.refParams.contains((int32_t)i)) given.add(name);
+        if (function.refParams.contains((int32_t)i) || function.shownParams.contains((int32_t)i)) continue;
+        if (erasedTuple(type) || transferred(type)) given.add(name);
     }
     if (given.empty() || function.isTask) return function;
     std::function<IrExpr(const IrExpr&)> taken = [&](const IrExpr& value) -> IrExpr {
@@ -158,9 +159,29 @@ IrFunction returningTakenParts(Arena& arena, const IrFunction& function) {
             c.elseExpr = taken(c.elseExpr);
             return make(arena, std::move(c));
         }
+        // A returned tuple may rearrange owned parts. Clear each source
+        // slot as it moves so destroying the old shell leaves the new one intact.
+        if (const IrExprTupleLit* tuple = as<IrExprTupleLit>(value)) {
+            IrExprTupleLit c = *tuple;
+            const IrTypeTuple& shape = irCast<IrTypeTuple>(c.type);
+            for (size_t i = 0; i < c.elements.size(); i++) {
+                if (shape.lends(i)) continue;
+                const IrExprVar* param = as<IrExprVar>(c.elements[i]);
+                if (param && given.contains(param->name) && transferred(param->type)) {
+                    c.elements[i] = make(arena, IrExprCall{"__take", {c.elements[i]}, param->type, {}});
+                } else {
+                    c.elements[i] = taken(c.elements[i]);
+                }
+            }
+            return make(arena, std::move(c));
+        }
         const IrExprVar* whole = wholeOf(value);
         IrType type = typeOf(value);
-        if (!whole || !given.contains(whole->name) || !(erased(type) || erasedTuple(type))) return value;
+        if (!whole || !given.contains(whole->name) || !(erased(type) || erasedTuple(type) || transferred(type))) return value;
+        for (const IrExprTupleAccess* a = as<IrExprTupleAccess>(value); a; a = as<IrExprTupleAccess>(a->target)) {
+            const IrTypeTuple* owner = irAs<IrTypeTuple>(typeOf(a->target));
+            if (!owner || owner->lends((size_t)a->index)) return value;
+        }
         return make(arena, IrExprCall{"__take", {value}, type, {}});
     };
     bool readLater = false;
@@ -3365,7 +3386,7 @@ IrProgram lower(Arena& arena, const IrProgram& source, SpecViews& views, const s
         const IrTopLevelFunc* f = as<IrTopLevelFunc>(item);
         if (!f) continue;
         bool lends = returnsBorrow(f->function.name);
-        IrFunction function = lends ? f->function : returningTakenParts(arena, f->function);
+        IrFunction function = lends ? f->function : returningTakenParts(arena, f->function, transferredByValue);
         if (!program.ownedSlots.empty()) function.body = takingPayloads(arena, function.body, program.ownedSlots, plain, copied, lends);
         item = make(arena, IrTopLevelFunc{std::move(function)});
     }

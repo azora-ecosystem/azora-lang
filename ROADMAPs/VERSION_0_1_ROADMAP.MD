@@ -286,9 +286,10 @@ Each lets a program be silently wrong. This list must be empty to ship.
   one is read as the other. `tests/runs/{optional-cells,optional-cells-heap,
   optional-half,tuple-owners,tuple-parts}`, `codegen/OptionalCellTest`,
   `codegen/TupleOwnershipTest`.
-- ⬜ **A tuple generic code builds does not own its parts** (found 2026-12-23):
-  `(a, b)` of a `T` and a `U`, or `(p.1, p.0)`, leaks what they hold natively.
-  Its static type does not say what to destroy; the descriptors do.
+- ✅ **Tuples built from type parameters own their parts (#18).** The
+  checker requests a typed copy when generic code builds a tuple. Returning
+  `(p.1, p.0)` moves the owned parts before the old tuple is destroyed.
+  `tests/runs/generic-parts` checks the order of destruction.
 - 🟨 **A generic function's own `T` is never destroyed, nor copied** (found
   2026-12-23). *(2026-12-24)* `HashMap.put` of a key already there destroys
   the new key, and `xs.add(x)` twice for a `T: Copy` that holds memory gives

@@ -163,6 +163,8 @@ IrType TypeResolver::resolveExprInner(const Expr& expr) {
                 const Expr& element = tuple.elements[i];
                 IrType own = resolveExpr(element);
                 if (!own) return IrType{};
+                // Destruction of an owned slot depends on the argument of this call.
+                if (irIs<IrTypeAny>(own) || namesTypeParameter(own)) noteComputed();
                 result.elements.push_back(expected ? adoptLiteralType(element, own, expected->elements[i]) : own);
                 // A literal may borrow a place implicitly, but an expectation
                 // cannot turn a fresh value into a place with an owner.
