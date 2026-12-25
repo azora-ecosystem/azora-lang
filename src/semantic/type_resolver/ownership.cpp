@@ -30,7 +30,7 @@ void TypeResolver::checkByValueTransfer(const Expr& arg, const IrType& argType, 
         value = grouping->expr;
     }
     noteErasedCase(argType);
-    if (!bindTo && !returned && borrowsTemporary(value, false)) {
+    if (!bindTo && !returned && passingIn(value, false).temporary) {
         errors.push_back("line " + str(line) + ": cannot store a borrow of a temporary value");
         return;
     }
@@ -499,7 +499,7 @@ IrType TypeResolver::resolveOwnershipOp(const ExprIsolated& expr) {
                 return type;
             }
         }
-        if (lentIfThere(expr.value)) {
+        if (isLentPart(expr.value)) {
             errors.push_back("line " + str(expr.line) + ": cannot " + spelling(expr.op) + " '" + lentSpelling(expr.value) +
                              "' - it lends a borrow, which owns nothing; take what it is a part of, or give away a copy made with '.clone()'");
             return type;
@@ -678,9 +678,17 @@ void TypeResolver::resolveBinding(const std::string& name, const TypeAnnotation&
         symbol.type = initType;
         symbol.declaredRef = declaredRefOf(initializer);
     }
-    bool temporary = borrowsTemporary(initializer, borrowTyped || holdsLent);
+    Expr source = initializer;
+    while (const ExprGrouping* grouping = as<ExprGrouping>(source)) source = grouping->expr;
+    const ExprIsolated* written = as<ExprIsolated>(source);
+    bool looks = borrowTyped || holdsLent || symbol.shownPlace || lentOrNone(typeAnn.ref) || (written && isBorrow(written->op));
+    if (looks && written) source = written->value;
+    BindingShows shows{looks ? passingIn(source, true) : Passing{}, passingIn(source, false)};
     table.defineVariable(std::move(symbol));
-    if (temporary) temporaryViews.insert(table.lookupVariable(name));
+    if (const VariableSymbol* variable = table.lookupVariable(name)) {
+        if (!looks) shows.place.locals = {variable};
+        bindingShows[variable] = std::move(shows);
+    }
     if (irIs<IrTypeArray>(initType)) {
         if (const VariableSymbol* variable = table.lookupVariable(name)) rememberArraySize(*variable, initializer, initType);
     }

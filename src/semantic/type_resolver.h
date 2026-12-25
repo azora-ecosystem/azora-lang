@@ -199,6 +199,8 @@ struct TypeResolver {
     bool nonNullGenericReturn = false;
     /** Whether the function being resolved declares a borrowed result (`T&|self|`), so a returned place is lent, not given. */
     bool returnsBorrow = false;
+    /** The result the function being resolved declares. */
+    TypeRef returnRef;
     /** True while resolving something a test-scope declaration may be used from. */
     bool testContext = false;
     std::vector<LambdaFrame> lambdaFrames;
@@ -370,8 +372,24 @@ struct TypeResolver {
         std::unordered_map<const VariableSymbol*, const VariableSymbol*> capturedFrom;
     };
     HeldState held;
-    /** Calls that build a pack with `T&` or `T!` fields, by node identity, and what those fields are given. */
+    /** Calls that build a pack or a case with `T&` or `T!` fields, by node identity, and what those fields are given. */
     std::unordered_map<const void*, std::vector<std::pair<std::string, Expr>>> borrowingFields;
+    /** What a value borrows that ends before the value might: locals, by name, and temporaries, which have none. */
+    struct Passing {
+        bool temporary = false;
+        std::vector<const VariableSymbol*> locals;
+        void add(const Passing& more);
+    };
+    /** What ends when the place a binding names does - itself, for an owner - and what the value in it borrows. */
+    struct BindingShows {
+        Passing place;
+        Passing held;
+    };
+    std::unordered_map<const VariableSymbol*, BindingShows> bindingShows;
+    /** Calls that build a case of a variant enum, by node identity. */
+    std::unordered_set<const void*> builtCases;
+    /** The types of calls and of parts read off a value, by node identity. */
+    std::unordered_map<const void*, IrType> partTypes;
     /** What is at the places calls and indexing lend, by node identity. */
     std::unordered_map<const void*, IrType> lentTypes;
 
@@ -769,6 +787,41 @@ struct TypeResolver {
     int32_t numberSign(const Expr& value);
     bool packCastAllowed(const ExprCast& expr, const IrType& source, const IrType& target);
     bool enumCastAllowed(const ExprCast& expr, const IrType& source, const IrType& target);
+    // passing_borrows.cpp
+    /** What ends when the place [symbol] names does, or - not [borrowed] - what the value in it borrows. */
+    Passing passingOf(const VariableSymbol* symbol, bool borrowed);
+    /** What ends early of what [value] shows: where it is, when [borrowed], or what the borrows in it do. */
+    Passing passingIn(const Expr& value, bool borrowed);
+    Passing passingInCall(const Expr& call, bool borrowed);
+    /** `store.first`, worked out by a property: a call that is lent its receiver alone. */
+    Passing passingInProperty(const ExprMember& property, bool borrowed);
+    /** What a borrow that [value] holds may show, whoever owns [value] itself. */
+    Passing passingHeldBy(const Expr& value);
+    /** Whether [value] reads a part - of a tuple, or a field - that is declared a borrow. */
+    bool isLentPart(const Expr& value);
+    /** The pack [value] is, as far as declarations tell. */
+    const StructType* packAt(const Expr& value);
+    /** The type [value] resolved to; none when it is not known. */
+    IrType typeAt(const Expr& value);
+    /** What the borrows in a value of [type] show; [stated] is its type as a declaration spells it, which tells of the `T&`s of an array. */
+    std::vector<IrType> borrowsIn(const IrType& type, const TypeRef& stated);
+    /** Whether a borrow of [inner] may be one of something in a value of [outer], which raw memory does not tell. */
+    bool mayLend(const IrType& outer, const IrType& inner);
+    /** [name], bound already, is given [value], to look at when [borrowed]. */
+    void boundAgain(const std::string& name, const Expr& value, bool borrowed, int32_t line);
+    /** [name] is a part of [whole]: a payload, or an element a loop walks. [lent]: a borrow that [whole] holds. */
+    void rememberPart(const std::string& name, const Expr& whole, bool lent);
+    /** What the caller lends the body being resolved - [names], and every `T&?` of [params] - is there after it. */
+    void rememberLentParameters(const OrderedSet<std::string>& names, const std::vector<Param>& params);
+    /** Whether [local] ends with the body - of a function, or of the lambda in it - that is being resolved. */
+    bool endsWithBody(const VariableSymbol& local);
+    void checkReturnedBorrow(const Expr& value, const IrType& type, int32_t line);
+    /** Something that borrows [shown] was stored in [target], a place that was there before it. */
+    void storedIn(const Expr& target, const Passing& shown, int32_t line);
+    /** What a call may have stored in the places it was given to change: the borrows its other arguments hold. */
+    void storedByCall(const FunctionSymbol& func, const std::vector<std::pair<int32_t, Expr>>& passed, int32_t line);
+    /** A use of [name]: what it borrows is still there. */
+    void checkShownStillThere(const std::string& name, int32_t line);
     // resolve.cpp
     const FuncDecl* declaredFunction(const std::string& name);
     std::vector<TypeResolver::ClosureBorrow> closureBorrowsOf(const VariableSymbol* symbol);
@@ -776,11 +829,6 @@ struct TypeResolver {
     std::vector<TypeResolver::ClosureBorrow> escapingBorrows(const Expr& value);
     bool mayStoreClosure(const IrType& type);
     void checkEscapingValue(const Expr& value, const std::string& what);
-    bool borrowsTemporary(const Expr& value, bool borrowed);
-    bool holdsTemporary(const Expr& value);
-    bool isLentPart(const Expr& value);
-    const StructType* packAt(const Expr& value);
-    std::unordered_set<const VariableSymbol*> temporaryViews;
     void reportUndefined(const std::string& internalName, SemanticSymbolNamespace namespace_, int32_t line, int32_t column, int32_t length);
     OrderedMap<std::string, std::vector<std::string>> collectScopeMembers(const Program& source);
     std::vector<std::string> resolve(const Program& source);

@@ -240,6 +240,7 @@ IrType TypeResolver::resolveLambda(const ExprLambda& expr) {
             table.defineVariable(std::move(self));
         }
     }
+    rememberLentParameters(lent, effectiveParams);
     // Resolve the body with locals in scope, capturing return-value types to infer retType.
     std::optional<std::vector<IrType>> savedReturns = std::move(lambdaReturnTypes);
     lambdaReturnTypes = std::vector<IrType>{};

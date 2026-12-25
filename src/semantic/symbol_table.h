@@ -354,8 +354,9 @@ struct SymbolTable {
     const VariableSymbol* lookupVariable(const std::string& name) const;
     /** A variable a function's own scopes declare: never a global. */
     const VariableSymbol* lookupLocal(const std::string& name) const;
-    /** Whether [symbol] is bound in a scope still open, shadowed or not. */
-    bool isInScope(const VariableSymbol& symbol) const;
+    /** The scope still open that [symbol] is bound in, shadowed or not. */
+    std::optional<int32_t> scopeIndexOf(const VariableSymbol& symbol) const;
+    bool isInScope(const VariableSymbol& symbol) const { return scopeIndexOf(symbol).has_value(); }
     int32_t scopeDepth() const { return (int32_t)scopes.size(); }
     std::optional<int32_t> variableScopeIndex(const std::string& name) const;
 

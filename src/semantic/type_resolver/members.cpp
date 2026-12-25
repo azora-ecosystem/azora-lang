@@ -566,6 +566,7 @@ std::optional<IrType> TypeResolver::resolveNamedMethodCall(const ExprMethodCall&
         std::vector<std::pair<int32_t, Expr>> passed{{0, expr.target}};
         for (size_t i = 0; i < positioned->size(); i++) passed.emplace_back((int32_t)i + writtenFrom, (*positioned)[i]);
         rememberLenders(&expr, func, passed);
+        storedByCall(func, passed, expr.line);
         for (size_t i = 0; i < positioned->size(); i++) {
             int32_t parameter = (int32_t)i + writtenFrom;
             if (!(*positioned)[i] && !func.defaults.contains(parameter)) {
@@ -761,7 +762,9 @@ IrType TypeResolver::resolveCase(const ExprMethodCall& expr, const std::string& 
         // place given to one is given away with `take` or copied with
         // `.clone()`; a payload declared `T&` or `T!` only borrows it.
         if (!written(i) || !lentOrNone(written(i))) checkByValueTransfer(expr.args[i], given[i], expr.line, true);
+        else borrowingFields[&expr].push_back({"__" + str((long long)i), expr.args[i]});
     }
+    builtCases.insert(&expr);
     // Arguments typed on their own go first, so a literal does not decide what a typed one says.
     for (bool literals : {false, true}) {
         for (size_t i = 0; !params.empty() && i < expr.args.size(); i++) {

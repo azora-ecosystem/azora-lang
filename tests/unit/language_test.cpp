@@ -463,6 +463,98 @@ func count(): Int = 2
     EXPECT_IN("cannot store a borrow of a temporary", errors("func main() { var all: Array<View> = []\nall.add(View(row(made(), 1).1)) }"));
 }
 
+// A function owns its locals, so what it answers cannot borrow one, however the borrow got there.
+TEST(aBorrowOfALocalStaysInsideTheFunction) {
+    std::string source = R"az(
+import std.io
+import std.container.list::*
+pack Mesh { var n: Int }
+impl Mesh { dtor .() {} }
+pack Store { var meshes: Array<Mesh> }
+pack View { var at: Mesh& }
+pack Outer { var view: View }
+variant enum Shown { Of(Mesh&)
+    Nothing }
+variant enum Owner { Has(Mesh)
+    Nothing }
+impl Store {
+    prop &.top: Mesh& = self.meshes[0]
+    func &.shown(): View { fin v = View(self.meshes[0])
+        return v }
+}
+func made(): Store = Store([Mesh(1)])
+func first(store: Store&): Mesh& = store.meshes[0]
+func pick(store: Store&, other: Mesh&, n: Int&): Mesh& = if n > 0 then store.meshes[0] else other
+func row(store: Store&): (Int, Mesh&) = (1, store.meshes[0])
+func view(store: Store&): View = View(store.meshes[0])
+func shown(store: Store&): Shown = Shown.Of(store.meshes[0])
+func at(view: View&): Mesh& = view.at
+func<T> same(x: T): T = take x
+)az";
+    auto errors = [&](const std::string& code) {
+        Arena own;
+        CompileResult result = Compiler().compile(own, source + code, false);
+        std::string messages;
+        for (const std::string& error : result.errors) messages += error + "\n";
+        return messages;
+    };
+    // [body] runs in a function lent [store] and [mesh], where `s` and `m` are its own.
+    auto answers = [&](const std::string& type, const std::string& body) {
+        return errors("func seen(store: Store&, mesh: Mesh&): " + type + " {\nlet s = made()\nlet m = Mesh(2)\nlet n = 1\n" + body + "\n}\nfunc main() {}");
+    };
+    for (const std::string& body : {"return s.meshes[0]", "return m", "return m.&", "return first(s)", "return row(s).1", "fin r = row(s)\nreturn r.1", "return view(s).at",
+                                    "return s.top", "return at(View(m))", "return if n > 0 then store.meshes[0] else m", "return pick(store, m, n)",
+                                    "for each in s.meshes { return each }\nreturn mesh", "let t = s.&\nreturn first(t)",
+                                    "let e = Owner.Has(Mesh(1))\nwhen e { .Has(p) { return p }\n.Nothing { } }\nreturn mesh"}) {
+        EXPECT_IN("cannot return a borrow of '", answers("Mesh&", body));
+    }
+    EXPECT_IN("cannot return a borrow of 's'", answers("Mesh&?", "var best: Mesh&? = null\nfor i: Int in 0..<3 { best = s.meshes[i].& }\nreturn best"));
+    EXPECT_IN("cannot return a borrow of 'm'", answers("(Int, Mesh&)", "return (1, m)"));
+    EXPECT_IN("cannot return a borrow of 'm'", answers("Array<Mesh&>", "return [m.&]"));
+    EXPECT_IN("cannot return a borrow of 'm'", answers("Outer", "return Outer(View(m))"));
+    for (const std::string& body : {"fin w = View(m)\nreturn w", "return .(m)", "return view(s)", "return s.shown()", "return same(View(m))",
+                                    "var w = View(mesh)\nif n > 0 { w = View(m) }\nreturn w"}) {
+        EXPECT_IN("cannot return a borrow of '", answers("View", body));
+    }
+    for (const std::string& body : {"return Shown.Of(m)", "return .Of(m)", "fin w = shown(s)\nreturn w"}) EXPECT_IN("cannot return a borrow of '", answers("Shown", body));
+    EXPECT_IN("cannot return a borrow of 'm'", answers("ArrayList<View>", "let all: ArrayList<View> = .()\nall.add(View(m))\nreturn all"));
+    EXPECT_IN("cannot return a borrow of 'own'", errors("func seen(own: Store): Mesh& = own.meshes[0]\nfunc main() {}"));
+
+    // What the caller lent is there after the call, and a value read off a local is nobody else's.
+    for (const std::string& body : {"return store.meshes[0]", "return first(store)", "fin r = row(store)\nreturn r.1", "return store.top", "return pick(store, mesh, n)",
+                                    "let v = View(mesh)\nreturn at(v)", "for each in store.meshes { return each }\nreturn mesh", "let t = store.&\nreturn first(t)"}) {
+        EXPECT_EQ("", answers("Mesh&", body));
+    }
+    for (const std::string& body : {"fin w = View(mesh)\nreturn w", "return view(store)", "return store.shown()", "return same(View(mesh))",
+                                    "var w = View(m)\nw = View(mesh)\nreturn w"}) {
+        EXPECT_EQ("", answers("View", body));
+    }
+    EXPECT_EQ("", answers("Int", "let t = n.&\nreturn t"));
+
+    // Nor may a place that is there afterwards keep one, or a name read one after the block that owned it.
+    EXPECT_IN("cannot store a borrow of 'm' in 'v'", errors("func fill(v: View!) { let m = Mesh(1)\nv.at = m }\nfunc main() {}"));
+    EXPECT_IN("cannot store a borrow of 'm' in 'o'", errors("func fill(o: Outer!) { let m = Mesh(1)\no.view = View(m) }\nfunc main() {}"));
+    EXPECT_IN("cannot store a borrow of 'm' in 'all'", errors("func fill(all: ArrayList<View>!) { let m = Mesh(1)\nall.add(View(m)) }\nfunc main() {}"));
+    EXPECT_IN("'w' borrows 'm', which ended with the block", errors("func main() { let k = Mesh(1)\nvar w = View(k)\nif k.n > 0 { let m = Mesh(2)\nw = View(m) }\nprintln(w.at.n) }"));
+    EXPECT_EQ("", errors("func main() { let k = Mesh(1)\nlet m = Mesh(2)\nvar w = View(k)\nif k.n > 0 { w = View(m) }\nprintln(w.at.n) }"));
+
+    // What is shown stays where it is meanwhile, and a borrow is not its holder's to give away.
+    for (const std::string& shows : {"View(m)", "Shown.Of(m)"}) {
+        EXPECT_IN("takes 'm'", errors("func eat(m: Mesh) {}\nfunc<T> keep(x: T&) {}\nfunc main() { let m = Mesh(1)\nfin v = " + shows + "\neat(take m)\nkeep(v) }"));
+    }
+    EXPECT_IN("cannot take 'v.at'", errors("func main() { let m = Mesh(1)\nvar v = View(m)\nfin c = take v.at\nprintln(c.n) }"));
+
+    // A temporary goes the same ways.
+    EXPECT_IN("cannot return a borrow of a temporary", errors("func seen(): View = view(made())\nfunc main() {}"));
+    EXPECT_IN("cannot return a borrow of a temporary", errors("func seen(): Shown = shown(made())\nfunc main() {}"));
+    EXPECT_IN("cannot return a borrow of a temporary", errors("func seen(): Mesh& = made().top\nfunc main() {}"));
+    EXPECT_IN("cannot return a borrow of a temporary", errors("func seen(): Mesh& { fin r = row(made())\nreturn r.1 }\nfunc main() {}"));
+    EXPECT_IN("cannot store a borrow of a temporary", errors("func main() { var all: Array<View> = []\nall.add(view(made())) }"));
+    // A lambda answers for itself, whatever the function around it answers.
+    EXPECT_EQ("", answers("Mesh&", "let make = { x: Int -> Mesh(x) }\nprintln(make(1).n)\nreturn mesh"));
+    EXPECT_IN("cannot return a borrow of 'own'", errors("func main() { let g = { x: Int ->\nlet own = Mesh(x)\nView(own) }\nprintln(g(1).at.n) }"));
+}
+
 // A whole number is an `Int` unless its place says otherwise, and one an `Int` cannot hold is never cut down to its low bits.
 TEST(aLiteralNothingTypesHasToFitAnInt) {
     auto errors = [&](const std::string& code) {

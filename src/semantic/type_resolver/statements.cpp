@@ -230,6 +230,7 @@ void TypeResolver::resolveStmtInner(const Stmt& stmt, const IrType& returnType) 
             if (!borrowBinding) variableReplaced(s.name, varSym->type, s.line);
             // After its `when`, a value may be what any of the branches gave.
             holdBorrow(s.name, late ? late->places : placesHeldBy(s.value, borrowBinding));
+            boundAgain(s.name, s.value, borrowBinding || (lentOrNone(varSym->declaredRef) && !borrowedNames.contains(s.name)), s.line);
             if (table.variableScopeIndex(s.name) == 0) checkEscapingValue(s.value, "is stored in global storage");
             if ((varSym->nonNullGeneric && irIs<IrTypeNullable>(valueType)) ||
                 !isCompatible(varSym->type, adoptLiteralType(s.value, valueType, varSym->type))) {
@@ -304,9 +305,7 @@ void TypeResolver::resolveStmtInner(const Stmt& stmt, const IrType& returnType) 
             IrType valueType = inferred ? inferred : resolveExpr(s.value);
             if (!valueType) return;
             checkEscapingValue(s.value, "is returned");
-            if (borrowsTemporary(s.value, returnsBorrow)) {
-                errors.push_back("line " + str(s.line) + ": cannot return a borrow of a temporary value");
-            }
+            checkReturnedBorrow(s.value, valueType, s.line);
             if (lambdaReturnTypes || !returnsBorrow) {
                 std::vector<std::pair<Expr, IrType>> branches = typedBranches(s.value, valueType);
                 if (branches.size() > 1) noteErasedCopy(valueType);
@@ -594,6 +593,8 @@ void TypeResolver::resolveFor(const StmtFor& stmt, const IrType& returnType) {
     if (walked) {
         table.pushScope();
         table.defineVariable(loopSymbol(stmt.name, loopRowType(stmt, walked), true));
+        const FunctionSymbol* next = table.lookupFunction(*table.lookupMethod(irCast<IrTypeNamed>(iterType).name, "next"));
+        if (lentOrNone(next->returnTypeRef)) rememberPart(stmt.name, stmt.iterable, true);
         defineIndex();
         inLoop(stmt.label, [&] { resolveBody(stmt.body, returnType); });
         table.popScope();
@@ -604,6 +605,7 @@ void TypeResolver::resolveFor(const StmtFor& stmt, const IrType& returnType) {
     if (positional) {
         table.pushScope();
         table.defineVariable(loopSymbol(stmt.name, loopRowType(stmt, positional), true));
+        rememberPart(stmt.name, stmt.iterable, false);
         holdBorrow(stmt.name, std::move(rows));
         defineIndex();
         // Such a collection lends an element at a time, and goes on owning it.
@@ -623,6 +625,8 @@ void TypeResolver::resolveFor(const StmtFor& stmt, const IrType& returnType) {
     table.pushScope();
     IrType elementType = irIs<IrTypeArray>(iterType) ? irCast<IrTypeArray>(iterType).element : irCast<IrTypeSet>(iterType).element;
     table.defineVariable(loopSymbol(stmt.name, loopRowType(stmt, elementType), true));
+    const TypeRefArray* declared = as<TypeRefArray>(unborrowed(declaredRefOf(stmt.iterable)));
+    rememberPart(stmt.name, stmt.iterable, declared && lentOrNone(declared->element));
     holdBorrow(stmt.name, std::move(rows));
     defineIndex();
     walking(stmt.iterable, stmt.name, elementType, stmt.line,
@@ -838,9 +842,10 @@ void TypeResolver::resolveMemberAssign(const StmtMemberAssign& stmt) {
                          shown(declared));
     }
     // A field that owns its value takes it over (§10 "moving into an existing mutable field").
-    if (lentOrNone(field->typeRef) && borrowsTemporary(stmt.value, true)) {
+    if (lentOrNone(field->typeRef) && passingIn(stmt.value, true).temporary) {
         errors.push_back("line " + str(stmt.line) + ": cannot store a borrow of a temporary value in field '" + stmt.name + "'");
     }
+    storedIn(stmt.target, passingIn(stmt.value, lentOrNone(field->typeRef) != nullptr), stmt.line);
     if (!lentOrNone(field->typeRef)) {
         fieldReplaced(stmt.target, stmt.name, declared, stmt.line);
         std::optional<std::string> owner = ownedPlaceSpelling(stmt.target);
@@ -909,6 +914,7 @@ void TypeResolver::resolveWhenStmt(const StmtWhen& stmt, const IrType& returnTyp
                         symbol.sharedBorrow = lent->kind != RefKind::MUTABLE;
                         symbol.valueMutable = !symbol.sharedBorrow;
                         table.defineVariable(std::move(symbol));
+                        rememberPart(bind->name, stmt.scrutinee, true);
                         continue;
                     }
                     // Only the enum's owner can give a payload away, and has then given a part of the enum.
@@ -918,6 +924,7 @@ void TypeResolver::resolveWhenStmt(const StmtWhen& stmt, const IrType& returnTyp
                         if (!symbol.shownPlace) symbol.payloadOf = movablePath(stmt.scrutinee);
                     }
                     table.defineVariable(std::move(symbol));
+                    rememberPart(bind->name, stmt.scrutinee, false);
                 }
             }
             ways.push_back(inBranch([&] { resolveBody(branch.body, returnType); }));

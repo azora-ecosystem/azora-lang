@@ -560,6 +560,7 @@ void TypeResolver::resolveMethod(const TopLevelImpl& item, const FuncDecl& metho
     SuspensionState savedSuspendable = enterSuspendable(method);
     OrderedSet<std::string> savedBorrowed = borrowedNames;
     borrowedNames = borrowedNamesOf(method, method.receiverModifier != ParamModifier::NONE ? std::optional<std::string>(method.receiverName) : std::nullopt);
+    rememberLentParameters(borrowedNames, method.params);
     OrderedSet<std::string> savedShared = sharedBorrowedNames;
     sharedBorrowedNames = sharedBorrowedNamesOf(method, method.receiverName);
     OrderedSet<std::string> savedLent = std::exchange(lentNames, lentNamesOf(method));
@@ -601,9 +602,11 @@ void TypeResolver::resolveMethod(const TopLevelImpl& item, const FuncDecl& metho
     nonNullGenericReturn = method.returnType.isExplicit() && isNonNullGenericPosition(method.returnType.ref);
     bool savedReturnsBorrow = returnsBorrow;
     returnsBorrow = borrowedResult(method.returnType.ref);
+    TypeRef savedReturnRef = std::exchange(returnRef, method.returnType.ref);
     pathEnds = false;
     resolveBody(method.body, func->returnType);
     returnsBorrow = savedReturnsBorrow;
+    returnRef = savedReturnRef;
     nonNullGenericReturn = savedGenericReturn;
     currentFuncTypeParams = savedMethodTypeParams;
     currentTypeParamBounds = savedMethodBounds;
@@ -785,6 +788,7 @@ void TypeResolver::resolveFunction(const FuncDecl& func) {
     SuspensionState savedSuspendable = enterSuspendable(func);
     OrderedSet<std::string> savedBorrowed = borrowedNames;
     borrowedNames = borrowedNamesOf(func, std::nullopt);
+    rememberLentParameters(borrowedNames, func.params);
     OrderedSet<std::string> savedShared = sharedBorrowedNames;
     sharedBorrowedNames = sharedBorrowedNamesOf(func, std::nullopt);
     OrderedSet<std::string> savedLent = std::exchange(lentNames, lentNamesOf(func));
@@ -792,9 +796,11 @@ void TypeResolver::resolveFunction(const FuncDecl& func) {
     nonNullGenericReturn = func.returnType.isExplicit() && isNonNullGenericPosition(func.returnType.ref);
     bool savedReturnsBorrow = returnsBorrow;
     returnsBorrow = borrowedResult(func.returnType.ref);
+    TypeRef savedReturnRef = std::exchange(returnRef, func.returnType.ref);
     pathEnds = false;
     resolveBody(func.body, symbol->returnType);
     returnsBorrow = savedReturnsBorrow;
+    returnRef = savedReturnRef;
     nonNullGenericReturn = savedGenericReturn;
     checkBorrowedArraysWhole(borrowedNames);
     emptiedArrays = {};
@@ -1164,8 +1170,11 @@ std::optional<CaptureMode> TypeResolver::checkCapture(const std::string& name, i
 }
 
 void TypeResolver::defineCapture(const Capture& capture, const VariableSymbol& outer) {
+    Passing shown = passingOf(&outer, false);
     table.defineVariable(capturedSymbol(capture, outer));
-    if (!captureOwnsItsValue(capture, outer)) held.capturedFrom[table.lookupVariable(capture.name)] = &outer;
+    const VariableSymbol* own = table.lookupVariable(capture.name);
+    if (!captureOwnsItsValue(capture, outer)) held.capturedFrom[own] = &outer;
+    else bindingShows[own] = BindingShows{Passing{false, {own}}, std::move(shown)};
     // `[x.&]`, `[x.!]` and `[take x]` of a borrow reach the same owner's value
     // through the closure's own binding, which owns it no more than `x` does.
     const ActiveBorrow* held = activeBorrows.get(&outer);

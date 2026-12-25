@@ -325,6 +325,7 @@ IrType TypeResolver::resolveInferredMember(const ExprInferredMember& expr, const
         bool named = table.lookupSlot(*owner) != nullptr;
         if (const TypeRef known = named ? table.lookupInferredConstruction(expr) : TypeRef{}) expectedCases[built] = IrTypes::resolve(arena, known);
         IrType result = resolveExpr(built);
+        if (auto fields = borrowingFields.find(built); fields != borrowingFields.end()) borrowingFields[&expr] = fields->second;
         // The code generator builds the case the arguments made it.
         if (named && built->boundResult) table.defineInferredConstruction(expr, built->boundResult);
         return result;

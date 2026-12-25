@@ -834,6 +834,7 @@ IrType TypeResolver::resolveFunctionCall(ExprCall& expr) {
         passed.emplace_back((int32_t)parameter, effectiveArgs[i]);
     }
     rememberLenders(&expr, *func, passed);
+    storedByCall(*func, passed, expr.line);
     if (func->isTask && !func->exclusiveParams.empty() && &expr != awaitedCall) {
         errors.push_back("line " + str(expr.line) + ": await '" + expr.callee +
                          "' directly so its exclusive borrow ends before the caller continues");

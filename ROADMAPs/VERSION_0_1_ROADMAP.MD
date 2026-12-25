@@ -528,16 +528,19 @@ Each lets a program be silently wrong. This list must be empty to ship.
 - ⬜ **A call that may fail can stand in a closure whose type does not say so**
   (found 2026-12-25): `try { fin f = { println(fails(6)) }; f() } catch { … }` is
   accepted; the interpreter catches it and compiled code ends the program.
-- ⬜ **A pack that shows a local by a borrow field can leave the function**
-  (found 2026-12-24): `func f(): Shown { let m = made(5); fin w = Shown(m);
-  return w }` is accepted and reads freed memory natively.
-- ⬜ **A function can return a borrow of its own local** (found 2026-12-25):
-  `func f(): Mesh& { let s = store(); return s.meshes[0] }` is accepted and
-  reads freed memory natively; so are `first(s)`, `row(s).1` and
-  `fin r = row(s)` with `return r.1`.
-- ⬜ **A borrow of a temporary can leave through what a call hands back**
-  (found 2026-12-25): `func f(): View = view(store())`, and `fin r =
-  row(store())` with `return r.1`. The temporary is never destroyed.
+- ✅ *(2026-12-26)* **What a function answers cannot borrow its own local
+  (#148, #52) or a temporary (#149)**, however the borrow got there: read off
+  the local, lent by a call or a property that was lent it, or held by a pack,
+  a tuple, a case of a variant enum or an array, named first or not. A call is
+  taken to hand back a borrow of what it was lent wherever that may hold what
+  the borrow shows. Nor may a place that is there afterwards - a `!` parameter,
+  a global - be given one, or a name read one after the block that owned it. A
+  lambda in a function that answers a borrow may return a value it made.
+  `aBorrowOfALocalStaysInsideTheFunction`.
+- ⬜ **A borrow a caller lent can be kept where another caller's place is**
+  (found 2026-12-26): `func point(v: View!, m: Mesh&) { v.at = m }` is accepted,
+  and nothing at the call says that `v` shows `m` from then on. Nor does a spec
+  or a closure a call hands back say what it borrows.
 - ✅ *(2026-12-25)* **A tuple literal and a default ask for what they own
   (#152).** `var b: (Mesh, Int) = (a, 1)`, `func keep(m: Mesh = ::none)` and a
   field's default `var m: Mesh = ::none` were accepted, and changing `b.0` or
