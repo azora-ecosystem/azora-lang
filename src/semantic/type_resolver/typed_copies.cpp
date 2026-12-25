@@ -72,6 +72,13 @@ void TypeResolver::noteComputed() {
     if (!checkedFunction.empty() && !currentFuncTypeParams.empty()) computingFunctions.add(checkedFunction);
 }
 
+/** The function being checked answers a [result]. A closure in terms of its `T` is called as what the caller sees, so it has to be made as that. */
+void TypeResolver::noteReturnedClosure(const TypeRef& result) {
+    const TypeRefNullable* optional = as<TypeRefNullable>(result);
+    const TypeRef& closure = optional ? optional->inner : result;
+    if (is<TypeRefFunction>(closure) && mentionsOwnTypeParameter(closure, currentFuncTypeParams)) noteComputed();
+}
+
 /** Remembers a call of generic [callee], bound to [arguments]: either it knows the types, or its caller's own caller does. */
 void TypeResolver::rememberGenericCall(ExprCall& call, const FuncDecl& callee, const std::vector<TypeRef>& arguments) {
     if (callee.isInline || callee.body.empty() || !callee.constParams.empty()) return;

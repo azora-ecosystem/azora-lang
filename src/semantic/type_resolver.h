@@ -514,7 +514,10 @@ struct TypeResolver {
     OrderedSet<std::string> computingFunctions;
     /** Each generic function and the generic functions that call it at types of their own parameters. */
     OrderedMap<std::string, OrderedSet<std::string>> genericCallers;
+    IrType seenHere(const IrType& type);
     void noteComputed();
+    void noteReturnedClosure(const TypeRef& result);
+    void noteErasedCopy(const IrType& type);
     void rememberGenericCall(ExprCall& call, const FuncDecl& callee, const std::vector<TypeRef>& arguments);
     void rememberMemberCall(std::optional<std::string>& copy, const Expr& target, const IrTypeNamed& receiver, const FunctionSymbol& member,
                             const Bindings& own);

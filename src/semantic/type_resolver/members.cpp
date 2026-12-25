@@ -750,7 +750,7 @@ IrType TypeResolver::memberResult(const ExprMethodCall& expr, const TypeRef& ref
         types.set(name, bound && bound->size() == 1 && bound->front() ? bound->front() : TypeRef(make(arena, TypeRefNamed(any))));
     }
     kept = substituteMemberType(arena, ref, types);
-    return IrTypes::resolve(arena, kept);
+    return seenHere(IrTypes::resolve(arena, kept));
 }
 
 /** Whether [ref] is written in terms of one of [typeParams]. */

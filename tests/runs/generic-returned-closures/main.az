@@ -1,0 +1,51 @@
+// Generic code answers a closure in terms of its `T`: the caller calls it as what `T` is there, so it is made as that.
+import std.io
+import std.traits::*
+
+pack Pt derives (Copy, Clone) {
+    var x: Int
+    var name: String
+}
+
+pack Slot<T> derives (Copy, Clone) { var v: T }
+
+impl Slot<T: Copy> {
+    func &.reader(): () -> T {
+        fin v = self.v
+        return [v] { v }
+    }
+}
+
+func<T> giver(x: T): () -> T where T: Copy = [x] { x }
+
+func<T> maybe(x: T, there: Bool): (() -> T)? where T: Copy = if there then [x] { x } else null
+
+func<T> first(): (T, T) -> T = { a: T, b: T -> take a }
+
+func plain(x: Pt): () -> Pt = [x] { x }
+
+func texts(x: String): () -> String = [x] { x }
+
+func main() {
+    fin wide: Cent = 170_000_000_000_000_000_000_000
+    println("${giver(1)()} ${giver(1.5)()} ${giver("a${1}")()} ${giver(wide)()}")
+    println(giver(Pt(1, "p${1}"))().name)
+
+    fin some = maybe(2.5, true)
+    if some != null {
+        fin there = some
+        println(there())
+    }
+    println(maybe(1, false) == null)
+
+    fin numbers = first<Double>()
+    fin words = first<String>()
+    println("${numbers(1.5, 2.5)} ${words("a${1}", "b${1}")}")
+
+    println(Slot<Double>(3.5).reader()())
+    println(Slot<Pt>(Pt(1, "p${2}")).reader()().name)
+
+    // What a kept closure answers goes once it was read, whatever other closures answer.
+    fin kept = plain(Pt(1, "p${3}"))
+    println("${kept().name} ${kept().x} ${texts("t${4}")()}")
+}

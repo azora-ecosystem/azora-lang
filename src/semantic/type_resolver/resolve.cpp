@@ -575,6 +575,7 @@ void TypeResolver::resolveMethod(const TopLevelImpl& item, const FuncDecl& metho
     for (const std::string& p : ownerParams) currentFuncTypeParams.add(p);
     // No descriptor tells the one body of a generic member what its own type parameters are.
     if (!method.typeParams.empty()) noteComputed();
+    noteReturnedClosure(method.returnType.ref);
     OrderedMap<std::string, Bounds::BoundSet> savedMethodBounds = currentTypeParamBounds;
     // The type's parameters carry the type's bounds and those the member's own clause adds for them.
     const TopLevelPack* generic = genericDeclaration(item.typeName);
@@ -765,6 +766,7 @@ void TypeResolver::resolveFunction(const FuncDecl& func) {
     currentReceiverType = std::nullopt;
     currentFuncTypeParams = typeParams;
     std::string savedFunction = std::exchange(checkedFunction, func.name);
+    noteReturnedClosure(func.returnType.ref);
     bool savedInline = inInlineFunction;
     inInlineFunction = func.isInline;
     OrderedMap<std::string, Bounds::BoundSet> savedTypeParamBounds = currentTypeParamBounds;

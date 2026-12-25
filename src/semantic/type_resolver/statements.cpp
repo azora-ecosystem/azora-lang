@@ -308,7 +308,9 @@ void TypeResolver::resolveStmtInner(const Stmt& stmt, const IrType& returnType) 
                 errors.push_back("line " + str(s.line) + ": cannot return a borrow of a temporary value");
             }
             if (lambdaReturnTypes || !returnsBorrow) {
-                for (const auto& [branch, type] : typedBranches(s.value, valueType)) {
+                std::vector<std::pair<Expr, IrType>> branches = typedBranches(s.value, valueType);
+                if (branches.size() > 1) noteErasedCopy(valueType);
+                for (const auto& [branch, type] : branches) {
                     if (lambdaReturnTypes) {
                         // A closure infers its result, but cannot infer ownership of a borrowed parameter.
                         std::optional<std::string> root = borrowRoot(branch);

@@ -988,7 +988,7 @@ std::optional<IrType> TypeResolver::resolveGenericCall(ExprCall& expr, const Fun
             static const std::vector<TypeFunctionDecl> none;
             TypeRef resolved = TypeFunctionEvaluator::resolve(arena, func.returnTypeRef, program ? program->typeFunctions : none, bindings);
             const TypeRefNamed* named = as<TypeRefNamed>(resolved);
-            if (!named || !TypeFunctionCall::isCall(*named)) return IrTypes::resolve(arena, resolved);
+            if (!named || !TypeFunctionCall::isCall(*named)) return seenHere(IrTypes::resolve(arena, resolved));
         } catch (const CompileFailure& failure) {
             if (failure.kind != FailureKind::IllegalState) throw;
             errors.push_back("line " + str(expr.line) + ": " + failure.message);
@@ -996,6 +996,31 @@ std::optional<IrType> TypeResolver::resolveGenericCall(ExprCall& expr, const Fun
         }
     }
     return std::nullopt;
+}
+
+/**
+ * [type] as the code being checked holds a value of it: a type parameter of its own is an erased slot, by itself, in an
+ * optional or as a part. A pack's argument keeps its name.
+ */
+IrType TypeResolver::seenHere(const IrType& type) {
+    if (const IrTypeNamed* named = irAs<IrTypeNamed>(type)) {
+        return named->args.empty() && currentFuncTypeParams.contains(named->name) ? IrTypes::any() : type;
+    }
+    if (const IrTypeNullable* optional = irAs<IrTypeNullable>(type)) {
+        IrType inner = seenHere(optional->inner);
+        return irEquals(inner, optional->inner) ? type : IrType(make(arena, IrTypeNullable{inner}));
+    }
+    if (const IrTypeArray* array = irAs<IrTypeArray>(type)) {
+        IrType element = seenHere(array->element);
+        return irEquals(element, array->element) ? type : IrType(make(arena, IrTypeArray{element, array->size}));
+    }
+    if (const IrTypeTuple* tuple = irAs<IrTypeTuple>(type)) {
+        IrTypeTuple seen{{}, tuple->lent};
+        for (const IrType& part : tuple->elements) seen.elements.push_back(seenHere(part));
+        IrType out = make(arena, std::move(seen));
+        return irEquals(out, type) ? type : out;
+    }
+    return type;
 }
 
 /**

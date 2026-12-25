@@ -1028,6 +1028,17 @@ Each lets a program be silently wrong. This list must be empty to ship.
   left `self.v != null` true natively and on WebAssembly; a `Cell<Cent>` leaked
   its cell natively, and a copy of it read freed memory; `Cell<Double>(4)` held
   the bits of an integer. `tests/runs/optional-fields-wide`.
+- ✅ *(2026-12-25)* **Generic code handed out the value it only read**: a `T?`
+  of a `T: Copy` bound to a name, returned, given to a constructor or chosen by
+  `if`, `??` or `catch` was the same block as the place it came from, which
+  then freed it. Such code is copied per type now, and a generic call's result
+  inside generic code is an erased `T` there too (`expected (Any, Any) but got
+  (T, Any)`). `tests/runs/generic-optional-copies`.
+- ✅ *(2026-12-25)* **A closure that generic code returns was called as another
+  type**: `func<T> giver(x: T): () -> T = [x] { x }` called with a `Double` or a
+  `Cent` gave a wrong number natively and trapped on WebAssembly. A generic
+  function or member that answers a closure in terms of its `T` is copied per
+  type. `tests/runs/generic-returned-closures`.
 - ✅ *(2026-12-08)* **A free generic function that keeps an argument on one
   path only destroys it on the other**, through its own hidden descriptor
   (`func<T> putIf(b: Box<T>!, x: T, yes: Bool)`; counted in the 3,000
@@ -1037,8 +1048,9 @@ Each lets a program be silently wrong. This list must be empty to ship.
   not destroy one its caller drops; that leaks too (found 2026-12-07).
 - ✅ *(2026-12-24)* **A call's result dropped as a statement was never freed**,
   generic or not (`mkPt()`, `mk(Pt(3))`; found 2026-12-07).
-- ⬜ **A generic closure's captures are never freed** - a captured `Pt` as
-  much as a captured `Cent` (found 2026-12-07).
+- ✅ *(2026-12-25)* **A generic closure's captures were never freed** - a
+  captured `Pt` as much as a captured `Cent` (found 2026-12-07).
+  `tests/runs/generic-returned-closures`.
 - ✅ *(measured 2026-12-24)* **A variadic `ArrayList` construction leaked its
   argument array** (32 bytes, `.()` included; found 2026-12-07). It no longer
   does.

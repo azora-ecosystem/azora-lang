@@ -48,6 +48,7 @@ void TypeResolver::checkByValueTransfer(const Expr& arg, const IrType& argType, 
     // `if c then a else b` - and of a `when`, which is a chain of them - is
     // judged as if it were written there alone, at its own type.
     if (is<ExprIfExpr>(value)) {
+        noteErasedCopy(argType);
         for (const auto& [branch, type] : typedBranches(value, argType)) {
             checkByValueTransfer(branch, type, line, construction, storeInto, bindTo, returned, annotated, rebound, shows);
         }
@@ -57,6 +58,7 @@ void TypeResolver::checkByValueTransfer(const Expr& arg, const IrType& argType, 
     const ExprNullCoalesce* coalesce = as<ExprNullCoalesce>(value);
     const ExprCatchExpr* caught = as<ExprCatchExpr>(value);
     if (coalesce || caught) {
+        noteErasedCopy(argType);
         std::vector<Expr> sides = coalesce ? std::vector<Expr>{coalesce->left, coalesce->right} : std::vector<Expr>{caught->expr, caught->fallback};
         for (const Expr& given : sides) {
             checkByValueTransfer(given, argType, line, construction, storeInto, bindTo, returned, annotated, rebound, shows);
@@ -117,6 +119,7 @@ void TypeResolver::checkByValueTransfer(const Expr& arg, const IrType& argType, 
     // `Mesh::none` is one name, `Mesh__none`, once parsed. Nobody gives a constant away.
     const ExprIdentifier* constant = as<ExprIdentifier>(value);
     if (constant && constant->name.find("__", 1) != std::string::npos) place = replaceAll(constant->name, "__", "::");
+    if (irIs<IrTypeNullable>(argType)) noteErasedCopy(argType);
     std::string shownType;
     bool clonable;
     std::optional<std::string> uncopiedParam;
@@ -222,6 +225,16 @@ void TypeResolver::checkByValueTransfer(const Expr& arg, const IrType& argType, 
         action = "cannot pass '" + *place + "' by ownership";
     }
     errors.push_back("line " + str(line) + ": " + action + " - '" + shownType + "' is not Copy; " + join(fixes, ", or "));
+}
+
+/** A place is given a [type], a `T` or a `T?`, by value where `T` may be copied: only its concrete type says how. */
+void TypeResolver::noteErasedCopy(const IrType& type) {
+    const IrTypeNullable* optional = irAs<IrTypeNullable>(type);
+    const IrType& held = optional ? optional->inner : type;
+    if (!irIs<IrTypeAny>(held) && !namesTypeParameter(held)) return;
+    if (std::any_of(currentFuncTypeParams.begin(), currentFuncTypeParams.end(), [&](const std::string& p) { return typeParamBoundBy(p, "Copy"); })) {
+        noteComputed();
+    }
 }
 
 void TypeResolver::checkArgumentTransfer(const Expr& argument, const IrType& type, const FunctionSymbol& func, int32_t parameter, int32_t line,
@@ -620,10 +633,7 @@ void TypeResolver::resolveBinding(const std::string& name, const TypeAnnotation&
     } else if (!synthesized && !borrowTyped && !holdsLent) {
         // A local copy of T can own storage even when the function never
         // passes it on. Its concrete type supplies both the copy and the drop.
-        if (irIs<IrTypeAny>(initType) && std::any_of(currentFuncTypeParams.begin(), currentFuncTypeParams.end(),
-                                                    [&](const std::string& p) { return typeParamBoundBy(p, "Copy"); })) {
-            noteComputed();
-        }
+        noteErasedCopy(initType);
         checkByValueTransfer(initializer, initType, line, false, std::nullopt, name, false, typeAnn.isExplicit(), mutable_ && !lentOrNone(typeAnn.ref),
                              (bool)lentOrNone(typeAnn.ref));
     }
