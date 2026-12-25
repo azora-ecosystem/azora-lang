@@ -669,6 +669,38 @@ IrProgram IrGenerator::generate(const Program& program) {
         bool library = program.injectedNames.contains(f->decl.name);
         inlineFunctions.emplace(f->decl.name, [this, decl = &f->decl, library, ownedBy] { return ownedBy(lowerFunction(*decl), library); });
     }
+    auto lowerMember = [this](const std::string& owner, const FuncDecl& method) {
+        std::optional<std::string> saved = std::exchange(currentReceiverType, owner);
+        struct Restore {
+            IrGenerator& self;
+            std::optional<std::string>& saved;
+            ~Restore() { self.currentReceiverType = std::move(saved); }
+        } restore{*this, saved};
+        return lowerMethod(owner, method);
+    };
+    // So does a member with typed copies, but for those no call names: what a spec asks for, a `ctor` and a `dtor`.
+    OrderedSet<std::string> asked;
+    for (const TraitConformance& conformance : table.allConformances()) {
+        for (const std::string& spec : table.specAndAncestors(conformance.contractName)) {
+            const SpecSymbol* declared = table.lookupSpec(spec);
+            if (!declared) continue;
+            for (const auto& [member, _] : declared->methodSigs) {
+                if (std::optional<std::string> function = table.lookupMethod(conformance.typeName, member)) asked.add(*function);
+            }
+        }
+    }
+    for (const TopLevel& item : program.items) {
+        const TopLevelImpl* impl = as<TopLevelImpl>(item);
+        if (!impl || impl->isBridge || impl->traitName) continue;
+        for (const FuncDecl& method : impl->methods) {
+            std::string symbol = memberSymbol(impl->typeName, method, false);
+            if (method.name == "ctor" || method.name == "dtor" || asked.contains(symbol) || !table.copiedFunctions.contains(symbol)) continue;
+            bool library = fromLibrary(*impl);
+            inlineFunctions.emplace(symbol, [lowerMember, owner = &impl->typeName, method = &method, library, ownedBy] {
+                return ownedBy(lowerMember(*owner, *method), library);
+            });
+        }
+    }
 
     // Lower top-level items in source order to preserve interleaving.
     std::vector<IrTopLevel> items;
@@ -800,14 +832,8 @@ IrProgram IrGenerator::generate(const Program& program) {
                 for (const FuncDecl& method : impl.methods) {
                     // One with a type parameter was expanded where it was called.
                     if (expandsWithItsTypes(method)) continue;
-                    std::optional<std::string> saved = currentReceiverType;
-                    currentReceiverType = impl.typeName;
-                    struct Restore {
-                        IrGenerator& self;
-                        std::optional<std::string> saved;
-                        ~Restore() { self.currentReceiverType = saved; }
-                    } restore{*this, saved};
-                    items.push_back(func(ownedBy(lowerMethod(impl.typeName, method), fromLibrary(impl))));
+                    if (inlineFunctions.count(memberSymbol(impl.typeName, method, ctorOverloadedTypes.contains(impl.typeName)))) continue;
+                    items.push_back(func(ownedBy(lowerMember(impl.typeName, method), fromLibrary(impl))));
                 }
                 break;
             }
@@ -976,10 +1002,14 @@ IrProgram IrGenerator::generate(const Program& program) {
     }
 
     // Last of the functions, once every call is known: one may call another.
-    for (size_t next = 0; next < calledInlineFunctions.size(); next++) {
-        std::string name = calledInlineFunctions.items[next];
-        items.push_back(func(inlineFunctions.at(name)()));
-    }
+    size_t nextCalled = 0;
+    auto lowerCalled = [&] {
+        for (; nextCalled < calledInlineFunctions.size(); nextCalled++) {
+            std::string name = calledInlineFunctions.items[nextCalled];
+            items.push_back(func(inlineFunctions.at(name)()));
+        }
+    };
+    lowerCalled();
 
     // Extern declarations for `bridge` (FFI) function signatures.
     for (const TopLevel& item : program.items) {
@@ -1005,6 +1035,7 @@ IrProgram IrGenerator::generate(const Program& program) {
     // Last, once every use has registered the types its descriptors name.
     std::vector<IrTopLevel> dispatchers = witnessDispatchFunctions();
     size_t described = witnessesDescribed();
+    lowerCalled();
     // A valued enum's helpers, which may compare tuples.
     std::vector<IrTopLevel> enumHelpers = enumValueFunctions();
     // And after those, whose bodies may compare or hash a tuple too.
@@ -1013,6 +1044,7 @@ IrProgram IrGenerator::generate(const Program& program) {
     while (witnessesDescribed() != described) {
         dispatchers = witnessDispatchFunctions();
         described = witnessesDescribed();
+        lowerCalled();
         for (const IrTopLevel& t : structuralFunctions()) helpers.push_back(t);
     }
     for (const std::vector<IrTopLevel>* built : {&dispatchers, &enumHelpers, &helpers}) items.insert(items.end(), built->begin(), built->end());

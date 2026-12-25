@@ -1,0 +1,47 @@
+import std.io
+import std.traits::*
+import std.container.list::*
+
+// Generic code hands on a pack at its own type parameter, `ArrayList<T>`,
+// through any number of generic functions and members: what it holds is known
+// where the types are.
+
+pack Path derives (Copy, Clone) {
+    var steps: Array<Int>
+}
+
+func<U> copied(x: U&): U where U: Clone = x.clone()
+func<T> twice(l: ArrayList<T>&): ArrayList<T> where T: Clone = copied(l)
+func<T> thrice(l: ArrayList<T>&): ArrayList<T> where T: Clone = twice(l)
+
+// Called by nobody: its body is generic code all the same.
+func<T> unused(l: ArrayList<T>&): ArrayList<T> where T: Clone = thrice(l)
+
+pack Shelf<T> {
+    var l: ArrayList<T>
+}
+
+impl Shelf<T: Clone> {
+    func &.twice(): ArrayList<T> = copied(self.l)
+    func &.thrice(): ArrayList<T> = thrice(self.l)
+    func &.shelf(): Shelf<T> = Shelf(self.twice())
+    func &.unused(): ArrayList<T> {
+        fin l = self.thrice()
+        return copied(l)
+    }
+}
+
+func main() {
+    fin l: ArrayList<Path> = [Path([1, 2]), Path([3, 4])]
+    var m = thrice(l)
+    m[0].steps[0] = 9
+    println("${l[0].steps[0]} ${m[0].steps[0]} ${m[1].steps[1]}")
+    fin s = Shelf<Path>(twice(l))
+    var t = s.twice()
+    t[1].steps[1] = 7
+    println("${s.l[1].steps[1]} ${t[1].steps[1]} ${s.thrice()[0].steps[1]} ${s.shelf().l.size}")
+    fin texts = Shelf<String>(["a${1}", "b${2}"])
+    println("${texts.twice()[1]} ${texts.shelf().thrice()[0]}")
+    fin numbers = Shelf<Double>([1.5, 2.5])
+    println(numbers.twice()[1])
+}

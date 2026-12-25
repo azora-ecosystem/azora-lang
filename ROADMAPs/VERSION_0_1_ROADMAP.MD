@@ -715,15 +715,13 @@ Each lets a program be silently wrong. This list must be empty to ship.
   with all its arguments (GENERICS_DIP §21.2), and no recorded case changes.
   `tests/runs/witness-arguments`, unit test
   `eachInstanceOfAGenericPackKeepsItsOwnDescriptorInPrecompiledCode`.
-- 🟨 **Descriptors for generic packs (#30).** When a generic function passes
+- ✅ *(2026-12-25)* **Descriptors for generic packs (#30).** When a generic function passes
   a pack such as `ArrayList<T>` or `Tag<T>` to another type parameter, the
   compiler makes a copy of the caller for each concrete type. The inner call
   gets the descriptor for that particular pack. The `witness-arguments` test
   clones lists and compares tags for both `Int` and `String` in one program.
-  Still open *(2026-12-25)*: one more generic level,
-  `func<T> thrice(l: ArrayList<T>&): ArrayList<T> where T: Clone = twice(l)`,
-  and a member such as `func &.twice(): ArrayList<T> = copied(self.l)` are
-  refused with "cannot tell which type 'T' of 'ArrayList.clone' is here".
+  Any number of generic levels pass the types on, members among them, and
+  generic code nobody calls is not lowered: `tests/runs/generic-descriptors`.
 - ⬜ **A program's own `==` for a package's generic pack is not seen by the
   package's precompiled code**: a package function comparing two of them
   through a `T` compares their bits, so two equal ones differ, unless the

@@ -963,7 +963,10 @@ std::optional<IrType> TypeResolver::resolveGenericCall(ExprCall& expr, const Fun
         if (!single) allBound = false;
         inferredArgs.push_back(single);
     }
-    if (!funcDecl.variadicParam && allBound) rememberGenericCall(expr, funcDecl, inferredArgs);
+    if (!funcDecl.variadicParam) {
+        if (allBound) rememberGenericCall(expr, funcDecl, inferredArgs);
+        else passOnTypes(funcDecl.name);
+    }
     if (expr.typeArgs.empty() && !funcDecl.variadicParam && allBound) {
         expr.inferredTypeArgs = std::move(inferredArgs);
     } else {
