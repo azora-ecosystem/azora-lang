@@ -310,13 +310,22 @@ std::string LlvmCodegen::emitCallValue(const IrExprCall& expr) {
             std::string value = emitArgumentOf(argument, type, viewed && specViews.closuresLookOnly((int32_t)index));
             callArgs += ", " + mapType(type) + " " + value;
         }
+        if (expr.keepsCallee) {
+            closureLifetimeHelpers();
+            emit("  call void @__azora_closure_env_retain(i8* " + environment + ")");
+        }
+        auto done = [&] {
+            if (expr.keepsCallee) emit("  call void @__azora_closure_env_release(i8* " + environment + ")");
+        };
         if (irIs<IrTypeUnit>(expr.type) || irIs<IrTypeNothing>(expr.type)) {
             emit("  call void " + functionPointer + "(" + callArgs + ")");
+            done();
             for (size_t k = writeBacks.size(); k-- > 0;) writeBacks[k]();
             return "void";
         }
         std::string result = nextTmp();
         emit("  " + result + " = call " + mapType(expr.type) + " " + functionPointer + "(" + callArgs + ")");
+        done();
         for (size_t k = writeBacks.size(); k-- > 0;) writeBacks[k]();
         return result;
     }

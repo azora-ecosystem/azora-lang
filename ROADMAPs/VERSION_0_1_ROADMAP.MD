@@ -495,8 +495,13 @@ Each lets a program be silently wrong. This list must be empty to ship.
   borrows its parameter for reading, so `{ p -> p.id = 5 }` is refused.
   A closure cannot return a borrowed, non-`Copy` parameter as its own.
   `language_test.aClosureCannotOwnOrChangeWhatItIsShown`.
-- ⬜ **A closure assigned to a field is never freed** (found 2026-12-24):
-  `late.call = [n.&] { … }` leaks what it captured, natively.
+- ✅ *(2026-12-25)* **The closure a field held is freed when another is
+  assigned to it (#50)**, natively too, and so is the one a captured variable
+  or a `!` parameter held. One that puts another in its own place while it
+  runs (`late.call = …` inside `late.call`) goes on with what it captured,
+  which an array's element already lost on every backend; a call pays for that
+  only where something it runs could do so. The interpreter reads the closure
+  before the arguments, as compiled code does. `tests/runs/closure-replaced`.
 - ⬜ **On WebAssembly a closure's body does not destroy what it makes to lend**
   (found 2026-12-24): `{ show(place.inside(7)) }` never runs the `dtor`.
 - ⬜ **A pack that shows a local by a borrow field can leave the function**

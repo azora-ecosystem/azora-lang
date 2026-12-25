@@ -242,6 +242,8 @@ struct IrExprCall {
     IrExpr receiver;
     /** The text it answers with is whoever asks for it's to free. Set by TextCleanup, and not part of a dump. */
     bool givesText = false;
+    /** The closure it calls may be replaced while it runs: what that captured stays until it is done. Set by OwnershipCleanup, and not part of a dump. */
+    bool keepsCallee = false;
 };
 struct IrExprArrayLiteral {
     std::vector<IrExpr> elements;

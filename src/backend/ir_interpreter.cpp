@@ -481,6 +481,7 @@ private:
     void delayFor(int64_t milliseconds);
     void checkCancelled();
     Value invokeClosure(const Closure& closure, const std::vector<Value>& args = {});
+    void releaseCaptures(ClosureLifetime& lifetime);
 
     // -- Text --------------------------------------------------------------------------------
 
@@ -2613,26 +2614,28 @@ Value Machine::takeOwnedPlace(const IrExpr& place) {
     }
 }
 
+/** Gives up one owner of what a closure captured, and destroys it with the last. */
+void Machine::releaseCaptures(ClosureLifetime& lifetime) {
+    {
+        std::lock_guard<std::recursive_mutex> hold(sync);
+        if (--lifetime.references > 0) return;
+    }
+    std::vector<Variable*> captures;
+    for (Variable* v = lifetime.captures->first(); v; v = v->following()) captures.push_back(v);
+    for (size_t i = captures.size(); i-- > 0;) {
+        Value captured = readPlace(captures[i]->place);
+        writePlace(captures[i]->place, Value{});
+        destroyOwned(captured);
+    }
+}
+
 void Machine::destroyOwned(const Value& value) {
     switch (value.kind()) {
         case ValueKind::Closure: {
             Closure& closure = *value.asClosure();
             if (closure.released) return;
             closure.released = true;
-            bool last;
-            {
-                std::lock_guard<std::recursive_mutex> hold(sync);
-                last = --closure.lifetime->references == 0;
-            }
-            if (last) {
-                std::vector<Variable*> captures;
-                for (Variable* v = closure.lifetime->captures->first(); v; v = v->following()) captures.push_back(v);
-                for (size_t i = captures.size(); i-- > 0;) {
-                    Value captured = readPlace(captures[i]->place);
-                    writePlace(captures[i]->place, Value{});
-                    destroyOwned(captured);
-                }
-            }
+            releaseCaptures(*closure.lifetime);
             break;
         }
         case ValueKind::List: {
@@ -2850,6 +2853,8 @@ Value Machine::evalCallValue(const IrExprCall& expr) {
         }
         return value;
     }
+    // What is called comes first: an argument may put another closure in its place.
+    Value called = expr.receiver ? evalExpr(expr.receiver) : Value{};
     // Arguments, a spread (arr...) spliced into its elements.
     std::vector<Value> args;
     std::vector<LentElement> elements;
@@ -2901,9 +2906,8 @@ Value Machine::evalCallValue(const IrExprCall& expr) {
 
     // A value call `receiver(args)`: the receiver is a function value.
     if (expr.receiver) {
-        Value fn = evalExpr(expr.receiver);
-        if (fn.kind() == ValueKind::Closure) return callLending(*fn.asClosure(), args, expr.args, elements);
-        raiseState("value is not callable: " + valueText(fn));
+        if (called.kind() == ValueKind::Closure) return callLending(*called.asClosure(), args, expr.args, elements);
+        raiseState("value is not callable: " + valueText(called));
     }
 
     const std::string& name = expr.name;
@@ -3428,12 +3432,20 @@ Value Machine::invokeClosure(const Closure& closure, const std::vector<Value>& a
     ExecState& st = state();
     std::vector<ScopeRef> saved = std::move(st.scopes);
     st.scopes = closure.capturedScopes;
+    // It may be replaced while it runs: what it captured stays until it is done.
+    std::shared_ptr<ClosureLifetime> captured = closure.lifetime && closure.lifetime->captures->first() ? closure.lifetime : nullptr;
+    if (captured) {
+        std::lock_guard<std::recursive_mutex> hold(sync);
+        captured->references++;
+    }
     try {
         Value result = executeFunction(Callable{name, *closure.params, closure.returnType, *closure.body, false}, args);
         st.scopes = std::move(saved);
+        if (captured) releaseCaptures(*captured);
         return result;
     } catch (...) {
         st.scopes = std::move(saved);
+        if (captured) releaseCaptures(*captured);
         throw;
     }
 }

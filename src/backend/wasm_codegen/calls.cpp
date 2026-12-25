@@ -269,8 +269,21 @@ std::string WasmCodegen::emitCallValue(const IrExprCall& expr, bool cellResult) 
             operands += *part;
         }
         std::string result = hasFunctionResult(callable.ret) ? cat({" (result ", wasmType(callable.ret), ")"}) : "";
-        std::string call = cat({"(block", result, " ", "(local.set ", closure, " ", emitExpr(expr.receiver), ") ",
-                                "(call_indirect (type $", typeName, ") ", operands, "))"});
+        std::string called = cat({"(call_indirect (type $", typeName, ") ", operands, ")"});
+        if (expr.keepsCallee) {
+            // The closure may be replaced while it runs: what it captured has one more owner until then.
+            std::string kept = newTemp("i32");
+            std::string count = "(i32.load (local.get " + kept + "))";
+            std::string retained = cat({"(local.set ", kept, " ", environment, ") (i32.store (local.get ", kept, ") (i32.add ", count, " (i32.const 1))) "});
+            std::string released = cat({" (call $", closureRelease(receiverType), " (local.get ", kept, "))"});
+            if (hasFunctionResult(callable.ret)) {
+                std::string answer = newTemp(wasmType(callable.ret));
+                called = cat({retained, "(local.set ", answer, " ", called, ")", released, " (local.get ", answer, ")"});
+            } else {
+                called = retained + called + released;
+            }
+        }
+        std::string call = cat({"(block", result, " ", "(local.set ", closure, " ", emitExpr(expr.receiver), ") ", called, ")"});
         call = takeBack(call, callable.ret, places);
         return freeLent(wrapCallResult(expr.type, callResult(call, callable.ret, expr.type)), expr.type, lent, returnable);
     }
@@ -1045,11 +1058,12 @@ std::string WasmCodegen::ownershipDropName(const IrType& type) {
     return ownershipDrops.getOrPut(shown(type), {name, type}).first;
 }
 
+/** The function that gives up one owner of what a closure captured, and frees it with the last. [type] is any closure's. */
+std::string WasmCodegen::closureRelease(const IrType& type) { return ownershipDrops.getOrPut("closure environment", {CLOSURE_RELEASE, type}).first; }
+
 std::string WasmCodegen::renderOwnershipDrop(const std::string& name, const IrType& rawType) {
-    if (irIs<IrTypeFunction>(rawType)) {
-        std::string body = "  (func $" + name + " (param $self i32) (local $env i32) (local $refs i32)\n";
-        body += "    (if (local.get $self) (then\n";
-        body += "      (local.set $env (i32.load offset=4 (local.get $self)))\n";
+    if (name == CLOSURE_RELEASE) {
+        std::string body = "  (func $" + name + " (param $env i32) (local $refs i32)\n";
         body += "      (local.set $refs (i32.sub (i32.load (local.get $env)) (i32.const 1)))\n";
         body += "      (i32.store (local.get $env) (local.get $refs))\n";
         body += "      (if (i32.eqz (local.get $refs)) (then\n";
@@ -1067,7 +1081,13 @@ std::string WasmCodegen::renderOwnershipDrop(const std::string& name, const IrTy
             }
             body += "        ))\n";
         }
-        body += "        (call $__free (local.get $env))))\n";
+        body += "        (call $__free (local.get $env))))\n  )\n";
+        return body;
+    }
+    if (irIs<IrTypeFunction>(rawType)) {
+        std::string body = "  (func $" + name + " (param $self i32)\n";
+        body += "    (if (local.get $self) (then\n";
+        body += "      (call $" + closureRelease(rawType) + " (i32.load offset=4 (local.get $self)))\n";
         body += "      (call $__free (local.get $self))))\n  )\n";
         return body;
     }

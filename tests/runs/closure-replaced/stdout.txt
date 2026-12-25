@@ -1,0 +1,21 @@
+drop 1
+drop 2
+item 3
+drop 3
+made 5
+false
+true
+made 3
+made 7
+second 5
+after 5 9
+drop 9
+second 5
+6
+0
+slot 5
+other
+own 5
+again
+10
+12

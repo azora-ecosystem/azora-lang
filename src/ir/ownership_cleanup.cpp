@@ -371,6 +371,10 @@ struct Context {
     OrderedSet<std::string> choices;
     /** The program's closures, each a function here under a name of its own; none where some are out of sight. */
     OrderedMap<std::string, const IrTypeFunction*> closures;
+    /** The names of variables a closure is lent, and of the program's own: what one holds may change while a closure runs. */
+    OrderedSet<std::string> reachable;
+    /** What [settles] found, by function; false for one it is looking at. */
+    std::shared_ptr<OrderedMap<std::string, bool>> settled = std::make_shared<OrderedMap<std::string, bool>>();
     /** By type, the closures a call through a function value of that type may run. */
     std::shared_ptr<std::unordered_map<std::string, std::vector<std::string>>> reached = std::make_shared<std::unordered_map<std::string, std::vector<std::string>>>();
 
@@ -406,6 +410,88 @@ struct Context {
             if (taken.size() == given.size() && std::equal(taken.begin(), taken.end(), given.begin(), reaches) && answers(declared->ret, type.ret)) names.push_back(name);
         }
         return reached->emplace(key, std::move(names)).first->second;
+    }
+
+    /**
+     * Whether working out [value] neither changes nor destroys a value with a
+     * block in it: a literal, a place, a number made of such, or a call of a
+     * function that does no more.
+     */
+    bool settles(const IrExpr& value) const {
+        auto all = [&](const std::vector<IrExpr>& parts) { return std::all_of(parts.begin(), parts.end(), [&](const IrExpr& part) { return settles(part); }); };
+        switch (value.kind()) {
+            case IrExprKind::Var:
+            case IrExprKind::IntLiteral:
+            case IrExprKind::DoubleLiteral:
+            case IrExprKind::StringLiteral:
+            case IrExprKind::EnumLiteral:
+            case IrExprKind::BoolLiteral:
+            case IrExprKind::CharLiteral:
+            case IrExprKind::UnitLiteral:
+            case IrExprKind::IncDec: return true;
+            case IrExprKind::Member: return settles(cast<IrExprMember>(value).target);
+            case IrExprKind::TupleAccess: return settles(cast<IrExprTupleAccess>(value).target);
+            case IrExprKind::Index: return settles(cast<IrExprIndex>(value).target) && settles(cast<IrExprIndex>(value).index);
+            case IrExprKind::NumCast: return settles(cast<IrExprNumCast>(value).value);
+            case IrExprKind::Unary: return keepsNothing(typeOf(value)) && settles(cast<IrExprUnary>(value).operand);
+            case IrExprKind::Binary: {
+                const IrExprBinary& e = cast<IrExprBinary>(value);
+                return keepsNothing(typeOf(e.left)) && keepsNothing(typeOf(e.right)) && settles(e.left) && settles(e.right);
+            }
+            case IrExprKind::IfExpr: {
+                const IrExprIfExpr& e = cast<IrExprIfExpr>(value);
+                return settles(e.condition) && settles(e.thenExpr) && settles(e.elseExpr);
+            }
+            case IrExprKind::Call: {
+                const IrExprCall& c = cast<IrExprCall>(value);
+                return !c.receiver && keepsNothing(c.type) && all(c.args) && settles(c.name);
+            }
+            default: return false;
+        }
+    }
+
+    bool settles(const std::vector<IrStmt>& body) const {
+        auto plain = [&](const IrType& type, const IrExpr& value) { return keepsNothing(type) && settles(value); };
+        return std::all_of(body.begin(), body.end(), [&](const IrStmt& stmt) {
+            switch (stmt.kind()) {
+                case IrStmtKind::VarDecl: return plain(cast<IrStmtVarDecl>(stmt).type, cast<IrStmtVarDecl>(stmt).initializer);
+                case IrStmtKind::FinDecl: return plain(cast<IrStmtFinDecl>(stmt).type, cast<IrStmtFinDecl>(stmt).initializer);
+                case IrStmtKind::LetDecl: return plain(cast<IrStmtLetDecl>(stmt).type, cast<IrStmtLetDecl>(stmt).initializer);
+                case IrStmtKind::Assignment: return plain(typeOf(cast<IrStmtAssignment>(stmt).value), cast<IrStmtAssignment>(stmt).value);
+                case IrStmtKind::MemberAssign: {
+                    const IrStmtMemberAssign& s = cast<IrStmtMemberAssign>(stmt);
+                    return plain(typeOf(s.value), s.value) && settles(s.target);
+                }
+                case IrStmtKind::ExprStmt: return settles(cast<IrStmtExprStmt>(stmt).expr);
+                case IrStmtKind::Return: return !cast<IrStmtReturn>(stmt).value || settles(cast<IrStmtReturn>(stmt).value);
+                case IrStmtKind::Scope: return settles(cast<IrStmtScope>(stmt).body);
+                case IrStmtKind::While: return settles(cast<IrStmtWhile>(stmt).condition) && settles(cast<IrStmtWhile>(stmt).body);
+                case IrStmtKind::If: {
+                    const IrStmtIf& s = cast<IrStmtIf>(stmt);
+                    return settles(s.condition) && settles(s.thenBranch) && (!s.elseBranch || settles(*s.elseBranch));
+                }
+                case IrStmtKind::For: {
+                    const IrStmtFor& s = cast<IrStmtFor>(stmt);
+                    return settles(s.start) && settles(s.end) && (!s.step || settles(s.step)) && settles(s.body);
+                }
+                case IrStmtKind::Break:
+                case IrStmtKind::Continue: return true;
+                default: return false;
+            }
+        });
+    }
+
+    bool settles(const std::string& name) const {
+        if (const bool* known = settled->get(name)) return *known;
+        const IrFunction* const* function = functions.get(name);
+        if (!function || (*function)->body.empty() || (*function)->isTask) return false;
+        settled->set(name, false);
+        bool found = std::all_of((*function)->params.begin(), (*function)->params.end(), [&](const IrParam& param) {
+            // One it owns goes with the call.
+            return !isClosure(presentType(param.second)) && !ownsParameter(**function, (int32_t)(&param - (*function)->params.data()));
+        }) && settles((*function)->body);
+        settled->set(name, found);
+        return found;
     }
 
     /** Whether no closure a call through a function value of [type] may run is in [sets] with its parameter [index]; false when they are not known. */
@@ -1681,7 +1767,7 @@ struct Body {
         const IrTypeNullable* optional = irAs<IrTypeNullable>(type);
         const IrType& held = optional ? optional->inner : type;
         const IrTypeNamed* named = irAs<IrTypeNamed>(held);
-        bool destroyed = context.holdsBlock(held);
+        bool destroyed = context.loose(held);
         if (!destroyed || holdsErased(held)) {
             IrStmtAssignment kept = stmt;
             result.push_back(make(arena, std::move(kept)));
@@ -2074,8 +2160,8 @@ struct Body {
                     const IrExprIndex* element = as<IrExprIndex>(s.target);
                     bool known = element ? irIs<IrTypeArray>(typeOf(element->target)) && purePlace(element->target) && !aliasedElements(element->target)
                                          : purePlace(s.target) && !aliasedPlace(s.target, s.name);
-                    bool replaces = field && field->ownsValue && context.holdsBlock(presentType(field->type)) &&
-                                    (isNull(s.value) || context.holdsBlock(presentType(valueType))) && known && newValue(s.value);
+                    bool replaces = field && field->ownsValue && context.loose(field->type) &&
+                                    (isNull(s.value) || context.loose(valueType)) && known && newValue(s.value);
                     // A `T` the field holds is destroyed as the type its owner was built at.
                     const std::string* drop = field && field->ownsValue ? context.dropFor(typeOf(s.target), s.name) : nullptr;
                     bool releases = !replaces && drop && irIs<IrTypeAny>(presentType(field->type)) && known && ownValue(s.value);
@@ -2478,6 +2564,11 @@ struct Body {
                 // `take pairAt(i).1`: the part was already taken out of what it was read from, and `fin sun = skyAt(i).sun` needs no copy of it.
                 if ((c.name == "__take" || c.name == "__isolated") && c.args.size() == 1 && takenOut(c.args[0])) return c.args[0];
                 if (c.receiver) c.receiver = holdMade(expression(c.receiver));
+                if (closure && replaceable(c.receiver)) {
+                    // `late.call()`, whose body puts another closure there. An argument may do so too, before the call: that has one of its own then.
+                    if (holding && !std::all_of(c.args.begin(), c.args.end(), quiet)) c.receiver = hold(isolatedPlace(c.receiver));
+                    else c.keepsCallee = !settles(*closure);
+                }
                 if (closure) {
                     size_t original = c.args.size();
                     for (size_t i = 0; i < original; i++) {
@@ -2905,6 +2996,48 @@ struct Body {
     /** What a local that owns its value starts with. A place it is given as it is was moved there: nobody else frees it. */
     IrExpr ownStart(const IrExpr& initializer) { return isPlace(initializer) ? initializer : isolatedPlace(initializer); }
 
+    /** Whether no closure a call through a function value of [type] may run changes or destroys a value with a block in it. */
+    bool settles(const IrTypeFunction& type) const {
+        const std::vector<std::string>& runs = context.reachedBy(type);
+        return !runs.empty() && std::all_of(runs.begin(), runs.end(), [&](const std::string& name) { return context.settles(name); });
+    }
+
+    /** Whether code out of this function's sight may put another closure where [callee], one being called, is read from. */
+    bool replaceable(const IrExpr& callee) {
+        if (const IrExprNumCast* seen = as<IrExprNumCast>(callee)) return replaceable(seen->value);
+        if (const IrExprIfExpr* e = as<IrExprIfExpr>(callee)) return replaceable(e->thenExpr) || replaceable(e->elseExpr);
+        if (const IrExprCatchExpr* e = as<IrExprCatchExpr>(callee)) return replaceable(e->expr) || replaceable(e->fallback);
+        if (const IrExprCall* e = coalescing(callee)) return replaceable(e->args[0]) || replaceable(e->args[1]);
+        if (const IrExprVar* v = as<IrExprVar>(callee)) return context.reachable.contains(v->name) || callersPlaces.contains(v->name);
+        return isPlace(callee) || lentByCall(callee);
+    }
+
+    /** Whether working out [value] runs no code of the program's: a literal, a place, or a sum of such. */
+    static bool quiet(const IrExpr& value) {
+        switch (value.kind()) {
+            case IrExprKind::Var:
+            case IrExprKind::IntLiteral:
+            case IrExprKind::DoubleLiteral:
+            case IrExprKind::StringLiteral:
+            case IrExprKind::EnumLiteral:
+            case IrExprKind::BoolLiteral:
+            case IrExprKind::CharLiteral:
+            case IrExprKind::UnitLiteral:
+            case IrExprKind::Lambda: return true;
+            case IrExprKind::Member: return quiet(cast<IrExprMember>(value).target);
+            case IrExprKind::TupleAccess: return quiet(cast<IrExprTupleAccess>(value).target);
+            case IrExprKind::Index: return quiet(cast<IrExprIndex>(value).target) && quiet(cast<IrExprIndex>(value).index);
+            case IrExprKind::NumCast: return quiet(cast<IrExprNumCast>(value).value);
+            case IrExprKind::Unary: return quiet(cast<IrExprUnary>(value).operand);
+            case IrExprKind::Binary: return quiet(cast<IrExprBinary>(value).left) && quiet(cast<IrExprBinary>(value).right);
+            case IrExprKind::Call: {
+                const IrExprCall& c = cast<IrExprCall>(value);
+                return (c.name == "__isolated" || c.name == "__take" || c.name == "__temporary") && !c.receiver && quiet(c.args[0]);
+            }
+            default: return false;
+        }
+    }
+
     /** Whether [value] is what a call lends: a borrow of something that goes on holding it. */
     bool lentByCall(const IrExpr& value) {
         if (const IrExprCall* c = as<IrExprCall>(value)) return !c->receiver && context.functions.contains(c->name) && context.returnsBorrow(c->name);
@@ -3089,7 +3222,7 @@ struct Body {
 
     /** A value the field will be the only owner of: none, built, returned by value, moved, or a copy of a `Copy` place. */
     bool newValue(const IrExpr& value) {
-        if (isNull(value) || freshArgument(value) || is<IrExprStructCtor>(value)) return true;
+        if (isNull(value) || freshArgument(value) || is<IrExprStructCtor>(value) || is<IrExprLambda>(value)) return true;
         if (const IrExprNumCast* seen = as<IrExprNumCast>(value)) return newValue(seen->value);
         // Either branch, neither of them a place: that one would have to be copied where it is read.
         if (const IrExprIfExpr* e = as<IrExprIfExpr>(value)) return newBranch(e->thenExpr) && newBranch(e->elseExpr);
@@ -3097,7 +3230,7 @@ struct Body {
         if (const IrExprCall* e = coalescing(value)) return newBranch(e->args[0]) && newBranch(e->args[1]);
         if ((is<IrExprCall>(value) || is<IrExprMethodCall>(value)) && !someoneElses(value)) return true;
         if (const IrExprCall* c = as<IrExprCall>(value); c && (c->name == "__take" || c->name == "__isolated")) return true;
-        return isPlace(value) && context.copied(typeOf(value));
+        return isPlace(value) && context.copiedWhereStored(typeOf(value));
     }
 
     /**
@@ -3162,6 +3295,8 @@ struct Body {
     /** The field a declaration's initializer reads in place: `m.items`, `m.items[i]`, `m.items[i].x`. */
     std::optional<std::string> memberPlace(const IrExpr& expr) {
         IrType type = typeOf(expr);
+        // A closure read from a field is a copy.
+        if (isClosure(presentType(type))) return std::nullopt;
         // A number, a flag or a text read from a field is its own value.
         if (!allocates(type, context.fields) && !irIs<IrTypeNullable>(type)) return std::nullopt;
         if (const IrExprMember* m = as<IrExprMember>(expr)) {
@@ -3372,6 +3507,27 @@ struct Closure {
     const IrTypeFunction* type;
 };
 
+/** The variables of [program] whose value code out of the function that reads them may change: its own, and those a closure is lent. */
+OrderedSet<std::string> reachableClosures(const IrProgram& program) {
+    OrderedSet<std::string> names;
+    IrOptimizer walker;
+    auto gather = [&](const std::vector<IrStmt>& stmts) {
+        for (const IrStmt& stmt : stmts) {
+            walker.forEachLambda(stmt, [&](const IrExprLambda& lambda) {
+                for (const std::string& name : lambda.byRefCaptures.items) names.add(name);
+            });
+        }
+    };
+    for (const IrTopLevel& item : program.items) {
+        if (const IrTopLevelFunc* f = as<IrTopLevelFunc>(item)) gather(f->function.body);
+        if (const IrTopLevelTest* test = as<IrTopLevelTest>(item)) gather(test->body);
+        const IrTopLevelGlobal* global = as<IrTopLevelGlobal>(item);
+        if (!global) continue;
+        if (const IrStmtVarDecl* v = as<IrStmtVarDecl>(global->stmt)) names.add(v->name);
+    }
+    return names;
+}
+
 /**
  * Every closure of [program] as a function of its own, which looks at its
  * parameters, keeps them or hands them back as one with a name does; none where
@@ -3496,6 +3652,7 @@ IrProgram lower(Arena& arena, const IrProgram& source, SpecViews& views, const s
     for (const IrTopLevel& item : program.items) {
         if (const IrTopLevelEnum* choice = as<IrTopLevelEnum>(item)) context.choices.add(choice->name);
     }
+    context.reachable = reachableClosures(program);
     // Without `__witness_drop` no code described a type to destroy: no drop field is positive.
     context.dropping = functions.contains("__witness_drop");
     if (context.dropping) context.handed = handedResults(functions, returned, returnsBorrow, fresh);

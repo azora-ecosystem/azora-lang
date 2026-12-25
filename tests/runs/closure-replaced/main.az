@@ -1,0 +1,93 @@
+import std.io
+
+pack Item { var n: Int }
+impl Item { dtor .() { println("drop ${self.n}") } }
+
+pack Late {
+    var call: () -> Unit = { println("none") }
+    var step: (Late!, Int) -> Int = { l: Late!, n: Int -> n }
+    var maybe: (() -> Unit)? = null
+}
+impl Late { func !.go(n: Int): Int = self.step(self, n) }
+
+func made(k: Int): () -> Unit = [k] { println("made $k") }
+func again(f: (() -> Unit)!) { f = { println("again") } }
+func renew(l: Late!, k: Int): Int {
+    l.step = [k] { m: Late!, n: Int -> n * k }
+    return k
+}
+
+// What a field, an element or a captured variable held goes when another is put there.
+func replaced() {
+    var late = Late()
+    for i: Int in 1..3 {
+        fin item = Item(i)
+        late.call = [take item] { println("item ${item.n}") }
+        late.maybe = [i] { println("maybe $i") }
+    }
+    late.call()
+    late.call = made(4)
+    fin five = made(5)
+    late.call = five
+    late.call()
+    println(late.maybe == null)
+    late.maybe = null
+    println(late.maybe == null)
+    var all = [Late(), Late()]
+    for i: Int in 1..3 then all[1].call = made(i)
+    all[1].call()
+    var kept = made(6)
+    fin change = [kept.!] { kept = made(7) }
+    change()
+    change()
+    kept()
+}
+
+// A closure that puts another in its own place goes on with what it captured.
+func whileItRuns() {
+    var late = Late()
+    var k = 5
+    fin item = Item(9)
+    late.call = [late.!, k, take item] {
+        late.call = [k] { println("second $k") }
+        late.call()
+        println("after $k ${item.n}")
+    }
+    late.call()
+    late.call()
+    late.step = [k] { l: Late!, n: Int ->
+        l.step = { m: Late!, q: Int -> 0 }
+        return n + k
+    }
+    println(late.go(1))
+    println(late.go(1))
+    var slots = [{ println("none") }]
+    slots[0] = [slots.!, k] {
+        slots[0] = { println("other") }
+        println("slot $k")
+    }
+    slots[0]()
+    slots[0]()
+    var own = { println("none") }
+    own = [own.!, k] {
+        again(own)
+        println("own $k")
+    }
+    own()
+    own()
+}
+
+// What is called is read before an argument puts another there.
+func byAnArgument() {
+    var late = Late()
+    fin k = 7
+    late.step = [k] { l: Late!, n: Int -> n + k }
+    println(late.step(late, renew(late, 3)))
+    println(late.step(late, 4))
+}
+
+func main() {
+    replaced()
+    whileItRuns()
+    byAnArgument()
+}

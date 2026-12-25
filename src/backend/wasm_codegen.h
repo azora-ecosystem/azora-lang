@@ -188,6 +188,7 @@ struct WasmCodegen {
     OrderedMap<std::string, ElementKind> elementKinds;
     /** Marks, before the shown type, the copy of an array's block alone. */
     static constexpr const char* BLOCK_ONLY = "block of ";
+    static constexpr const char* CLOSURE_RELEASE = "__azora_closure_release";
     /** Generated deep copies (`clone`), by the shown type: function name and the type it copies. */
     OrderedMap<std::string, std::pair<std::string, IrType>> isolatedCopies;
     std::unordered_map<std::string, const IrTopLevelStruct*> structDefinitions;
@@ -363,6 +364,7 @@ struct WasmCodegen {
     std::string isolatedCopyName(const IrType& type);
     std::string renderIsolatedCopy(const std::string& name, const IrType& type, bool blockOnly = false);
     std::string ownershipDropName(const IrType& type);
+    std::string closureRelease(const IrType& type);
     std::string renderOwnershipDrop(const std::string& name, const IrType& rawType);
     IrType withArguments(const IrTopLevelStruct& definition, const IrTypeNamed& type, const IrType& of);
     std::optional<IrType> ownedElements(const IrTopLevelStruct& definition, size_t index, const IrTypeNamed& type);
