@@ -34,7 +34,7 @@ IrType TypeResolver::resolveIndex(const ExprIndex& expr) {
             IrType lastParam = op && !op->params.empty() ? op->params.back().second : IrType{};
             IrType key = subscriptArgument(expr.index, lastParam, targetType, expr.line);
             if (!key) return IrType{};
-            checkOperatorBound("oper[]", *mangled, key, expr.line, expr.index, targetType, expr.target);
+            checkOperatorUse("oper[]", *mangled, key, expr.line, expr.index, targetType, expr.target);
             return op ? op->returnType : IrTypes::any();
         }
         if (const SpecMethodSig* sig = table.lookupSpecMethod(named->name, "index")) {

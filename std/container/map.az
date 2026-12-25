@@ -1481,7 +1481,7 @@ oper- TreeMap<K, V>&.(key: K): Map<K, V> where K: Clone, V: Clone {
 }
 
 @Experimental(since: "0.1")
-oper== HashMap<K, V>&.(rhs: Map<K, V>): Bool {
+oper== HashMap<K, V>&.(rhs: Map<K, V>&): Bool {
     if self._size != rhs.size {
         return false
     }
@@ -1494,7 +1494,7 @@ oper== HashMap<K, V>&.(rhs: Map<K, V>): Bool {
 }
 
 @Experimental(since: "0.1")
-oper!= HashMap<K, V>&.(rhs: Map<K, V>): Bool {
+oper!= HashMap<K, V>&.(rhs: Map<K, V>&): Bool {
     return !(self == rhs)
 }
 
@@ -1512,7 +1512,7 @@ impl HashMap<K, V> {
 }
 
 @Experimental(since: "0.1")
-oper== LinkedHashMap<K, V>&.(rhs: Map<K, V>): Bool {
+oper== LinkedHashMap<K, V>&.(rhs: Map<K, V>&): Bool {
     if self._size != rhs.size {
         return false
     }
@@ -1525,7 +1525,7 @@ oper== LinkedHashMap<K, V>&.(rhs: Map<K, V>): Bool {
 }
 
 @Experimental(since: "0.1")
-oper!= LinkedHashMap<K, V>&.(rhs: Map<K, V>): Bool {
+oper!= LinkedHashMap<K, V>&.(rhs: Map<K, V>&): Bool {
     return !(self == rhs)
 }
 
@@ -1541,7 +1541,7 @@ impl LinkedHashMap<K, V> {
 }
 
 @Experimental(since: "0.1")
-oper== TreeMap<K, V>&.(rhs: Map<K, V>): Bool {
+oper== TreeMap<K, V>&.(rhs: Map<K, V>&): Bool {
     if self._size != rhs.size {
         return false
     }
@@ -1556,7 +1556,7 @@ oper== TreeMap<K, V>&.(rhs: Map<K, V>): Bool {
 }
 
 @Experimental(since: "0.1")
-oper!= TreeMap<K, V>&.(rhs: Map<K, V>): Bool {
+oper!= TreeMap<K, V>&.(rhs: Map<K, V>&): Bool {
     return !(self == rhs)
 }
 

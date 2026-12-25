@@ -282,11 +282,13 @@ IrType TypeResolver::resolveMapMethod(const std::string& name, const std::vector
     return IrType{};
 }
 
-void TypeResolver::checkOperatorBound(const std::string& name, const std::string& mangled, const IrType& operand, int32_t line,
+void TypeResolver::checkOperatorUse(const std::string& name, const std::string& mangled, const IrType& operand, int32_t line,
                                       const Expr& operandExpr /*= Expr{}*/, const IrType& receiver /*= IrType{}*/,
                                       const Expr& receiverExpr /*= Expr{}*/) {
     const FunctionSymbol* func = table.lookupFunction(mangled);
     if (!func) return;
+    // What an operator takes by value it owns, as a call does.
+    if (operandExpr && !func->exclusiveParams.contains(1) && !func->sharedParams.contains(1)) checkArgumentTransfer(operandExpr, operand, *func, 1, line);
     const Expr& clause = func->whereClause;
     if (!clause) return;
     if (const IrTypeNamed* named = irAs<IrTypeNamed>(receiver)) checkOwnerBound(name, *named, *func, receiverExpr, line);

@@ -95,14 +95,18 @@ TEST(anInlinePanicStopsTheCompilation) {
 
 namespace {
 
-/** What compiling [body] as `main` over an array `xs` and a pack that holds one refuses, or nothing. */
-std::string refusalOf(const std::string& body) {
+/** What compiling [source] refuses, or nothing. */
+std::string refusalOfProgram(const std::string& source) {
     Arena own;
-    std::string source = "pack Box {\n    var items: Array<Int> = []\n}\nfunc main() {\n    var xs: Array<Int> = [1, 2]\n    var box: Box = .()\n" + body + "\n}\n";
     CompileResult result = Compiler().compile(own, source, false);
     std::string out;
     for (const std::string& error : result.errors) out += error + "\n";
     return out;
+}
+
+/** What compiling [body] as `main` over an array `xs` and a pack that holds one refuses, or nothing. */
+std::string refusalOf(const std::string& body) {
+    return refusalOfProgram("pack Box {\n    var items: Array<Int> = []\n}\nfunc main() {\n    var xs: Array<Int> = [1, 2]\n    var box: Box = .()\n" + body + "\n}\n");
 }
 
 }  // namespace
@@ -144,6 +148,20 @@ TEST(aCastNeedsAProofThatAnOptionalHoldsAValue) {
         EXPECT_IN("it may be null", refusalOf(start + "fin y = " + cast));
     }
     EXPECT_EQ("", refusalOf(start + "fin y = x as Long?\nfin z = (x ?? 0) as Long\nif x != null { fin w = x as Long }"));
+}
+
+// An operator owns what it takes by value, so it asks for it as a call does.
+TEST(anOperatorAsksForTheOperandItTakes) {
+    std::string start = "import std.traits\npack Name { var letters: Array<Int> }\npack Bag { var n: Int }\n"
+                        "impl Bag {\n    oper+ &.(o: Name): Int = o.letters.size\n    oper- &.(o: Name&): Int = o.letters.size\n"
+                        "    oper+= !.(o: Name) { self.n += o.letters.size }\n    oper[] &.(o: Name): Int = o.letters.size\n"
+                        "    oper< &.(o: Name): Bool = self.n < o.letters.size\n}\nfunc main() {\n    var b = Bag(1)\n    fin n = Name([1])\n    ";
+    for (const char* use : {"fin y = b + n", "b += n", "fin y = b[n]", "fin y = b < n"}) {
+        EXPECT_IN("cannot pass 'n' by ownership", refusalOfProgram(start + use + "\n}\n"));
+    }
+    for (const char* use : {"fin y = b - n", "fin y = b + take n", "fin y = b + n.clone()", "fin y = b + Name([1])"}) {
+        EXPECT_EQ("", refusalOfProgram(start + use + "\n}\n"));
+    }
 }
 
 TEST(anArrayKeepsItsSizeWhileALoopWalksIt) {

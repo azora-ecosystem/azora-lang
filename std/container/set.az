@@ -549,7 +549,7 @@ impl Into<String> for HashSet<T> {
 }
 
 @Experimental(since: "0.1")
-oper== HashSet<T>&.(rhs: Set<T>): Bool {
+oper== HashSet<T>&.(rhs: Set<T>&): Bool {
     if self.size != rhs.size { return false }
     for i in 0..<self.size {
         if !rhs.contains(self.data[i]) { return false }
@@ -558,7 +558,7 @@ oper== HashSet<T>&.(rhs: Set<T>): Bool {
 }
 
 @Experimental(since: "0.1")
-oper!= HashSet<T>&.(rhs: Set<T>): Bool {
+oper!= HashSet<T>&.(rhs: Set<T>&): Bool {
     return !(self == rhs)
 }
 
@@ -745,7 +745,7 @@ impl Into<String> for TreeSet<T> {
 }
 
 @Experimental(since: "0.1")
-oper== TreeSet<T>&.(rhs: Set<T>): Bool {
+oper== TreeSet<T>&.(rhs: Set<T>&): Bool {
     if self.size != rhs.size { return false }
     for i in 0..<self.size {
         if !rhs.contains(self.data[i]) { return false }
@@ -754,7 +754,7 @@ oper== TreeSet<T>&.(rhs: Set<T>): Bool {
 }
 
 @Experimental(since: "0.1")
-oper!= TreeSet<T>&.(rhs: Set<T>): Bool {
+oper!= TreeSet<T>&.(rhs: Set<T>&): Bool {
     return !(self == rhs)
 }
 
@@ -784,7 +784,7 @@ impl Into<String> for LinkedHashSet<T> {
 }
 
 @Experimental(since: "0.1")
-oper== LinkedHashSet<T>&.(rhs: Set<T>): Bool {
+oper== LinkedHashSet<T>&.(rhs: Set<T>&): Bool {
     if self.size != rhs.size { return false }
     for i in 0..<self.size {
         if !rhs.contains(self.data[i]) { return false }
@@ -793,7 +793,7 @@ oper== LinkedHashSet<T>&.(rhs: Set<T>): Bool {
 }
 
 @Experimental(since: "0.1")
-oper!= LinkedHashSet<T>&.(rhs: Set<T>): Bool {
+oper!= LinkedHashSet<T>&.(rhs: Set<T>&): Bool {
     return !(self == rhs)
 }
 

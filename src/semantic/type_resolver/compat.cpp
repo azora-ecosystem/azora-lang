@@ -527,7 +527,7 @@ bool TypeResolver::resolvesInPlace(const std::optional<TokenType>& compoundOp, c
     if (!operandType || irIs<IrTypeNullable>(operandType)) return false;
     std::optional<std::string> mangled = table.lookupOperator(named->name, *member, operandKeyOf(operandType), literalOperandOf(binary->right));
     if (!mangled) return false;
-    checkOperatorBound(*member, *mangled, operandType, binary->line, binary->right, targetType, binary->left);
+    checkOperatorUse(*member, *mangled, operandType, binary->line, binary->right, targetType, binary->left);
     // `box += box` hands `oper+=` its receiver and its operand at once, as
     // any call with two arguments does.
     if (const FunctionSymbol* operation = table.lookupFunction(*mangled)) {
@@ -597,7 +597,7 @@ IrType TypeResolver::resolveBinaryType(TokenType op, const IrType& leftIn, const
                 if (std::optional<std::string> mangled = table.lookupMethod(toString(leftIn), *operName + "@" + *key)) {
                     // A `bridge` operator registers its name and no function: the built-in arithmetic below answers.
                     if (const FunctionSymbol* function = table.lookupFunction(*mangled)) {
-                        checkOperatorBound(*operName, *mangled, rightIn, line, operand);
+                        checkOperatorUse(*operName, *mangled, rightIn, line, operand);
                         return function->returnType;
                     }
                 }
@@ -606,7 +606,7 @@ IrType TypeResolver::resolveBinaryType(TokenType op, const IrType& leftIn, const
                 // declares the operator, as the lowerer reads it.
                 if (std::optional<LiteralOperand> literal = literalOperandOf(receiverExpr)) {
                     if (auto found = table.lookupLiteralReceiverOperator(*operName, *key, *literal)) {
-                        checkOperatorBound(*operName, found->second, rightIn, line, operand);
+                        checkOperatorUse(*operName, found->second, rightIn, line, operand);
                         const FunctionSymbol* function = table.lookupFunction(found->second);
                         return function ? function->returnType : IrType{};
                     }
@@ -620,9 +620,9 @@ IrType TypeResolver::resolveBinaryType(TokenType op, const IrType& leftIn, const
         // and `!=` from `==` (the comparison DIP, §5.4/§5.5). All the rewrites
         // answer Bool.
         if (std::optional<ComparisonPlan> plan = comparisonPlan(op, named->name, operandKeyOf(rightIn), table, literalOperandOf(operand))) {
+            std::optional<std::string> operName = operOverloadName(op);
+            checkOperatorUse(operName ? *operName : std::string("operator"), plan->mangled, rightIn, line, operand, leftIn, receiverExpr);
             if (plan->kind == ComparisonPlan::Kind::Direct) {
-                std::optional<std::string> operName = operOverloadName(op);
-                checkOperatorBound(operName ? *operName : std::string("operator"), plan->mangled, rightIn, line, operand, leftIn, receiverExpr);
                 const FunctionSymbol* function = table.lookupFunction(plan->mangled);
                 return function ? function->returnType : IrType{};
             }

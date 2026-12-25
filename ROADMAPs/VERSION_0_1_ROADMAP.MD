@@ -1143,10 +1143,12 @@ Each lets a program be silently wrong. This list must be empty to ship.
   parameter the same (found 2026-12-22).
 - ⬜ **A `Copy` pack given to a `Box?` parameter that returns it is freed
   twice**, natively and on WebAssembly (found 2026-12-17).
-- ⬜ **An operator can take an operand that is not `Copy` by value without
-  `take`**: its body destroys it and the operand's owner does too, so `bag +
-  name` fails on every way to run. The checker should ask for a borrow or a
-  `take` (found 2026-12-17).
+- ✅ *(2026-12-25)* **An operator asks for the operand it takes by value
+  (#59)**, as a call does: `bag + name`, `bag += name`, `bag[name]` and `bag <
+  name` need a borrow in the declaration, a `take` or a clone when `name` is
+  not `Copy`. Both sides destroyed it (found 2026-12-17). Equality on std's
+  maps and sets took the other side that way and now borrows it.
+  `anOperatorAsksForTheOperandItTakes`, `tests/runs/operator-operands`.
 - ⬜ **A pack built for an `async` call is freed before the task reads it**
   natively: `let t = later(Box(2))` (Guard Malloc; found 2026-12-17).
 - ✅ *(2026-12-22)* **`is` on a spec value was wrong everywhere**: for `s:

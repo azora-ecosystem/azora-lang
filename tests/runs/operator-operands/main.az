@@ -1,0 +1,54 @@
+import std.io
+import std.traits
+import std.container.map
+import std.container.set
+
+pack Name { var letters: Array<Int> }
+
+pack Bag {
+    var n: Int
+    var kept: Array<Name> = []
+}
+
+impl Bag {
+    oper+ &.(name: Name): Int = self.n + name.letters.size
+    oper- &.(name: Name&): Int = self.n - name.letters.size
+    oper+= !.(name: Name) { self.kept.add(take name) }
+    oper[] &.(name: Name): Int = self.n * name.letters.size
+    oper< &.(name: Name): Bool = self.n < name.letters.size
+}
+
+pack Pair { var a: Int, var b: Int }
+
+impl Pair { oper+ &.(other: Pair): Pair = Pair(self.a + other.a, self.b + other.b) }
+
+func main() {
+    var bag = Bag(10)
+    fin lent = Name([1, 2])
+    println(bag - lent)
+    fin given = Name([1, 2, 3])
+    println(bag + take given)
+    println(bag + Name([1]))
+    println(bag + lent.clone())
+    fin kept = Name([1, 2, 3, 4])
+    bag += take kept
+    println(bag.kept[0].letters.size)
+    fin key = Name([1, 2])
+    println(bag[take key])
+    fin other = Name([1])
+    println(bag < take other)
+    fin pair = Pair(1, 2)
+    println((pair + pair).b)
+    println(pair.b + lent.letters.size)
+    // Equality only looks at the other side.
+    var counts = hashMapOf<String, Int>()
+    counts.put("a", 1)
+    var same: MutableMap<String, Int> = ["a": 1]
+    println(counts == same)
+    println(counts != same)
+    var seen = hashSetOf<Int>()
+    seen.add(3)
+    var also: MutableSet<Int> = [3]
+    println(seen == also)
+    println(same.size + also.size)
+}

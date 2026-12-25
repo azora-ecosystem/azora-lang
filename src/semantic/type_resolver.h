@@ -469,7 +469,7 @@ struct TypeResolver {
     IrType resolveElement(const Expr& value, const IrType& element, const char* verb, const char* into, int32_t line);
     IrType resolveSetMethod(const std::string& name, const std::vector<Expr>& args, const IrTypeSet& set, int32_t line);
     IrType resolveMapMethod(const std::string& name, const std::vector<Expr>& args, const IrTypeMap& map, int32_t line);
-    void checkOperatorBound(const std::string& name, const std::string& mangled, const IrType& operand, int32_t line, const Expr& operandExpr = Expr{}, const IrType& receiver = IrType{}, const Expr& receiverExpr = Expr{});
+    void checkOperatorUse(const std::string& name, const std::string& mangled, const IrType& operand, int32_t line, const Expr& operandExpr = Expr{}, const IrType& receiver = IrType{}, const Expr& receiverExpr = Expr{});
     void checkSpecOwnerBound(const std::string& name, const IrTypeNamed& receiver, const Expr& clause, const Expr& receiverExpr, int32_t line);
     void checkOwnerBound(const std::string& name, const IrTypeNamed& receiver, const FunctionSymbol& func, const Expr& receiverExpr, int32_t line);
     // calls.cpp
