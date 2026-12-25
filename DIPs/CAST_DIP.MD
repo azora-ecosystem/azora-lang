@@ -57,6 +57,11 @@ Between numbers (`0.1`):
 - A SIMD vector converts lane by lane, by the same rules, to a vector of as
   many lanes (SIMD_DIP §6).
 
+An optional has no value to convert when it is null, so `as` refuses one: `x as
+Int` on an `x: Int?` asks for `if x != null`, `x ?? 0` or `x.require()` first.
+From an optional to an optional it converts the value there is and keeps null:
+`x as Long?`.
+
 ### 1.2 `as?` - checked conversion
 
 The same question asked of a value whose dynamic type is not known statically.

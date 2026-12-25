@@ -1491,14 +1491,14 @@ Each lets a program be silently wrong. This list must be empty to ship.
   qualified on every backend, as TYPE_DIP itself says: division edge cases
   (`Int::minValue / -1`, division by zero), shift counts at or past the width,
   and 128-bit execution. These go into the conformance suite (§13, M2)
-- 🟨 **Optional operands (#10).** Arithmetic, ordering and bitwise operators
-  require a present value. A guarded update such as `x ?+= 1` unwraps only
-  the target inside the guard. An optional fallback in `x ?? y` keeps the
-  result optional. See `optionalOperandsNeedAProofOrAnExplicitUnwrap` and
+- ✅ *(2026-12-25)* **No `T?` is silently read as `T` (#10).** Arithmetic,
+  ordering and bitwise operators require a present value. A guarded update such
+  as `x ?+= 1` unwraps only the target inside the guard. An optional fallback in
+  `x ?? y` keeps the result optional. `as` refuses an optional too: a null `x as
+  Int` was `null` in the interpreter and `0` in compiled code. See
+  `optionalOperandsNeedAProofOrAnExplicitUnwrap`,
+  `aCastNeedsAProofThatAnOptionalHoldsAValue` and
   `tests/runs/optional-operators`.
-  Still open *(2026-12-25)*: `as` takes a `T?` to `T` without a check. For a
-  null `x: Int?`, `x as Int` is `null` in the interpreter and `0` natively and
-  on WebAssembly.
 
 ### 1.3 Memory and ownership
 

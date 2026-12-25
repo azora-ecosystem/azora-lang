@@ -262,10 +262,10 @@ bool isCollection(const TypeRef& type) {
            (named->name == "Map" && named->args.size() == 2);
 }
 
+/** The expression encoding [value], which is a fixed name when its [type] is optional: the comparison with null proves it there. */
 std::string encodeExpr(const std::string& value, const TypeRef& type, const Helpers& helpers) {
     if (TypeRefNullable* nullable = as<TypeRefNullable>(type)) {
-        std::string present = value + " as " + renderType(nullable->inner);
-        return "if " + value + " == null { SerialValue.Null } else { " + encodeExpr(present, nullable->inner, helpers) + " }";
+        return "if " + value + " == null { SerialValue.Null } else { " + encodeExpr(value, nullable->inner, helpers) + " }";
     }
     const TypeRefNamed& named = cast<TypeRefNamed>(type);
     if (named.name == "String") return "SerialValue.Text(" + value + ")";
@@ -301,14 +301,18 @@ struct Source {
 std::string appendEncodedField(Source& out, const FieldPlan& plan, const Helpers& helpers) {
     const PackField& field = *plan.field;
     TypeRefNamed* type = as<TypeRefNamed>(field.type);
-    if (type == nullptr) return encodeExpr("value." + field.name, field.type, helpers);
+    if (type == nullptr) {
+        std::string read = "__read_" + field.name;
+        out.line("        fin " + read + " = value." + field.name);
+        return encodeExpr(read, field.type, helpers);
+    }
     if (type->name == "Map" && type->args.size() == 2) {
         const TypeRef& valueType = type->args[1];
         std::string fieldsName = "__encoded_" + field.name;
         out.line("        var " + fieldsName + " = ArrayList<SerialField>()");
         std::string keyName = "__key_" + field.name;
         out.line("        for " + keyName + " in value." + field.name + ".keys() {");
-        std::string mapValue = "value." + field.name + "[" + keyName + "] as " + renderType(valueType);
+        std::string mapValue = "value." + field.name + "[" + keyName + "]";
         out.line("            " + fieldsName + ".add(SerialField(" + keyName + " as String, " + encodeExpr(mapValue, valueType, helpers) + "))");
         out.line("        }");
         return "SerialValue.Object(take " + fieldsName + ")";

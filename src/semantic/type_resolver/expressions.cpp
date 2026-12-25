@@ -350,6 +350,14 @@ IrType TypeResolver::resolveExprInner(const Expr& expr) {
                 }
                 return target;
             }
+            // Casting converts a value, and an optional may hold none.
+            bool converts = c.kind == CastKind::STATIC || (c.kind == CastKind::REINTERPRET && readsBits(target));
+            if (converts && irIs<IrTypeNullable>(source) && !irIs<IrTypeNullable>(target) && !irIs<IrTypeAny>(target) && !irIs<IrTypePointer>(target)) {
+                errors.push_back("line " + str(c.line) + ": cannot cast " + shown(source) + " to " + shown(target) +
+                                 (is<ExprIdentifier>(c.expr) ? " - it may be null; prove it is not with 'if … != null', give a value for null with '?" "?', or unwrap it with '.require()'"
+                                                             : " - it may be null; give a value for null with '?" "?', or give it a 'fin' name and prove it is not null with 'if … != null'"));
+                return IrType{};
+            }
             // A vector converts lane by lane, to a vector of as many lanes.
             if (irIs<IrTypeVector>(source) || irIs<IrTypeVector>(target)) {
                 const IrTypeVector* from = irAs<IrTypeVector>(source);

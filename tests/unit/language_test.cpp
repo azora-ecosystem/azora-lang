@@ -137,6 +137,15 @@ TEST(optionalOperandsNeedAProofOrAnExplicitUnwrap) {
     EXPECT_EQ("", refusalOf(start + "x ?+= 1\nfin y = x == 2\nfin z = (x ?? 0) + 1"));
 }
 
+// A cast converts the value an optional holds, so there has to be one.
+TEST(aCastNeedsAProofThatAnOptionalHoldsAValue) {
+    std::string start = "fin x: Int? = 1\nfin b: Box? = null\n";
+    for (const char* cast : {"x as Int", "x as Long", "x as Double", "x as Bool", "x as* Float", "b as Box", "null as Int"}) {
+        EXPECT_IN("it may be null", refusalOf(start + "fin y = " + cast));
+    }
+    EXPECT_EQ("", refusalOf(start + "fin y = x as Long?\nfin z = (x ?? 0) as Long\nif x != null { fin w = x as Long }"));
+}
+
 TEST(anArrayKeepsItsSizeWhileALoopWalksIt) {
     EXPECT_IN("line 7: cannot add to 'xs' inside the 'for' that walks it", refusalOf("for x in xs then xs.add(x)"));
     EXPECT_IN("cannot remove from 'xs'", refusalOf("for x in xs with i { if x == 1 then xs.removeAt(i) }"));
