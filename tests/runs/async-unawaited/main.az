@@ -1,0 +1,11 @@
+import std.io
+
+// The one function here that starts a task never awaits it: the program still
+// waits for the task before it ends.
+
+func main() {
+    fin worker = async {
+        delay 5
+        println("worked")
+    }
+}

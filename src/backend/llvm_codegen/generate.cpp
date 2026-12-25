@@ -160,9 +160,10 @@ std::string LlvmCodegen::generate(const IrProgram& source) {
     usesAllocatorRuntime = false;
     usesCalloc = false;
     usesZeroedAlloc = false;
-    usesTaskRuntime = false;
     usesLazyClaim = false;
     tasksShareLazies = startsTasks(program);
+    // Every function needs to know before its body is written: the one that starts a task waits for it and frees it.
+    usesTaskRuntime = tasksShareLazies;
     usesIndexFail = false;
     loopStack.clear();
     taskScopeStack.clear();

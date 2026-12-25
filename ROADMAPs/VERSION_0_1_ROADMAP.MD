@@ -1826,6 +1826,10 @@ generation. Every form the parser accepts:
 - ⬜ **WebAssembly: `async { }` does not assemble** (found 2026-12-24):
   `unknown function '$async'` instead of a target error, or of running inline
   as a call of an `async func` does.
+- ✅ *(2026-12-25)* **The first function that starts a task waits for it and
+  frees it** natively. Only functions compiled after the first use of a task
+  got the scope that does: `func main() { fin worker = async { … } }` ended
+  without the block having run. `tests/runs/async-unawaited`.
 - ⬜ **`launch { }` does not parse**. *(re-checked 2026-11-19: still so, and
   the name now resolves to `std.gpu::launch`, so the error suggests importing
   a GPU dispatch.)* The `__launch` intrinsic behind it is implemented in the
