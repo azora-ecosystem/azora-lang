@@ -272,6 +272,10 @@ std::optional<std::vector<TestResult>> runTestsViaLlvm(const std::string& llvm, 
     driver += "  %has = icmp sgt i32 %argc, 1\n";
     driver += "  br i1 %has, label %pick, label %done\n";
     driver += "pick:\n";
+    // What the program's own `main` does first: make the values its constants hold.
+    for (const std::string initializer : {"__azora_init_globals", "__azora_init_threadlocals"}) {
+        if (body.find("define void @" + initializer + "()") != std::string::npos) driver += "  call void @" + initializer + "()\n";
+    }
     driver += "  %slot = getelementptr i8*, i8** %argv, i64 1\n";
     driver += "  %arg = load i8*, i8** %slot\n";
     driver += "  %idx = call i32 @atoi(i8* %arg)\n";

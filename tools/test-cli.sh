@@ -54,6 +54,19 @@ for backend in '' $backends; do
     expect_status 1 "$azora" test "$file" --filter=skip --release $backend
     grep -q '^0 passed, 1 failed$' out
 done
+# A test reads the values a program makes before its main starts.
+cat >constants.az <<'AZ'
+pack Pair {
+    var a: Int = 0
+    var b: Int = 0
+}
+fin origin: Pair = Pair(3, 4)
+threadlocal var several: Array<Int> = [1, 2, 3]
+test "constants" { assert origin.a + origin.b == 7 && several[2] == 3 panic "not made" }
+AZ
+for backend in '' $backends; do
+    expect_status 0 "$azora" test constants.az --strict $backend
+done
 expect_status 1 "$azora" test "$file" --filter=absent --list
 expect_status 2 "$azora" test "$file" --debug --release
 expect_status 2 "$azora" test "$file" --wasm --llvm
