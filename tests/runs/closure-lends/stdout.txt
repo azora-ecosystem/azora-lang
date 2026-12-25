@@ -1,0 +1,25 @@
+show 8
+drop 8
+show 8
+drop 8
+show 2
+drop 2
+drop 3
+4
+drop 4
+text 4
+show 0
+drop 0
+show 1
+drop 1
+show 5
+drop 5
+drop 5
+show 6
+drop 6
+show 7
+drop 7
+show 8
+drop 8
+end
+drop 1

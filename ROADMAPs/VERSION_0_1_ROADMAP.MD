@@ -502,8 +502,9 @@ Each lets a program be silently wrong. This list must be empty to ship.
   which an array's element already lost on every backend; a call pays for that
   only where something it runs could do so. The interpreter reads the closure
   before the arguments, as compiled code does. `tests/runs/closure-replaced`.
-- ⬜ **On WebAssembly a closure's body does not destroy what it makes to lend**
-  (found 2026-12-24): `{ show(place.inside(7)) }` never runs the `dtor`.
+- ✅ *(2026-12-24)* **On WebAssembly a closure's body destroys what it makes to
+  lend (#51)**: `{ show(place.inside(7)) }` runs the `dtor` once `show` is
+  done. `tests/runs/closure-lends` *(2026-12-25)*.
 - ⬜ **A pack that shows a local by a borrow field can leave the function**
   (found 2026-12-24): `func f(): Shown { let m = made(5); fin w = Shown(m);
   return w }` is accepted and reads freed memory natively.

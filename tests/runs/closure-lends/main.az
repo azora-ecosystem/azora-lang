@@ -1,0 +1,46 @@
+import std.io
+
+// What a closure makes to lend it to a call goes once the call is done.
+
+pack Item { var n: Int }
+impl Item { dtor .() { println("drop ${self.n}") } }
+
+pack Place { var kept: Item }
+impl Place {
+    func .inside(k: Int): Item = Item(self.kept.n + k)
+    func .same(item: Item&): Item& = item
+}
+
+func made(k: Int): Item = Item(k)
+func show(item: Item&) { println("show ${item.n}") }
+func text(item: Item&): String = "text ${item.n}"
+func run(f: () -> Unit) { f() }
+
+func main() {
+    fin place = Place(Item(1))
+    fin lends = [place.&] { show(place.inside(7)) }
+    lends()
+    lends()
+    fin builds = { show(Item(2)) }
+    builds()
+    fin reads = { k: Int -> made(k).n + 1 }
+    println(reads(3))
+    fin answers = { k: Int -> text(made(k)) }
+    println(answers(4))
+    fin repeats = { for i: Int in 0..<2 then show(made(i)) }
+    repeats()
+    fin leaves = { k: Int ->
+        fin own = made(k)
+        if k > 5 { return show(own) }
+        show(made(5))
+    }
+    leaves(5)
+    leaves(6)
+    fin nested = {
+        fin inner = { show(made(7)) }
+        inner()
+    }
+    nested()
+    run [place.&] { show(place.same(made(8))) }
+    println("end")
+}
