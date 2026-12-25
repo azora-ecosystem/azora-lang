@@ -102,6 +102,9 @@ struct LlvmCodegen {
     OrderedMap<std::string, const IrSpecTable*> specDispatch;
     OrderedMap<std::string, int32_t> specTypeIds;
 
+    /** What the values of each variant enum are made of. */
+    OrderedMap<std::string, const IrVariantShape*> variantShapes;
+
     /** Declared parameter and return types per function (user functions + bridge externs). */
     std::unordered_map<std::string, IrType> funcReturnTypes;
     std::unordered_map<std::string, std::vector<IrType>> funcParamTypes;
@@ -441,7 +444,7 @@ struct LlvmCodegen {
     bool payloadInCell(const IrType& type);
     std::string emitSizeOf(const IrType& type);
     std::string emitPayloadCell(const std::string& value, const IrType& type);
-    void registerSlotDrop(const std::string& raw, const std::vector<IrType>& payloads);
+    void registerSlotDrop(const std::string& raw, const IrExprStructCtor& built);
     std::string boxToI64(const std::string& value, const IrType& type);
     std::string unboxFromI64(const std::string& value, const IrType& type);
     std::string emitSlotPayload(const std::string& slotPtr, int32_t index, const IrType& type);

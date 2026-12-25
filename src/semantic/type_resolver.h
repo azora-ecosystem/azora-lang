@@ -833,6 +833,7 @@ struct TypeResolver {
     std::optional<std::vector<Expr>> positionMethodArguments(const ExprMethodCall& expr, const FunctionSymbol& func, int32_t declared);
     const TopLevelPack* genericDeclaration(const std::string& name);
     const TopLevelSlot* slotDeclaration(const std::string& name);
+    const SlotVariant* slotCase(const std::string& slot, const std::string& name);
     // statements.cpp
     void resolveBody(const std::vector<Stmt>& stmts, const IrType& returnType);
     /** Resolves [stmts] one after another, knowing which of them run only on the way out of the block. */

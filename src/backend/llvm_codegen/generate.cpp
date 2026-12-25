@@ -207,6 +207,8 @@ std::string LlvmCodegen::generate(const IrProgram& source) {
     specDispatch.clear();
     specTypeIds.clear();
     for (const IrSpecTable& t : program.specTables) specDispatch.set(t.specName, &t);
+    variantShapes.clear();
+    for (const IrVariantShape& shape : program.variants) variantShapes.set(shape.name, &shape);
     for (const auto& [name, id] : interfaceTypeIds) specTypeIds.set(name, id);
     std::optional<int32_t> maxId;
     for (const auto& [_, id] : interfaceTypeIds) {

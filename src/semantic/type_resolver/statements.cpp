@@ -876,6 +876,7 @@ void TypeResolver::resolveWhenStmt(const StmtWhen& stmt, const IrType& returnTyp
             auto variant = std::find_if(slotVariants->begin(), slotVariants->end(),
                                         [&](const auto& entry) { return entry.first == parts->variant; });
             if (variant == slotVariants->end()) continue;
+            const SlotVariant* written = slotCase(parts->slot, parts->variant);
             table.pushScope();
             for (size_t i = 0; i < parts->bindings.size(); i++) {
                 const ExprIdentifier* bind = as<ExprIdentifier>(parts->bindings[i]);
@@ -884,6 +885,15 @@ void TypeResolver::resolveWhenStmt(const StmtWhen& stmt, const IrType& returnTyp
                     symbol.name = bind->name;
                     symbol.type = variant->second[i];
                     symbol.mutable_ = true;
+                    // A payload declared as a borrow shows somebody else's value, whoever owns the enum.
+                    if (const TypeRefReference* lent = written && i < written->payloadTypes.size() ? lentOrNone(written->payloadTypes[i]) : nullptr) {
+                        symbol.declaredRef = written->payloadTypes[i];
+                        symbol.mutable_ = false;
+                        symbol.sharedBorrow = lent->kind != RefKind::MUTABLE;
+                        symbol.valueMutable = !symbol.sharedBorrow;
+                        table.defineVariable(std::move(symbol));
+                        continue;
+                    }
                     // Only the enum's owner can give a payload away, and has then given a part of the enum.
                     if (const std::optional<std::string> held = conformanceName(symbol.type);
                         leavesItsPlace(symbol.type) && !(held && (table.conformsTo(*held, "Copy") || currentFuncTypeParams.contains(*held)))) {

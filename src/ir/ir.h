@@ -665,6 +665,9 @@ struct IrVariantShape {
     std::string name;
     std::vector<std::string> typeParams;
     std::vector<IrVariantCase> cases;
+
+    /** The payload that [built], a value of this enum, takes from its argument [index]; none for the case's name. */
+    const IrVariantPayload* payload(const IrExprStructCtor& built, size_t index) const;
 };
 
 /** The root of an IR program. */

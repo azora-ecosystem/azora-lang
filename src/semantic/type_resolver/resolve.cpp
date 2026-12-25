@@ -1308,4 +1308,13 @@ const TopLevelSlot* TypeResolver::slotDeclaration(const std::string& name) {
     return found == slotDeclarations.end() ? nullptr : found->second;
 }
 
+/** Case [name] of variant enum [slot], as it is written; null when the program does not show it. */
+const SlotVariant* TypeResolver::slotCase(const std::string& slot, const std::string& name) {
+    const TopLevelSlot* declaration = slotDeclaration(table.canonicalTypeName(slot));
+    for (size_t i = 0; declaration && i < declaration->variants.size(); i++) {
+        if (declaration->variants[i].name == name) return &declaration->variants[i];
+    }
+    return nullptr;
+}
+
 }  // namespace azora

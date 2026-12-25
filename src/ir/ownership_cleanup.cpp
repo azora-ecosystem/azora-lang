@@ -525,6 +525,18 @@ struct Context {
         return field && field->ownsValue;
     }
 
+    /** The payload [built], a value of a variant enum, takes from its argument [index]; none for a pack. */
+    const IrVariantPayload* payload(const IrExprStructCtor& built, size_t index) const {
+        const IrVariantShape* const* shape = variants.get(built.name);
+        return shape ? (*shape)->payload(built, index) : nullptr;
+    }
+
+    /** Whether [built] owns what its argument [index] gives it. */
+    bool ownsPart(const IrExprStructCtor& built, size_t index) const {
+        if (const IrVariantPayload* part = payload(built, index)) return !part->borrowed;
+        return index < built.fieldNames.size() && ownsField(built.type, built.fieldNames[index]);
+    }
+
     /** A temporary can give up a field only if its destructor does not need the whole pack. */
     bool takesField(const IrExprMember& part) const {
         IrType type = typeOf(part.target);
@@ -2668,9 +2680,11 @@ struct Body {
                         }
                     }
                     IrExpr value = expression(c.args[i]);
-                    bool owned = field && context.ownsField(c.type, *field);
+                    const IrVariantPayload* payload = context.payload(c, i);
+                    bool owned = payload ? !payload->borrowed : field && context.ownsField(c.type, *field);
                     // `Outline(meshOf(id))`: a borrow field shows a value nothing else keeps.
-                    IrExpr shown = field && lendsField(c.type, *field) && givenAway(value) ? hold(value) : value;
+                    bool lent = payload ? payload->borrowed : field && lendsField(c.type, *field);
+                    IrExpr shown = lent && givenAway(value) ? hold(value) : value;
                     shows = shows || !same(shown, value);
                     c.args[i] = owned ? isolatedPlace(value) : shown;
                 }
@@ -2958,7 +2972,7 @@ struct Body {
             if (!ctor) return expr;
             IrExprStructCtor c = *ctor;
             for (size_t i = 0; i < c.args.size(); i++) {
-                IrExprVar* owner = i < c.fieldNames.size() && context.ownsField(c.type, c.fieldNames[i]) ? movable(c.args[i]) : nullptr;
+                IrExprVar* owner = context.ownsPart(c, i) ? movable(c.args[i]) : nullptr;
                 c.args[i] = owner ? call("__take", {IrExpr(owner)}, owner->type) : rewrite(c.args[i]);
             }
             return make(arena, std::move(c));

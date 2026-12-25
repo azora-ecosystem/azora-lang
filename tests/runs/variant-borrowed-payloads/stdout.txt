@@ -1,0 +1,8 @@
+5 5 5
+o1
+o1 o3
+there
+s1 o4 o2 o5 none
+o1 o2 s1
+9 n9
+7 1 1 8 c1

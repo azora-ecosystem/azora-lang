@@ -164,6 +164,15 @@ IrStmtExchange* irExchange(Arena& arena, IrExpr left, IrExpr right) {
     return make(arena, IrStmtExchange{left, right});
 }
 
+const IrVariantPayload* IrVariantShape::payload(const IrExprStructCtor& built, size_t index) const {
+    const IrExprStringLiteral* tag = built.args.empty() ? nullptr : as<IrExprStringLiteral>(built.args[0]);
+    if (!tag || index == 0) return nullptr;
+    for (const IrVariantCase& known : cases) {
+        if (known.name == tag->value) return index <= known.payloads.size() ? &known.payloads[index - 1] : nullptr;
+    }
+    return nullptr;
+}
+
 IrType typeOf(const IrExpr& expr) {
     switch (expr.kind()) {
         case IrExprKind::None: return IrType{};

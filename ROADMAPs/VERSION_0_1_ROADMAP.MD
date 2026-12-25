@@ -739,9 +739,14 @@ Each lets a program be silently wrong. This list must be empty to ship.
   error`s; a payload declared `T&` or `T!` only borrows, and is not checked.
   `tests/runs/variant-equality` now writes `.Some(take value)`.
   `codegen/VariantPayloadOwnershipTest`, `tests/runs/variant-payload-take`.
-- ⬜ **A payload declared as a borrow destroys what it borrows**: with
-  `Of(ArrayList<Int>&)`, `View.Of(l)` frees `l` when the view goes - a use after
-  free natively, "Cannot index into null" in `azora run` (found 2026-12-19).
+- ✅ *(2026-12-25)* **A payload declared as a borrow destroyed what it borrows**:
+  with `Of(ArrayList<Int>&)`, `View.Of(l)` freed `l` when the view went - a use
+  after free natively, "Cannot index into null" in `azora run` (found
+  2026-12-19). Such a payload is neither copied nor destroyed, and a `when`
+  branch may not `take` it, or write to one declared `T&`. A `Copy` value given
+  to a payload declared `T` was not copied and was freed twice; it is now.
+  `tests/runs/variant-borrowed-payloads`, unit test
+  `aBorrowedPayloadIsNotTheEnumsToGiveAway`.
 - ✅ *(2026-12-24)* **A variant enum value that is only borrowed was never
   destroyed natively**: `size(made().&)` leaked the value, and so did both sides
   of `V.A(f()) == V.A(g())` (found 2026-12-19).

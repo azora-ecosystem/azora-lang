@@ -480,3 +480,20 @@ TEST(aLiteralNothingTypesHasToFitAnInt) {
     EXPECT_IN("integer literal 340282366920938463463374607431768211455 does not fit Int", errors("println(340_282_366_920_938_463_463_374_607_431_768_211_455)"));
     EXPECT_EQ("", errors("println(-2_147_483_648)\nprintln(id<Long>(5_000_000_000))\nfin d: Double = 5_000_000_000\nprintln(d * 5_000_000_000)"));
 }
+
+// A payload declared `T&` shows somebody else's value: the branch that names it may read it, not give it away or write to it.
+TEST(aBorrowedPayloadIsNotTheEnumsToGiveAway) {
+    auto errors = [&](const std::string& payload, const std::string& code) {
+        Arena own;
+        CompileResult result = Compiler().compile(own, "import std.io\nimport std.traits::*\npack Own { var x: Int }\nvariant enum View { Of(" + payload + ") }\n" +
+                                                           "func main() { var o = Own(1)\nfin v = View.Of(o)\nwhen v { .Of(it) { " + code + " } } }", false);
+        std::string messages;
+        for (const std::string& error : result.errors) messages += error + "\n";
+        return messages;
+    };
+    EXPECT_EQ("", errors("Own&", "println(it.x)"));
+    EXPECT_EQ("", errors("Own!", "it.x = 2"));
+    EXPECT_IN("cannot take 'it' - 'it' is a borrow", errors("Own&", "fin c = take it"));
+    EXPECT_IN("cannot take 'it' - 'it' is a borrow", errors("Own!", "fin c = take it"));
+    EXPECT_IN("'it' is a shared borrow, which may not be changed", errors("Own&", "it.x = 2"));
+}

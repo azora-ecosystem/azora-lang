@@ -486,9 +486,7 @@ std::string LlvmCodegen::emitSlotCtor(const IrExprStructCtor& expr) {
     }
     int64_t n = (int64_t)expr.fieldNames.size();  // 1 tag + payload count
     std::string raw = emitHeapAlloc(str((long long)(8LL * n)));
-    std::vector<IrType> payloads;
-    for (size_t i = 1; i < expr.args.size(); i++) payloads.push_back(typeOf(expr.args[i]));
-    registerSlotDrop(raw, payloads);
+    registerSlotDrop(raw, expr);
     std::string tagSlot = nextTmp();
     emit("  " + tagSlot + " = bitcast i8* " + raw + " to i8**");
     emit("  store i8* " + at(argVals, 0).first + ", i8** " + tagSlot);
@@ -538,14 +536,23 @@ std::string LlvmCodegen::emitPayloadCell(const std::string& value, const IrType&
     return address;
 }
 
-void LlvmCodegen::registerSlotDrop(const std::string& raw, const std::vector<IrType>& payloads) {
+/** Has [raw], the block of [built], free the payloads it owns when it goes: all but those declared as a borrow. */
+void LlvmCodegen::registerSlotDrop(const std::string& raw, const IrExprStructCtor& built) {
+    const IrVariantShape* const* shape = variantShapes.get(built.name);
     std::vector<size_t> owned;
-    for (size_t index = 0; index < payloads.size(); index++) {
-        const IrTypeNullable* nullable = irAs<IrTypeNullable>(payloads[index]);
-        IrType type = nullable ? nullable->inner : payloads[index];
-        const IrTypeNamed* named = irAs<IrTypeNamed>(type);
+    for (size_t index = 0; index + 1 < built.args.size(); index++) {
+        IrType payload = typeOf(built.args[index + 1]);
+        const IrVariantPayload* declared = shape ? (*shape)->payload(built, index + 1) : nullptr;
         // A payload's own cell is freed as an allocation the payload owns is.
-        if (irIs<IrTypeArray>(type) || irIs<IrTypeString>(type) || (irIs<IrTypeTuple>(type) && ownsTuples) || payloadInCell(payloads[index]) ||
+        if (payloadInCell(payload)) {
+            owned.push_back(index);
+            continue;
+        }
+        if (declared && declared->borrowed) continue;
+        const IrTypeNullable* nullable = irAs<IrTypeNullable>(payload);
+        IrType type = nullable ? nullable->inner : payload;
+        const IrTypeNamed* named = irAs<IrTypeNamed>(type);
+        if (irIs<IrTypeArray>(type) || irIs<IrTypeString>(type) || (irIs<IrTypeTuple>(type) && ownsTuples) ||
             (named && (structDefs.contains(named->name) || specDispatch.contains(named->name) || ownedSlots.contains(named->name)))) {
             owned.push_back(index);
         }

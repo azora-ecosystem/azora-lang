@@ -224,7 +224,7 @@ IrVariantShape IrGenerator::variantShape(const TopLevelSlot& slot) {
             const TypeRefNamed* param = as<TypeRefNamed>(optional ? optional->inner : written);
             bool erased = param && param->args.empty() && params.contains(param->name);
             IrType type = params.empty() ? payloads[i] : IrTypes::resolve(arena, written);
-            known.payloads.push_back(IrVariantPayload{type, erased ? resolveType(written, params) : payloads[i], is<TypeRefReference>(written)});
+            known.payloads.push_back(IrVariantPayload{type, erased ? resolveType(written, params) : payloads[i], borrowedRef(written)});
         }
         shape.cases.push_back(std::move(known));
     }

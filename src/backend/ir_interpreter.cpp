@@ -348,6 +348,7 @@ private:
     /** Bridges to a function outside the compiler (`bridge .C`), whatever they are named. */
     std::unordered_set<std::string> foreign;
     std::unordered_map<std::string, const IrTopLevelStruct*> structs;
+    std::unordered_map<std::string, const IrVariantShape*> variants;
     std::map<std::string, Value> singletons;
     /** The thread-local variables declared so far, by the names the program has for them. */
     std::vector<std::pair<std::string_view, IrExpr>> threadLocalInits;
@@ -529,6 +530,7 @@ ExecState Machine::resetFor() {
     functions.clear();
     foreign.clear();
     structs.clear();
+    variants.clear();
     launchedTasks.clear();
     rememberedValues.clear();
     retainedValues.clear();
@@ -548,6 +550,7 @@ void Machine::registerStructs(const IrProgram& program) {
     for (const IrTopLevel& item : program.items) {
         if (const IrTopLevelStruct* s = as<IrTopLevelStruct>(item)) structs[s->name] = s;
     }
+    for (const IrVariantShape& shape : program.variants) variants[shape.name] = &shape;
 }
 
 void Machine::registerFunctions(const IrProgram& program) {
@@ -2688,12 +2691,25 @@ void Machine::destroyOwned(const Value& value) {
             std::optional<std::string> typeName = fields->typeName();
             if (!typeName) return;
             if (fields->containsString("__tag")) {
+                auto shape = variants.find(*typeName);
+                Value tag = fields->getString("__tag");
+                const IrVariantCase* built = nullptr;
+                for (size_t c = 0; shape != variants.end() && c < shape->second->cases.size(); c++) {
+                    const IrVariantCase& known = shape->second->cases[c];
+                    if (tag.kind() == ValueKind::String && tag.asString() == known.name) built = &known;
+                }
+                auto borrowed = [&](const std::string& name) {
+                    for (size_t i = 0; built && i < built->payloads.size(); i++) {
+                        if (built->payloads[i].borrowed && name == "__" + str((int32_t)i)) return true;
+                    }
+                    return false;
+                };
                 std::vector<Value> keys;
                 for (const auto& entry : fields->entries) keys.push_back(entry.first);
                 for (size_t i = keys.size(); i-- > 0;) {
                     if (keys[i].kind() != ValueKind::String) continue;
                     const std::string& name = keys[i].asString();
-                    if (!startsWith(name, "__") || name == "__type" || name == "__tag") continue;
+                    if (!startsWith(name, "__") || name == "__type" || name == "__tag" || borrowed(name)) continue;
                     Value element = fields->get(keys[i]);
                     fields->put(keys[i], Value{});
                     destroyOwned(element);

@@ -754,9 +754,13 @@ struct Pass {
         return true;
     }
 
-    /** Whether the argument [index] of a constructor stays someone else's. A case of an enum owns each text it is made with. */
+    /** Whether the argument [index] of a constructor stays someone else's. */
     bool borrowedPart(const IrExprStructCtor& c, size_t index) const {
-        return !variants.contains(c.name) && index < c.fieldNames.size() && !ownsField(c.type, c.fieldNames[index]);
+        if (const IrVariantShape* const* shape = variants.get(c.name)) {
+            const IrVariantPayload* payload = (*shape)->payload(c, index);
+            return payload && payload->borrowed;
+        }
+        return index < c.fieldNames.size() && !ownsField(c.type, c.fieldNames[index]);
     }
 
     std::vector<IrExpr> all(const std::vector<IrExpr>& exprs) {

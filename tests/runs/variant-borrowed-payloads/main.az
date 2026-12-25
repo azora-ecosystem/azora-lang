@@ -1,0 +1,94 @@
+// A payload declared `T&` or `T!` shows a value somebody else owns: the enum neither copies nor destroys it.
+// A payload declared `T` is the enum's own, a copy of a `Copy` value given to it.
+import std.io
+import std.traits::*
+import std.container.list::*
+
+pack Own {
+    var x: Int
+    var name: String
+}
+
+pack Pt derives (Copy, Clone) {
+    var x: Int
+    var name: String
+}
+
+variant enum View {
+    Of(Own&)
+    Two(Own&, Own)
+    Maybe(Own&?)
+    Text(String&)
+    None
+}
+
+variant enum Handle { Of(Own!) }
+
+variant enum Point {
+    Shown(Pt&)
+    Kept(Pt)
+}
+
+variant enum Row { Of(ArrayList<Int>&) }
+
+func own(n: Int): Own = Own(n, "o$n")
+
+func told(v: View&): String {
+    when v {
+        .Of(it) { return it.name }
+        .Two(a, b) { return "${a.name} ${b.name}" }
+        .Maybe(it) { return if it != null then "there" else "absent" }
+        .Text(it) { return it }
+        .None { return "none" }
+    }
+}
+
+func look(l: ArrayList<Int>&): Int {
+    fin v = Row.Of(l)
+    when v { .Of(it) { return it[0] } }
+}
+
+func kept(p: Pt): Point = .Kept(p)
+
+func xOf(p: Point&): Int {
+    when p {
+        .Shown(it) { return it.x }
+        .Kept(it) { return it.x }
+    }
+}
+
+func main() {
+    var l = ArrayList<Int>()
+    l.add(5)
+    println("${look(l)} ${look(l)} ${l[0]}")
+
+    fin o = own(1)
+    fin p = own(2)
+    fin s = "s${1}"
+    var v = View.Of(o)
+    println(told(v))
+    v = View.Two(o, own(3))
+    println(told(v))
+    v = View.Maybe(p)
+    println(told(v))
+    v = View.Text(s)
+    println("${told(v)} ${told(View.Of(own(4)))} ${told(View.Two(p, own(5)))} ${told(View.None)}")
+    println("${o.name} ${p.name} $s")
+
+    var m = own(6)
+    fin h = Handle.Of(m)
+    when h {
+        .Of(it) {
+            it.x = 9
+            it.name = "n${9}"
+        }
+    }
+    println("${m.x} ${m.name}")
+
+    var c = Pt(1, "c${1}")
+    fin shown = Point.Shown(c)
+    fin held = Point.Kept(c)
+    fin given = kept(c)
+    c.x = 7
+    println("${xOf(shown)} ${xOf(held)} ${xOf(given)} ${xOf(kept(Pt(8, "d${1}")))} ${c.name}")
+}
