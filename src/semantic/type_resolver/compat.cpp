@@ -571,6 +571,9 @@ bool TypeResolver::comparesEqual(const std::string& typeName) {
 
 IrType TypeResolver::resolveBinaryType(TokenType op, const IrType& leftIn, const IrType& rightIn, int32_t line, const Expr& operand /*= Expr{}*/,
                                        const Expr& receiverExpr /*= Expr{}*/) {
+    // Text concatenation renders an absent operand as "null".
+    if (op == TokenType::PLUS && (irIs<IrTypeString>(leftIn) || irIs<IrTypeString>(rightIn)) &&
+        (irIs<IrTypeNullable>(leftIn) || irIs<IrTypeNullable>(rightIn))) return IrTypes::string();
     // Check before overload lookup, which keys an operand by its underlying type.
     if (op != TokenType::EQUAL_EQUAL && op != TokenType::BANG_EQUAL &&
         (irIs<IrTypeNullable>(leftIn) || irIs<IrTypeNullable>(rightIn))) {
