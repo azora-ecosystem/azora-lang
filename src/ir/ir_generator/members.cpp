@@ -945,7 +945,8 @@ IrExpr IrGenerator::lowerLambda(const ExprLambda& expr) {
     for (const IrStmt& s : body) {
         const IrStmtReturn* r = as<IrStmtReturn>(s);
         if (r && r->value) {
-            retType = typeOf(r->value);
+            // An optional is what the closure answers, though the value in this `return` is a present one.
+            retType = irIs<IrTypeNullable>(fn.ret) ? fn.ret : typeOf(r->value);
             break;
         }
     }

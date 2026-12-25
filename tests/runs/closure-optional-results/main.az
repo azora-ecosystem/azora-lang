@@ -1,0 +1,39 @@
+import std.io
+
+// A closure given where a `T?` is expected answers one, though what it returns
+// is a present value: its caller reads an optional.
+
+pack Item {
+    var n: Int
+}
+
+impl Item {
+    dtor .() {
+        println("drop ${self.n}")
+    }
+}
+
+pack Hook {
+    var f: (Int) -> Int?
+}
+
+func run(x: Int?, f: (Int?) -> Int?): Int? = f(x)
+func say(f: (Int) -> String?): String = f(1) ?? "none"
+func wide(f: (Int) -> Cent?): Cent = f(3) ?? 0
+
+func make(f: (Int) -> Item?): Int {
+    fin item = f(3)
+    return if item != null then item.n else -1
+}
+
+func main() {
+    println(run(null, { v -> 4 }) ?? -1)
+    println(run(5, { v: Int? -> v }) ?? -1)
+    println("${say({ n -> "n${n}" })} ${say({ n -> null })}")
+    println("${make({ n -> Item(n) })} ${make({ n -> null })}")
+    println(wide({ n -> n as Cent }))
+    fin hook = Hook({ n -> n * 2 })
+    println(hook.f(4) ?? -1)
+    fin next: (Int) -> Int? = { n -> return n + 1 }
+    println(next(4) ?? -1)
+}

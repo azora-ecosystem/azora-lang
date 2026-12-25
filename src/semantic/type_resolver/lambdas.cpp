@@ -308,6 +308,12 @@ IrType TypeResolver::resolveLambda(const ExprLambda& expr) {
     lambdaReturnTypes = std::move(savedReturns);
     table.popScope();
     IrType retType = unitResult ? IrTypes::unit() : (captured.empty() ? IrTypes::unit() : captured.front());
+    // Where an optional is expected, a present value is given as one: whoever calls the closure reads it so.
+    const IrTypeNullable* optional = expectedFunction && !unitResult ? irAs<IrTypeNullable>(expectedFunction->ret) : nullptr;
+    if (optional && !captured.empty() && !irIs<IrTypeAny>(optional->inner) && !namesTypeParameter(optional->inner) &&
+        std::all_of(captured.begin(), captured.end(), [&](const IrType& t) { return isCompatible(expectedFunction->ret, t); })) {
+        retType = expectedFunction->ret;
+    }
     if (unitResult && std::any_of(captured.begin(), captured.end(), [](const IrType& t) { return !irEquals(t, IrTypes::unit()); })) {
         errors.push_back("line " + str(expr.line) + ": a Unit lambda cannot explicitly return a value");
     }
