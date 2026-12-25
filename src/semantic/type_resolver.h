@@ -519,6 +519,7 @@ struct TypeResolver {
     IrType seenHere(const IrType& type);
     void noteComputed();
     void noteReturnedClosure(const TypeRef& result);
+    void noteErasedCase(const IrType& type);
     void noteErasedCopy(const IrType& type);
     void rememberGenericCall(ExprCall& call, const FuncDecl& callee, const std::vector<TypeRef>& arguments);
     void rememberMemberCall(std::optional<std::string>& copy, const Expr& target, const IrTypeNamed& receiver, const FunctionSymbol& member,

@@ -881,6 +881,7 @@ void TypeResolver::resolveWhenStmt(const StmtWhen& stmt, const IrType& returnTyp
             const IrTypeNullable* optional = irAs<IrTypeNullable>(scrutineeType);
             const IrTypeNamed* generic = declaration && !declaration->typeParams.empty() ? irAs<IrTypeNamed>(optional ? optional->inner : scrutineeType) : nullptr;
             bool typed = generic && generic->args.size() == declaration->typeParams.size();
+            if (typed && !parts->bindings.empty()) noteErasedCase(scrutineeType);
             table.pushScope();
             for (size_t i = 0; i < parts->bindings.size(); i++) {
                 const ExprIdentifier* bind = as<ExprIdentifier>(parts->bindings[i]);

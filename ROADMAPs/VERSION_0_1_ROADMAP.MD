@@ -787,10 +787,13 @@ Each lets a program be silently wrong. This list must be empty to ship.
   LLVM** (found 2026-12-16), and `azora run` answered true for any case:
   `V.A(3)` matched `is B`. Both now test the value's tag.
   `tests/runs/variant-wide-payloads`.
-- ⬜ **A generic variant enum never destroys its payloads natively**: it has no
-  drop descriptors, so `func<T> some(x: T): Opt<T> = .Some(take x)` leaks a
-  pack it is given, and the cell a `Cent` or a vector crosses in (found
-  2026-12-19).
+- ✅ *(2026-12-25)* **A generic variant enum never destroyed its payloads
+  natively (#36)**: it has no drop descriptors, so `func<T> some(x: T): Opt<T>
+  = .Some(take x)` leaked a pack it is given, and the cell a `Cent` or a vector
+  crosses in (found 2026-12-19). Generic code that builds, takes apart, copies
+  or compares a variant enum of its own `T` now has a copy for each type it is
+  used at, whose case is built with that type and so destroyed as it.
+  `tests/runs/variant-generic-drops`.
 - ⬜ **`==` on a generic variant enum's `T?` payload compares erased bits
   natively**: `Held(T?)` built from two equal `Cent`s compares the cells'
   addresses, and an `Int` `0` reads as absent; `azora run` is right. The

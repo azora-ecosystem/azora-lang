@@ -785,12 +785,16 @@ IrType TypeResolver::resolveCase(const ExprMethodCall& expr, const std::string& 
     }
     for (const std::string& param : params) {
         const std::vector<TypeRef>* bound = bindings.get(param);
-        // Left unstated when one could not be told, rather than guessed.
-        if (!bound || bound->size() != 1 || !bound->front()) return make(arena, IrTypeNamed{built.name});
+        // Left unstated when one could not be told, rather than guessed. In generic code a copy for the concrete types tells.
+        if (!bound || bound->size() != 1 || !bound->front()) {
+            noteComputed();
+            return make(arena, IrTypeNamed{built.name});
+        }
         built.args.push_back(IrTypes::resolve(arena, bound->front()));
     }
     IrType type = make(arena, std::move(built));
     if (!params.empty()) kept = typeRefOf(arena, type);
+    noteErasedCase(type);
     return type;
 }
 
@@ -808,6 +812,14 @@ TypeRef TypeResolver::payloadIn(const TopLevelSlot& declaration, const SlotVaria
         arguments.set(declaration.typeParams[p], {named ? named->args[p] : typeRefOf(arena, type.args[p])});
     }
     return substituteTypeParams(declared.payloadTypes[i], arguments);
+}
+
+/** Generic code builds, takes apart, copies or compares a value of [type]: a variant enum of its own `T` holds what only the concrete type can tell. */
+void TypeResolver::noteErasedCase(const IrType& type) {
+    const IrTypeNullable* optional = irAs<IrTypeNullable>(type);
+    const IrTypeNamed* named = irAs<IrTypeNamed>(optional ? optional->inner : type);
+    if (!named || !table.lookupSlot(named->name)) return;
+    if (std::any_of(named->args.begin(), named->args.end(), [&](const IrType& a) { return irIs<IrTypeAny>(a) || namesTypeParameter(a); })) noteComputed();
 }
 
 /** Whether [ref] is written in terms of one of [typeParams]. */

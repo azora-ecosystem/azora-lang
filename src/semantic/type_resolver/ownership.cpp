@@ -29,6 +29,7 @@ void TypeResolver::checkByValueTransfer(const Expr& arg, const IrType& argType, 
     } else if (const ExprGrouping* grouping = as<ExprGrouping>(arg)) {
         value = grouping->expr;
     }
+    noteErasedCase(argType);
     if (!bindTo && !returned && borrowsTemporary(value, false)) {
         errors.push_back("line " + str(line) + ": cannot store a borrow of a temporary value");
         return;

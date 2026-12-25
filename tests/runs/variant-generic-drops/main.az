@@ -1,0 +1,85 @@
+// Generic code builds, reads and takes apart a variant enum of its own `T`: the enum destroys what it holds.
+import std.io
+import std.traits::*
+import std.container.list::*
+
+pack Own {
+    var x: Int
+    var name: String
+    var kept: ArrayList<Int>
+}
+
+variant enum Maybe<T> {
+    Some(value: T)
+    Nothing
+}
+
+variant enum Many<T> {
+    All(ArrayList<T>)
+    Two(T, T)
+    None
+}
+
+pack Node<T> { var m: Maybe<T> }
+
+func own(n: Int): Own = Own(n, "o$n", ArrayList<Int>())
+
+func<T> some(x: T): Maybe<T> = .Some(take x)
+
+func<T> there(m: Maybe<T>&): Bool {
+    when m {
+        .Some(v) { return true }
+        .Nothing { return false }
+    }
+}
+
+func<T> unwrap(m: Maybe<T>, other: T): T {
+    when m {
+        .Some(v) { return take v }
+        .Nothing { return take other }
+    }
+}
+
+func<T> all(a: T, b: T): Many<T> {
+    var l = ArrayList<T>()
+    l.add(take a)
+    l.add(take b)
+    return .All(take l)
+}
+
+func<T> node(x: T): Node<T> = Node<T>(some(take x))
+
+func<T, U> map(m: Maybe<T>&, f: (T) -> U): Maybe<U> where T: Copy {
+    when m {
+        .Some(v) { return .Some(f(v)) }
+        .Nothing { return .Nothing }
+    }
+}
+
+func main() {
+    fin a = some(own(1))
+    println("${there(a)} ${there(some(own(2)))} ${there(some("t${1}"))}")
+    println("${unwrap(some(own(3)), own(4)).name} ${unwrap(Maybe.Nothing, own(5)).name}")
+
+    fin w: Cent = 170_000_000_000_000_000_000_000
+    println(unwrap(some(w), 1))
+
+    fin m = all(own(6), own(7))
+    when m {
+        .All(l) { println("${l.size} ${l[1].name}") }
+        .Two(x, y) { println(x.name) }
+        .None { println("none") }
+    }
+
+    fin n = node(own(8))
+    when n.m {
+        .Some(v) { println(v.name) }
+        .Nothing { println("none") }
+    }
+
+    fin named = map(some(3), { n: Int -> "n${n}" })
+    when named {
+        .Some(v) { println(v) }
+        .Nothing { println("none") }
+    }
+}
