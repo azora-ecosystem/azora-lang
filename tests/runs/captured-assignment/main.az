@@ -1,0 +1,14 @@
+import std.io
+pack P { var n: Int }
+pack Resource { var n: Int }
+impl Resource { dtor .() { println("drop ${self.n}") } }
+func main() {
+    var a = P(1)
+    fin set = [a.!] { a = P(5) }
+    set()
+    println(a.n)
+    var resource = Resource(2)
+    fin reset = [resource.!] { resource = Resource(6) }
+    reset()
+    println(resource.n)
+}

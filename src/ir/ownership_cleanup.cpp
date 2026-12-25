@@ -2692,6 +2692,13 @@ struct Body {
                     else if (lentByValue(type, context.copied)) lent.add(name);
                 }
                 Body inner(arena, context, false, lent, borrowed);
+                // A captured place needs the same replacement as an exclusive
+                // parameter. Reading the old pack also makes a write-only
+                // capture visible to both code generators.
+                for (const std::string& name : c.byRefCaptures) {
+                    if (IrExprVar* local = owned(name)) places.set(name, local->type);
+                    else if (const IrType* outer = callersPlaces.get(name)) places.set(name, *outer);
+                }
                 inner.callersPlaces = places;
                 for (size_t i = 0; i < count && i < c.params.size(); i++) {
                     if (!ownershipFlag(callable, (int32_t)i)) continue;

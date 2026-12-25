@@ -501,9 +501,10 @@ Each lets a program be silently wrong. This list must be empty to ship.
 - ⬜ **A parameter that is a closure is hidden by a function of its name**
   (found 2026-12-24): with a `func f()` in the program, `f(x)` inside `func
   apply(x: Int, f: (Int) -> Int)` calls the function.
-- ⬜ **A closure that assigns to a pack it captured with `.!` does not compile
-  natively** (found 2026-12-23): "Assignment target 'a' has no local or global
-  storage". The interpreter runs it.
+- ✅ **A closure can replace a pack captured with `.!` (#27).** Assignment
+  uses the captured place, even when the body never otherwise reads it.
+  `tests/runs/captured-assignment` checks the write and destruction of both
+  values on all three targets.
 - ⬜ **Taking a row apart depends on how its type is written** (found
   2026-12-23): in `let (id, box) = walk.next()`, where `box` is a `Copy` pack,
   changing `box` changes the element if the result is a `Tuple<Id, Box!>`, and
