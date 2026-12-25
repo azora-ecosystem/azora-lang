@@ -653,6 +653,29 @@ TypeRef IrGenerator::substituteTypeParams(const TypeRef& ref, const OrderedMap<s
             for (TypeRef& e : c.elements) e = substituteTypeParams(e, by);
             return make(arena, std::move(c));
         }
+        case TypeRefKind::Nullable: {
+            TypeRefNullable c = cast<TypeRefNullable>(ref);
+            c.inner = substituteTypeParams(c.inner, by);
+            return make(arena, std::move(c));
+        }
+        case TypeRefKind::Map: {
+            TypeRefMap c = cast<TypeRefMap>(ref);
+            c.key = substituteTypeParams(c.key, by);
+            c.value = substituteTypeParams(c.value, by);
+            return make(arena, std::move(c));
+        }
+        case TypeRefKind::Set: {
+            TypeRefSet c = cast<TypeRefSet>(ref);
+            c.element = substituteTypeParams(c.element, by);
+            return make(arena, std::move(c));
+        }
+        case TypeRefKind::Function: {
+            TypeRefFunction c = cast<TypeRefFunction>(ref);
+            for (TypeRef& p : c.params) p = substituteTypeParams(p, by);
+            for (TypeRef& r : c.receivers) r = substituteTypeParams(r, by);
+            c.ret = substituteTypeParams(c.ret, by);
+            return make(arena, std::move(c));
+        }
         default:
             return ref;
     }

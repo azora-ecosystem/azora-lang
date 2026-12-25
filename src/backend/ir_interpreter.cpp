@@ -456,6 +456,7 @@ private:
     Value evalMember(const IrExprMember& expr, bool& direct);
     Value evalMethodCall(const IrExprMethodCall& expr, bool& direct);
     Value evalNumCast(const IrExprNumCast& expr);
+    Value converted(const Value& v, const IrType& fromType, const IrType& type);
     Value evalLambda(const IrExprLambda& expr);
     Value evalBinary(const IrExprBinary& expr);
     std::optional<Value> dispatchOperatorOnRuntimeType(IrBinaryOp op, const Value& left, const Value& right);
@@ -2220,11 +2221,20 @@ Value Machine::evalMethodCall(const IrExprMethodCall& expr, bool& direct) {
 }
 
 Value Machine::evalNumCast(const IrExprNumCast& expr) {
-    const IrType& type = expr.type;
-    IrType fromType = typeOf(expr.value);
-    if (irIs<IrTypeVector>(type)) return vectorCast(evalExpr(expr.value), type);
-    if (isWide(type) || evalTypeIsWide(fromType)) return wideCast(evalExpr(expr.value), fromType, type);
+    const IrTypeNullable* optional = irAs<IrTypeNullable>(expr.type);
     Value v = evalExpr(expr.value);
+    if (!optional) return converted(v, typeOf(expr.value), expr.type);
+    // A `Cent?` that is there holds a `Cent`, made from what it is given as a `Cent` is.
+    const IrType from = typeOf(expr.value);
+    const IrTypeNullable* maybe = irAs<IrTypeNullable>(from);
+    bool number = IrTypes::isNumeric(optional->inner) || irIs<IrTypeVector>(optional->inner);
+    return v.kind() == ValueKind::Null || !number ? v : converted(v, maybe ? maybe->inner : from, optional->inner);
+}
+
+/** [v], of type [fromType], as the [type] a cast makes it. */
+Value Machine::converted(const Value& v, const IrType& fromType, const IrType& type) {
+    if (irIs<IrTypeVector>(type)) return vectorCast(v, type);
+    if (isWide(type) || evalTypeIsWide(fromType)) return wideCast(v, fromType, type);
     std::optional<Number> n = numberOf(v);
     if (!n) {
         if (v.kind() == ValueKind::Char) n = Number{Number::Int, v.asChar(), 0, 0};

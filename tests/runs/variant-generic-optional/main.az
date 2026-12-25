@@ -1,0 +1,33 @@
+// A generic variant enum's `T?` payload is as wide as the optional it holds, compared by value, and 0 is there.
+import std.io
+import std.traits::*
+
+variant enum Held<T> {
+    Has(T?)
+    Nil
+}
+
+func<T> held(x: T): Held<T> = .Has(take x)
+
+func<T> or(h: Held<T>&, other: T): T where T: Copy {
+    when h {
+        .Has(v) { return v ?? other }
+        .Nil { return other }
+    }
+}
+
+func main() {
+    fin w: Cent = 170_000_000_000_000_000_000_000
+    println("${held(w) == held(w)} ${held(0) == held(0)} ${held(0) == held(1)} ${held("a${1}") == held("a${1}")}")
+
+    fin zero: Held<Int> = .Has(0)
+    fin absent: Held<Int> = .Has(null)
+    println("${zero == absent} ${zero == Held.Has(0)} ${absent == .Has(null)} ${absent == Held.Nil}")
+    println("${or(zero, 5)} ${or(absent, 5)} ${or(held(w), 1)} ${or(held("t${1}"), "none")} ${or(held(2.5), 1)}")
+
+    fin wide: Held<Cent> = .Has(w)
+    when wide {
+        .Has(v) { println(v ?? 0) }
+        .Nil { println("nil") }
+    }
+}

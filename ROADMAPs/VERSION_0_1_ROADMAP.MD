@@ -794,11 +794,13 @@ Each lets a program be silently wrong. This list must be empty to ship.
   or compares a variant enum of its own `T` now has a copy for each type it is
   used at, whose case is built with that type and so destroyed as it.
   `tests/runs/variant-generic-drops`.
-- ⬜ **`==` on a generic variant enum's `T?` payload compares erased bits
-  natively**: `Held(T?)` built from two equal `Cent`s compares the cells'
-  addresses, and an `Int` `0` reads as absent; `azora run` is right. The
-  helper's part stays `T?` (`substituteTypeParams` has no `Nullable` case), and
-  an erased `T?` is a pointer (found 2026-12-19).
+- ✅ *(2026-12-25)* **`==` on a generic variant enum's `T?` payload compared
+  erased bits natively (#37)**: `Held(T?)` built from two equal `Cent`s
+  compared the cells' addresses, and an `Int` `0` read as absent (found
+  2026-12-19). A type argument now reaches the inside of a `T?`, a map, a set
+  and a closure's type, so the comparison and a copy read an `Int?` as an
+  `Int?`. `azora run` cut a `Cent?` payload to 64 bits.
+  `tests/runs/variant-generic-optional`.
 - ✅ *(2026-12-25)* **`Unit` is `Copy` (#38)**, and so is a pack or a
   `variant enum` whose other parts are: `fin b = a` was refused for one with a
   `Unit` payload. `tests/runs/unit-is-copy`.

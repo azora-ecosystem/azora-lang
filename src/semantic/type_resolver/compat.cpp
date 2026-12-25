@@ -668,6 +668,8 @@ IrType TypeResolver::resolveBinaryType(TokenType op, const IrType& leftIn, const
         return IrType{};
     };
     bool erased = isAnyType(left) || isAnyType(right);
+    noteErasedCase(left);
+    noteErasedCase(right);
     if (erased && op != TokenType::EQUAL_EQUAL && op != TokenType::BANG_EQUAL) noteComputed();
     switch (op) {
         case TokenType::PLUS:

@@ -369,9 +369,12 @@ struct Copier {
                 const IrVariantPayload& payload = known.payloads[i];
                 std::string name = "part" + std::to_string(c) + "_" + std::to_string(i);
                 IrType actual = held(payload.type, payload.cell, shape.typeParams, type.args);
-                IrExpr part = cast_(var(name, payload.cell), spoken(actual));
+                // Read as what it is where that is known: a `T?` is held as wide as the `Int?` it is.
+                bool known = !irEquals(actual, payload.cell) && !unnamed(actual) && !irIs<IrTypeAny>(actual) && irIs<IrTypeNullable>(payload.cell);
+                IrType cell = known ? spoken(actual) : payload.cell;
+                IrExpr part = cast_(var(name, cell), spoken(actual));
                 bound.push_back(name);
-                cells.push_back(payload.cell);
+                cells.push_back(cell);
                 fields.push_back("__" + std::to_string(i));
                 parts.push_back(payload.borrowed ? part : copy(part, actual, cloning));
             }
