@@ -39,6 +39,31 @@ const IrTypeNamed* IrGenerator::variantEnumOf(const IrType& type) {
 }
 
 /**
+ * What case [name] of variant enum [type] holds: an `Int` in the `Some(T)` of a
+ * `Maybe<Int>`. A type parameter whose argument [type] does not say is held erased.
+ */
+std::vector<IrType> IrGenerator::payloadsOf(const IrType& type, const std::string& name) {
+    const IrTypeNamed* variant = variantEnumOf(type);
+    if (!variant) return {};
+    const SlotVariants& cases = *table.lookupSlot(variant->name);
+    size_t at = 0;
+    while (at < cases.size() && cases[at].first != name) at++;
+    if (at == cases.size()) return {};
+    std::vector<IrType> payloads = cases[at].second;
+    auto found = variantDecls.find(table.canonicalTypeName(variant->name));
+    const TopLevelSlot* declared = found == variantDecls.end() ? nullptr : found->second;
+    if (!declared || declared->typeParams.empty()) return payloads;
+    OrderedSet<std::string> params;
+    OrderedMap<std::string, TypeRef> arguments;
+    for (size_t i = 0; i < declared->typeParams.size(); i++) {
+        params.add(declared->typeParams[i]);
+        if (i < variant->args.size()) arguments.set(declared->typeParams[i], typeRefOf(arena, variant->args[i]));
+    }
+    for (size_t i = 0; i < payloads.size(); i++) payloads[i] = resolveType(substituteTypeParams(declared->variants[at].payloadTypes[i], arguments), params);
+    return payloads;
+}
+
+/**
  * What tells [type] from the others a helper or a witness descriptor is made
  * for: the type with every type argument in it. Each instance of a generic
  * type is its own, because the code made for it is: a member of `Tag<Int>`
@@ -152,53 +177,34 @@ std::vector<IrStmt> IrGenerator::optionalEqualBody(const IrTypeNullable& type, c
  */
 std::vector<IrStmt> IrGenerator::variantEqualBody(const IrTypeNamed& type, const IrExpr& a, const IrExpr& b) {
     const SlotVariants cases = *table.lookupSlot(type.name);
-    auto declared = variantDecls.find(type.name);
-    const TopLevelSlot* decl = declared == variantDecls.end() ? nullptr : declared->second;
-    OrderedSet<std::string> params;
-    OrderedMap<std::string, TypeRef> arguments;
-    for (size_t i = 0; decl && i < decl->typeParams.size(); i++) {
-        params.add(decl->typeParams[i]);
-        if (i < type.args.size()) arguments.set(decl->typeParams[i], typeRefOf(arena, type.args[i]));
-    }
     std::vector<IrWhenBranch> branches;
     for (size_t c = 0; c < cases.size(); c++) {
-        const auto& [name, payload] = cases[c];
+        const std::string& name = cases[c].first;
+        const std::vector<IrType> payload = payloadsOf(IrType(const_cast<IrTypeNamed*>(&type)), name);
         std::vector<IrStmt> same;
         IrExpr all;
         std::vector<std::string> bound[2];
         std::vector<IrType> held;
         for (size_t i = 0; i < payload.size(); i++) {
             IrType part = payload[i];
-            IrType cell = part;
-            // A payload that is one of the enum's type parameters is held erased, and compared as the argument given for it.
-            if (!params.empty()) {
-                TypeRef written = decl->variants[c].payloadTypes[i];
-                const TypeRefNullable* optional = as<TypeRefNullable>(written);
-                const TypeRefNamed* param = as<TypeRefNamed>(optional ? optional->inner : written);
-                if (param && param->args.empty() && params.contains(param->name)) {
-                    cell = resolveType(written, params);
-                    part = arguments.contains(param->name) ? resolveType(substituteTypeParams(written, arguments)) : cell;
-                }
-            }
             // No `==` compares it: the same value, whatever it is.
             bool opaque = !comparable(part);
-            if (opaque) cell = part = IrTypes::any();
-            held.push_back(cell);
+            if (opaque) part = IrTypes::any();
+            held.push_back(part);
             std::string suffix = std::to_string(c) + "_" + std::to_string(i);
             std::string sources[2] = {"__left" + suffix, "__right" + suffix};
             IrExpr values[2];
             for (size_t side = 0; side < 2; side++) {
                 VariableSymbol local;
                 local.name = sources[side];
-                local.type = cell;
+                local.type = part;
                 table.defineVariable(local);
                 bound[side].push_back(registerName(local.name));
-                values[side] = var(bound[side].back(), cell);
+                values[side] = var(bound[side].back(), part);
             }
             IrExpr equal;
             if (opaque) equal = make(arena, IrExprBinary{values[0], IrBinaryOp::EQ, values[1], IrTypes::boolean()});
-            else if (irEquals(cell, part)) equal = equalLocals(part, sources[0], sources[1]);
-            else equal = equalAs(same, part, intoNullable(values[0], part), intoNullable(values[1], part), "__typed" + suffix + "_");
+            else equal = equalLocals(part, sources[0], sources[1]);
             all = all ? IrExpr(make(arena, IrExprBinary{all, IrBinaryOp::AND, equal, IrTypes::boolean()})) : equal;
         }
         same.push_back(make(arena, IrStmtReturn{all ? all : IrExpr(make(arena, IrExprBoolLiteral{true}))}));

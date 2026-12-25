@@ -754,11 +754,18 @@ Each lets a program be silently wrong. This list must be empty to ship.
   l)` caught by `catch { e -> … }` never destroys the list (found 2026-12-19).
   The caught value itself is never freed either, whatever its payloads:
   `return Fault.Over(n)` with a `Long` payload leaks once per catch.
-- ⬜ **A generic variant enum cannot be built at a concrete type**:
-  `Maybe.Some(3)` where a `Maybe<Int>` is expected says "expected T, got Int";
-  only a generic function's own `T` is accepted, and a payload bound by a
-  `when` stays a `T` (`value.size` is "no member 'size' on pack T") (found
-  2026-12-19).
+- ✅ *(2026-12-25)* **A generic variant enum could not be built at a concrete
+  type (#35)**: `Maybe.Some(3)` where a `Maybe<Int>` is expected said "expected
+  T, got Int", and a payload bound by a `when` stayed a `T` (found 2026-12-19).
+  A case is now the enum the place it lands in expects, or the one its
+  arguments make it, and its payloads are what that enum's type says, in the
+  checker and in the generated code. `tests/runs/variant-generic-types`, unit
+  test `aGenericCaseHoldsWhatItsEnumSays`.
+- ⬜ **A method of a generic variant enum cannot be given a `T`** (found
+  2026-12-25): `impl Maybe<T> { func &.or(other: T): T … }` called as
+  `m.or(2.5)` says "expected T, got Float". A member learns its owner's type
+  parameters from the pack of that name, and a variant enum is none. A method
+  that names no `T` works.
 - ✅ *(2026-12-19)* **A payload wider than 8 bytes did not compile natively**:
   `Int?`, `Quad`, a SIMD vector and `Unit` gave invalid LLVM, and a `Cent` was
   cut to 64 bits (found 2026-12-16). Such a payload (an optional number, a
@@ -792,8 +799,9 @@ Each lets a program be silently wrong. This list must be empty to ship.
 - ✅ *(2026-12-25)* **`Unit` is `Copy` (#38)**, and so is a pack or a
   `variant enum` whose other parts are: `fin b = a` was refused for one with a
   `Unit` payload. `tests/runs/unit-is-copy`.
-- ⬜ **A field read from a clone nobody names leaks the clone natively** (found
-  2026-12-25): `println(h.clone().n)`.
+- ✅ *(2026-12-25)* **A field read from a clone nobody names leaked the clone
+  natively** (found 2026-12-25): `println(h.clone().n)`.
+  `tests/runs/values-read-once`.
 - ✅ *(2026-12-24)* **Two `List<T>` values compare by their elements in
   order.** The list implementation compares each pair using the element
   type's equality. This also compares `SerialValue.Array` and `.Object`

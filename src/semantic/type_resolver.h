@@ -208,6 +208,8 @@ struct TypeResolver {
     IrType expectedLambdaCallable;
     /** The type the place a call's result lands in asks for (`fin x: Double = same(0.1)`), from `seedExpectedValue`. */
     std::unordered_map<const ExprCall*, IrType> expectedCallResults;
+    /** The variant enum the place a case is built for (`Maybe.Some(3)`) expects. */
+    std::unordered_map<const ExprMethodCall*, IrType> expectedCases;
     /** The type the place an `if` expression's value lands in asks for, from `seedExpectedValue`. */
     std::unordered_map<const ExprIfExpr*, IrType> expectedBranchTypes;
     /** The types of the two branches of an `if` that sees them as a spec. */
@@ -834,6 +836,8 @@ struct TypeResolver {
     const TopLevelPack* genericDeclaration(const std::string& name);
     const TopLevelSlot* slotDeclaration(const std::string& name);
     const SlotVariant* slotCase(const std::string& slot, const std::string& name);
+    IrType resolveCase(const ExprMethodCall& expr, const std::string& slot, const std::vector<IrType>& payloads);
+    TypeRef payloadIn(const TopLevelSlot& declaration, const SlotVariant& declared, size_t i, const IrTypeNamed& type, const TypeRef& stated);
     // statements.cpp
     void resolveBody(const std::vector<Stmt>& stmts, const IrType& returnType);
     /** Resolves [stmts] one after another, knowing which of them run only on the way out of the block. */

@@ -385,23 +385,19 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
                     std::optional<SlotPatterns::Parts> parts = SlotPatterns::parts(pat, scrutineeSlot);
                     const SlotVariants* slotVariants = parts ? table.lookupSlot(parts->slot) : nullptr;
                     if (parts && slotVariants) {
-                        const std::pair<std::string, std::vector<IrType>>* variant = nullptr;
-                        for (const auto& v : *slotVariants) {
-                            if (v.first == parts->variant) {
-                                variant = &v;
-                                break;
-                            }
-                        }
+                        bool known = std::any_of(slotVariants->begin(), slotVariants->end(), [&](const auto& v) { return v.first == parts->variant; });
+                        const IrTypeNamed* matched = variantEnumOf(typeOf(scrutinee));
+                        bool same = matched && table.canonicalTypeName(matched->name) == table.canonicalTypeName(parts->slot);
+                        std::vector<IrType> payloads = payloadsOf(same ? IrType(const_cast<IrTypeNamed*>(matched)) : named(parts->slot), parts->variant);
                         std::vector<std::string> bindNames;
                         for (const Expr& binding : parts->bindings) bindNames.push_back(cast<ExprIdentifier>(binding).name);
-                        if (variant) {
+                        if (known) {
                             std::vector<IrParam> zipped;
-                            for (size_t i = 0; i < bindNames.size() && i < variant->second.size(); i++) zipped.emplace_back(bindNames[i], variant->second[i]);
+                            for (size_t i = 0; i < bindNames.size() && i < payloads.size(); i++) zipped.emplace_back(bindNames[i], payloads[i]);
                             slotBindings = zipped;
                         }
                         if (!bindNames.empty()) bindingPatterns.push_back(irPatterns.size());
-                        irPatterns.push_back(make(arena, IrExprSlotPattern{parts->slot, parts->variant, bindNames,
-                                                                           variant ? variant->second : std::vector<IrType>{}}));
+                        irPatterns.push_back(make(arena, IrExprSlotPattern{parts->slot, parts->variant, bindNames, payloads}));
                     } else {
                         irPatterns.push_back(casePattern(patternAt(pat, typeOf(scrutinee)), typeOf(scrutinee)));
                     }

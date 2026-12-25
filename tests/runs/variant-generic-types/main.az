@@ -1,0 +1,121 @@
+// A generic variant enum is built and taken apart at concrete types: a `Maybe<Long>`'s `Some` holds a `Long`.
+import std.io
+import std.traits::*
+import std.container.list::*
+import std.simd::Float4
+
+pack Own {
+    var x: Int
+    var name: String
+    var kept: ArrayList<Int>
+}
+
+variant enum Maybe<T> {
+    Some(value: T)
+    Nothing
+}
+
+variant enum Either<A, B> {
+    Left(A)
+    Right(B)
+    Both(A, B)
+}
+
+variant enum Many<T> {
+    All(ArrayList<T>)
+    Row((T, Int))
+    None
+}
+
+pack Node<T> { var m: Maybe<T> }
+
+func see(m: Maybe<Long>): Long {
+    when m {
+        .Some(v) { return v + 1 }
+        .Nothing { return 0 }
+    }
+}
+
+func pick(b: Bool): Maybe<Double> = if b then .Some(3) else .Nothing
+
+func half(m: Maybe<Double>&): Double {
+    when m {
+        .Some(v) { return v / 2 }
+        .Nothing { return -1 }
+    }
+}
+
+func told(e: Either<Int, String>&): String {
+    when e {
+        .Left(a) { return "${a + 1}" }
+        .Right(b) { return b }
+        .Both(a, b) { return "${a + 1} ${b.length}" }
+    }
+}
+
+func main() {
+    println("${see(.Some(3))} ${see(Maybe.Some(5_000_000_000))} ${see(Maybe.Nothing)} ${see(.Nothing)}")
+    println("${half(pick(true))} ${half(pick(false))}")
+
+    fin w: Maybe<Cent> = .Some(170_000_000_000_000_000_000_000)
+    when w {
+        .Some(v) { println(v + 1) }
+        .Nothing { println("none") }
+    }
+    fin lanes = Maybe.Some(Float4(1, 2, 3, 4))
+    when lanes {
+        .Some(v) { println(v.y) }
+        .Nothing { println("none") }
+    }
+    println("${told(.Both(1, "b${2}"))} ${told(.Left(4))} ${told(Either.Right("r${1}"))}")
+
+    // What nothing says is inferred from the payload.
+    fin text = Maybe.Some("a${1}")
+    when text {
+        .Some(v) { println(v.length) }
+        .Nothing { println("none") }
+    }
+    fin inner = Maybe.Some(Maybe.Some(4))
+    when inner {
+        .Some(v) {
+            when v {
+                .Some(n) { println(n + 1) }
+                .Nothing { println("in") }
+            }
+        }
+        .Nothing { println("out") }
+    }
+
+    fin own = Maybe.Some(Own(1, "o${1}", ArrayList<Int>()))
+    when own {
+        .Some(v) {
+            fin o = take v
+            println(o.name)
+        }
+        .Nothing { println("none") }
+    }
+
+    var l = ArrayList<Maybe<Long>>()
+    l.add(.Some(3))
+    l.add(Maybe.Nothing)
+    for m in l { println(see(m.clone())) }
+
+    var node = Node<Int>(Maybe.Some(4))
+    node.m = .Some(9)
+    when node.m {
+        .Some(v) { println(v + 1) }
+        .Nothing { println("none") }
+    }
+
+    fin row: Many<Double> = .Row((2, 3))
+    when row {
+        .All(all) { println(all.size) }
+        .Row(r) { println(r.0 / 4) }
+        .None { println("none") }
+    }
+    fin option: Option<Double> = .Some(3)
+    when option {
+        .Some(v) { println(v / 2) }
+        .None { println("none") }
+    }
+}

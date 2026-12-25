@@ -346,6 +346,7 @@ struct IrGenerator {
     IrTopLevel elementsDispatch();
     // variants.cpp
     const IrTypeNamed* variantEnumOf(const IrType& type);
+    std::vector<IrType> payloadsOf(const IrType& type, const std::string& name);
     std::string typeKey(const IrType& type);
     bool heldByValue(const IrType& held);
     IrType comparedAs(const IrType& a, const IrType& b);

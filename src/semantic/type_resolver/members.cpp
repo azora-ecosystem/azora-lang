@@ -329,29 +329,7 @@ IrType TypeResolver::resolveMethodCall(const ExprMethodCall& expr) {
         if (const SlotVariants* slotVariants = table.lookupSlot(id->name)) {
             auto variant = std::find_if(slotVariants->begin(), slotVariants->end(), [&](const auto& v) { return v.first == expr.name; });
             if (variant != slotVariants->end()) {
-                if (expr.args.size() != variant->second.size()) {
-                    errors.push_back("line " + str(expr.line) + ": '" + expr.name + "' expects " + str((long long)variant->second.size()) +
-                                     " payload args, got " + str((long long)expr.args.size()));
-                    return IrType{};
-                }
-                // A payload owns what it holds, as a pack's field does, so a
-                // place given to one is given away with `take` or copied with
-                // `.clone()`; a payload declared `T&` or `T!` only borrows it.
-                const SlotVariant* declared = slotCase(id->name, expr.name);
-                for (size_t i = 0; i < expr.args.size(); i++) {
-                    IrType resolved = resolveContextualArgument(expr.args[i], variant->second[i]);
-                    if (!resolved) return IrType{};
-                    bool borrowing = declared && i < declared->payloadTypes.size() && lentOrNone(declared->payloadTypes[i]);
-                    if (!borrowing) checkByValueTransfer(expr.args[i], resolved, expr.line, true);
-                    // `Shape.Circle(2.0)` - an unsuffixed literal takes the
-                    // payload's width, as it does a field's or a parameter's.
-                    IrType at = adoptLiteralType(expr.args[i], resolved, variant->second[i]);
-                    if (!isCompatible(variant->second[i], at)) {
-                        errors.push_back("line " + str(expr.line) + ": payload " + str((long long)i + 1) + " of '" + expr.name + "': expected " +
-                                         shown(variant->second[i]) + ", got " + shown(at));
-                    }
-                }
-                return make(arena, IrTypeNamed{table.canonicalTypeName(id->name)});
+                return resolveCase(expr, id->name, variant->second);
             }
         }
     }
@@ -744,6 +722,92 @@ IrType TypeResolver::memberResult(const ExprMethodCall& expr, const TypeRef& ref
     }
     kept = substituteMemberType(arena, ref, types);
     return seenHere(IrTypes::resolve(arena, kept));
+}
+
+/**
+ * `Maybe.Some(3)`: a case of variant enum [slot], built from [expr]'s arguments for its [payloads]. A generic enum is
+ * the one the place it lands in expects, or else the one its arguments make it, as a generic pack is: `Maybe<Int>`.
+ */
+IrType TypeResolver::resolveCase(const ExprMethodCall& expr, const std::string& slot, const std::vector<IrType>& payloads) {
+    TypeRef& kept = const_cast<ExprMethodCall&>(expr).boundResult;
+    kept = TypeRef{};
+    if (expr.args.size() != payloads.size()) {
+        errors.push_back("line " + str(expr.line) + ": '" + expr.name + "' expects " + str((long long)payloads.size()) + " payload args, got " +
+                         str((long long)expr.args.size()));
+        return IrType{};
+    }
+    IrTypeNamed built{table.canonicalTypeName(slot)};
+    const TopLevelSlot* declaration = slotDeclaration(built.name);
+    const SlotVariant* declared = slotCase(slot, expr.name);
+    OrderedSet<std::string> params;
+    for (size_t i = 0; declaration && i < declaration->typeParams.size(); i++) params.add(declaration->typeParams[i]);
+    Bindings bindings;
+    auto expected = expectedCases.find(&expr);
+    const IrTypeNamed* stated = expected == expectedCases.end() ? nullptr : irAs<IrTypeNamed>(expected->second);
+    for (size_t i = 0; stated && i < params.size() && i < stated->args.size(); i++) {
+        if (!irIs<IrTypeAny>(stated->args[i])) bindings.set(declaration->typeParams[i], {typeRefOf(arena, stated->args[i])});
+    }
+    auto written = [&](size_t i) { return declared && i < declared->payloadTypes.size() ? declared->payloadTypes[i] : TypeRef{}; };
+    // What payload [i] is once the enum's type arguments are known; its declared type until then.
+    auto payload = [&](size_t i) -> IrType {
+        if (params.empty() || !written(i) || mentionsUnbound(written(i), params, bindings)) return payloads[i];
+        return IrTypes::resolve(arena, substituteTypeParams(written(i), bindings));
+    };
+    std::vector<IrType> given(expr.args.size());
+    for (size_t i = 0; i < expr.args.size(); i++) {
+        given[i] = resolveContextualArgument(expr.args[i], payload(i));
+        if (!given[i]) return IrType{};
+        // A payload owns what it holds, as a pack's field does, so a
+        // place given to one is given away with `take` or copied with
+        // `.clone()`; a payload declared `T&` or `T!` only borrows it.
+        if (!written(i) || !lentOrNone(written(i))) checkByValueTransfer(expr.args[i], given[i], expr.line, true);
+    }
+    // Arguments typed on their own go first, so a literal does not decide what a typed one says.
+    for (bool literals : {false, true}) {
+        for (size_t i = 0; !params.empty() && i < expr.args.size(); i++) {
+            if (isUntypedLiteral(expr.args[i]) != literals || !written(i)) continue;
+            // `Has(T?)` given an `Int` holds an `Int?`.
+            const TypeRefNullable* optional = as<TypeRefNullable>(written(i));
+            unifyTypeArguments(optional && !irIs<IrTypeNullable>(given[i]) ? optional->inner : written(i), given[i], params, bindings);
+        }
+    }
+    for (size_t i = 0; i < expr.args.size(); i++) {
+        IrType type = payload(i);
+        // Generic code holds what its own type parameter names erased: neither side names a type to compare yet.
+        if (!params.empty() && namesTypeParameter(type)) continue;
+        // `Shape.Circle(2.0)` - an unsuffixed literal takes the
+        // payload's width, as it does a field's or a parameter's.
+        IrType at = adoptLiteralType(expr.args[i], given[i], type);
+        if (!isCompatible(type, at)) {
+            errors.push_back("line " + str(expr.line) + ": payload " + str((long long)i + 1) + " of '" + expr.name + "': expected " + shown(type) + ", got " +
+                             shown(at));
+        }
+    }
+    for (const std::string& param : params) {
+        const std::vector<TypeRef>* bound = bindings.get(param);
+        // Left unstated when one could not be told, rather than guessed.
+        if (!bound || bound->size() != 1 || !bound->front()) return make(arena, IrTypeNamed{built.name});
+        built.args.push_back(IrTypes::resolve(arena, bound->front()));
+    }
+    IrType type = make(arena, std::move(built));
+    if (!params.empty()) kept = typeRefOf(arena, type);
+    return type;
+}
+
+/**
+ * What payload [i] of [declared], a case of [declaration], is in a value of [type]: the enum's type parameters are what
+ * the value's type says, or [stated], the type the value is declared with, whose `T` is the code's own.
+ */
+TypeRef TypeResolver::payloadIn(const TopLevelSlot& declaration, const SlotVariant& declared, size_t i, const IrTypeNamed& type, const TypeRef& stated) {
+    const TypeRef whole = unborrowed(stated);
+    const TypeRefNullable* optional = as<TypeRefNullable>(whole);
+    const TypeRefNamed* named = as<TypeRefNamed>(optional ? optional->inner : whole);
+    if (named && (table.canonicalTypeName(named->name) != type.name || named->args.size() != type.args.size())) named = nullptr;
+    Bindings arguments;
+    for (size_t p = 0; p < declaration.typeParams.size() && p < type.args.size(); p++) {
+        arguments.set(declaration.typeParams[p], {named ? named->args[p] : typeRefOf(arena, type.args[p])});
+    }
+    return substituteTypeParams(declared.payloadTypes[i], arguments);
 }
 
 /** Whether [ref] is written in terms of one of [typeParams]. */

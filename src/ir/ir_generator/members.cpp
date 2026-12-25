@@ -650,15 +650,11 @@ IrExpr IrGenerator::lowerMethodCall(const ExprMethodCall& expr) {
     }
     // Slot construction: SlotName.Variant(args).
     if (const ExprIdentifier* id = as<ExprIdentifier>(expr.target)) {
-        if (const SlotVariants* variants = table.lookupSlot(id->name)) {
+        if (table.lookupSlot(id->name)) {
+            // The type the resolver found for it: `Maybe<Int>` for `Maybe.Some(3)`.
+            IrType type = expr.boundResult ? resolveType(expr.boundResult) : named(id->name);
             // An unsuffixed literal takes its payload's width, as the resolver typed it.
-            std::vector<IrType> payloads;
-            for (const auto& [variant, payload] : *variants) {
-                if (variant == expr.name) {
-                    payloads = payload;
-                    break;
-                }
-            }
+            std::vector<IrType> payloads = payloadsOf(type, expr.name);
             std::vector<IrExpr> args;
             for (size_t i = 0; i < expr.args.size(); i++) {
                 IrExpr value = lowerExpr(expr.args[i]);
@@ -668,7 +664,7 @@ IrExpr IrGenerator::lowerMethodCall(const ExprMethodCall& expr) {
             for (size_t i = 0; i < args.size(); i++) fieldNames.push_back("__" + std::to_string(i));
             std::vector<IrExpr> allArgs{make(arena, IrExprStringLiteral{expr.name})};
             allArgs.insert(allArgs.end(), args.begin(), args.end());
-            return make(arena, IrExprStructCtor{id->name, std::move(fieldNames), std::move(allArgs), named(id->name)});
+            return make(arena, IrExprStructCtor{id->name, std::move(fieldNames), std::move(allArgs), type});
         }
     }
     IrExpr target = autoDerefMemberTarget(lowerExpr(expr.target), expr.name, true);

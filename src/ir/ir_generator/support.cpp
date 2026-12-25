@@ -670,6 +670,7 @@ IrExpr IrGenerator::lowerInferredMember(const ExprInferredMember& expr, const st
     m.args = *expr.ctorArgs;
     m.line = expr.line;
     m.column = expr.column;
+    if (table.lookupSlot(*owner)) m.boundResult = table.lookupInferredConstruction(expr);
     return lowerExpr(make(arena, std::move(m)));
 }
 

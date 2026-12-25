@@ -101,6 +101,16 @@ void TypeResolver::seedExpectedValue(const Expr& expr, const IrType& expected) {
             expectedCallResults[&cast<ExprCall>(expr)] = expected;
             seedInferredReceiver(expr, expected);
             break;
+        case ExprKind::MethodCall: {
+            const IrTypeNullable* optional = irAs<IrTypeNullable>(expected);
+            const IrTypeNamed* held = irAs<IrTypeNamed>(optional ? optional->inner : expected);
+            const ExprIdentifier* target = as<ExprIdentifier>(cast<ExprMethodCall>(expr).target);
+            if (held && target && !held->args.empty() && table.lookupSlot(target->name) && table.canonicalTypeName(target->name) == held->name) {
+                expectedCases[&cast<ExprMethodCall>(expr)] = IrType(const_cast<IrTypeNamed*>(held));
+            }
+            seedInferredReceiver(expr, expected);
+            break;
+        }
         case ExprKind::ArrayLiteral: {
             ExprArrayLiteral& literal = cast<ExprArrayLiteral>(expr);
             literal.contextualType = typeRefOf(arena, expected);
@@ -311,7 +321,13 @@ IrType TypeResolver::resolveInferredMember(const ExprInferredMember& expr, const
         call.args = args;
         call.line = expr.line;
         call.column = expr.column;
-        return resolveExpr(make(arena, std::move(call)));
+        ExprMethodCall* built = make(arena, std::move(call));
+        bool named = table.lookupSlot(*owner) != nullptr;
+        if (const TypeRef known = named ? table.lookupInferredConstruction(expr) : TypeRef{}) expectedCases[built] = IrTypes::resolve(arena, known);
+        IrType result = resolveExpr(built);
+        // The code generator builds the case the arguments made it.
+        if (named && built->boundResult) table.defineInferredConstruction(expr, built->boundResult);
+        return result;
     }
     ExprMember member;
     member.target = make(arena, ExprIdentifier{*owner, expr.line, expr.column, u16len(*owner)});

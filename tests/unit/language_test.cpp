@@ -497,3 +497,23 @@ TEST(aBorrowedPayloadIsNotTheEnumsToGiveAway) {
     EXPECT_IN("cannot take 'it' - 'it' is a borrow", errors("Own!", "fin c = take it"));
     EXPECT_IN("'it' is a shared borrow, which may not be changed", errors("Own&", "it.x = 2"));
 }
+
+// A case of a generic enum is checked against the enum it is built for, and its payload is still the enum's to give away.
+TEST(aGenericCaseHoldsWhatItsEnumSays) {
+    auto errors = [&](const std::string& code) {
+        Arena own;
+        CompileResult result = Compiler().compile(own, "import std.io\nimport std.traits::*\npack Own { var kept: Array<Array<Int>> }\n"
+                                                       "variant enum Maybe<T> { Some(value: T)\nNothing }\n" + code, false);
+        std::string messages;
+        for (const std::string& error : result.errors) messages += error + "\n";
+        return messages;
+    };
+    EXPECT_EQ("", errors("func main() { fin m: Maybe<Long> = .Some(3)\nwhen m { .Some(v) { println(v + 1) }\n.Nothing { } } }"));
+    EXPECT_IN("payload 1 of 'Some': expected Int, got String", errors("func main() { fin m: Maybe<Int> = Maybe.Some(\"a\") }"));
+    const std::string body = "{ when m { .Some(v) { return take v }\n.Nothing { return take d } } }\nfunc main() { }";
+    EXPECT_EQ("", errors("func<T> unwrap(m: Maybe<T>, d: T): T " + body));
+    EXPECT_IN("cannot take 'v' - 'v' shows 'm', which it does not own", errors("func<T> unwrap(m: Maybe<T>&, d: T): T " + body));
+    EXPECT_IN("cannot take 'v' - 'v' shows 'm', which it does not own", errors("func unwrap(m: Maybe<Own>&, d: Own): Own " + body));
+    EXPECT_IN("use of taken value 'm'", errors("func<T> both(m: Maybe<T>, d: T): (T, Maybe<T>) { when m { .Some(v) { return (take v, take m) }\n"
+                                               ".Nothing { return (take d, .Nothing) } } }\nfunc main() { }"));
+}

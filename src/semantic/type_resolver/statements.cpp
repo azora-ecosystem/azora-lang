@@ -877,6 +877,10 @@ void TypeResolver::resolveWhenStmt(const StmtWhen& stmt, const IrType& returnTyp
                                         [&](const auto& entry) { return entry.first == parts->variant; });
             if (variant == slotVariants->end()) continue;
             const SlotVariant* written = slotCase(parts->slot, parts->variant);
+            const TopLevelSlot* declaration = slotDeclaration(table.canonicalTypeName(parts->slot));
+            const IrTypeNullable* optional = irAs<IrTypeNullable>(scrutineeType);
+            const IrTypeNamed* generic = declaration && !declaration->typeParams.empty() ? irAs<IrTypeNamed>(optional ? optional->inner : scrutineeType) : nullptr;
+            bool typed = generic && generic->args.size() == declaration->typeParams.size();
             table.pushScope();
             for (size_t i = 0; i < parts->bindings.size(); i++) {
                 const ExprIdentifier* bind = as<ExprIdentifier>(parts->bindings[i]);
@@ -885,6 +889,18 @@ void TypeResolver::resolveWhenStmt(const StmtWhen& stmt, const IrType& returnTyp
                     symbol.name = bind->name;
                     symbol.type = variant->second[i];
                     symbol.mutable_ = true;
+                    std::optional<std::string> held = conformanceName(symbol.type);
+                    // A `Maybe<Int>`'s `Some` holds an `Int`, and a `Maybe<U>`'s what the code around calls `U`.
+                    if (typed && written && i < written->payloadTypes.size()) {
+                        TypeRef holds = payloadIn(*declaration, *written, i, *generic, declaredRefOf(stmt.scrutinee));
+                        symbol.type = resolveDeclaredType(holds);
+                        held = conformanceName(symbol.type);
+                        if (mentionsOwnTypeParameter(holds, currentFuncTypeParams)) {
+                            symbol.declaredRef = holds;
+                            const TypeRefNamed* param = as<TypeRefNamed>(holds);
+                            if (param && param->args.empty()) held = param->name;
+                        }
+                    }
                     // A payload declared as a borrow shows somebody else's value, whoever owns the enum.
                     if (const TypeRefReference* lent = written && i < written->payloadTypes.size() ? lentOrNone(written->payloadTypes[i]) : nullptr) {
                         symbol.declaredRef = written->payloadTypes[i];
@@ -895,8 +911,8 @@ void TypeResolver::resolveWhenStmt(const StmtWhen& stmt, const IrType& returnTyp
                         continue;
                     }
                     // Only the enum's owner can give a payload away, and has then given a part of the enum.
-                    if (const std::optional<std::string> held = conformanceName(symbol.type);
-                        leavesItsPlace(symbol.type) && !(held && (table.conformsTo(*held, "Copy") || currentFuncTypeParams.contains(*held)))) {
+                    bool own = held && currentFuncTypeParams.contains(*held);
+                    if ((own || leavesItsPlace(symbol.type)) && !(held && (own ? typeParamBoundBy(*held, "Copy") : table.conformsTo(*held, "Copy")))) {
                         symbol.shownPlace = onlyLentPlace(stmt.scrutinee);
                         if (!symbol.shownPlace) symbol.payloadOf = movablePath(stmt.scrutinee);
                     }
