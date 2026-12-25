@@ -55,8 +55,14 @@ func<T> sameOptional(a: T?, b: T?): Bool = a == b
 func<T> equal(a: T, b: T): Bool where T: Equal = a == b
 func<T> hashed(a: T&): ULong where T: Hash = a.hash
 func<T> copied(a: T&): T where T: Clone = a.clone()
+func<T> twice(l: ArrayList<T>&): ArrayList<T> where T: Clone = copied(l)
+func<T> matching(a: T, b: T): Bool where T: Equal = same(Tag(take a), Tag(take b))
 
 func main() {
+    println(twice(numbers(3))[2])
+    println(twice(texts(3))[2])
+    println(matching(1, 1))
+    println(matching("a", "b"))
     println("same ${same(number(3), number(3))} ${same(text(1), text(1))} ${same(number(3), number(4))} ${same(text(1), text(2))}")
     println("same ${same(text(1), text(1))} ${same(number(3), number(3))} ${same(text(1), text(2))} ${same(number(3), number(4))}")
     println("optional ${sameOptional(numberMark(3), numberMark(3))} ${sameOptional(textMark(1), textMark(1))} ${sameOptional(numberMark(3), null)}")

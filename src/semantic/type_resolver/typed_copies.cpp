@@ -74,6 +74,19 @@ void TypeResolver::rememberGenericCall(ExprCall& call, const FuncDecl& callee, c
     if (const StructType* owner = currentReceiverType ? table.lookupStruct(*currentReceiverType) : nullptr) {
         for (const std::string& param : owner->typeParams) params.add(param);
     }
+    // A descriptor for Pack<T> needs a concrete application. Inference
+    // leaves a pack's arguments empty when an erased field supplied them.
+    // Bind the outer function first, then resolve the inner call again.
+    if (!currentFuncTypeParams.empty()) {
+        for (const TypeRef& argument : arguments) {
+            const TypeRefNamed* pack = as<TypeRefNamed>(argument);
+            const StructType* declaration = pack ? table.lookupStruct(pack->name) : nullptr;
+            if (declaration && !declaration->typeParams.empty() && (pack->args.empty() || !saysAType(argument, params))) {
+                noteComputed();
+                break;
+            }
+        }
+    }
     if (std::all_of(arguments.begin(), arguments.end(), [&](const TypeRef& ref) { return saysAType(ref, params); })) {
         genericCalls.push_back(GenericCall{&call, callee.name, arguments});
     } else if (!checkedFunction.empty()) {

@@ -635,18 +635,11 @@ Each lets a program be silently wrong. This list must be empty to ship.
   with all its arguments (GENERICS_DIP §21.2), and no recorded case changes.
   `tests/runs/witness-arguments`, unit test
   `eachInstanceOfAGenericPackKeepsItsOwnDescriptorInPrecompiledCode`.
-- ⬜ **Generic code cannot hand a pack at its own type parameter to another
-  type parameter whose bound reaches the pack's bounded members**:
-  `func<T> twice(l: ArrayList<T>&): ArrayList<T> where T: Clone = copied(l)`,
-  with `copied` cloning a `U: Clone`, and `same(Tag(take a), Tag(take b))`
-  inside a `func<T>` for a `Tag` whose `==` takes a descriptor, are refused,
-  natively and in `azora run`, with "line 0: cannot tell which type 'T' of
-  'ArrayList.clone' is here; write it". The descriptor of `ArrayList<T>` would
-  have to be made from `T`'s while the program runs. Before descriptors named
-  their type's arguments, `twice` compiled when a concrete `ArrayList` was
-  described first and shared its descriptor: right while it was the only
-  instance, a crash natively with `ArrayList<Int>` and `ArrayList<String>`
-  (found 2026-12-19).
+- ✅ **Descriptors for generic packs (#30).** When a generic function passes
+  a pack such as `ArrayList<T>` or `Tag<T>` to another type parameter, the
+  compiler makes a copy of the caller for each concrete type. The inner call
+  gets the descriptor for that particular pack. The `witness-arguments` test
+  clones lists and compares tags for both `Int` and `String` in one program.
 - ⬜ **A program's own `==` for a package's generic pack is not seen by the
   package's precompiled code**: a package function comparing two of them
   through a `T` compares their bits, so two equal ones differ, unless the

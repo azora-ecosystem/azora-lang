@@ -662,7 +662,10 @@ IrProgram IrGenerator::generate(const Program& program) {
     };
     for (const TopLevel& item : program.items) {
         const TopLevelFunc* f = as<TopLevelFunc>(item);
-        if (!f || !standsAlone(f->decl)) continue;
+        // Defer erased bodies with typed copies too. Only an actual
+        // unspecialized call needs one, and lowering an unused body would
+        // register descriptors with missing type arguments.
+        if (!f || (!standsAlone(f->decl) && !table.copiedFunctions.contains(f->decl.name))) continue;
         bool library = program.injectedNames.contains(f->decl.name);
         inlineFunctions.emplace(f->decl.name, [this, decl = &f->decl, library, ownedBy] { return ownedBy(lowerFunction(*decl), library); });
     }
@@ -677,7 +680,7 @@ IrProgram IrGenerator::generate(const Program& program) {
                 const FuncDecl& decl = cast<TopLevelFunc>(item).decl;
                 bool library = program.injectedNames.contains(decl.name);
                 bool placeholder = library && Intrinsics::isRuntime(decl.name);
-                if (!decl.isInline && !placeholder) items.push_back(func(ownedBy(lowerFunction(decl), library)));
+                if (!decl.isInline && !placeholder && !inlineFunctions.count(decl.name)) items.push_back(func(ownedBy(lowerFunction(decl), library)));
                 break;
             }
             case TopLevelKind::FinDecl: {

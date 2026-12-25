@@ -1797,8 +1797,14 @@ ordinary generic packs erase must not remain if ordinary packs store `T` inline.
 > `a + b`, `a < b` or `-a` on values of a type parameter needs to know what the
 > slot holds. A function whose body does so - or that hands its `T` to one that
 > does - is called through a copy of it made for the types of the call, checked
-> as the function one would have written for them. The one erased body stays for
-> code that only moves its values about. What belongs to a type, `T::name()`, is
+> as the function one would have written for them. Constructing a tuple that
+> owns a `T`, keeping a local copy of a `T`, and calling a closure whose signature
+> mentions `T` also need the concrete type. So does passing `ArrayList<T>` to
+> a function that clones a `U: Clone`. Each copy of the caller supplies the
+> descriptor for its own list, including the element type. The compiler emits
+> an erased body only when a call needs it.
+>
+> What belongs to a type, `T::name()`, is
 > found where the type is written or in an `inline func`; an ordinary generic
 > function does not find it yet.
 >
