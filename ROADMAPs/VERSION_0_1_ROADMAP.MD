@@ -509,10 +509,13 @@ Each lets a program be silently wrong. This list must be empty to ship.
 - ⬜ **A borrow of a temporary can leave through what a call hands back**
   (found 2026-12-25): `func f(): View = view(store())`, and `fin r =
   row(store())` with `return r.1`. The temporary is never destroyed.
-- ⬜ **A tuple literal and a default argument share a value that is not `Copy`
-  (#152)** (found 2026-12-25): `var b: (Mesh, Int) = (a, 1)` and
-  `func keep(m: Mesh = ::none): Hold = Hold(take m)` are accepted, and changing
-  `b.0` or what `keep()` gives changes `a` or `Mesh::none`, on every backend.
+- ✅ *(2026-12-25)* **A tuple literal and a default ask for what they own
+  (#152).** `var b: (Mesh, Int) = (a, 1)`, `func keep(m: Mesh = ::none)` and a
+  field's default `var m: Mesh = ::none` were accepted, and changing `b.0` or
+  what `keep()` gave changed `a` or `Mesh::none`. A part is judged as an
+  array's element is: `take a`, `a.clone()`, or `a.&` for a tuple that borrows
+  it. `aTupleLiteralAndADefaultAskForWhatTheyOwn`,
+  `tests/runs/tuple-literal-parts`.
 - ⬜ **A pack kept from behind a pointer is freed twice natively** (found
   2026-12-24): `fin m = q.*`. The place it was read from has it too.
 - ⬜ **An element of an `Array<Dot!?>` is a copy** (found 2026-12-24), so what

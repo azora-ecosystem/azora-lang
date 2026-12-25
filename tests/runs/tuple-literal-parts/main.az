@@ -1,0 +1,45 @@
+import std.io
+import std.traits
+
+pack Mesh derives Clone {
+    var n: Int
+    var data: Array<Int>
+}
+
+impl Mesh { fin none: Mesh = .(1, [7]) }
+
+pack Hold {
+    var mesh: Mesh = Mesh::none.clone()
+    var pair: (Mesh, Int) = (.(2, []), 3)
+}
+
+func keep(mesh: Mesh = Mesh::none.clone()): Hold = Hold(take mesh)
+
+func size(mesh: Mesh& = ::none): Int = mesh.data.size
+
+func paired(mesh: Mesh): (Mesh, Int) = (take mesh, 3)
+
+func shown(mesh: Mesh&): Int {
+    fin seen = (mesh.&, 2)
+    return seen.0.data.size + seen.1
+}
+
+func main() {
+    var a = Mesh(1, [1, 2])
+    var copied: (Mesh, Int) = (a.clone(), 1)
+    copied.0.n = 5
+    println(a.n)
+    println(shown(a))
+    var owned = paired(take a)
+    owned.0.n = 6
+    println(owned.0.n + owned.0.data.size)
+    var all: Array<(Mesh, Int)> = [(owned.0.clone(), 4)]
+    all.add((Mesh(8, []), 5))
+    println(all[1].0.n)
+    var hold = keep()
+    hold.mesh.n = 9
+    hold.pair = (Mesh(10, []), 11)
+    println(Mesh::none.n)
+    println(hold.pair.0.n)
+    println(size())
+}

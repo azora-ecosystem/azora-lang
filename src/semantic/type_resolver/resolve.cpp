@@ -405,6 +405,9 @@ std::vector<std::string> TypeResolver::resolve(const Program& source) {
             if (actual && !isCompatible(declared, adoptLiteralType(initializer, actual, declared))) {
                 errors.push_back("line " + str(pack->line) + ": default for '" + pack->name + "." + pack->fields[i].name + "' expects " +
                                  shown(declared) + ", got " + shown(actual));
+            } else if (actual && !lentOrNone(pack->fields[i].type)) {
+                // Each pack that leaves the field out owns what it starts with.
+                checkByValueTransfer(initializer, declared, lineOf(initializer), true);
             }
         }
         table.popScope();
@@ -826,6 +829,9 @@ void TypeResolver::checkParameterDefaults(const std::vector<Param>& params, cons
         if (!isCompatible(*declared, adoptLiteralType(defaultValue, actual, *declared))) {
             errors.push_back("line " + str(lineOf(defaultValue)) + ": the default of '" + param.name + "' is " + shown(actual) +
                              ", but the parameter is " + shown(*declared));
+        } else if (param.modifier == ParamModifier::NONE && !lentOrNone(param.type)) {
+            // Each call that leaves the argument out is given it, to own.
+            checkByValueTransfer(defaultValue, *declared, lineOf(defaultValue), true);
         }
     }
 }

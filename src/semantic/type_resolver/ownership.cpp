@@ -76,6 +76,22 @@ void TypeResolver::checkByValueTransfer(const Expr& arg, const IrType& argType, 
         }
         return;
     }
+    // So has each part of a tuple literal, but for those its type says are lent.
+    const ExprTupleLit* parts = as<ExprTupleLit>(value);
+    const IrTypeNullable* optionalTuple = irAs<IrTypeNullable>(argType);
+    if (const IrTypeTuple* tuple = parts ? irAs<IrTypeTuple>(optionalTuple ? optionalTuple->inner : argType) : nullptr) {
+        if (!ownedTuple(argType) || tuple->elements.size() != parts->elements.size()) return;
+        // `fin b = (a.&, 1)` holds a borrow; a declared type says so itself.
+        bool named = bindTo && !annotated && !startsWith(*bindTo, "__tuple_value_");
+        for (size_t i = 0; i < parts->elements.size(); i++) {
+            const Expr& part = parts->elements[i];
+            const IrType& type = tuple->elements[i];
+            const IrTypeNamed* held = irAs<IrTypeNamed>(type);
+            if (tuple->lends(i) || (held && table.lookupSpec(held->name))) continue;
+            checkByValueTransfer(part, type, line, true, std::nullopt, named && !irIs<IrTypeNullable>(type) ? bindTo : std::nullopt);
+        }
+        return;
+    }
     // An optional owns the value it holds, so it is given away as that value
     // is. Only a fixed name bound to one views it where it is: a `var` owns
     // what it holds later, so it owns what it starts with.
@@ -98,6 +114,9 @@ void TypeResolver::checkByValueTransfer(const Expr& arg, const IrType& argType, 
     if (lentThere) place = lentSpelling(value);
     // One name of what a borrow shows may be given to another.
     if (!place || (shows && rootIsBorrowed(*place) && is<ExprIdentifier>(value))) return;
+    // `Mesh::none` is one name, `Mesh__none`, once parsed. Nobody gives a constant away.
+    const ExprIdentifier* constant = as<ExprIdentifier>(value);
+    if (constant && constant->name.find("__", 1) != std::string::npos) place = replaceAll(constant->name, "__", "::");
     std::string shownType;
     bool clonable;
     std::optional<std::string> uncopiedParam;
@@ -179,7 +198,7 @@ void TypeResolver::checkByValueTransfer(const Expr& arg, const IrType& argType, 
             fixes.push_back("hold the borrow it lends with 'fin " + *bindTo + "' or 'let " + *bindTo + "'");
         }
     } else if (bindTo && !mayBeNull) {
-        fixes.push_back("borrow it with '" + borrowSpelling(value) + ".&'");
+        fixes.push_back("borrow it with '" + (constant ? *place : borrowSpelling(value)) + ".&'");
     } else if (!construction && !storeInto && !bindTo) {
         fixes.push_back("declare the parameter '" + shownType + "&" + orNull + "' to borrow it");
     }

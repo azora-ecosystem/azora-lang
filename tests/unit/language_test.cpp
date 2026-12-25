@@ -150,6 +150,28 @@ TEST(aCastNeedsAProofThatAnOptionalHoldsAValue) {
     EXPECT_EQ("", refusalOf(start + "fin y = x as Long?\nfin z = (x ?? 0) as Long\nif x != null { fin w = x as Long }"));
 }
 
+// Each owned part of a tuple literal, and a default nobody lends, has one owner.
+TEST(aTupleLiteralAndADefaultAskForWhatTheyOwn) {
+    std::string start = "import std.traits\npack Mesh derives Clone {\n    var n: Int\n    var data: Array<Int>\n}\nimpl Mesh { fin none: Mesh = .(1, []) }\n"
+                        "func eat(pair: (Mesh, Int)): Int = pair.1\n";
+    std::string body = start + "func main() {\n    var a = Mesh(1, [])\n    ";
+    for (const char* use : {"var b: (Mesh, Int) = (a, 1)", "fin b = (a, 1)", "eat((a, 1))", "fin all: Array<(Mesh, Int)> = [(a, 1)]", "fin b: (Mesh, Int)? = (a, 1)"}) {
+        EXPECT_IN("'Mesh' is not Copy; transfer ownership with 'take a'", refusalOfProgram(body + use + "\n}\n"));
+    }
+    std::string constant = refusalOfProgram(body + "fin b: (Mesh, Int) = (Mesh::none, 1)\n}\n");
+    EXPECT_IN("'Mesh' is not Copy; create an independent value with 'Mesh::none.clone()'", constant);
+    for (const char* use : {"fin b = (take a, 1)", "fin b = (a.clone(), 1)", "fin b = (a.&, 1)", "fin b: (Mesh&, Int) = (a.&, 1)", "fin b = (a.n, 1)"}) {
+        EXPECT_EQ("", refusalOfProgram(body + use + "\n}\n"));
+    }
+    std::string end = "\nfunc main() {}\n";
+    for (const char* declared : {"func keep(m: Mesh = ::none): Int = m.n", "func keep(m: Mesh = Mesh::none): Int = m.n", "pack Hold { var m: Mesh = ::none }"}) {
+        EXPECT_IN("cannot pass 'Mesh::none' by ownership", refusalOfProgram(start + declared + end));
+    }
+    for (const char* declared : {"func look(m: Mesh& = ::none): Int = m.n", "func keep(m: Mesh = Mesh::none.clone()): Int = m.n", "func keep(m: Mesh = .(1, [])): Int = m.n"}) {
+        EXPECT_EQ("", refusalOfProgram(start + declared + end));
+    }
+}
+
 // An operator owns what it takes by value, so it asks for it as a call does.
 TEST(anOperatorAsksForTheOperandItTakes) {
     std::string start = "import std.traits\npack Name { var letters: Array<Int> }\npack Bag { var n: Int }\n"
