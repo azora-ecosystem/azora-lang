@@ -173,13 +173,18 @@ void WasmCodegen::collectDeclaredNames(const std::vector<IrStmt>& stmts, Ordered
 
 /** Each variable [stmts] read or write, with the type of its first reference, in order. */
 // static
-void WasmCodegen::collectReferencedVars(const std::vector<IrStmt>& stmts, OrderedMap<std::string, IrType>& refs) {
+void WasmCodegen::collectReferencedVars(const std::vector<IrStmt>& stmts, OrderedSet<std::string>& refs) {
     for (const IrStmt& stmt : stmts) {
         switch (stmt.kind()) {
         case IrStmtKind::VarDecl: collectReferencedVars(cast<IrStmtVarDecl>(stmt).initializer, refs); break;
         case IrStmtKind::FinDecl: collectReferencedVars(cast<IrStmtFinDecl>(stmt).initializer, refs); break;
         case IrStmtKind::LetDecl: collectReferencedVars(cast<IrStmtLetDecl>(stmt).initializer, refs); break;
-        case IrStmtKind::Assignment: collectReferencedVars(cast<IrStmtAssignment>(stmt).value, refs); break;
+        case IrStmtKind::Assignment: {
+            const IrStmtAssignment& s = cast<IrStmtAssignment>(stmt);
+            refs.add(s.name);
+            collectReferencedVars(s.value, refs);
+            break;
+        }
         case IrStmtKind::Exchange: {
             const IrStmtExchange& s = cast<IrStmtExchange>(stmt);
             collectReferencedVars(s.left, refs);
@@ -274,11 +279,11 @@ void WasmCodegen::collectReferencedVars(const std::vector<IrStmt>& stmts, Ordere
 }
 
 // static
-void WasmCodegen::collectReferencedVars(const IrExpr& expr, OrderedMap<std::string, IrType>& refs) {
+void WasmCodegen::collectReferencedVars(const IrExpr& expr, OrderedSet<std::string>& refs) {
     switch (expr.kind()) {
     case IrExprKind::Var: {
         const IrExprVar& var = cast<IrExprVar>(expr);
-        if (!refs.contains(var.name)) refs.set(var.name, var.type);
+        refs.add(var.name);
         break;
     }
     case IrExprKind::Unary: collectReferencedVars(cast<IrExprUnary>(expr).operand, refs); break;
@@ -352,7 +357,19 @@ void WasmCodegen::collectReferencedVars(const IrExpr& expr, OrderedMap<std::stri
     case IrExprKind::EnumToString: collectReferencedVars(cast<IrExprEnumToString>(expr).value, refs); break;
     case IrExprKind::Await: collectReferencedVars(cast<IrExprAwait>(expr).value, refs); break;
     case IrExprKind::Spread: collectReferencedVars(cast<IrExprSpread>(expr).array, refs); break;
-    case IrExprKind::Lambda:
+    case IrExprKind::Lambda: {
+        // What a closure inside this one captures, this one captures for it.
+        const IrExprLambda& e = cast<IrExprLambda>(expr);
+        OrderedSet<std::string> bound;
+        for (const IrParam& p : e.params) bound.add(p.first);
+        collectDeclaredNames(e.body, bound);
+        OrderedSet<std::string> inner;
+        collectReferencedVars(e.body, inner);
+        for (const std::string& name : inner.items) {
+            if (!bound.contains(name)) refs.add(name);
+        }
+        break;
+    }
     case IrExprKind::None:
     case IrExprKind::UnitLiteral:
     case IrExprKind::IntLiteral:

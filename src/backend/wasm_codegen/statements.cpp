@@ -440,10 +440,8 @@ void WasmCodegen::emitLocalDecl(const std::string& name, const IrType& type, con
     std::string flagName = "__lazy_init_" + name;
     declareLocal(flagName, IrTypes::boolean());
     line("(local.set $" + flagName + " (i32.const 0))");
-    OrderedMap<std::string, IrType> refs;
-    collectReferencedVars(initializer, refs);
     OrderedSet<std::string> dependencies;
-    for (const auto& [ref, _] : refs) dependencies.add(ref);
+    collectReferencedVars(initializer, dependencies);
     lazyLocals.set(name, LazyLocal{type, initializer, std::move(dependencies), flagName});
 }
 

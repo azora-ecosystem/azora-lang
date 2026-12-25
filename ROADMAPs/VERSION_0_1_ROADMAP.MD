@@ -534,11 +534,11 @@ Each lets a program be silently wrong. This list must be empty to ship.
   uses the captured place, even when the body never otherwise reads it.
   `tests/runs/captured-assignment` checks the write and destruction of both
   values on all three targets.
-- ⬜ **A closure inside a closure cannot use a variable both capture, in
-  compiled code (#151)** (found 2026-12-25): `[k.!] { fin inner = [k.!] { k = 7
-  }; … }`. WebAssembly does not assemble (`unknown local '$k'`), even when the
-  inner one only reads `k`; LLVM refuses to assign an `Int` captured so. The
-  interpreter runs both.
+- ✅ *(2026-12-25)* **A closure inside a closure uses what both capture, in
+  compiled code (#151)**: `[k.!] { fin inner = [k.!] { k = 7 }; … }`. Neither
+  backend counted a variable a closure only assigns to as captured, and
+  WebAssembly did not look inside the inner closure at all, so the outer one
+  had nothing to hand on. `tests/runs/nested-captures`.
 - ✅ *(2026-12-25)* **A closure a local names is copied where it is stored
   (#150)**, as a `Copy` pack is: in an array or a list, by an assignment, and
   chosen by an `if`. The place and the local held one closure and both freed

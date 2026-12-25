@@ -1391,7 +1391,7 @@ std::vector<LlvmCodegen::Capture> LlvmCodegen::collectCaptures(const IrExprLambd
         if (declared.contains(name) || !localVars.count(name)) continue;
         const LocalVar* local = localVar(name);
         std::string llvmType = local ? local->type : mapType(type);
-        captures.push_back(Capture{name, type, llvmType, lambda.allCapturesByRef || lambda.byRefCaptures.contains(name),
+        captures.push_back(Capture{name, type || !local ? type : local->declared, llvmType, lambda.allCapturesByRef || lambda.byRefCaptures.contains(name),
                                     local ? local->declared : IrType{}});
     }
     return captures;
@@ -1451,7 +1451,13 @@ void LlvmCodegen::collectReferencedVars(const std::vector<IrStmt>& stmts, Ordere
         case IrStmtKind::VarDecl: collectReferencedVars(cast<IrStmtVarDecl>(stmt).initializer, refs); break;
         case IrStmtKind::FinDecl: collectReferencedVars(cast<IrStmtFinDecl>(stmt).initializer, refs); break;
         case IrStmtKind::LetDecl: collectReferencedVars(cast<IrStmtLetDecl>(stmt).initializer, refs); break;
-        case IrStmtKind::Assignment: collectReferencedVars(cast<IrStmtAssignment>(stmt).value, refs); break;
+        case IrStmtKind::Assignment: {
+            // Its type is the local's: a value assigned to a `T?` may be a `T`.
+            const IrStmtAssignment& s = cast<IrStmtAssignment>(stmt);
+            if (!refs.contains(s.name)) refs.set(s.name, IrType{});
+            collectReferencedVars(s.value, refs);
+            break;
+        }
         case IrStmtKind::Exchange: {
             const IrStmtExchange& s = cast<IrStmtExchange>(stmt);
             collectReferencedVars(s.left, refs);
@@ -1549,7 +1555,7 @@ void LlvmCodegen::collectReferencedVars(const IrExpr& expr, OrderedMap<std::stri
     switch (expr.kind()) {
     case IrExprKind::Var: {
         const IrExprVar& e = cast<IrExprVar>(expr);
-        if (!refs.contains(e.name)) refs.set(e.name, e.type);
+        if (const IrType* known = refs.get(e.name); !known || !*known) refs.set(e.name, e.type);
         break;
     }
     case IrExprKind::Unary: collectReferencedVars(cast<IrExprUnary>(expr).operand, refs); break;
@@ -1632,7 +1638,8 @@ void LlvmCodegen::collectReferencedVars(const IrExpr& expr, OrderedMap<std::stri
         OrderedMap<std::string, IrType> inner;
         collectReferencedVars(e.body, inner);
         for (const auto& [name, type] : inner) {
-            if (!bound.contains(name) && !refs.contains(name)) refs.set(name, type);
+            const IrType* known = refs.get(name);
+            if (!bound.contains(name) && (!known || !*known)) refs.set(name, type);
         }
         break;
     }

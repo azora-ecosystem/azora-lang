@@ -1,0 +1,49 @@
+import std.io
+
+pack Point { var n: Int }
+
+func main() {
+    var count = 1
+    var seen: Long? = null
+    var name = "a"
+    var point = Point(1)
+    // Only assigned to, one and three closures deep.
+    fin set = [count.!] { count = 2 }
+    set()
+    println(count)
+    fin outer = [count.!, seen.!, name.!, point.!] {
+        fin middle = [count.!, seen.!, name.!, point.!] {
+            fin inner = [count.!, seen.!, name.!, point.!] {
+                count = 7
+                seen = 8
+                name = "b${count}"
+                point = Point(9)
+            }
+            inner()
+        }
+        middle()
+    }
+    outer()
+    println("$count ${seen ?? 0} $name ${point.n}")
+    // Read, copied, and called.
+    fin say = { n: Int -> println(n) }
+    fin reads = [count.!, name, point.&, say] {
+        fin inner = [count.&, name, point.&, say] {
+            println("$name ${point.n}")
+            say(count)
+        }
+        count += 1
+        inner()
+    }
+    reads()
+    reads()
+    // Its own locals and parameters are not captures.
+    fin own = { count: Int ->
+        var name = 1
+        fin inner = [count, name.!] { name = count }
+        inner()
+        println(name)
+    }
+    own(5)
+    println("$count $name")
+}

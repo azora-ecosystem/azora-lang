@@ -490,8 +490,8 @@ struct WasmCodegen {
     std::string newTemp(const std::string& type);
     IrType closureEnvironment();
     static void collectDeclaredNames(const std::vector<IrStmt>& stmts, OrderedSet<std::string>& names);
-    static void collectReferencedVars(const std::vector<IrStmt>& stmts, OrderedMap<std::string, IrType>& refs);
-    static void collectReferencedVars(const IrExpr& expr, OrderedMap<std::string, IrType>& refs);
+    static void collectReferencedVars(const std::vector<IrStmt>& stmts, OrderedSet<std::string>& refs);
+    static void collectReferencedVars(const IrExpr& expr, OrderedSet<std::string>& refs);
     std::string breakTarget(const std::optional<std::string>& label);
     std::string continueTarget(const std::optional<std::string>& label);
     int32_t internString(const std::string& s);

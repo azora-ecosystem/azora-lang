@@ -352,18 +352,18 @@ std::string WasmCodegen::emitClosureFunction(const ClosureFunction& closure) {
 
 std::vector<WasmCodegen::ClosureCapture> WasmCodegen::collectCaptures(const IrExprLambda& lambda) {
     OrderedSet<std::string> declared;
-    OrderedMap<std::string, IrType> references;
+    OrderedSet<std::string> references;
     for (const IrParam& param : lambda.params) declared.add(param.first);
     collectDeclaredNames(lambda.body, declared);
     collectReferencedVars(lambda.body, references);
 
     int32_t offset = 8;
     std::vector<ClosureCapture> captures;
-    for (const auto& [name, type] : references) {
+    for (const std::string& name : references.items) {
         if (declared.contains(name) || !localIrTypes.contains(name)) continue;
         bool byRef = lambda.allCapturesByRef || lambda.byRefCaptures.contains(name);
         IrType storedType = *localIrTypes.get(name);
-        int32_t alignment = byRef ? 4 : wasmAlignment(type);
+        int32_t alignment = byRef ? 4 : wasmAlignment(storedType);
         offset = alignTo(offset, alignment);
         captures.push_back(ClosureCapture{name, storedType, offset, byRef});
         offset += byRef ? 4 : wasmSize(storedType);
