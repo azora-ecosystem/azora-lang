@@ -989,6 +989,11 @@ std::pair<IndexSets, IndexSets> keptAndReturned(const Context& context, const Fa
                 if (!index || text(*index)) return;
                 if (found.add(*index)) changed = true;
             };
+            // A place that holds a `Copy` value has a copy of its own: what the caller lent is still the caller's.
+            auto store = [&](const IrExpr& value) {
+                std::optional<int32_t> index = copies && is<IrExprVar>(value) ? parameter(value) : std::nullopt;
+                if (!index || !copies->contains(function->params[(size_t)*index].first)) keep(value);
+            };
             // The type of a closure does not say that what it answers is a borrow, so an answer that may show
             // a part of what the closure was given keeps all of that.
             bool untold = context.closures.contains(function->name);
@@ -1056,7 +1061,9 @@ std::pair<IndexSets, IndexSets> keptAndReturned(const Context& context, const Fa
                             // A part moved out of a tuple leaves the tuple with the caller.
                             bool part = e.name == "__take" && is<IrExprTupleAccess>(e.args[i]);
                             bool held = indirect || kept.contains((int32_t)i) || (keptByIntrinsic(e.name, i) && !emptied && !part);
-                            if (held && !copiedTake(e)) keep(e.args[i]);
+                            const IrFunction* const* called = functions.get(e.name);
+                            bool unknown = called && i < (*called)->params.size() && erased((*called)->params[i].second);
+                            if (held && !copiedTake(e)) unknown ? store(e.args[i]) : keep(e.args[i]);
                             visit(e.args[i]);
                         }
                         visit(e.receiver);
@@ -1065,7 +1072,7 @@ std::pair<IndexSets, IndexSets> keptAndReturned(const Context& context, const Fa
                     case IrExprKind::MethodCall: {
                         const IrExprMethodCall& e = cast<IrExprMethodCall>(expr);
                         if (stores(e)) {
-                            for (const IrExpr& a : e.args) keep(a);
+                            for (const IrExpr& a : e.args) store(a);
                         }
                         visit(e.target);
                         for (size_t i = 0; i < e.args.size(); i++) {
@@ -1075,21 +1082,21 @@ std::pair<IndexSets, IndexSets> keptAndReturned(const Context& context, const Fa
                         break;
                     }
                     case IrExprKind::StructCtor:
-                        for (const IrExpr& a : cast<IrExprStructCtor>(expr).args) keep(a), visit(a);
+                        for (const IrExpr& a : cast<IrExprStructCtor>(expr).args) store(a), visit(a);
                         break;
                     case IrExprKind::ArrayLiteral:
-                        for (const IrExpr& a : cast<IrExprArrayLiteral>(expr).elements) keep(a), visit(a);
+                        for (const IrExpr& a : cast<IrExprArrayLiteral>(expr).elements) store(a), visit(a);
                         break;
                     case IrExprKind::SetLit:
-                        for (const IrExpr& a : cast<IrExprSetLit>(expr).elements) keep(a), visit(a);
+                        for (const IrExpr& a : cast<IrExprSetLit>(expr).elements) store(a), visit(a);
                         break;
                     case IrExprKind::TupleLit:
-                        for (const IrExpr& a : cast<IrExprTupleLit>(expr).elements) keep(a), visit(a);
+                        for (const IrExpr& a : cast<IrExprTupleLit>(expr).elements) store(a), visit(a);
                         break;
                     case IrExprKind::MapLit:
                         for (const auto& [k, v] : cast<IrExprMapLit>(expr).entries) {
-                            keep(k);
-                            keep(v);
+                            store(k);
+                            store(v);
                             visit(k);
                             visit(v);
                         }
@@ -1135,7 +1142,7 @@ std::pair<IndexSets, IndexSets> keptAndReturned(const Context& context, const Fa
                         for (const auto& [n, v] : e.captureInitializers) names.add(n);
                         for (const std::string& n : names) {
                             IrExprVar var{n, IrTypes::any()};
-                            keep(IrExpr(&var));
+                            e.captureInitializers.contains(n) ? store(IrExpr(&var)) : keep(IrExpr(&var));
                         }
                         for (const IrStmt& s : e.body) statement(s);
                         break;
@@ -1176,12 +1183,12 @@ std::pair<IndexSets, IndexSets> keptAndReturned(const Context& context, const Fa
                         break;
                     }
                     case IrStmtKind::Assignment:
-                        keep(cast<IrStmtAssignment>(stmt).value);
+                        store(cast<IrStmtAssignment>(stmt).value);
                         visit(cast<IrStmtAssignment>(stmt).value);
                         break;
                     case IrStmtKind::IndexAssign: {
                         const IrStmtIndexAssign& s = cast<IrStmtIndexAssign>(stmt);
-                        keep(s.value);
+                        store(s.value);
                         visit(s.target);
                         visit(s.index);
                         visit(s.value);
@@ -1189,7 +1196,7 @@ std::pair<IndexSets, IndexSets> keptAndReturned(const Context& context, const Fa
                     }
                     case IrStmtKind::MemberAssign: {
                         const IrStmtMemberAssign& s = cast<IrStmtMemberAssign>(stmt);
-                        keep(s.value);
+                        store(s.value);
                         visit(s.target);
                         visit(s.value);
                         break;

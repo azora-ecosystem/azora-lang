@@ -1,0 +1,57 @@
+import std.io
+import std.traits::*
+import std.container.list::*
+import std.container.map::*
+
+// A `Copy` pack passed by value is lent. What the callee stores - in a tuple,
+// an array, a collection, a closure - is a copy, so a value made for the call
+// is still destroyed after it, and one the caller keeps is untouched.
+
+pack Pt derives (Copy, Clone) {
+    var x: Int
+    var name: String
+}
+
+func both(x: Pt): (Pt, Pt) = (x, x)
+func again(x: Pt): (Pt, Pt) = both(x)
+func<U> spread(x: U): (U, U) where U: Copy = (x, x)
+func row(x: Pt): Array<Pt> = [x, x]
+func reader(x: Pt): () -> Int = [x] { x.x }
+func nested(x: (Pt, Int)): ((Pt, Int), Int) = (x, 2)
+
+func list(x: Pt): ArrayList<Pt> {
+    var l = ArrayList<Pt>()
+    l.add(x)
+    return l
+}
+
+func table(x: Pt): LinkedHashMap<Int, Pt> {
+    var m = LinkedHashMap<Int, Pt>()
+    m.put(1, x)
+    return m
+}
+
+func renamed(x: Pt): (Pt, Pt) {
+    fin y = x
+    return (y, x)
+}
+
+func chosen(x: Pt, first: Bool): (Pt, Pt) = if first then (x, x) else (Pt(1, "a"), x)
+
+func changed(x: Pt): Int {
+    var y = Pt(1, "a")
+    y = x
+    y.x = 9
+    return y.x + x.x
+}
+
+func main() {
+    println("${both(Pt(1, "a${1}")).0.x} ${again(Pt(2, "a${2}")).1.name} ${spread(Pt(3, "a${3}")).0.name}")
+    println("${row(Pt(4, "a${4}"))[1].name} ${reader(Pt(5, "a${5}"))()} ${nested((Pt(6, "a${6}"), 1)).0.0.name}")
+    println("${list(Pt(7, "a${7}"))[0].name} ${table(Pt(8, "a${8}"))[1].name} ${renamed(Pt(9, "a${9}")).0.name}")
+    println("${chosen(Pt(1, "b${1}"), true).0.name} ${chosen(Pt(2, "b${2}"), false).1.name} ${changed(Pt(5, "b${3}"))}")
+    fin kept = Pt(6, "k${1}")
+    fin p = both(kept)
+    fin l = list(kept)
+    println("${p.0.name} ${l[0].name} ${reader(kept)()} ${kept.name}")
+}
