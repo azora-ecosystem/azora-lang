@@ -365,6 +365,7 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
             for (const WhenBranch& b : s.branches) {
                 std::optional<std::vector<IrParam>> slotBindings;
                 std::vector<IrExpr> irPatterns;
+                std::vector<size_t> bindingPatterns;
                 for (const Expr& pat : b.patterns) {
                     std::optional<SlotPatterns::Parts> parts = SlotPatterns::parts(pat, scrutineeSlot);
                     const SlotVariants* slotVariants = parts ? table.lookupSlot(parts->slot) : nullptr;
@@ -383,6 +384,7 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
                             for (size_t i = 0; i < bindNames.size() && i < variant->second.size(); i++) zipped.emplace_back(bindNames[i], variant->second[i]);
                             slotBindings = zipped;
                         }
+                        if (!bindNames.empty()) bindingPatterns.push_back(irPatterns.size());
                         irPatterns.push_back(make(arena, IrExprSlotPattern{parts->slot, parts->variant, bindNames,
                                                                            variant ? variant->second : std::vector<IrType>{}}));
                     } else {
@@ -396,6 +398,12 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
                     for (const auto& [name, type] : *slotBindings) {
                         registerName(name);
                         table.defineVariable(variable(name, type, true));
+                    }
+                    // A name another in scope has too is bound by the name the body reads it by.
+                    for (size_t at : bindingPatterns) {
+                        IrExprSlotPattern bound = cast<IrExprSlotPattern>(irPatterns[at]);
+                        for (std::string& name : bound.bindings) name = resolveName(name);
+                        irPatterns[at] = make(arena, std::move(bound));
                     }
                     struct Restore {
                         IrGenerator& self;

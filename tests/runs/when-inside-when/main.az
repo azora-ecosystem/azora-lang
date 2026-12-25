@@ -1,0 +1,67 @@
+import std.io
+
+pack Item { var n: Int }
+impl Item { dtor .() { println("drop ${self.n}") } }
+variant enum Got {
+    Loaded(Int)
+    Pair(Int, Int)
+    Empty
+}
+variant enum Held {
+    One(Item)
+    None
+}
+
+func both(a: Got, b: Got): Int {
+    var total = 0
+    when a {
+        .Loaded(m) -> when b {
+            .Loaded(m) -> total = m
+            .Pair(m, k) -> total = m * 10 + k
+            .Empty -> total = m
+        }
+        .Pair(m, k) -> {
+            when b {
+                .Loaded(m) -> total = m + k
+                else -> total = -1
+            }
+            total += m
+        }
+        .Empty -> total = 0
+    }
+    return total
+}
+func inner(a: Got): Int {
+    return when a {
+        .Loaded(m) -> m + 1
+        else -> -1
+    }
+}
+func hidesALocal(a: Got): Int {
+    fin m = 5
+    when a {
+        .Loaded(m) -> return m
+        else -> return m
+    }
+}
+func owned(a: Held, b: Held) {
+    when a {
+        .One(m) -> when b {
+            .One(m) -> println("inner ${m.n}")
+            .None -> println("outer ${m.n}")
+        }
+        .None -> println("none")
+    }
+}
+
+func main() {
+    println(both(.Loaded(1), .Loaded(2)))
+    println(both(.Loaded(1), .Pair(3, 4)))
+    println(both(.Loaded(1), .Empty))
+    println(both(.Pair(6, 7), .Loaded(8)))
+    println(inner(.Loaded(9)))
+    println(hidesALocal(.Loaded(1)))
+    println(hidesALocal(.Empty))
+    owned(.One(Item(1)), .One(Item(2)))
+    owned(.One(Item(3)), .None)
+}

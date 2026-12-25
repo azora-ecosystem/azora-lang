@@ -517,9 +517,10 @@ Each lets a program be silently wrong. This list must be empty to ship.
   2026-12-24): `fin m = q.*`. The place it was read from has it too.
 - ⬜ **An element of an `Array<Dot!?>` is a copy** (found 2026-12-24), so what
   is written through it is lost.
-- ⬜ **A `when` inside a branch of another that names its payload the same
-  does not compile natively** (found 2026-12-24), and fails in the interpreter:
-  `when a { .Loaded(m) -> when b { .Loaded(m) -> … } }`.
+- ✅ *(2026-12-25)* **A `when` inside a branch of another may name its payload
+  the same (#55)**, and a payload may hide a local: `when a { .Loaded(m) ->
+  when b { .Loaded(m) -> … } }`. The pattern binds the name the body reads.
+  `tests/runs/when-inside-when`.
 - ✅ *(2026-12-25)* **A closure in scope hides a function of its name (#56).**
   A parameter, a local or a loop variable that holds a closure is what a call
   of its name calls, `inline` and generic functions included, and a call of

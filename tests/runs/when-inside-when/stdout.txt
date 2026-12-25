@@ -1,0 +1,12 @@
+2
+34
+1
+21
+10
+1
+5
+inner 2
+drop 2
+drop 1
+outer 3
+drop 3
