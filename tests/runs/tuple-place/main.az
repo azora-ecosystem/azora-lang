@@ -1,0 +1,13 @@
+import std.io
+import std.traits
+pack Point derives (Copy, Clone) { var x: Int }
+func pick(xs: Array<Point>!): Tuple<Int, Point!> = Tuple(0, xs[0].!)
+func write(xs: Array<Point>!) {
+    let row = pick(xs!)
+    row.1.x = 5
+}
+func main() {
+    var xs = [Point(1)]
+    write(xs!)
+    println(xs[0].x)
+}

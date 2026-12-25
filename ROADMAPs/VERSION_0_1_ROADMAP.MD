@@ -327,10 +327,9 @@ Each lets a program be silently wrong. This list must be empty to ship.
   natively. Growing an array now moves its elements, so a borrow of one ends
   there (OWNERSHIP_BORROWING_DIP §12). `tests/runs/{inline-elements,
   inline-fields,pages,choices-kept,optional-fields}`, `semantic/HeldBorrowTest`.
-- ⬜ **A borrow that starts at a place is copied into a tuple** (found
-  2026-12-24): `Tuple(i, xs[i].!)` returned as a `Tuple<Int, Point!>` holds a
-  copy of a `Copy` pack, so a write through the part is lost, in every
-  backend. What a call declared `Point!` lends is held as a borrow.
+- ✅ **A tuple can borrow an array element directly (#21).** The mutable
+  part of `Tuple(i, xs[i].!)` refers to the original element even for a
+  `Copy` pack. `tests/runs/tuple-place` checks the write after the borrow ends.
 - ✅ *(2026-12-24)* **An optional of a type that is not `Copy`, started as
   `null`, was never destroyed.** `var best: Mesh? = null` did not own what it
   was given, so each value it held leaked natively, and so did what a
