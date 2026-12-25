@@ -224,10 +224,19 @@ struct Copier {
         return make(arena, IrExprIfExpr{owned, id, make(arena, IrExprIntLiteral{-1}), number});
     }
 
+    /** Whether a [type] stored as [stored], a `T` or a `T?`, is held in a cell. */
+    static bool inCell(const IrType& type, const IrType& stored) {
+        if (irIs<IrTypeAny>(stored)) return IrTypes::crossesInCell(type);
+        const IrTypeNullable* seen = irAs<IrTypeNullable>(type);
+        const IrTypeNullable* slot = irAs<IrTypeNullable>(stored);
+        return seen && slot && irIs<IrTypeAny>(slot->inner) && IrTypes::crossesInCell(seen->inner);
+    }
+
     /** A copy of [value], a part that holds a [type]. */
     IrExpr copy(const IrExpr& value, const IrType& type, bool cloning) {
-        if (!owns(type)) return value;
         IrType stored = typeOf(value);
+        // A number wider than its erased slot is in a cell: read as what it is and stored again, the copy has a cell of its own.
+        if (!owns(type)) return inCell(type, stored) ? cast_(cast_(value, type), stored) : value;
         if (unnamed(type)) return cast_(call(CLONE, {witnessOf(kindOf(irCast<IrTypeNamed>(type).name)), cast_(value, IrTypes::any())}, IrTypes::any()), stored);
         OrderedSet<std::string> open;
         mentioned(type, open);
@@ -273,7 +282,9 @@ struct Copier {
         }
         IrExpr typed = cast_(value, spoken(type));
         if (const IrTypeNullable* nullable = irAs<IrTypeNullable>(type)) {
-            IrExpr present = cast_(typed, spoken(nullable->inner));
+            // What a `T?` holds is read as it is: a cast would have to say which null it stands for.
+            IrType held = spoken(nullable->inner);
+            IrExpr present = irIs<IrTypeAny>(held) ? call("__nullCoalesce", {typed, var("__null", held)}, held) : cast_(typed, held);
             bool plain = irIs<IrTypeNamed>(nullable->inner) && owns(nullable->inner) && !needs(nullable->inner, cloning);
             IrExpr made = plain ? call("__isolated", {present}, typeOf(present)) : copy(present, nullable->inner, cloning);
             body.push_back(answer(cast_(made, typeOf(typed)), stored));
@@ -380,7 +391,13 @@ struct Copier {
         for (const IrField& field : pack.fields) {
             IrExpr read = make(arena, IrExprMember{value, field.name, field.type});
             fields.push_back(field.name);
-            parts.push_back(field.ownsValue ? copy(read, held(field.ownershipType, field.type, pack.typeParams, args), cloning) : read);
+            IrType part = held(field.ownershipType, field.type, pack.typeParams, args);
+            if (field.ownsValue && inCell(part, field.type)) {
+                // Given as what it is, it is put in a cell of the copy's own.
+                parts.push_back(irIs<IrTypeAny>(field.type) ? IrExpr(make(arena, IrExprMember{value, field.name, part})) : cast_(read, part));
+                continue;
+            }
+            parts.push_back(field.ownsValue ? copy(read, part, cloning) : read);
         }
         body.push_back(answer(make(arena, IrExprStructCtor{pack.name, std::move(fields), std::move(parts), typeOf(value)}), stored));
     }

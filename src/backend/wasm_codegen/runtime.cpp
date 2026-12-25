@@ -592,9 +592,12 @@ const std::string& WasmCodegen::rtWideOptionalCell() {
   (func $__wide_optional_cell (param $value v128) (result i64)
     (if (i64.eqz (i64x2.extract_lane 1 (local.get $value))) (then (return (i64.const 0))))
     (i64.extend_i32_u (call $__w_box (v128.load (i32.wrap_i64 (i64x2.extract_lane 0 (local.get $value)))))))
+  (func $__wide_optional_copy (param $value v128) (result v128)
+    (if (i64.eqz (i64x2.extract_lane 1 (local.get $value))) (then (return (v128.const i64x2 0 0))))
+    (i64x2.replace_lane 1 (i64x2.splat (call $__wide_optional_cell (local.get $value))) (i64.const 1)))
   (func $__wide_optional_read (param $slot i64) (result v128)
     (if (i64.eqz (local.get $slot)) (then (return (v128.const i64x2 0 0))))
-    (i64x2.replace_lane 1 (i64x2.splat (call $__wide_optional_cell (i64x2.replace_lane 1 (i64x2.splat (local.get $slot)) (i64.const 1)))) (i64.const 1)))
+    (call $__wide_optional_copy (i64x2.replace_lane 1 (i64x2.splat (local.get $slot)) (i64.const 1))))
 )WAT";
     return text;
 }

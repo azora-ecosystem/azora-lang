@@ -272,7 +272,9 @@ std::string LlvmCodegen::emitNullCoalesce(const IrExprCall& expr) {
     emitTerminator("  br i1 " + isNull + ", label %" + absent + ", label %" + present);
 
     startBlock(present);
-    std::string value = coerceNumeric(held, leftType, expr.type);
+    // An erased `T?` that holds something gives the slot it holds.
+    bool slotted = flagged && isFlagged(leftType) && irIs<IrTypeAny>(nullableInner(*flagged)) && irIs<IrTypeAny>(expr.type);
+    std::string value = slotted ? heldValue(held, *flagged) : coerceNumeric(held, leftType, expr.type);
     std::string valueBlock = currentBlock;
     emitTerminator("  br label %" + done);
 

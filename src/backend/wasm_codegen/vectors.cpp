@@ -92,6 +92,20 @@ std::string bytes(const std::vector<int32_t>& indices) {
 // static
 bool WasmCodegen::crossesInCell(const IrType& type) { return IrTypes::crossesInCell(type) && !irIs<IrTypeQuad>(type); }
 
+/**
+ * What the cell holds that a field declared [stored], and [concrete] in this
+ * pack, has the address of: the field itself, a `T`, or what a `T?` holds when
+ * it holds anything. The address is the first eight bytes of either, and zero
+ * when there is no cell. None for a field that needs no cell.
+ */
+// static
+std::optional<IrType> WasmCodegen::cellOf(const IrType& concrete, const IrType& stored) {
+    if (irIs<IrTypeAny>(stored)) return crossesInCell(concrete) ? std::optional<IrType>(concrete) : std::nullopt;
+    const IrTypeNullable* seen = irAs<IrTypeNullable>(concrete);
+    const IrTypeNullable* slot = irAs<IrTypeNullable>(stored);
+    return seen && slot && irIs<IrTypeAny>(slot->inner) && crossesInCell(seen->inner) ? std::optional<IrType>(seen->inner) : std::nullopt;
+}
+
 /** Whether [type] is an optional of a sixteen-byte value, which holds the address of a cell of its own. */
 // static
 bool WasmCodegen::wideOptional(const IrType& type) {

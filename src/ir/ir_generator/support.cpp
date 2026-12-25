@@ -610,6 +610,13 @@ std::vector<IrExpr> IrGenerator::loweredFieldValues(const StructType& structType
         else constructionBindings = bindings;
         // A field declared as a type parameter takes the call's argument for it.
         IrType type = field.typeParamIndex >= 0 && (size_t)field.typeParamIndex < typeArgs.size() ? typeArgs[(size_t)field.typeParamIndex] : field.type;
+        // So does a `T?`: what it is given is a value of the argument, or null.
+        const TypeRefNullable* optional = as<TypeRefNullable>(field.typeRef);
+        if (const TypeRefNamed* inner = optional ? as<TypeRefNamed>(optional->inner) : nullptr; inner && inner->args.empty()) {
+            auto at = std::find(structType.typeParams.begin(), structType.typeParams.end(), inner->name);
+            size_t index = (size_t)(at - structType.typeParams.begin());
+            if (index < typeArgs.size()) type = make(arena, IrTypeNullable{typeArgs[index]});
+        }
         Expr source = given ? given : field.default_ ? field.default_ : Expr(make(arena, ExprNullLiteral{}));
         IrExpr held = given ? expecting(builtWith(structType.name, built, field.typeRef), [&] { return lowerExpr(source); })
                             : defaulting(field.typeRef, drops, [&] { return lowerExpr(source); });

@@ -66,6 +66,13 @@ bool LlvmCodegen::heldInCell(const IrType& concrete, const IrType& stored) {
     return IrTypes::crossesInCell(concrete) && irIs<IrTypeAny>(stored);
 }
 
+/** True for a `T?`, [stored] so, that is a [concrete] whose value is in such a cell when there is one. */
+bool LlvmCodegen::optionalOfCell(const IrType& concrete, const IrType& stored) {
+    const IrTypeNullable* seen = irAs<IrTypeNullable>(concrete);
+    const IrTypeNullable* slot = irAs<IrTypeNullable>(stored);
+    return seen && slot && heldInCell(seen->inner, slot->inner);
+}
+
 /** True when the slots of a buffer or array declared [stored] hold [element] values in cells. */
 bool LlvmCodegen::cellSlots(const IrType& element, const IrType& stored) {
     if (const IrTypeArray* array = irAs<IrTypeArray>(stored)) return heldInCell(element, array->element);

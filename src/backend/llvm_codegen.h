@@ -766,6 +766,7 @@ struct LlvmCodegen {
     bool hasNullNiche(const IrType& type);
     bool mayBeNull(const IrType& type);
     static bool heldInCell(const IrType& concrete, const IrType& stored);
+    static bool optionalOfCell(const IrType& concrete, const IrType& stored);
     std::string resultCell(const std::string& raw, const IrType& physical);
     static bool cellSlots(const IrType& element, const IrType& stored);
     std::string nullableBits(const IrTypeNullable& type);

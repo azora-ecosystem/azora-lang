@@ -558,6 +558,7 @@ struct WasmCodegen {
     int32_t specTypeId(const std::string& typeName);
     // vectors.cpp
     static bool crossesInCell(const IrType& type);
+    static std::optional<IrType> cellOf(const IrType& concrete, const IrType& stored);
     static bool wideOptional(const IrType& type);
     std::string vectorLaneAt(const IrType& type, const std::string& vector, const std::string& index);
     std::string vectorLaneWise(const IrType& type, const std::vector<std::string>& operands,

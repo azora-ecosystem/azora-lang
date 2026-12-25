@@ -2219,8 +2219,11 @@ struct Body {
                     }
                     std::string number = std::to_string(temporary++);
                     IrStmtMemberAssign c = s;
-                    c.value = make(arena, IrExprVar{"__member_replace_" + number, valueType});
-                    result.push_back(make(arena, IrStmtFinDecl{"__member_replace_" + number, valueType, releases ? s.value : isolatedPlace(s.value)}));
+                    // A null has nothing to work out first, and a variable of no known type would make it a value that is there.
+                    if (!isNull(s.value)) {
+                        c.value = make(arena, IrExprVar{"__member_replace_" + number, valueType});
+                        result.push_back(make(arena, IrStmtFinDecl{"__member_replace_" + number, valueType, releases ? s.value : isolatedPlace(s.value)}));
+                    }
                     if (element) {
                         IrType pack = typeOf(s.target);
                         c.target = make(arena, IrExprVar{"__member_owner_" + number, pack});
@@ -3287,7 +3290,13 @@ struct Body {
      * place. A bare read of a place may be that very value.
      */
     static bool ownValue(const IrExpr& value) {
-        return is<IrExprVar>(value) || is<IrExprCall>(value) || is<IrExprStructCtor>(value) || is<IrExprTupleLit>(value);
+        return is<IrExprVar>(value) || is<IrExprCall>(value) || is<IrExprStructCtor>(value) || is<IrExprTupleLit>(value) || plain(typeOf(value));
+    }
+
+    /** Whether a value of [type], there or not, is a number, a truth value, a character or a vector: a slot that holds one holds it alone. */
+    static bool plain(const IrType& type) {
+        const IrType& held = presentType(type);
+        return IrTypes::isNumeric(held) || irIs<IrTypeBool>(held) || irIs<IrTypeChar>(held) || irIs<IrTypeVector>(held);
     }
 
     /**
@@ -3346,7 +3355,7 @@ struct Body {
         // A closure read from a field is a copy.
         if (isClosure(presentType(type))) return std::nullopt;
         // A number, a flag or a text read from a field is its own value.
-        if (!allocates(type, context.fields) && !irIs<IrTypeNullable>(type)) return std::nullopt;
+        if (plain(type) || (!allocates(type, context.fields) && !irIs<IrTypeNullable>(type))) return std::nullopt;
         if (const IrExprMember* m = as<IrExprMember>(expr)) {
             if (std::optional<std::string> key = placeKey(expr)) return key;
             return memberPlace(m->target);

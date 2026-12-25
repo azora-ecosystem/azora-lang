@@ -1023,6 +1023,11 @@ Each lets a program be silently wrong. This list must be empty to ship.
   overwrites one leaked the old value (found 2026-12-07), and `self.it = null`
   in it was not valid LLVM. The value is destroyed when it is replaced and
   with its pack. `tests/runs/optional-fields-generic` (leak checker).
+- ✅ *(2026-12-25)* **`null` given to a `T?` field in generic code was a present
+  null, and a wide `T?` had one cell for all its copies** (#46): `self.v = null`
+  left `self.v != null` true natively and on WebAssembly; a `Cell<Cent>` leaked
+  its cell natively, and a copy of it read freed memory; `Cell<Double>(4)` held
+  the bits of an integer. `tests/runs/optional-fields-wide`.
 - ✅ *(2026-12-08)* **A free generic function that keeps an argument on one
   path only destroys it on the other**, through its own hidden descriptor
   (`func<T> putIf(b: Box<T>!, x: T, yes: Bool)`; counted in the 3,000

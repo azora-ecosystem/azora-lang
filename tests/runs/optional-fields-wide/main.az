@@ -1,0 +1,90 @@
+import std.io
+import std.traits::*
+
+// A `T?` field of a generic pack holds a value or null, whatever `T` is. A
+// null assigned to one leaves it empty, a number wider than an erased slot is
+// destroyed and copied with the pack that holds it, and a literal is a value
+// of the field's own type.
+
+pack Cell<T> derives (Copy, Clone) {
+    var v: T?
+}
+
+impl Cell<T> {
+    func !.put(x: T) {
+        self.v = take x
+    }
+
+    func !.clear() {
+        self.v = null
+    }
+
+    func !.lift(): T? {
+        fin old = take self.v
+        self.v = null
+        return old
+    }
+
+    func &.has(): Bool = self.v != null
+}
+
+pack Pt derives (Copy, Clone) {
+    var x: Int
+    var name: String
+}
+
+pack Mix<T> derives (Copy, Clone) {
+    var a: T
+    var b: T?
+    var p: Pt?
+}
+
+func give(o: Cent?): Cell<Cent> = Cell<Cent>(o)
+
+func emptied() {
+    var t = Cell<String>("a${1}")
+    var p = Cell<Pt>(Pt(1, "b${1}"))
+    var w = Cell<Cent>(5)
+    t.clear()
+    p.clear()
+    p.clear()
+    w.clear()
+    println("${t.has()} ${p.has()} ${w.has()}")
+    p.put(Pt(2, "c${1}"))
+    println("${p.has()} ${p.lift() != null} ${p.lift() != null}")
+}
+
+func wide(w: Cent) {
+    var c = Cell<Cent>(w)
+    var d = c
+    d.put(4)
+    println("${c.v ?? 0} ${d.v ?? 0}")
+    c.v = 3
+    c.v = w + 1
+    c.v = c.v
+    fin seen = c.v
+    c.put(5)
+    c.put(6)
+    println("${seen ?? 0} ${c.v ?? 0} ${d.clone().v ?? 0}")
+    var o: Cent? = w
+    var g = give(o)
+    g.put(7)
+    println("${o ?? 0} ${g.lift() ?? 0} ${g.v ?? 1}")
+}
+
+func mixed(w: Cent) {
+    var c = Mix<Cent>(w, w, Pt(1, "a${1}"))
+    var d = c
+    d.a = 1
+    d.b = 2
+    d.p = null
+    println("${c.a} ${c.b ?? 0} ${(c.p ?? Pt(0, "none")).name} ${d.a} ${d.b ?? 0} ${d.p == null}")
+}
+
+func main() {
+    emptied()
+    fin w: Cent = 170_000_000_000_000_000_000_000
+    wide(w)
+    mixed(w)
+    println("${Cell<Double>(4).v ?? 0.0} ${Cell<Long>(-4).v ?? 0} ${Cell<Cent>(4).v ?? 0}")
+}

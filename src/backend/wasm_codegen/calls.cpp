@@ -574,9 +574,12 @@ std::string WasmCodegen::emitNullCoalesce(const IrExprCall& expr) {
     if (isFlagged(leftType)) {
         std::string held = newTemp("v128");
         std::string resultType = wasmType(expr.type);
+        std::string optional = "(local.get " + held + ")";
+        // An erased `T?` that holds something gives the slot it holds.
+        bool slotted = irIs<IrTypeAny>(nullableInner(irCast<IrTypeNullable>(leftType))) && irIs<IrTypeAny>(expr.type);
+        std::string value = slotted ? heldBits(optional) : coerceWasm(optional, leftType, expr.type);
         return cat({"(block (result ", resultType, ") (local.set ", held, " ", emitExpr(left), ") ", "(if (result ", resultType,
-                    ") (i32.eqz ", presenceOf("(local.get " + held + ")"), ") ", "(then ", emitAs(right, expr.type), ") ", "(else ",
-                    coerceWasm("(local.get " + held + ")", leftType, expr.type), ")))"});
+                    ") (i32.eqz ", presenceOf(optional), ") ", "(then ", emitAs(right, expr.type), ") ", "(else ", value, ")))"});
     }
     std::string scalar = wasmType(leftType);
     std::string held = newTemp(scalar);
@@ -866,16 +869,16 @@ std::string WasmCodegen::renderIsolatedCopy(const std::string& name, const IrTyp
             const IrField& field = definition.fields[index];
             if (!field.ownsValue) continue;
             IrType concrete = heldFieldType(definition, index, named);
-            if (crossesInCell(concrete) && irIs<IrTypeAny>(field.type)) {
+            if (std::optional<IrType> cell = cellOf(concrete, field.type)) {
                 // The copy gets a cell of its own: each frees the one it holds.
                 std::string address = "(i32.add (local.get $copy) (i32.const " + str(slotNamed(layout, field.name).offset) + "))";
-                body += cat({"    (local.set $value (i32.wrap_i64 (", wasmLoad(field.type), " ", address, ")))\n"});
+                body += cat({"    (local.set $value (i32.wrap_i64 (i64.load ", address, ")))\n"});
                 body += "    (if (local.get $value) (then\n";
-                bool narrow = IrTypes::optionalInCell(concrete) && !wideOptional(concrete);
+                bool narrow = IrTypes::optionalInCell(*cell) && !wideOptional(*cell);
                 std::string held = narrow ? "i64" : "v128";
                 body += cat({"      (local.set $size (call $__alloc (i32.const ", narrow ? "8" : "16", ")))\n"});
                 body += cat({"      (", held, ".store (local.get $size) (", held, ".load (local.get $value)))\n"});
-                body += cat({"      (", wasmStore(field.type), " ", address, " (i64.extend_i32_u (local.get $size)))))\n"});
+                body += cat({"      (i64.store ", address, " (i64.extend_i32_u (local.get $size)))))\n"});
                 continue;
             }
             const IrTypeNullable* nullable = irAs<IrTypeNullable>(concrete);
@@ -1209,10 +1212,10 @@ std::string WasmCodegen::renderOwnershipDrop(const std::string& name, const IrTy
                 continue;
             }
         }
-        if (crossesInCell(concrete) && irIs<IrTypeAny>(field.type)) {
+        if (cellOf(concrete, field.type)) {
             // A 16-byte value in an erased slot: the cell the slot points at is the pack's.
             std::string address = "(i32.add (local.get $self) (i32.const " + str(slotNamed(layoutOf(type.name), field.name).offset) + "))";
-            body += cat({"      (local.set $value (i32.wrap_i64 (", wasmLoad(field.type), " ", address, ")))\n"});
+            body += cat({"      (local.set $value (i32.wrap_i64 (i64.load ", address, ")))\n"});
             body += cat({"      (", wasmStore(field.type), " ", address, " ", wasmZero(field.type), ")\n"});
             body += "      (call $__free (local.get $value))\n";
             continue;

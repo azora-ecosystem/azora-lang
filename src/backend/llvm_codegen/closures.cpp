@@ -493,6 +493,18 @@ std::string LlvmCodegen::isolatedCopy(const std::string& value, const IrType& ty
         const IrField& field = def.fields[i];
         if (standsInPack(def, field)) continue;
         IrType concrete = concreteFieldType(def, (int32_t)i, *named);
+        if (field.ownsValue && optionalOfCell(ownershipFieldType(def, (int32_t)i, *named), field.type)) {
+            // Read as what it is and stored again, the copy's value is in a cell of its own.
+            IrType optional = ownershipFieldType(def, (int32_t)i, *named);
+            std::string ft = mapType(field.type);
+            std::string address = nextTmp();
+            std::string old = nextTmp();
+            emit("  " + address + " = getelementptr " + st + ", " + st + "* " + ptr + ", i32 0, i32 " + str((int)i));
+            emit("  " + old + " = load " + ft + ", " + ft + "* " + address);
+            std::string copy = coerceNumeric(coerceNumeric(old, field.type, optional), optional, field.type);
+            emit("  store " + ft + " " + copy + ", " + ft + "* " + address);
+            continue;
+        }
         if (field.ownsValue && heldInCell(concrete, field.type)) {
             // The copy gets a cell of its own: each frees the one it holds.
             std::string address = nextTmp();
@@ -740,8 +752,8 @@ std::vector<size_t> LlvmCodegen::ownedFields(const IrTopLevelStruct& def, const 
         // A union does not know whether a text is what it holds: that one stays its maker's.
         if (def.isUnion && TextCleanup::isText(inner)) continue;
         // Pointer fields managed by a custom dtor are not per-pack owners.
-        bool owned = isOwnedBlock(inner) || (irIs<IrTypePointer>(inner) && !hasDtor && !contains(type.name, "Weak")) || heldInCell(field, def.fields[i].type);
-        if (owned) fields.push_back(i);
+        bool cell = heldInCell(field, def.fields[i].type) || optionalOfCell(field, def.fields[i].type);
+        if (cell || isOwnedBlock(inner) || (irIs<IrTypePointer>(inner) && !hasDtor && !contains(type.name, "Weak"))) fields.push_back(i);
     }
     return fields;
 }

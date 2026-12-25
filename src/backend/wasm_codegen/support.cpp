@@ -652,6 +652,9 @@ std::optional<std::string> WasmCodegen::coerceNullable(const std::string& value,
                 return "(block (result v128) (local.set " + t + " " + value + ") (if (result v128) " + presenceOf(optional) + " (then " +
                        presentNullable(makeOptionalCell(optional, from)) + ") (else " + WASM_ABSENT + ")))";
             }
+            // The bits are a cell's address: the erased `T?` and the optional each have a cell of their own.
+            if (irIs<IrTypeAny>(held) && wideOptional(to)) return cat({"(call $", optionalCell(to), "copy ", value, ")"});
+            if (irIs<IrTypeAny>(inner) && wideOptional(from)) return cat({"(call $", optionalCell(from), "copy ", value, ")"});
             // Erased and concrete code agree on the bits; only a change of
             // number (`Int?` to `Long?`) converts what is held.
             if (irEquals(held, inner) || irIs<IrTypeAny>(held) || irIs<IrTypeAny>(inner)) return value;
