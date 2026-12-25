@@ -665,6 +665,8 @@ struct IrVariantShape {
     std::string name;
     std::vector<std::string> typeParams;
     std::vector<IrVariantCase> cases;
+    /** A `variant error`, whose values are raised. */
+    bool error = false;
 
     /** The payload that [built], a value of this enum, takes from its argument [index]; none for the case's name. */
     const IrVariantPayload* payload(const IrExprStructCtor& built, size_t index) const;

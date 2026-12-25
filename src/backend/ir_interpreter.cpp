@@ -1959,6 +1959,8 @@ Value Machine::evalExpr(const IrExpr& expr) {
                 value = evalExpr(e.expr);
             } catch (InterpError& error) {
                 if (error.kind != Throwable::Thrown) throw;
+                // Nothing names the error: it goes, with what it carries.
+                destroyOwned(error.value);
                 value = evalExpr(e.fallback);
             }
             break;

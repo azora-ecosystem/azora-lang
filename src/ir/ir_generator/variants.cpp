@@ -220,7 +220,7 @@ IrVariantShape IrGenerator::variantShape(const TopLevelSlot& slot) {
     OrderedSet<std::string> params;
     for (const std::string& p : slot.typeParams) params.add(p);
     const SlotVariants* resolved = table.lookupSlot(slot.name);
-    IrVariantShape shape{slot.name, slot.typeParams, {}};
+    IrVariantShape shape{slot.name, slot.typeParams, {}, slot.isError};
     for (size_t c = 0; resolved && c < resolved->size(); c++) {
         const auto& [name, payloads] = (*resolved)[c];
         IrVariantCase known{name, {}};
@@ -253,12 +253,14 @@ IrExpr IrGenerator::patternAt(const Expr& pattern, const IrType& type) {
 
 /**
  * [pattern] of a `when` over a value of [type]: a case without a payload, named
- * in place, matches any value that is that case.
+ * in place, matches any value that is that case. A caught error is of no known
+ * type, and may be of any `variant error`.
  */
 IrExpr IrGenerator::casePattern(const IrExpr& pattern, const IrType& type) {
     const IrTypeNamed* variant = variantEnumOf(type);
     const IrExprStructCtor* built = as<IrExprStructCtor>(pattern);
-    if (!variant || !built || built->name != variant->name || built->args.size() != 1) return pattern;
+    if (!built || built->args.size() != 1) return pattern;
+    if (variant ? built->name != variant->name : !(irIs<IrTypeAny>(type) && table.lookupSlot(built->name))) return pattern;
     return make(arena, IrExprSlotPattern{built->name, cast<IrExprStringLiteral>(built->args[0]).value, {}, {}});
 }
 

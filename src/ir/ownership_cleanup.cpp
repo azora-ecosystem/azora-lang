@@ -227,7 +227,9 @@ std::vector<IrStmt> takingPayloads(Arena& arena, const std::vector<IrStmt>& body
     auto settled = [&](const IrStmtWhen& choice, const IrStmt& written) -> IrStmt {
         IrType type = typeOf(choice.scrutinee);
         const IrTypeNamed* named = irAs<IrTypeNamed>(presentType(type));
-        if (!named || !ownedSlots.contains(named->name)) return written;
+        // A caught error is of no known type: a branch that knows its case knows the enum too.
+        bool caught = irIs<IrTypeAny>(type);
+        if (!caught && !(named && ownedSlots.contains(named->name))) return written;
         bool place = purePlace(choice.scrutinee);
         std::string name = CASE_LOCAL + std::to_string(number);
         IrExpr whole = place ? choice.scrutinee : IrExpr(make(arena, IrExprVar{name, type}));
@@ -236,8 +238,10 @@ std::vector<IrStmt> takingPayloads(Arena& arena, const std::vector<IrStmt>& body
         IrStmtWhen c = choice;
         for (IrWhenBranch& branch : c.branches) {
             OrderedMap<std::string, size_t> bound;
+            IrExpr held = whole;
             for (const IrExpr& pattern : branch.patterns) {
                 const IrExprSlotPattern* known = as<IrExprSlotPattern>(pattern);
+                if (known && caught) held = make(arena, IrExprNumCast{whole, make(arena, IrTypeNamed{known->slotName})});
                 for (size_t i = 0; known && i < known->bindings.size(); i++) bound.set(known->bindings[i], i);
             }
             if (bound.empty()) continue;
@@ -247,7 +251,7 @@ std::vector<IrStmt> takingPayloads(Arena& arena, const std::vector<IrStmt>& body
                 if (!at || plain(given->type)) return {};
                 taken = true;
                 if (copied(given->type)) return make(arena, IrExprCall{"__isolated", {value}, given->type, {}});
-                IrExpr cell = make(arena, IrExprMember{whole, "__" + std::to_string(*at), given->type});
+                IrExpr cell = make(arena, IrExprMember{held, "__" + std::to_string(*at), given->type});
                 return make(arena, IrExprCall{"__take", {cell}, given->type, {}});
             };
             std::function<IrExpr(const IrExpr&)> returned = [&](const IrExpr& value) -> IrExpr {
@@ -370,6 +374,8 @@ struct Context {
     OrderedSet<std::string> ownedSlots;
     /** What each of those enums' cases hold. */
     OrderedMap<std::string, const IrVariantShape*> variants;
+    /** An error raised may be a `variant error`'s value, an allocation whoever catches it owns. */
+    bool raisesValues = false;
     /** The enums: values that own nothing. */
     OrderedSet<std::string> choices;
     /** The program's closures, each a function here under a name of its own; none where some are out of sight. */
@@ -2101,6 +2107,62 @@ struct Body {
         return lower(*stmts);
     }
 
+    /**
+     * The variable that owns the error [caught] catches, given a name where the code gives none; none where no error owns
+     * anything, or where the code may keep the error for longer than the `catch`.
+     */
+    std::vector<IrExprVar*> caughtOwner(IrStmtTry& caught) {
+        if (!context.raisesValues) return {};
+        if (!caught.catchName) caught.catchName = "__caught_" + std::to_string(temporary++);
+        else if (outlives(*caught.catchName, *caught.catchBody)) return {};
+        return {make(arena, IrExprVar{*caught.catchName, IrTypes::any()})};
+    }
+
+    /** Whether [code] does more with the erased [name] than look at it, hand it to a call, raise it or return it. */
+    bool outlives(const std::string& name, const std::vector<IrStmt>& code) {
+        int32_t seen = 0, passing = 0;
+        bool kept = false;
+        auto is_ = [&](const IrExpr& e) {
+            const IrExprVar* v = as<IrExprVar>(e);
+            return v && v->name == name;
+        };
+        auto passes = [&](const IrExpr& e) { passing += is_(e) ? 1 : 0; };
+        IrRewriting::Rewriter reader{arena};
+        reader.instead = [&](const IrExpr& e) -> IrExpr {
+            if (is_(e)) seen++;
+            if (const IrExprBinary* b = as<IrExprBinary>(e)) passes(b->left), passes(b->right);
+            if (const IrExprMember* m = as<IrExprMember>(e)) {
+                const IrExprNumCast* known = as<IrExprNumCast>(m->target);
+                passes(known ? known->value : m->target);
+            }
+            if (const IrExprCall* c = as<IrExprCall>(e)) std::for_each(c->args.begin(), c->args.end(), passes);
+            if (const IrExprStringTemplate* t = as<IrExprStringTemplate>(e)) {
+                for (const IrTemplatePart& part : t->parts) {
+                    if (!part.isLiteral) passes(part.expr);
+                }
+            }
+            if (const IrExprLambda* lambda = as<IrExprLambda>(e)) {
+                kept = kept || lambda->valueCaptures.contains(name) || lambda->byRefCaptures.contains(name);
+                int32_t before = seen;
+                reader.all(lambda->body);
+                kept = kept || seen != before;
+            }
+            return IrExpr{};
+        };
+        reader.block = [&](std::vector<IrStmt> stmts) {
+            for (const IrStmt& s : stmts) {
+                if (const IrStmtWhen* w = as<IrStmtWhen>(s)) passes(w->scrutinee);
+                if (const IrStmtThrow* t = as<IrStmtThrow>(s)) passes(t->value);
+                if (const IrStmtReturn* r = as<IrStmtReturn>(s)) passes(r->value);
+                // Another name for it, which the block ends too.
+                if (const IrStmtFinDecl* f = as<IrStmtFinDecl>(s); f && is_(f->initializer) && !outlives(f->name, code)) passing++;
+            }
+            return stmts;
+        };
+        reader.all(code);
+        return kept || reader.refused || seen != passing;
+    }
+
     std::vector<IrStmt> lower(const std::vector<IrStmt>& stmts, bool root = false, bool loop = false,
                               const std::optional<std::string>& label = std::nullopt, const std::vector<IrExprVar*>& initialOwners = {}) {
         auto frame = std::make_shared<Frame>();
@@ -2274,9 +2336,19 @@ struct Body {
                     break;
                 }
                 case IrStmtKind::Throw: {
+                    const IrStmtThrow& s = cast<IrStmtThrow>(stmt);
                     std::vector<IrStmt> c = cleanup(nonRootFrames());
+                    // The error is worked out while what it is made from is still there, and raised once the rest is gone.
+                    bool made = is<IrExprStringLiteral>(s.value) || is<IrExprEnumLiteral>(s.value);
+                    IrExpr error = c.empty() || made ? s.value : handedOver(moveOwnersIntoResult(s.value));
+                    if (!c.empty() && !made) {
+                        std::string name = "__raised_" + std::to_string(temporary++);
+                        IrType type = typeOf(error);
+                        result.push_back(make(arena, IrStmtFinDecl{name, type, error}));
+                        error = make(arena, IrExprVar{name, type});
+                    }
                     result.insert(result.end(), c.begin(), c.end());
-                    result.push_back(stmt);
+                    result.push_back(same(error, s.value) ? stmt : IrStmt(make(arena, IrStmtThrow{error})));
                     break;
                 }
                 case IrStmtKind::ExprStmt: {
@@ -2339,7 +2411,10 @@ struct Body {
                 case IrStmtKind::Try: {
                     IrStmtTry c = cast<IrStmtTry>(stmt);
                     c.body = lower(c.body);
-                    c.catchBody = lowerOpt(c.catchBody);
+                    if (c.catchBody) {
+                        std::vector<IrExprVar*> caught = caughtOwner(c);
+                        c.catchBody = lower(*c.catchBody, false, false, std::nullopt, caught);
+                    }
                     result.push_back(make(arena, std::move(c)));
                     break;
                 }
@@ -3729,7 +3804,10 @@ IrProgram lower(Arena& arena, const IrProgram& source, SpecViews& views, const s
     context.kept = kept;
     for (const IrSpecTable& table : program.specTables) context.specs.set(table.specName, &table);
     context.ownedSlots = program.ownedSlots;
-    for (const IrVariantShape& shape : program.variants) context.variants.set(shape.name, &shape);
+    for (const IrVariantShape& shape : program.variants) {
+        context.variants.set(shape.name, &shape);
+        context.raisesValues = context.raisesValues || shape.error;
+    }
     for (const IrTopLevel& item : program.items) {
         if (const IrTopLevelEnum* choice = as<IrTopLevelEnum>(item)) context.choices.add(choice->name);
     }

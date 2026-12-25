@@ -519,7 +519,8 @@ std::string LlvmCodegen::emitCallValue(const IrExprCall& expr) {
         IrType type = typeOf(value);
         const IrTypeNullable* nullable = irAs<IrTypeNullable>(type);
         IrType inner = nullable ? nullable->inner : type;
-        if (!irIs<IrTypePointer>(inner) && !isOwnedBlock(inner)) fail("purge of " + toString(type) + " is not supported by the LLVM target");
+        // What is erased is a caught error: a block, or the name of a case without data, which is a constant.
+        if (!irIs<IrTypePointer>(inner) && !isOwnedBlock(inner) && !irIs<IrTypeAny>(inner)) fail("purge of " + toString(type) + " is not supported by the LLVM target");
         std::string emitted = emitOwnershipTake(value);
         std::string raw = emitted;
         if (mapType(type) != "i8*") {

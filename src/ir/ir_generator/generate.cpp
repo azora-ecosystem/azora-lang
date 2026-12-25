@@ -1057,7 +1057,7 @@ IrProgram IrGenerator::generate(const Program& program) {
     for (const IrTopLevel& t : oneSingletonFactoryEach(items)) lowered.items.push_back(t);
     lowered.specTables = buildSpecTables(lowered.items);
     for (const TopLevel& item : program.items) {
-        if (const TopLevelSlot* s = as<TopLevelSlot>(item); s && !s->isError) {
+        if (const TopLevelSlot* s = as<TopLevelSlot>(item)) {
             lowered.ownedSlots.add(s->name);
             lowered.variants.push_back(variantShape(*s));
         }

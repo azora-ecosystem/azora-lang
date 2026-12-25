@@ -432,6 +432,13 @@ std::string LlvmCodegen::emitCatchExpr(const IrExprCatchExpr& expr) {
     emitTerminator("  br label %" + done);
 
     startBlock(handler);
+    // Nothing names the error: it goes, with what it carries.
+    if (std::any_of(variantShapes.begin(), variantShapes.end(), [](const auto& shape) { return shape.second->error; })) {
+        std::string raised = nextTmp();
+        emit("  " + raised + " = load i8*, i8** @__azora_err");
+        usesAllocatorRuntime = true;
+        emit("  call void @__azora_free(i8* " + raised + ")");
+    }
     emit("  store i8* null, i8** @__azora_err");
     std::string fallback = emitExpr(expr.fallback);
     std::string fallbackValue = coerceNumeric(fallback, typeOf(expr.fallback), expr.type);
@@ -1037,10 +1044,23 @@ std::string LlvmCodegen::emitSlotTagCheck(const std::string& scrut, const std::s
     return eq;
 }
 
-/** As above for an optional slot [scrut]: an absent one, which has no tag, is no variant. */
-std::string LlvmCodegen::emitHeldSlotTagCheck(const std::string& scrut, const std::string& variantName) {
-    std::string present = nextTmp();
-    emit("  " + present + " = icmp ne i8* " + scrut + ", null");
+/**
+ * As above for an optional slot [scrut]: an absent one, which has no tag, is no variant. Neither is an [erased]
+ * error of an enum without data: it is the name of its case, a constant, whose address is odd.
+ */
+std::string LlvmCodegen::emitHeldSlotTagCheck(const std::string& scrut, const std::string& variantName, bool erased) {
+    std::string present;
+    if (erased) {
+        std::string address = nextTmp();
+        emit("  " + address + " = ptrtoint i8* " + scrut + " to i64");
+        std::string low = nextTmp();
+        emit("  " + low + " = and i64 " + address + ", 1");
+        present = nextTmp();
+        emit("  " + present + " = icmp eq i64 " + low + ", 0");
+    } else {
+        present = nextTmp();
+        emit("  " + present + " = icmp ne i8* " + scrut + ", null");
+    }
     std::string heldLabel = nextLabel("when_held");
     std::string testedLabel = nextLabel("when_tested");
     std::string absentBlock = currentBlock;
@@ -1090,7 +1110,8 @@ void LlvmCodegen::emitWhen(const IrStmtWhen& stmt) {
             std::string cmp;
             const IrExprCall* test = as<IrExprCall>(pattern);
             if (const IrExprSlotPattern* sp = as<IrExprSlotPattern>(pattern)) {
-                cmp = irIs<IrTypeNullable>(scrutIrType) ? emitHeldSlotTagCheck(scrut, sp->variantName) : emitSlotTagCheck(scrut, sp->variantName);
+                bool erased = irIs<IrTypeAny>(scrutIrType);
+                cmp = erased || irIs<IrTypeNullable>(scrutIrType) ? emitHeldSlotTagCheck(scrut, sp->variantName, erased) : emitSlotTagCheck(scrut, sp->variantName);
             } else if (test && test->name == "__isCheck" && !isFlagged(scrutIrType)) {
                 // An `is` pattern is a test of the scrutinee, not a value to compare it with.
                 cmp = emitExpr(pattern);

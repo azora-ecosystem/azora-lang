@@ -750,10 +750,18 @@ Each lets a program be silently wrong. This list must be empty to ship.
 - ✅ *(2026-12-24)* **A variant enum value that is only borrowed was never
   destroyed natively**: `size(made().&)` leaked the value, and so did both sides
   of `V.A(f()) == V.A(g())` (found 2026-12-19).
-- ⬜ **A caught `variant error` leaks its payload natively**: `return .Bad(take
-  l)` caught by `catch { e -> … }` never destroys the list (found 2026-12-19).
-  The caught value itself is never freed either, whatever its payloads:
-  `return Fault.Over(n)` with a `Long` payload leaks once per catch.
+- ✅ *(2026-12-26)* **A caught `variant error` leaked natively (#34)**, with its
+  payload and without: `return .Bad(take l)` caught by `catch { e -> … }` never
+  destroyed the list (found 2026-12-19). The error belongs to the `catch` now,
+  named or not, and to `f() catch 0`: it is destroyed as the block ends unless
+  a branch took its payload or it is raised again. `return .Closed`, a case
+  without data, was raised as its name alone, so a `when` over it missed in
+  `azora run` and crashed natively. `tests/runs/caught-error-values`.
+- ⬜ **A caught error has no type** (found 2026-12-26): `catch { e -> … }` gives
+  `e` no type, so `e == Fault.Closed` is false natively where `azora run` says
+  true, `"${e}"` prints an address natively, `.Closed` in a `when` over it needs
+  `Fault.Closed`, and `return e` answers the error as an ordinary value. One
+  kept for longer than the `catch` (`last = e`) is not destroyed.
 - ✅ *(2026-12-25)* **A generic variant enum could not be built at a concrete
   type (#35)**: `Maybe.Some(3)` where a `Maybe<Int>` is expected said "expected
   T, got Int", and a payload bound by a `when` stayed a `T` (found 2026-12-19).

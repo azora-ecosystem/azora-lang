@@ -1,0 +1,32 @@
+bad 4
+over 5000000000
+named n3
+else
+  gone 4
+plain
+6
+9
+9
+9
+  gone 4
+9
+9
+6
+9
+50
+9
+  gone 4
+9
+9
+12
+2
+2 7
+1 2
+low
+plain
+3
+caught
+  gone 4
+both
+  gone 4
+7 7 6

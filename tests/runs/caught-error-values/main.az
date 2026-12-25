@@ -1,0 +1,125 @@
+// A `variant error` that is caught belongs to the `catch`: it is destroyed with what it carries, named or not.
+import std.io
+import std.container.list::*
+
+error Low {
+    A
+    B
+}
+
+variant error Fault {
+    Bad(ArrayList<Int>)
+    Over(Long)
+    Named(String)
+    Loud(Item)
+    Plain
+}
+
+pack Item { var n: Int }
+impl Item { dtor .() { println("  gone ${self.n}") } }
+
+func list(n: Int): ArrayList<Int> {
+    var l = ArrayList<Int>()
+    l.add(n)
+    return take l
+}
+
+func f(n: Int): Int ?! Fault {
+    if n == 1 { return .Bad(list(4)) }
+    if n == 2 { return .Over(5_000_000_000) }
+    if n == 3 { return .Named("n$n") }
+    if n == 4 { return .Loud(Item(n)) }
+    if n == 5 { return .Plain }
+    return n
+}
+
+// The error is made before what its block holds is gone.
+func blocks(n: Int): Int ?! Fault {
+    if n == 1 {
+        var l = list(7)
+        l.add(8)
+        return .Bad(take l)
+    }
+    for i: Int in 0..2 {
+        var l = list(i)
+        if i == n { return .Bad(take l) }
+    }
+    return n
+}
+
+func again(n: Int): Int ?! Fault {
+    fin l = list(n)
+    try {
+        return try f(n) + l[0]
+    } catch { e ->
+        when e {
+            Fault.Over(x) { return 50 }
+            else { throw e }
+        }
+    }
+}
+
+func mixed(n: Int): Int ?! [Low, Fault] {
+    if n == 1 { return .B }
+    if n == 2 { return .Plain }
+    return n
+}
+
+func told(n: Int) {
+    try {
+        println(f(n))
+    } catch { e ->
+        when e {
+            Fault.Bad(l) { println("bad ${l[0]}") }
+            Fault.Over(x) { println("over $x") }
+            Fault.Named(s) { println("named $s") }
+            Fault.Plain { println("plain") }
+            else { println("else") }
+        }
+    }
+}
+
+func firstCaught(): Int {
+    for i: Int in 1..6 {
+        try { println(f(i)) } catch { e ->
+            if i == 1 { continue }
+            return i
+        }
+    }
+    return 0
+}
+
+func main() {
+    for i: Int in 1..6 { told(i) }
+    for i: Int in 1..6 { println(f(i) catch 9) }
+    for i: Int in 1..6 { println(again(i) catch 9) }
+    println("${firstCaught()}")
+
+    var kept = list(0)
+    for i: Int in 1..2 {
+        try { println(blocks(i)) } catch { e ->
+            when e {
+                Fault.Bad(l) { kept = take l }
+                else { println("else") }
+            }
+        }
+        println("${kept.size} ${kept[0]}")
+    }
+
+    for i: Int in 1..3 {
+        try { println(mixed(i)) } catch { e ->
+            when e {
+                Low.B { println("low") }
+                Fault.Plain { println("plain") }
+                else { println("else") }
+            }
+        }
+    }
+
+    try { println(f(4)) } catch { println("caught") }
+    try { println(f(1)) } catch { e ->
+        try { println(f(2)) } catch { d -> println("both") }
+    }
+    fin g = { n: Int -> f(n) catch 7 }
+    println("${g(1)} ${g(4)} ${g(6)}")
+}
