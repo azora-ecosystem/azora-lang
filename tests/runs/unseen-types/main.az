@@ -1,0 +1,5 @@
+import shelf.work
+
+func main() {
+    work()
+}

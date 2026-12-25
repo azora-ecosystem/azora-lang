@@ -1048,16 +1048,19 @@ IrProgram IrGenerator::generate(const Program& program) {
         if (irIs<IrTypeArray>(type)) return true;
         if (irIs<IrTypeTuple>(type)) return lattice && !copied(type);
         if (const IrTypeNamed* n = irAs<IrTypeNamed>(type)) {
-            const StructType* st = table.lookupStruct(n->name);
-            bool block = (st && !st->isBridge) || lowered.ownedSlots.contains(n->name);
+            const std::string& name = declaredTypeName(n->name);
+            const StructType* st = table.lookupStruct(name);
+            bool block = (st && !st->isBridge) || lowered.ownedSlots.contains(name);
             return lattice && block && !copied(type);
         }
         return false;
     };
     functionNames.clear();
-    IrProgram canonical = IrSymbolCanonicalizer::canonicalize(arena, lowered, program.scopeTypeNamespaces, &functionNames);
-    // The pass sees canonical names (a std member's carries its namespace); the
-    // symbol table knows each function by the name it had before.
+    declaredTypes.clear();
+    // The passes see canonical names (one from a module the program does not
+    // import itself carries its namespace); the symbol table knows each function
+    // and each type by the name it had before.
+    IrProgram canonical = IrSymbolCanonicalizer::canonicalize(arena, lowered, program.scopeTypeNamespaces, &functionNames, &declaredTypes);
     OrderedMap<std::string, std::string> declaredNames;
     for (const auto& [before, after] : functionNames.entries) declaredNames.set(after, before);
     auto returnsBorrow = [this, declaredNames](const std::string& name) {
@@ -1077,8 +1080,9 @@ IrProgram IrGenerator::generate(const Program& program) {
     SpecViews views(canonical, interfaceLookedAt, open);
     IrProgram owned = OwnershipCleanup::lower(
         arena, canonical, views, returnsBorrow, transferred, copied,
-        [this](const std::string& name) {
-            const FunctionSymbol* f = table.lookupFunction(name);
+        [this, declaredNames](const std::string& name) {
+            const std::string* declared = declaredNames.get(name);
+            const FunctionSymbol* f = table.lookupFunction(declared ? *declared : name);
             return f && f->isVariadic;
         },
         interfaceOwnership, [this](const OwnershipCleanup::Facts& facts) { ownershipFacts = facts; });
@@ -1104,9 +1108,16 @@ bool IrGenerator::copiedByValue(const IrType& type) {
     }
     const IrTypeNamed* n = irAs<IrTypeNamed>(type);
     if (!n) return false;
-    if (table.lookupSlot(n->name) && !table.lookupFail(n->name)) return table.conformsTo(n->name, "Copy");
-    const StructType* st = table.lookupStruct(n->name);
-    return st && !st->isBridge && !table.lookupEnum(n->name) && !table.lookupFail(n->name) && table.conformsTo(n->name, "Copy");
+    const std::string& name = declaredTypeName(n->name);
+    if (table.lookupSlot(name) && !table.lookupFail(name)) return table.conformsTo(name, "Copy");
+    const StructType* st = table.lookupStruct(name);
+    return st && !st->isBridge && !table.lookupEnum(name) && !table.lookupFail(name) && table.conformsTo(name, "Copy");
+}
+
+/** What the type the passes know as [name] was declared as, which is how the symbol table knows it. */
+const std::string& IrGenerator::declaredTypeName(const std::string& name) const {
+    const std::string* declared = declaredTypes.get(name);
+    return declared ? *declared : name;
 }
 
 /** Whether a tuple with a part of [type] can be copied: the part is plain data, or copied when it is used by value. */
@@ -1121,7 +1132,7 @@ bool IrGenerator::copiedPart(const IrType& type) {
         case IrTypeKind::Variant: return false;
         case IrTypeKind::Tuple: return copiedByValue(type);
         case IrTypeKind::Named: {
-            const std::string& name = irCast<IrTypeNamed>(type).name;
+            const std::string& name = declaredTypeName(irCast<IrTypeNamed>(type).name);
             return table.lookupEnum(name) || table.lookupFail(name) || table.conformsTo(name, "Copy");
         }
         default: return true;

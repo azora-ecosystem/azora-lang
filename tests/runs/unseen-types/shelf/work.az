@@ -1,0 +1,25 @@
+module shelf.work
+
+import std.io
+import shelf.things
+
+/** Goes through everything the other module has, which the program itself does not import. */
+func work() {
+    fin first = Thing(7)
+    fin second = settled(first.clone())
+    println("second is ${second.number}")
+    println("read ${read(Thing(20))}")
+    println("given ${isGiven(Thing(21))} and ${isGiven(null)}")
+    println("read ${readPair((Thing(22), 1))}")
+    println("read ${readAll([Thing(23), Thing(24)])}")
+    copies()
+}
+
+func copies() {
+    var spot = Spot(1, 2)
+    var kept = spot
+    fin several: Array<Spot> = [spot, spot]
+    spot.x = 9
+    kept.y = 8
+    println("${spot.x} ${spot.y}, ${kept.x} ${kept.y}, ${several[0].x} ${several[1].x}")
+}

@@ -1,0 +1,48 @@
+module shelf.things
+
+import std.io
+import std.traits::{Clone, Copy}
+
+/** A value with an end of its own, so that a run shows when it comes. */
+pack Thing {
+    var number: Int = 0
+}
+
+impl Thing {
+    dtor .() { println("let go of ${self.number}") }
+}
+
+impl Clone for Thing {
+    func &.clone(): Thing = Thing(self.number + 100)
+}
+
+/** Plain data, copied wherever it is kept. */
+pack Spot {
+    var x: Int = 0
+    var y: Int = 0
+}
+
+derive Copy for Spot
+
+/** Hands [thing] back, or one of its own in its place. */
+func settled(thing: Thing): Thing {
+    if thing.number < 5 then return take thing
+    if thing.number > 50 then return Thing(1)
+    return take thing
+}
+
+/** Reads what it is given, which ends with it. */
+func read(thing: Thing): Int = thing.number
+
+/** Whether it is given one, which ends with it too. */
+func isGiven(thing: Thing?): Bool = thing != null
+
+/** And for one half of a pair. */
+func readPair(pair: (Thing, Int)): Int = pair.0.number + pair.1
+
+/** And for several. */
+func readAll(things: Array<Thing>): Int {
+    var sum = 0
+    for thing in things then sum += thing.number
+    return sum
+}

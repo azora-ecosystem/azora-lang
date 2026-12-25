@@ -621,7 +621,7 @@ struct Canonicalizer {
 }  // namespace
 
 IrProgram canonicalize(Arena& arena, const IrProgram& program, const OrderedMap<std::string, std::string>& typeNamespaces,
-                       OrderedMap<std::string, std::string>* functionNames) {
+                       OrderedMap<std::string, std::string>* functionNames, OrderedMap<std::string, std::string>* declaredTypes) {
     Canonicalizer canonicalizer(arena, program, typeNamespaces);
     IrProgram result = canonicalizer.program(program);
     if (functionNames) {
@@ -629,6 +629,11 @@ IrProgram canonicalize(Arena& arena, const IrProgram& program, const OrderedMap<
             const IrTopLevelFunc* before = as<IrTopLevelFunc>(program.items[i]);
             const IrTopLevelFunc* after = as<IrTopLevelFunc>(result.items[i]);
             if (before && after) functionNames->set(before->function.name, after->function.name);
+        }
+    }
+    if (declaredTypes) {
+        for (const auto& [declared, name] : canonicalizer.typeNames.entries) {
+            if (name != declared) declaredTypes->set(name, declared);
         }
     }
     return result;

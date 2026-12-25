@@ -99,6 +99,8 @@ struct IrGenerator {
     OrderedMap<std::string, IrExpr> constantLiterals;
     /** Each function's name as lowered -> its canonical IR name, from the last generate(). */
     OrderedMap<std::string, std::string> functionNames;
+    /** What each type with another canonical name was declared as, by that name, from the last generate(). */
+    OrderedMap<std::string, std::string> declaredTypes;
     /** Types whose impls declare more than one `ctor`. */
     OrderedSet<std::string> ctorOverloadedTypes;
     std::optional<std::string> currentNodeType;
@@ -448,6 +450,7 @@ struct IrGenerator {
     bool movedOut(const IrType& type);
     std::vector<bool> takenParts(const IrExpr& lowered);
     bool copiedByValue(const IrType& type);
+    const std::string& declaredTypeName(const std::string& name) const;
     bool copiedPart(const IrType& type);
     IrStmt inPlaceCompound(const std::optional<TokenType>& compoundOp, const Expr& desugared, const IrType& targetType);
     IrExpr operandAt(const IrExpr& operand, const IrTypeNamed& receiver, const FunctionSymbol& func);
