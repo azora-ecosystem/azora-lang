@@ -1,0 +1,46 @@
+import std.io
+import std.traits::*
+import std.container.list::*
+
+// The copy of a `T` that a member of a generic pack keeps in a local is
+// destroyed as the member ends, and one it stores is the place's own.
+
+pack Path derives (Copy, Clone) {
+    var steps: Array<Int>
+}
+
+pack Box<T> {
+    var v: T
+}
+
+impl Box<T: Copy> {
+    func &.look(x: T): Int {
+        fin y = x
+        return 1
+    }
+    func &.again(x: T): T {
+        var y = x
+        y = self.v
+        return y
+    }
+    func &.both(x: T): ArrayList<T> {
+        var l = ArrayList<T>()
+        l.add(x)
+        l.add(x)
+        l.add(self.v)
+        return l
+    }
+}
+
+func main() {
+    fin b = Box(Path([1, 2]))
+    println(b.look(Path([3, 4])))
+    println(b.again(Path([5, 6])).steps[1])
+    var l = b.both(Path([7, 8]))
+    l[0].steps[0] = 70
+    println("${l[0].steps[0]} ${l[1].steps[0]} ${l[2].steps[0]}")
+    fin t = Box("a${1}")
+    println("${t.look("b${2}")} ${t.again("c${3}")} ${t.both("d${4}")[1]}")
+    fin r = Box<Double>(2.5)
+    println("${r.look(1.5)} ${r.again(1.5)} ${r.both(1.5)[1]}")
+}
