@@ -1,0 +1,58 @@
+import std.io
+
+// The array made for a loop goes with the loop, whatever closures its body
+// makes, and so do the elements nobody took out of it.
+
+pack Item { var n: Int }
+impl Item { dtor .() { println("drop ${self.n}") } }
+
+func items(k: Int): Array<Item> = [Item(k), Item(k + 1)]
+func show(item: Item&) { println("show ${item.n}") }
+func eat(item: Item) { println("eat ${item.n}") }
+
+func borrowed() {
+    for item in items(1) {
+        fin shows = [item.&] { show(item) }
+        shows()
+    }
+    println("walked")
+}
+
+func literal(k: Int) {
+    for item in [Item(k), Item(4)] {
+        fin shows = [item.&] { show(item) }
+        shows()
+    }
+    println("walked")
+}
+
+func taken() {
+    for item in items(5) {
+        fin shows = [take item] { show(item) }
+        shows()
+    }
+    for item in items(7) {
+        fin says = { println("next") }
+        says()
+        if item.n == 7 { eat(take item) }
+    }
+    println("walked")
+}
+
+func plain(k: Int) {
+    for n: Int in [k, 10] {
+        fin shows = [n.&] { println(n) }
+        shows()
+    }
+    for text in ["a$k", "b"] {
+        fin shows = [text.&] { println(text) }
+        shows()
+    }
+}
+
+func main() {
+    borrowed()
+    literal(3)
+    taken()
+    plain(9)
+}

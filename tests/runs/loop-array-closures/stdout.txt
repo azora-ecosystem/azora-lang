@@ -1,0 +1,24 @@
+show 1
+show 2
+drop 2
+drop 1
+walked
+show 3
+show 4
+drop 4
+drop 3
+walked
+show 5
+drop 5
+show 6
+drop 6
+next
+eat 7
+drop 7
+next
+drop 8
+walked
+9
+10
+a9
+b

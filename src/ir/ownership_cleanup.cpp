@@ -1821,13 +1821,23 @@ struct Body {
         loop.ownsIterable = false;
         std::string index = walk.indexName.value_or("__owner_at_" + number);
         bool taken = false;
-        IrRewriting::Rewriter rewriter{arena, [&](const IrExpr& e) -> IrExpr {
+        auto takenSlot = [&](const IrExpr& e) -> IrExpr {
             const IrExprCall* c = as<IrExprCall>(e);
             const IrExprVar* place = c && c->name == "__take" && c->args.size() == 1 ? as<IrExprVar>(c->args[0]) : nullptr;
             if (!place || place->name != walk.elem || irIs<IrTypeFunction>(place->type)) return IrExpr{};
             taken = true;
             IrExpr slot = make(arena, IrExprIndex{walked, make(arena, IrExprVar{index, IrTypes::intType()}), array->element});
             return call("__take", {slot}, c->type);
+        };
+        IrRewriting::Rewriter rewriter{arena, [&](const IrExpr& e) -> IrExpr {
+            const IrExprLambda* lambda = as<IrExprLambda>(e);
+            if (!lambda) return takenSlot(e);
+            // A closure may take the element for its own; what its body names is its captures.
+            IrExprLambda closure = *lambda;
+            for (auto& [_, initial] : closure.captureInitializers.entries) {
+                if (IrExpr slot = takenSlot(initial)) initial = slot;
+            }
+            return make(arena, std::move(closure));
         }, {}, {}, {}};
         std::vector<IrStmt> body = rewriter.all(walk.body);
         if (rewriter.refused) return written;
