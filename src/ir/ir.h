@@ -505,6 +505,11 @@ struct IrStmtDefer {
     std::vector<IrStmt> body;
     bool onFail = false;
     bool suppress = false;
+    /**
+     * Lets go of a local that its block lets go of too where it ends: only what leaves the block early needs it, a failure caught
+     * outside it or the function's end. To run it twice does nothing more.
+     */
+    bool ended = false;
 };
 /** A reactive effect retained for backend-specific scheduling. */
 struct IrStmtEffect {

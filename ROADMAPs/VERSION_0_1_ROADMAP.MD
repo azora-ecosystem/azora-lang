@@ -1147,11 +1147,17 @@ Each lets a program be silently wrong. This list must be empty to ship.
 - ✅ *(2026-12-24)* **Removing from a set left its last element twice in the
   storage**, destroyed twice once it owned memory.
   `tests/runs/set-removals`.
-- ⬜ **A `defer` in a loop reads the last turn's locals** natively and on
-  WebAssembly (found 2026-12-24): `for i in 0..<3 { fin name = "turn ${i}";
-  defer { println(name) } }` prints `turn 2` three times, where `azora run`
-  prints each turn's own. For the same reason a call that fails inside a
-  loop's `try` leaves that turn's locals behind.
+- ✅ *(2026-12-26)* **A `defer` in a loop read the last turn's locals** natively
+  and on WebAssembly (found 2026-12-24): `for i in 0..<3 { fin name =
+  "turn ${i}"; defer { println(name) } }` printed `turn 2` three times. A
+  function with such a `defer` now lists what it reaches, with what the
+  variables the `defer`s look at held as each turn ended
+  (`src/ir/deferred.cpp`); any other keeps a counter for each `defer`. What a
+  `defer` in an inner block looks at stays until the function ends: it was
+  destroyed with its block, and read after that on every backend. A failure a
+  `try` catches destroys what the blocks it leaves hold before the `catch`
+  runs; it did as the function ended, natively for the last turn only.
+  `tests/runs/defers-in-loops`, `tests/runs/caught-failures`.
 - ⬜ **A pack made in either branch of an `if` and lent to a call leaks**
   natively (found 2026-12-24): `sum(if c then a.clone() else b.clone())`. One
   made in only one of them does not.

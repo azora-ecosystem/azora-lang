@@ -177,19 +177,7 @@ void WasmCodegen::emitStmt(const IrStmt& stmt) {
     case IrStmtKind::Trace: emitTrace(cast<IrStmtTrace>(stmt)); break;
     case IrStmtKind::Throw: emitThrow(cast<IrStmtThrow>(stmt)); break;
     case IrStmtKind::Try: emitTry(cast<IrStmtTry>(stmt)); break;
-    case IrStmtKind::Defer: {
-        const IrStmtDefer* defer = &cast<IrStmtDefer>(stmt);
-        const std::string* counter = nullptr;
-        for (const auto& slot : deferSlots) {
-            if (slot.first == defer) {
-                counter = &slot.second;
-                break;
-            }
-        }
-        if (counter == nullptr) fail("WebAssembly cannot lower a 'defer' outside a function body yet");
-        line("(local.set $" + *counter + " (i32.add (local.get $" + *counter + ") (i32.const 1)))");
-        break;
-    }
+    case IrStmtKind::Defer: emitDeferRegistration(cast<IrStmtDefer>(stmt)); break;
     case IrStmtKind::Effect: {
         const IrStmtEffect& effect = cast<IrStmtEffect>(stmt);
         activeReactiveEffects.push_back(&effect);
@@ -248,90 +236,6 @@ std::string WasmCodegen::failureExit() {
 }
 
 /**
- * Gives each `defer` in [body] a local counting how often it was reached.
- * Every exit runs each that many times, the last in source order first; see
- * the LLVM backend's twin for what that leaves out.
- */
-void WasmCodegen::prepareDefers(const std::vector<IrStmt>& body) {
-    deferSlots.clear();
-    renderingDefers = false;
-    std::vector<const IrStmtDefer*> found;
-    collectDefers(body, found);
-    for (const IrStmtDefer* stmt : found) {
-        std::string counter = "__defer_" + str((long long)deferSlots.size());
-        declareLocal(counter, IrTypes::intType());
-        deferSlots.emplace_back(stmt, counter);
-    }
-}
-
-// static
-void WasmCodegen::collectDefers(const std::vector<IrStmt>& stmts, std::vector<const IrStmtDefer*>& into) {
-    for (const IrStmt& stmt : stmts) {
-        switch (stmt.kind()) {
-        case IrStmtKind::Defer: into.push_back(&cast<IrStmtDefer>(stmt)); break;
-        case IrStmtKind::If: {
-            const IrStmtIf& s = cast<IrStmtIf>(stmt);
-            collectDefers(s.thenBranch, into);
-            if (s.elseBranch) collectDefers(*s.elseBranch, into);
-            break;
-        }
-        case IrStmtKind::Scope: collectDefers(cast<IrStmtScope>(stmt).body, into); break;
-        case IrStmtKind::While: collectDefers(cast<IrStmtWhile>(stmt).body, into); break;
-        case IrStmtKind::For: collectDefers(cast<IrStmtFor>(stmt).body, into); break;
-        case IrStmtKind::ForEach: collectDefers(cast<IrStmtForEach>(stmt).body, into); break;
-        case IrStmtKind::Loop: collectDefers(cast<IrStmtLoop>(stmt).body, into); break;
-        case IrStmtKind::When: {
-            const IrStmtWhen& s = cast<IrStmtWhen>(stmt);
-            for (const IrWhenBranch& branch : s.branches) collectDefers(branch.body, into);
-            if (s.elseBranch) collectDefers(*s.elseBranch, into);
-            break;
-        }
-        case IrStmtKind::Try: {
-            const IrStmtTry& s = cast<IrStmtTry>(stmt);
-            collectDefers(s.body, into);
-            if (s.catchBody) collectDefers(*s.catchBody, into);
-            break;
-        }
-        default: break;
-        }
-    }
-}
-
-/**
- * The deferred bodies an exit runs, as text: each `defer` drained by its
- * counter, last first. [failing] adds the `error defer`s, and a `rescue` that
- * runs clears the pending error, so the caller sees the zero value as a
- * success.
- */
-std::string WasmCodegen::deferredCode(bool failing) {
-    if (renderingDefers || deferSlots.empty()) return "";
-    renderingDefers = true;
-    std::string saved = out;
-    int32_t savedIndent = indent;
-    out.clear();
-    for (size_t i = deferSlots.size(); i-- > 0;) {
-        const IrStmtDefer& stmt = *deferSlots[i].first;
-        std::string counter = deferSlots[i].second;
-        if (stmt.onFail && !failing) continue;
-        std::string n = str(blockCounter++);
-        line("(block $defer_done_" + n + " (loop $defer_next_" + n);
-        line("(br_if $defer_done_" + n + " (i32.eqz (local.get $" + counter + ")))");
-        line("(local.set $" + counter + " (i32.sub (local.get $" + counter + ") (i32.const 1)))");
-        for (const IrStmt& inner : stmt.body) emitStmt(inner);
-        if (failing && stmt.suppress) {
-            usesErrorSlot = true;
-            line("(global.set $__azora_failed (i32.const 0))");
-        }
-        line("(br $defer_next_" + n + ")))");
-    }
-    std::string code = trim(out);
-    out = saved;
-    indent = savedIndent;
-    renderingDefers = false;
-    return code;
-}
-
-/**
  * `try { … } catch { e -> … }`.
  *
  * The body sits inside the handler's block, so a failure anywhere in it
@@ -348,6 +252,7 @@ void WasmCodegen::emitTry(const IrStmtTry& stmt) {
     std::string n = str(blockCounter++);
     std::string done = "try_done_" + n;
     std::string handler = "catch_" + n;
+    std::string mark = beginTry();
     line("(block $" + done);
     indent++;
     line("(block $" + handler);
@@ -363,6 +268,7 @@ void WasmCodegen::emitTry(const IrStmtTry& stmt) {
         line(storeVariable(*stmt.catchName, IrTypes::any(), "(global.get $__azora_err)"));
     }
     line("(global.set $__azora_failed (i32.const 0))");
+    letGoOf(stmt.body, mark);
     for (const IrStmt& s : *stmt.catchBody) emitStmt(s);
     indent--;
     line(")");
@@ -697,7 +603,10 @@ void WasmCodegen::emitWhile(const std::optional<std::string>& label, const std::
     std::string n = str(blockCounter++);
     std::string brk = "brk_" + n;
     std::string loop = "loop_" + n;
-    std::string cont = isFor ? "cont_" + n : loop;
+    std::string mark = beginTurns(body);
+    // Something runs after each turn, a `continue` included.
+    bool followed = isFor || !mark.empty();
+    std::string cont = followed ? "cont_" + n : loop;
     std::optional<std::pair<std::string, std::string>> previousLabelTarget;
     if (label) {
         auto found = labelTargets.find(*label);
@@ -710,16 +619,17 @@ void WasmCodegen::emitWhile(const std::optional<std::string>& label, const std::
     line("(loop $" + loop);
     indent++;
     line("(br_if $" + brk + " (i32.eqz " + cond + "))");
-    if (isFor) {
+    if (followed) {
         line("(block $" + cont);
         indent++;
     }
     if (bindIteration) bindIteration();
     for (const IrStmt& s : body) emitStmt(s);
-    if (isFor) {
+    if (followed) {
         indent--;
         line(")");
     }
+    emitTurnEnd(body, mark);
     if (forInc) forInc();
     line("(br $" + loop + ")");
     indent--;

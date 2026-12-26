@@ -225,6 +225,56 @@ end:
 }
 )LL");
         sb += "\n";
+        if (usesDeferList) {
+            sb += trimIndent(R"LL(
+; runtime: the list of what a function reached that runs as it ends. A block of it is the one
+; reached before, a code, and what the code says of it; an odd code is needless once its block
+; of the program ended.
+define i8* @__azora_defer(i8** %list, i64 %code, i64 %size) {
+entry:
+  %node = call i8* @__azora_alloc_raw(i64 %size)
+  %before = load i8*, i8** %list
+  %link = bitcast i8* %node to i8**
+  store i8* %before, i8** %link
+  %at = getelementptr inbounds i8, i8* %node, i64 8
+  %slot = bitcast i8* %at to i64*
+  store i64 %code, i64* %slot
+  store i8* %node, i8** %list
+  ret i8* %node
+}
+; Takes the needless ones out of the list, back to the one with the code %last or to %mark.
+define void @__azora_defer_drop(i8** %list, i8* %mark, i64 %last) {
+entry:
+  br label %look
+look:
+  %place = phi i8** [ %list, %entry ], [ %place, %drop ], [ %link, %keep ]
+  %node = load i8*, i8** %place
+  %end = icmp eq i8* %node, %mark
+  br i1 %end, label %done, label %ask
+ask:
+  %at = getelementptr inbounds i8, i8* %node, i64 8
+  %slot = bitcast i8* %at to i64*
+  %code = load i64, i64* %slot
+  %link = bitcast i8* %node to i8**
+  %before = icmp eq i64 %code, %last
+  br i1 %before, label %done, label %kind
+kind:
+  %odd = and i64 %code, 1
+  %needless = icmp ne i64 %odd, 0
+  br i1 %needless, label %drop, label %keep
+drop:
+  %next = load i8*, i8** %link
+  store i8* %next, i8** %place
+  call void @__azora_free(i8* %node)
+  br label %look
+keep:
+  br label %look
+done:
+  ret void
+}
+)LL");
+            sb += "\n";
+        }
         if (usesZeroedAlloc) {
             usesMemset = true;
             sb += trimIndent(R"LL(

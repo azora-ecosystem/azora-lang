@@ -359,6 +359,7 @@ void LlvmCodegen::emitTry(const IrStmtTry& stmt) {
     usesErrorSlot = true;
     std::string handler = nextLabel("catch");
     std::string done = nextLabel("try.done");
+    std::string mark = beginTry();
 
     errorHandlers.push_back(handler);
     emitStmts(stmt.body);
@@ -378,6 +379,7 @@ void LlvmCodegen::emitTry(const IrStmtTry& stmt) {
         localVars[name] = LocalVar{address, type};
     }
     emit("  store i8* null, i8** @__azora_err");
+    letGoOf(stmt.body, mark);
     emitStmts(catchBody);
     emitTerminator("  br label %" + done);
 
@@ -697,16 +699,19 @@ void LlvmCodegen::emitWhile(const IrStmtWhile& stmt) {
     std::string bodyLabel = nextLabel("while_body");
     std::string endLabel = nextLabel("while_end");
 
+    std::string mark = beginTurns(stmt.body);
+    std::string turnLabel = turnEnd(mark, condLabel);
     emitTerminator("  br label %" + condLabel);
     startBlock(condLabel);
     std::string cond = emitExpr(stmt.condition);
     emitTerminator("  br i1 " + cond + ", label %" + bodyLabel + ", label %" + endLabel);
 
     startBlock(bodyLabel);
-    loopStack.push_back(LoopTarget{condLabel, endLabel, stmt.label});
+    loopStack.push_back(LoopTarget{turnLabel, endLabel, stmt.label});
     emitStmts(stmt.body);
     loopStack.pop_back();
-    emitTerminator("  br label %" + condLabel);
+    emitTerminator("  br label %" + turnLabel);
+    emitTurnEnd(stmt.body, mark, turnLabel, condLabel);
 
     startBlock(endLabel);
 }
@@ -771,6 +776,8 @@ void LlvmCodegen::emitFor(const IrStmtFor& stmt) {
     std::string endLabel = nextLabel("for_end");
     // A phi holds progression without allocating a new stack slot.
     std::string entryLabel = nextLabel("for_entry");
+    std::string mark = beginTurns(stmt.body);
+    std::string turnLabel = turnEnd(mark, incLabel);
     emitTerminator("  br label %" + entryLabel);
     startBlock(entryLabel);
     emitTerminator("  br label %" + condLabel);
@@ -787,10 +794,11 @@ void LlvmCodegen::emitFor(const IrStmtFor& stmt) {
     std::string row = nextTmp();
     emit("  " + row + " = trunc i64 " + current + " to i32");
     emit("  store i32 " + row + ", i32* " + counterAlloca);
-    loopStack.push_back(LoopTarget{incLabel, endLabel, stmt.label});
+    loopStack.push_back(LoopTarget{turnLabel, endLabel, stmt.label});
     emitStmts(stmt.body);
     loopStack.pop_back();
-    emitTerminator("  br label %" + incLabel);
+    emitTerminator("  br label %" + turnLabel);
+    emitTurnEnd(stmt.body, mark, turnLabel, incLabel);
 
     startBlock(incLabel);
     std::string op = stmt.descending ? "sub" : "add";
@@ -867,6 +875,8 @@ void LlvmCodegen::emitForEach(const IrStmtForEach& stmt) {
     std::string bodyLabel = nextLabel("foreach_body");
     std::string incLabel = nextLabel("foreach_inc");
     std::string endLabel = nextLabel("foreach_end");
+    std::string mark = beginTurns(stmt.body);
+    std::string turnLabel = turnEnd(mark, incLabel);
 
     emitTerminator("  br label %" + condLabel);
     startBlock(condLabel);
@@ -893,10 +903,11 @@ void LlvmCodegen::emitForEach(const IrStmtForEach& stmt) {
         emit("  store i32 " + ordinal32 + ", i32* " + *userIndexAlloca);
     }
     localVars[stmt.elem] = LocalVar{elemAlloca, et};
-    loopStack.push_back(LoopTarget{incLabel, endLabel, stmt.label});
+    loopStack.push_back(LoopTarget{turnLabel, endLabel, stmt.label});
     emitStmts(stmt.body);
     loopStack.pop_back();
-    emitTerminator("  br label %" + incLabel);
+    emitTerminator("  br label %" + turnLabel);
+    emitTurnEnd(stmt.body, mark, turnLabel, incLabel);
 
     startBlock(incLabel);
     std::string incLoaded = nextTmp();
@@ -913,12 +924,15 @@ void LlvmCodegen::emitLoop(const IrStmtLoop& stmt) {
     std::string bodyLabel = nextLabel("loop_body");
     std::string endLabel = nextLabel("loop_end");
 
+    std::string mark = beginTurns(stmt.body);
+    std::string turnLabel = turnEnd(mark, bodyLabel);
     emitTerminator("  br label %" + bodyLabel);
     startBlock(bodyLabel);
-    loopStack.push_back(LoopTarget{bodyLabel, endLabel, stmt.label});
+    loopStack.push_back(LoopTarget{turnLabel, endLabel, stmt.label});
     emitStmts(stmt.body);
     loopStack.pop_back();
-    emitTerminator("  br label %" + bodyLabel);
+    emitTerminator("  br label %" + turnLabel);
+    emitTurnEnd(stmt.body, mark, turnLabel, bodyLabel);
 
     startBlock(endLabel);
 }

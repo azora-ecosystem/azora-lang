@@ -140,6 +140,40 @@ const std::string& wasmAllocatorRuntime() {
     return text;
 }
 
+// The list of what a function reached that runs as it ends: `__defer` puts a
+// block with [code] before [list], `__defer_drop` takes out the ones the end of
+// a block of the program made needless, those with an odd code, back to the one
+// with the code [last] or to [mark]. Both answer the list as it is then.
+const std::string& wasmDeferRuntime() {
+    static const std::string text = R"WAT(
+  (func $__defer (param $list i32) (param $code i32) (param $size i32) (result i32)
+    (local $node i32)
+    (local.set $node (call $__alloc (local.get $size)))
+    (i32.store (local.get $node) (local.get $list))
+    (i32.store offset=4 (local.get $node) (local.get $code))
+    (local.get $node))
+  (func $__defer_drop (param $list i32) (param $mark i32) (param $last i32) (result i32)
+    (local $node i32) (local $next i32) (local $from i32)
+    (local.set $node (local.get $list))
+    (block $done
+      (loop $look
+        (br_if $done (i32.eq (local.get $node) (local.get $mark)))
+        (br_if $done (i32.eq (i32.load offset=4 (local.get $node)) (local.get $last)))
+        (local.set $next (i32.load (local.get $node)))
+        (if (i32.and (i32.load offset=4 (local.get $node)) (i32.const 1))
+          (then
+            (if (local.get $from)
+              (then (i32.store (local.get $from) (local.get $next)))
+              (else (local.set $list (local.get $next))))
+            (call $__free (local.get $node)))
+          (else (local.set $from (local.get $node))))
+        (local.set $node (local.get $next))
+        (br $look)))
+    (local.get $list))
+)WAT";
+    return text;
+}
+
 std::string wasmHeapGlobals(int32_t heapBase) {
     return "  (global $__free_lists i32 (i32.const " + str(heapBase) + "))\n" +
            "  (global $__heap (mut i32) (i32.const " + str(heapBase + WASM_FREE_LIST_BYTES) + "))\n";

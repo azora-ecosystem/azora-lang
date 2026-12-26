@@ -22,6 +22,7 @@
 #include "ir/ownership_cleanup.h"
 
 #include "base/text.h"
+#include "ir/deferred.h"
 #include "ir/ir_optimizer.h"
 #include "ir/ir_rewriter.h"
 #include "ir/mangling.h"
@@ -2186,13 +2187,15 @@ struct Body {
         frame->root = root;
         frame->loop = loop;
         frame->label = label;
-        for (const IrStmt& s : stmts) frame->delayed = frame->delayed || is<IrStmtDefer>(s);
+        // What a `defer` may look at stays until the function ends, as it runs then.
+        frame->delayed = !Deferred::in(stmts).empty();
+        auto letsGo = [&](const IrStmt& release) { return make(arena, IrStmtDefer{{release}, false, false, !frame->delayed && !frame->root}); };
         frames.push_back(frame);
         std::vector<IrStmt> result;
         for (IrExprVar* owner : initialOwners) {
             IrStmt release = purge(IrExpr(owner));
             if (const IrExpr* flag = conditionalOwners.get(owner->name)) release = make(arena, IrStmtIf{*flag, {release}});
-            result.push_back(make(arena, IrStmtDefer{{release}}));
+            result.push_back(letsGo(release));
         }
         for (size_t next = 0; next < stmts.size();) {
             const IrStmt& source = stmts[next++];
@@ -2216,7 +2219,7 @@ struct Body {
                 place.ownsValue = true;
                 result.push_back(make(arena, std::move(place)));
                 frame->owners.push_back(local);
-                if (deferred == 0 && (until == Until::Block || leavesEarly(stmt))) result.push_back(make(arena, IrStmtDefer{{purge(IrExpr(local))}}));
+                if (deferred == 0 && (until == Until::Block || leavesEarly(stmt))) result.push_back(letsGo(purge(IrExpr(local))));
             }
             std::optional<std::pair<std::string, IrExpr>> alias;
             if (const IrStmtVarDecl* v = as<IrStmtVarDecl>(stmt)) alias = {{v->name, v->initializer}};
@@ -2246,7 +2249,7 @@ struct Body {
                 frame->owners.push_back(declaration);
                 // The registration also covers a failable call that leaves this lexical body early.
                 // In a `defer` body the local goes only where its block ends.
-                if (deferred == 0) result.push_back(make(arena, IrStmtDefer{{purge(IrExpr(declaration))}}));
+                if (deferred == 0) result.push_back(letsGo(purge(IrExpr(declaration))));
                 if (until == Until::Statement) letGo(kept, *frame, result);
                 continue;
             }

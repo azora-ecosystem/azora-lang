@@ -1,0 +1,37 @@
+close 2
+close 1
+caught once
+once end
+close 0
+caught 0
+1
+text 1
+close 1
+close 2
+caught 2
+3
+text 3
+close 3
+turns end
+close 11
+close 22
+close 12
+close 1
+caught deep
+deep end
+close 2
+inner
+close 3
+close 4
+close 1
+outer
+twice end
+1
+close 11
+close 12
+caught 2
+waiting end
+defer 2
+close 2
+defer 1
+close 1

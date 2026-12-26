@@ -1,0 +1,123 @@
+// A `defer` runs as the function ends, the last one reached first, and each looks at what the variables of its own turn of
+// a loop hold: a number, a text, a pack that is destroyed after it, one that was borrowed or written to, a `lazy` value.
+import std.io::println
+
+pack File {
+    var n: Int
+    var kept: Array<Int>
+}
+
+impl File {
+    dtor .() { println("close ${self.n}") }
+}
+
+error Bad { Oops }
+
+func file(n: Int): File = File(n, [n])
+
+func turns() {
+    for i: Int in 0..<3 {
+        defer { println("turn ${i}") }
+        let f = file(i)
+        let t = "text ${i}"
+        defer { println("${t} of ${f.n}") }
+    }
+    println("turns end")
+}
+
+// The `defer` stands in a block of the turn, and what it looks at is declared outside of that.
+func blocks() {
+    for i: Int in 0..<3 {
+        let f = file(i)
+        if i != 1 { defer { println("kept ${f.n}") } }
+    }
+    println("blocks end")
+}
+
+func written() {
+    for i: Int in 0..<3 {
+        var x = i
+        let add = [x.!] { n: Int -> x += n }
+        defer { println("x ${x}") }
+        add(10)
+        var f = file(i)
+        defer { println("f ${f.n}") }
+        f = file(100 + i)
+    }
+    println("written end")
+}
+
+func seen() {
+    let names = ["a", "b"]
+    for name in names with index {
+        let f = file(index)
+        let r = f.&
+        lazy let doubled = index * 2
+        defer { println("${name} ${r.n} ${doubled}") }
+    }
+    println("seen end")
+}
+
+func rows() {
+    var i = 0
+    outer: while true {
+        i += 1
+        if i == 2 { continue }
+        let a = file(i)
+        for j: Int in 0..<3 {
+            let b = file(10 * i + j)
+            defer { println("${a.n} ${b.n}") }
+            if j == 1 { continue:outer }
+            if i == 3 { break:outer }
+        }
+    }
+    println("rows end")
+}
+
+func leaves(n: Int): Int ?! Bad {
+    for i: Int in 0..<3 {
+        let f = file(i)
+        error defer { println("undo ${f.n}") }
+        defer { println("done ${f.n}") }
+        if i == n { return .Oops }
+    }
+    return 1
+}
+
+async func job(n: Int): Int {
+    for i: Int in 0..<n {
+        let f = file(i)
+        defer { println("job ${f.n}") }
+    }
+    return n
+}
+
+// What the end of a turn lets go of is not kept until the function's end.
+func many(): Int {
+    var sum = 0
+    for i: Int in 0..<20000 {
+        let t = "number ${i}"
+        sum += t.size
+        if i % 9000 == 0 { defer { println("at ${i}") } }
+    }
+    return sum
+}
+
+func main() {
+    turns()
+    blocks()
+    written()
+    seen()
+    rows()
+    println(leaves(1) catch 0)
+    println(leaves(9) catch 0)
+    println(await job(2))
+    let within = { n: Int ->
+        for i: Int in 0..<n {
+            let f = file(i)
+            defer { println("within ${f.n}") }
+        }
+    }
+    within(2)
+    println(many())
+}

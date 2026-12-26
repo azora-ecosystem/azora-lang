@@ -293,8 +293,23 @@ field or a parameter. There, name what the call gives first:
 ## 6. Deferred execution
 
 ```azora
-defer { cleanup() }          // runs at scope exit
+defer { cleanup() }          // runs as the function ends
 ```
+
+A `defer` runs as its function ends, however it does, the last one reached first.
+One in a loop runs once for each turn that reached it, and each looks at what the
+variables of its own turn held as that turn ended:
+
+```azora
+for i in 0..<3 {
+    let file = open(i)
+    defer { println(file.name) }     // three names, the last file's first
+}
+```
+
+A local that a `defer` in its block may look at is destroyed after the `defer`
+ran. Any other is destroyed where its block ends, and one of a block that a
+failure leaves before the `catch` around it runs.
 
 See also the Error Handling DIP (`try`/`catch`/`throw`) and the Concurrency DIP (`await`).
 

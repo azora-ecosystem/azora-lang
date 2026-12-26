@@ -1067,7 +1067,8 @@ struct Pass {
      */
     void declareOwner(const std::string& name, const IrType& type, bool rest, Stmts& out) {
         declare(name, type, true, true);
-        if (deferring == 0 && (rest || delayed.contains(name))) out.push_back(make(arena, IrStmtDefer{{freeing(make(arena, IrExprVar{name, type}))}}));
+        bool later = delayed.contains(name);
+        if (deferring == 0 && (rest || later)) out.push_back(make(arena, IrStmtDefer{{freeing(make(arena, IrExprVar{name, type}))}, false, false, !later}));
     }
 
     /** Whether some of [stmts], from [at] on, may end the function: a `return`, or something that may fail. */

@@ -25,6 +25,7 @@
 #include "backend/rounded_math.h"
 #include "base/arena.h"
 #include "base/ordered.h"
+#include "ir/deferred.h"
 #include "ir/element_reads.h"
 #include "ir/ir.h"
 #include "ir/spec_views.h"
@@ -68,6 +69,7 @@ std::string wasmHeapGlobals(int32_t heapBase);
 
 /** The allocator's functions: `__heap_take`, `__alloc`, `__free` and `__alloc_buffer`. */
 const std::string& wasmAllocatorRuntime();
+const std::string& wasmDeferRuntime();
 
 struct WasmCodegen {
     WasmCodegen() = default;
@@ -223,6 +225,7 @@ struct WasmCodegen {
     int32_t constCursor = 0;
 
     bool usesAlloc = false;
+    bool usesDeferList = false;
     bool usesConcat = false;
     /** A host import returns a `String`, which `__str_own_foreign` copies. */
     bool usesOwnForeign = false;
@@ -303,8 +306,8 @@ struct WasmCodegen {
     bool currentIsFailable = false;
     /** True once anything in this module raises, checks or handles an error. */
     bool usesErrorSlot = false;
-    /** The `defer`s of the function being emitted, each with the local counting its registrations. */
-    std::vector<std::pair<const IrStmtDefer*, std::string>> deferSlots;
+    /** The `defer`s of the function being emitted. */
+    Deferred::Plan deferPlan;
     /** True while deferred bodies are rendered, so an exit inside one cannot render them again. */
     bool renderingDefers = false;
     std::vector<ClosureFunction> closureFunctions;
@@ -455,6 +458,18 @@ struct WasmCodegen {
     static const std::string& rtWide();
     static const std::string& rtIntToStr();
     static const std::string& rtLongToStr();
+    // defers.cpp
+    void prepareDefers(const std::vector<IrStmt>& body);
+    void emitDeferRegistration(const IrStmtDefer& stmt);
+    void emitDeferredBody(size_t index, bool failing);
+    std::string deferredCode(bool failing);
+    void emitCountedDefers(bool failing);
+    std::vector<std::pair<std::string, IrType>> keptLocals(const Deferred::Loop& loop);
+    void emitListedDefers(bool failing);
+    std::string beginTurns(const std::vector<IrStmt>& body);
+    void emitTurnEnd(const std::vector<IrStmt>& body, const std::string& mark);
+    std::string beginTry();
+    void letGoOf(const std::vector<IrStmt>& body, const std::string& mark);
     // statements.cpp
     void emitStmt(const IrStmt& stmt);
     bool keepsText(const IrStmtMemberAssign& stmt, const IrType& type);
@@ -467,9 +482,6 @@ struct WasmCodegen {
     std::string takeBack(const std::string& call, const IrType& physical, const std::vector<LentPlace>& places);
     std::string passOnLent(const IrSpecMethod& method, const std::string& function, const std::vector<IrType>& own);
     std::string emitReplace(const IrExprCall& expr);
-    void prepareDefers(const std::vector<IrStmt>& body);
-    static void collectDefers(const std::vector<IrStmt>& stmts, std::vector<const IrStmtDefer*>& into);
-    std::string deferredCode(bool failing);
     void emitTry(const IrStmtTry& stmt);
     std::string emitCatchExpr(const IrExprCatchExpr& expr);
     std::string checkedCall(const std::string& value, const IrType& type);

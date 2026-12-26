@@ -11,13 +11,13 @@
 #include "backend/rounded_math.h"
 #include "base/arena.h"
 #include "base/ordered.h"
+#include "ir/deferred.h"
 #include "ir/element_reads.h"
 #include "ir/ir.h"
 #include "ir/spec_views.h"
 #include "ir/text_cleanup.h"
 
 #include <cstdint>
-#include <deque>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -263,6 +263,7 @@ struct LlvmCodegen {
     bool usesZeroedAlloc = false;
     bool usesAllocatorRuntime = false;
     bool usesTaskRuntime = false;
+    bool usesDeferList = false;
     bool usesIndexFail = false;
 
     /** The continue/end labels of an enclosing loop for `break`/`continue`. */
@@ -273,21 +274,17 @@ struct LlvmCodegen {
     };
     std::vector<LoopTarget> loopStack;
 
-    /**
-     * A `defer` of the function being emitted, and the counter its registrations
-     * raise; [bindings] are the locals its body names, as bound where it was registered.
-     */
-    struct DeferSlot {
-        const IrStmtDefer* stmt = nullptr;
-        std::string counter;
-        std::optional<OrderedMap<std::string, LocalVar>> bindings;
+    /** The `defer`s of the function being emitted. */
+    struct Defers {
+        Deferred::Plan plan;
+        /** For each, the locals its body names, as bound where it was registered; none for one not come to yet. */
+        std::vector<std::optional<OrderedMap<std::string, LocalVar>>> bindings;
+        /** The loops come to so far, by their places in the plan. */
+        OrderedSet<int32_t> begun;
+        /** True while deferred bodies are emitted at an exit. */
+        bool running = false;
     };
-    /** Owns every DeferSlot made during one generate(); deferSlots points into it. */
-    std::deque<DeferSlot> deferSlotStore;
-    /** The `defer`s of the function being emitted, in source order. */
-    std::vector<DeferSlot*> deferSlots;
-    /** True while deferred bodies are emitted at an exit. */
-    bool emittingDefers = false;
+    Defers defers;
 
     // referencesSymbol's index of the names after each `@` of the module text.
     const std::string* symbolUsesOf = nullptr;
@@ -695,10 +692,23 @@ struct LlvmCodegen {
     std::string taskContextType(const std::string& name);
     void emitRootTaskScopeIfNeeded();
     void emitFunctionExitCleanup(bool failing = false);
+    // defers.cpp
     void prepareDefers(const std::vector<IrStmt>& body);
-    void collectDefers(const std::vector<IrStmt>& stmts, std::vector<const IrStmtDefer*>& into);
     void emitDeferRegistration(const IrStmtDefer& stmt);
+    void emitDeferredBody(size_t index, bool failing);
     void emitDeferred(bool failing);
+    void emitCountedDefers(bool failing);
+    void emitListedDefers(bool failing);
+    std::vector<LocalVar> keptSlots(const Deferred::Loop& loop);
+    static std::string turnType(const std::vector<LocalVar>& slots);
+    void copyTurn(const std::string& node, const std::vector<LocalVar>& slots, bool back);
+    std::string deferCodeOf(const std::string& node);
+    void unlinkDefer(const std::string& link, const std::string& node);
+    std::string beginTurns(const std::vector<IrStmt>& body);
+    std::string turnEnd(const std::string& mark, const std::string& next);
+    void emitTurnEnd(const std::vector<IrStmt>& body, const std::string& mark, const std::string& label, const std::string& next);
+    std::string beginTry();
+    void letGoOf(const std::vector<IrStmt>& body, const std::string& mark);
     void emitAllTaskScopeCleanups();
     // operators.cc
     std::string emitUnary(const IrExprUnary& expr);

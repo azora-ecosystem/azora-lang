@@ -161,6 +161,7 @@ std::string LlvmCodegen::generate(const IrProgram& source) {
     usesAllocatorRuntime = false;
     usesCalloc = false;
     usesZeroedAlloc = false;
+    usesDeferList = false;
     usesLazyClaim = false;
     tasksShareLazies = startsTasks(program);
     // Every function needs to know before its body is written: the one that starts a task waits for it and frees it.
@@ -1138,141 +1139,6 @@ void LlvmCodegen::emitFunctionExitCleanup(bool failing /*= false*/) {
     std::string args = nextTmp();
     emit("  " + args + " = load i8*, i8** " + mainArguments);
     emit("  call void @__azora_free(i8* " + args + ")");
-}
-
-/** Gives each `defer` in [body] a counter, zeroed on entry. */
-void LlvmCodegen::prepareDefers(const std::vector<IrStmt>& body) {
-    deferSlots.clear();
-    emittingDefers = false;
-    std::vector<const IrStmtDefer*> found;
-    collectDefers(body, found);
-    for (const IrStmtDefer* stmt : found) {
-        std::string counter = "%defer." + str((int)deferSlots.size());
-        emit("  " + counter + " = alloca i32");
-        emit("  store i32 0, i32* " + counter);
-        deferSlotStore.push_back(DeferSlot{stmt, counter, std::nullopt});
-        deferSlots.push_back(&deferSlotStore.back());
-    }
-}
-
-void LlvmCodegen::collectDefers(const std::vector<IrStmt>& stmts, std::vector<const IrStmtDefer*>& into) {
-    for (const IrStmt& stmt : stmts) {
-        switch (stmt.kind()) {
-        case IrStmtKind::Defer: into.push_back(&cast<IrStmtDefer>(stmt)); break;
-        case IrStmtKind::If: {
-            const IrStmtIf& s = cast<IrStmtIf>(stmt);
-            collectDefers(s.thenBranch, into);
-            if (s.elseBranch) collectDefers(*s.elseBranch, into);
-            break;
-        }
-        case IrStmtKind::Scope: collectDefers(cast<IrStmtScope>(stmt).body, into); break;
-        case IrStmtKind::While: collectDefers(cast<IrStmtWhile>(stmt).body, into); break;
-        case IrStmtKind::For: collectDefers(cast<IrStmtFor>(stmt).body, into); break;
-        case IrStmtKind::ForEach: collectDefers(cast<IrStmtForEach>(stmt).body, into); break;
-        case IrStmtKind::Loop: collectDefers(cast<IrStmtLoop>(stmt).body, into); break;
-        case IrStmtKind::When: {
-            const IrStmtWhen& s = cast<IrStmtWhen>(stmt);
-            for (const IrWhenBranch& branch : s.branches) collectDefers(branch.body, into);
-            if (s.elseBranch) collectDefers(*s.elseBranch, into);
-            break;
-        }
-        case IrStmtKind::Try: {
-            const IrStmtTry& s = cast<IrStmtTry>(stmt);
-            collectDefers(s.body, into);
-            if (s.catchBody) collectDefers(*s.catchBody, into);
-            break;
-        }
-        default:
-            break;
-        }
-    }
-}
-
-/** Reaching a `defer` registers it once more. */
-void LlvmCodegen::emitDeferRegistration(const IrStmtDefer& stmt) {
-    DeferSlot* slot = nullptr;
-    for (DeferSlot* s : deferSlots) {
-        if (s->stmt == &stmt) {
-            slot = s;
-            break;
-        }
-    }
-    if (!slot) fail("LLVM cannot lower a 'defer' outside a function body yet");
-    if (!slot->bindings) {
-        OrderedMap<std::string, IrType> named;
-        collectReferencedVars(slot->stmt->body, named);
-        OrderedMap<std::string, LocalVar> bindings;
-        for (const auto& [name, _] : named) {
-            if (const LocalVar* local = localVar(name)) bindings.set(name, *local);
-        }
-        slot->bindings = std::move(bindings);
-    }
-    std::string count = nextTmp();
-    emit("  " + count + " = load i32, i32* " + slot->counter);
-    std::string raised = nextTmp();
-    emit("  " + raised + " = add i32 " + count + ", 1");
-    emit("  store i32 " + raised + ", i32* " + slot->counter);
-}
-
-void LlvmCodegen::emitDeferred(bool failing) {
-    if (emittingDefers || deferSlots.empty()) return;
-    std::unordered_map<std::string, LocalVar> exitLocals = localVars;
-    // Every defer is emitted at every exit, including exits preceding its
-    // registration; the body still needs valid addresses for locals declared later.
-    for (const auto& [_, slot] : allocaSlots) {
-        if (!localVars.count(slot.name)) localVars[slot.name] = LocalVar{slot.reg, slot.type};
-    }
-    emittingDefers = true;
-    try {
-        std::vector<DeferSlot*> slots = deferSlots;
-        for (size_t k = slots.size(); k-- > 0;) {
-            DeferSlot* slot = slots[k];
-            if (slot->stmt->onFail && !failing) continue;
-            std::string check = nextLabel("defer.check");
-            std::string run = nextLabel("defer.run");
-            std::string done = nextLabel("defer.done");
-            emitTerminator("  br label %" + check);
-            startBlock(check);
-            std::string count = nextTmp();
-            emit("  " + count + " = load i32, i32* " + slot->counter);
-            std::string pending = nextTmp();
-            emit("  " + pending + " = icmp sgt i32 " + count + ", 0");
-            emitTerminator("  br i1 " + pending + ", label %" + run + ", label %" + done);
-            startBlock(run);
-            std::string drained = nextTmp();
-            emit("  " + drained + " = sub i32 " + count + ", 1");
-            emit("  store i32 " + drained + ", i32* " + slot->counter);
-            std::vector<std::pair<std::string, std::optional<LocalVar>>> shadowed;
-            if (slot->bindings) {
-                for (const auto& [name, _] : *slot->bindings) {
-                    const LocalVar* previous = localVar(name);
-                    shadowed.emplace_back(name, previous ? std::optional<LocalVar>(*previous) : std::nullopt);
-                }
-                for (const auto& [name, binding] : *slot->bindings) localVars[name] = binding;
-            }
-            emitStmts(slot->stmt->body);
-            for (const auto& [name, previous] : shadowed) {
-                if (!previous) {
-                    localVars.erase(name);
-                } else {
-                    localVars[name] = *previous;
-                }
-            }
-            // `rescue`: the error it ran for is handled.
-            if (failing && slot->stmt->suppress) {
-                usesErrorSlot = true;
-                emit("  store i8* null, i8** @__azora_err");
-            }
-            if (!terminated) emitTerminator("  br label %" + check);
-            startBlock(done);
-        }
-    } catch (...) {
-        emittingDefers = false;
-        localVars = std::move(exitLocals);
-        throw;
-    }
-    emittingDefers = false;
-    localVars = std::move(exitLocals);
 }
 
 void LlvmCodegen::emitAllTaskScopeCleanups() {

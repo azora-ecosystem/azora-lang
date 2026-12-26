@@ -1,0 +1,70 @@
+turns end
+text 2 of 2
+close 2
+turn 2
+text 1 of 1
+close 1
+turn 1
+text 0 of 0
+close 0
+turn 0
+blocks end
+kept 2
+close 2
+close 1
+kept 0
+close 0
+close 0
+close 1
+close 2
+written end
+f 102
+close 102
+x 12
+f 101
+close 101
+x 11
+f 100
+close 100
+x 10
+seen end
+b 1 2
+close 1
+a 0 0
+close 0
+rows end
+3 30
+close 30
+close 3
+1 11
+close 11
+1 10
+close 10
+close 1
+done 1
+undo 1
+close 1
+done 0
+undo 0
+close 0
+0
+done 2
+close 2
+done 1
+close 1
+done 0
+close 0
+1
+job 1
+close 1
+job 0
+close 0
+2
+within 1
+close 1
+within 0
+close 0
+at 18000
+at 9000
+at 0
+228890

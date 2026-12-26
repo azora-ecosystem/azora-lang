@@ -45,6 +45,7 @@ std::string WasmCodegen::generate(const IrProgram& source) {
     stringConsts.clear();
     constCursor = STRING_BASE;
     usesAlloc = false;
+    usesDeferList = false;
     usesConcat = false;
     usesOwnForeign = false;
     usesTextKeep = false;
@@ -337,6 +338,7 @@ std::string WasmCodegen::generate(const IrProgram& source) {
         sb += cat({"  (global $", name, " (mut ", wasmType(type), ") ", wasmZero(type), ")\n"});
     }
     if (usesAlloc) sb += wasmAllocatorRuntime() + renderElementsDispatch();
+    if (usesDeferList) sb += wasmDeferRuntime();
     if (usesConcat) sb += rtConcat();
     if (usesOwnForeign) sb += rtOwnForeign();
     if (usesTextKeep) sb += rtTextKeep();
@@ -384,7 +386,7 @@ std::string WasmCodegen::emitGlobalInitializer(const std::vector<IrStmt>& global
     params.clear();
     errorHandlers.clear();
     currentIsFailable = false;
-    deferSlots.clear();
+    deferPlan = Deferred::Plan{};
 
     out.clear();
     indent = 2;

@@ -71,6 +71,8 @@ struct DeferredBlock {
     const std::vector<IrStmt>* body = nullptr;
     bool onFail = false;
     bool suppress = false;
+    /** See IrStmtDefer::ended. */
+    bool ended = false;
     std::vector<ScopeRef> scopes;
 };
 
@@ -429,6 +431,8 @@ private:
     std::shared_ptr<RefCell> lentVariable(const IrExpr& place);
     void storeLent(const IrExpr& place, const Value& value);
     Value executeFunction(const Callable& func, const std::vector<Value>& args);
+    void runDeferred(const DeferredBlock& block);
+    void letGoSince(size_t reached);
     Value executeFunction(const IrFunction& func, const std::vector<Value>& args) {
         return executeFunction(Callable{func.name, func.params, func.returnType, func.body, func.isReactive}, args);
     }
@@ -1049,6 +1053,32 @@ void Machine::storeLent(const IrExpr& place, const Value& value) {
     }
 }
 
+/** Runs the deferred [block] where it was reached. */
+void Machine::runDeferred(const DeferredBlock& block) {
+    ExecState& st = state();
+    std::vector<ScopeRef> activeScopes = std::move(st.scopes);
+    st.scopes = block.scopes;
+    try {
+        executeBody(*block.body);
+    } catch (...) {
+        st.scopes = std::move(activeScopes);
+        throw;
+    }
+    st.scopes = std::move(activeScopes);
+}
+
+/** Lets go of the locals of the blocks a caught failure left, those declared since there were [reached] deferred blocks. */
+void Machine::letGoSince(size_t reached) {
+    std::vector<DeferredBlock>& stack = state().deferStack;
+    std::vector<DeferredBlock> left;
+    for (size_t i = stack.size(); i-- > reached;) {
+        if (!stack[i].ended) continue;
+        left.push_back(stack[i]);
+        stack.erase(stack.begin() + (std::ptrdiff_t)i);
+    }
+    for (const DeferredBlock& block : left) runDeferred(block);
+}
+
 Value Machine::executeFunction(const Callable& func, const std::vector<Value>& args) {
     guard();
     pushScope();
@@ -1086,15 +1116,7 @@ Value Machine::executeFunction(const Callable& func, const std::vector<Value>& a
             for (size_t i = count; i-- > 0;) {
                 DeferredBlock d = st.deferStack[i];
                 if (d.onFail && !failed) continue;
-                std::vector<ScopeRef> activeScopes = std::move(st.scopes);
-                st.scopes = d.scopes;
-                try {
-                    executeBody(*d.body);
-                } catch (...) {
-                    st.scopes = std::move(activeScopes);
-                    throw;
-                }
-                st.scopes = std::move(activeScopes);
+                runDeferred(d);
                 if (d.suppress) suppressed = true;
             }
         } catch (...) {
@@ -1320,7 +1342,7 @@ Signal Machine::executeStmt(const IrStmt& stmt) {
         case IrStmtKind::Continue: return Signal{SignalKind::Continue, {}, cast<IrStmtContinue>(stmt).label};
         case IrStmtKind::Defer: {
             const IrStmtDefer& s = cast<IrStmtDefer>(stmt);
-            state().deferStack.push_back(DeferredBlock{&s.body, s.onFail, s.suppress, state().scopes});
+            state().deferStack.push_back(DeferredBlock{&s.body, s.onFail, s.suppress, s.ended, state().scopes});
             break;
         }
         case IrStmtKind::Effect: registerReactiveEffect(cast<IrStmtEffect>(stmt)); break;
@@ -1436,6 +1458,7 @@ Signal Machine::executeStmt(const IrStmt& stmt) {
         case IrStmtKind::Throw: raiseThrown(evalExpr(cast<IrStmtThrow>(stmt).value));
         case IrStmtKind::Try: {
             const IrStmtTry& s = cast<IrStmtTry>(stmt);
+            size_t reached = state().deferStack.size();
             pushScope();
             std::optional<InterpError> thrown;
             Signal signal;
@@ -1449,6 +1472,7 @@ Signal Machine::executeStmt(const IrStmt& stmt) {
             popScope();
             if (signal.isControl()) return signal;
             if (thrown && s.catchBody) {
+                letGoSince(reached);
                 pushScope();
                 if (s.catchName) defineVar(*s.catchName, thrown->value);
                 Signal result = executeBody(*s.catchBody);

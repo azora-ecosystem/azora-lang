@@ -1401,8 +1401,7 @@ std::string LlvmCodegen::renderDeferredFunction(const std::function<void()>& blo
     IrType savedReturnType = currentReturnType;
     bool savedIsMain = currentIsMain;
     bool savedIsFailable = currentIsFailable;
-    std::vector<DeferSlot*> savedDeferSlots = deferSlots;
-    bool savedEmittingDefers = emittingDefers;
+    Defers savedDefers = defers;
     std::vector<std::pair<std::string, IrType>> savedConstructionOwners = constructionOwners;
     constructionOwners.clear();
     // What encloses the place a closure is written in does not enclose its body.
@@ -1430,8 +1429,7 @@ std::string LlvmCodegen::renderDeferredFunction(const std::function<void()>& blo
         currentReturnType = savedReturnType;
         currentIsMain = savedIsMain;
         currentIsFailable = savedIsFailable;
-        deferSlots = std::move(savedDeferSlots);
-        emittingDefers = savedEmittingDefers;
+        defers = std::move(savedDefers);
         constructionOwners = std::move(savedConstructionOwners);
         errorHandlers = std::move(savedErrorHandlers);
         lazyLocals = std::move(savedLazyLocals);
