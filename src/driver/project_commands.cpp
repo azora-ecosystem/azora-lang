@@ -164,6 +164,7 @@ std::vector<BuildPlan> plansFor(const std::string& dir, const std::vector<std::s
             if (!selected) throw PackageError{manifest.file + ": unknown profile '" + name + "'"};
             BuildPlan plan = BuildPlan::of(resolution);
             plan.release = selected->release;
+            plan.warningsAsErrors = has(args, "--warnings-as-errors");
             traceDefines(args, plan.defines);
             plan.defines.set("DEBUG", plan.release ? "false" : "true");
             plan.defines.set("RELEASE", plan.release ? "true" : "false");
@@ -240,6 +241,7 @@ std::vector<std::string> linkArguments(const BuildPlan& plan) {
 std::optional<std::string> compileLlvm(const BuildPlan& plan, const std::string& file, const std::string& base) {
     Arena arena;
     Compiler compiler(plan.librariesFor(file));
+    compiler.warningsAsErrors = plan.warningsAsErrors;
     compiler.tests = false;
     CompileResult result = compiler.compile(arena, plan.ownSources.get(file)->source, plan.release, false, plan.defines);
     std::string shown = Paths::relative(base, file);
@@ -496,6 +498,7 @@ int test(const std::vector<std::string>& args, TestRun& run) {
             std::string shown = Paths::relative(dir, file);
             Arena arena;
             Compiler compiler(plan.librariesFor(file));
+            compiler.warningsAsErrors = plan.warningsAsErrors;
             compiler.tests = true;
             compiler.targets = {native && !run.list, false};
             CompileResult result = compiler.compile(arena, own.source, plan.release, false, plan.defines);

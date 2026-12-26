@@ -2438,8 +2438,8 @@ unspellable, so the fixes reach every scope-scoped type in the language.
 - ✅ Scope/import hints for unknown names
 - ⬜ Source spans everywhere - column, length, caret
 - ⬜ Multi-line snippets with the offending region underlined
-- ⬜ Error codes (`AZ0001`…) with a documented index
-- ⬜ Warnings separated from errors; `--warnings-as-errors`
+- ✅ [Diagnostic code index](../DIAGNOSTICS.md), also printed by `azora diagnostics` (#103).
+- ✅ Warnings separated from errors, with `--warnings-as-errors` (#103).
 - ⬜ **No internal exception ever reaches the user** - parser
   `IllegalStateException` is currently reachable
 - ⬜ "Did you mean…" suggestions

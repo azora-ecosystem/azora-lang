@@ -7,6 +7,7 @@
 
 #include "diagnostics/diagnostics.h"
 #include "diagnostics/import_edit_planner.h"
+#include "diagnostics/legacy_diagnostic_adapter.h"
 #include "diagnostics/source_model.h"
 #include "diagnostics/suggestions.h"
 
@@ -102,6 +103,29 @@ TEST(everyRegisteredDiagnosticHasAnExactMessage) {
     check("AZ-SEM-0002", redundantVariantQualifier("Color", "Red", {}, {}),
           "the expected type is already known; write '.Red' instead of 'Color.Red'");
     check("AZ-OWN-0002", useAfterTake("file", {}, {}), "'file' is unavailable after ownership was transferred");
+    auto adapted = [&](const std::string& code, const std::string& text, bool warning = false) {
+        auto diagnostic = LegacyDiagnosticAdapter::convert((warning ? "warning: " : "") + text, {});
+        EXPECT(diagnostic.severity == (warning ? DiagnosticSeverity::WARNING : DiagnosticSeverity::ERROR));
+        check(code, diagnostic, text);
+    };
+    adapted("AZ-CFG-0001", "invalid configuration");
+    adapted("AZ-MOD-0001", "module 'missing' is not available");
+    adapted("AZ-LEX-0002", "Unterminated string at line 1");
+    adapted("AZ-PAR-0001", "Expected expression at line 1");
+    adapted("AZ-SYM-0002", "duplicate function 'f'");
+    adapted("AZ-SYM-0003", "no member 'x' on pack Point");
+    adapted("AZ-SYM-0004", "undefined error set 'Bad'");
+    adapted("AZ-TYP-0002", "cannot assign Bool to Int");
+    adapted("AZ-TYP-0003", "arg 1 of 'call' expects Int");
+    adapted("AZ-TYP-0004", "integer literal out of range");
+    adapted("AZ-BOR-0001", "cannot borrow 'x' twice");
+    adapted("AZ-OWN-0001", "cannot transfer ownership");
+    adapted("AZ-SEM-0003", "'old' is deprecated since 0.1", true);
+    adapted("AZ-SEM-0004", "'new' is experimental", true);
+    adapted("AZ-SEM-0005", "the change to 'x' is lost", true);
+    adapted("AZ-SEM-0006", "unclassified warning", true);
+    adapted("AZ-SEM-0007", "'X' does not implement 'S.f'");
+    adapted("AZ-SEM-0008", "cannot mutate 'x'");
     check("AZ-CMP-9000", legacyUnstructured("unhandled message", DiagnosticStage::COMPILER, DiagnosticSeverity::ERROR, {}), "unhandled message");
     check("AZ-CMP-9999", internalCompilerFailure("123", "lowering", {}), "the compiler failed internally during lowering (crash 123)");
     for (const auto& descriptor : DiagnosticRegistry::descriptors()) {

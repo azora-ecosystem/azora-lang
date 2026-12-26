@@ -128,6 +128,7 @@ struct BuildPlan {
     std::string projectDir;
     bool isPackage = false;
     bool release = true;
+    bool warningsAsErrors = false;
     OrderedMap<std::string, std::string> defines;
     /** The project's entry file; none for a package. */
     std::optional<std::string> entryPath;

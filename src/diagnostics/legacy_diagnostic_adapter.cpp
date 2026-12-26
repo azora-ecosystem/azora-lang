@@ -139,6 +139,10 @@ SourceSpan insertionSpan(const SourceUnit& source, const std::u16string& text, s
 
 DiagnosticStage inferStage(const std::string& message, DiagnosticStage fallback) {
     std::string lower = lowercase(message);
+    if (startsWith(lower, "unterminated ") || startsWith(lower, "unexpected character ")) return DiagnosticStage::LEXER;
+    if (startsWith(lower, "unexpected token") || startsWith(lower, "expected ") || startsWith(lower, "unexpected end")) return DiagnosticStage::PARSER;
+    if (startsWith(lower, "no member ") || startsWith(lower, "no method ")) return DiagnosticStage::SYMBOLS;
+    if (startsWith(lower, "integer ") || startsWith(lower, "arg ")) return DiagnosticStage::TYPES;
     if (contains(lower, "standard library") || contains(lower, "configuration")) return DiagnosticStage::CONFIGURATION;
     if (contains(lower, "import") || contains(lower, "module")) return DiagnosticStage::MODULE_LOADING;
     if (startsWith(message, "Expected") || contains(lower, "expected token")) return DiagnosticStage::PARSER;
@@ -147,6 +151,36 @@ DiagnosticStage inferStage(const std::string& message, DiagnosticStage fallback)
     if (contains(lower, "borrow")) return DiagnosticStage::BORROWING;
     if (contains(lower, "ownership") || contains(lower, "taken value")) return DiagnosticStage::OWNERSHIP;
     return fallback;
+}
+
+// Only the adapter interprets messages from passes that still emit strings.
+// Unknown messages retain the general compiler code until the pass has a kind.
+const char* legacyCode(const std::string& text, DiagnosticStage stage, DiagnosticSeverity severity) {
+    if (severity == DiagnosticSeverity::WARNING) {
+        if (contains(text, " is deprecated")) return "AZ-SEM-0003";
+        if (contains(text, " is experimental")) return "AZ-SEM-0004";
+        if (startsWith(text, "the change to ") && contains(text, " is lost")) return "AZ-SEM-0005";
+        return "AZ-SEM-0006";
+    }
+    if (contains(text, " does not implement ") || startsWith(text, "no implementation of ")) return "AZ-SEM-0007";
+    if (startsWith(text, "cannot mutate ") || startsWith(text, "cannot access ")) return "AZ-SEM-0008";
+    switch (stage) {
+        case DiagnosticStage::LEXER: return startsWith(text, "Unexpected character ") ? "AZ-LEX-0001" : "AZ-LEX-0002";
+        case DiagnosticStage::PARSER: return "AZ-PAR-0001";
+        case DiagnosticStage::CONFIGURATION: return "AZ-CFG-0001";
+        case DiagnosticStage::MODULE_LOADING: return "AZ-MOD-0001";
+        case DiagnosticStage::SYMBOLS:
+            if (contains(text, "duplicate")) return "AZ-SYM-0002";
+            if (startsWith(text, "no member ") || startsWith(text, "no method ")) return "AZ-SYM-0003";
+            return "AZ-SYM-0004";
+        case DiagnosticStage::TYPES:
+            if (startsWith(text, "arg ")) return "AZ-TYP-0003";
+            if (startsWith(text, "integer ")) return "AZ-TYP-0004";
+            return "AZ-TYP-0002";
+        case DiagnosticStage::BORROWING: return "AZ-BOR-0001";
+        case DiagnosticStage::OWNERSHIP: return "AZ-OWN-0001";
+        default: return "AZ-CMP-9000";
+    }
 }
 
 /** [value] with every character that is not a letter or digit as `-`. */
@@ -237,8 +271,9 @@ AzoraDiagnostic convert(const std::string& rawMessage, const SourceUnit& source,
     } else if (contains(lower, "deprecated")) {
         suppression = "Deprecated";
     }
-    return Diagnostics::legacyUnstructured(withoutLinePrefix(message), inferStage(message, defaultStage), severity, primary,
-                                           "AZ-CMP-9000", {}, suppression);
+    std::string textMessage = withoutLinePrefix(message);
+    DiagnosticStage stage = inferStage(textMessage, defaultStage);
+    return Diagnostics::legacyUnstructured(textMessage, stage, severity, primary, legacyCode(textMessage, stage, severity), {}, suppression);
 }
 
 }  // namespace LegacyDiagnosticAdapter

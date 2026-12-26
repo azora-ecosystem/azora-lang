@@ -454,6 +454,7 @@ const char* const SPEC_DISPATCHER = "__dyn_";
 struct Build {
     PackageBuild::Store& store;
     const std::string& compilerIdentity;
+    bool warningsAsErrors;
 
     /** The program on an interface, or why it cannot be. */
     struct OnInterface {
@@ -464,11 +465,12 @@ struct Build {
         std::string reason;
     };
 
-    static CompileResult compileWith(const std::vector<LibrarySource>& libraries, const std::string& entry,
+    CompileResult compileWith(const std::vector<LibrarySource>& libraries, const std::string& entry,
                                      const OrderedMap<std::string, std::string>& defines, bool release, InterfaceContext& context,
                                      Arena& arena) {
         Compiler compiler(libraries);
         compiler.tests = false;
+        compiler.warningsAsErrors = warningsAsErrors;
         return compiler.compileWithContext(arena, entry, defines, release, context);
     }
 
@@ -812,6 +814,7 @@ struct Build {
         };
         field(std::string(PackageInterface::FORMAT) + " " + str(PackageInterface::VERSION));
         field(compilerIdentity);
+        if (warningsAsErrors) field("--warnings-as-errors");
         field(release ? "release" : "debug");
         std::vector<const LibrarySource*> sources;
         for (const LibrarySource& source : packages) sources.push_back(&source);
@@ -882,7 +885,7 @@ struct Build {
 
 PackageBuild::Result PackageBuild::compile(const std::string& entry, const std::vector<LibrarySource>& libraries, int32_t parts,
                                            const OrderedMap<std::string, std::string>& defines, bool release) {
-    Build build{store, compilerIdentity};
+    Build build{store, compilerIdentity, warningsAsErrors};
     std::vector<std::string> notes;
     std::vector<LibrarySource> packageLibraries;
     std::vector<LibrarySource> programLibraries;
@@ -979,7 +982,7 @@ PackageBuild::Result PackageBuild::compile(const std::string& entry, const std::
     // No interface yet: the whole program now, and the interface from what it reached.
     Arena compileArena;
     InterfaceContext context;
-    CompileResult result = Build::compileWith(libraries, entry, defines, release, context, compileArena);
+    CompileResult result = build.compileWith(libraries, entry, defines, release, context, compileArena);
     if (!result.success) return {std::nullopt, result.errors};
     if (const std::string* error = result.backendErrors.get("llvm")) {
         return {std::nullopt, {"llvm target is unsupported for this program: " + *error}};

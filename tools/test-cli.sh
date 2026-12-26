@@ -342,4 +342,36 @@ check_conversion_error 'Port::from(true)' "no implementation of 'Port::from' tak
 check_conversion_error 'Port(1).into' "ambiguous property 'into'"
 check_conversion_error 'Port(1).into<Bool>' "no implementation of 'into<Bool>'"
 
+# The published index is the registry the executable uses.
+"$azora" diagnostics >codes
+cmp "$root/DIAGNOSTICS.md" codes
+mkdir -p warnings/src
+echo 'project: { name: "warnings" }' >warnings/azora.azon
+warning=warnings/src/main.az
+cat >"$warning" <<'AZ'
+func main() { fin unused = 42 }
+test "ok" { assert true panic "bad" }
+AZ
+expect_status 0 "$azora" check "$warning"
+grep -q "is never used" err
+for command in check run 'compile ir' test; do
+    expect_status 1 "$azora" $command "$warning" --warnings-as-errors
+    grep -q 'warning:' err out
+done
+for command in build run test; do
+    expect_status 1 "$azora" "$command" --project warnings --warnings-as-errors
+    grep -q 'warning:' err out
+done
+expect_status 0 "$azora" analyze "$warning"
+expect_status 1 "$azora" analyze --warnings-as-errors "$warning"
+grep -q '"code":"AZ-SEM-0001","severity":"warning"' out
+cat >"$warning" <<'AZ'
+enum Color { Red }
+func main() { fin x: Color = Color.Red
+    assert x == .Red panic "not red"
+}
+AZ
+expect_status 0 "$azora" analyze "$warning" --warnings-as-errors
+grep -q '"severity":"hint"' out
+
 echo 'CLI checks passed'

@@ -376,9 +376,11 @@ int runFile(const std::vector<std::string>& args) {
 
     SourceCompilation unit = resolveCompilation(filePath);
     std::vector<std::string> programArgs;
+    auto endOptions = std::find(args.begin(), args.end(), "--");
+    bool warningsAsErrors = std::find(args.begin(), endOptions, "--warnings-as-errors") != endOptions;
     bool forwarded = false;
     for (auto it = named + 1; it != args.end(); ++it) {
-        if (!forwarded && (startsWith(*it, "--trace-level=") || startsWith(*it, "--trace-sink="))) continue;
+        if (!forwarded && (*it == "--warnings-as-errors" || startsWith(*it, "--trace-level=") || startsWith(*it, "--trace-sink="))) continue;
         if (*it == "--") forwarded = true;
         programArgs.push_back(*it);
     }
@@ -386,6 +388,7 @@ int runFile(const std::vector<std::string>& args) {
     Compiler compiler(unit.libraries);
     compiler.targets = {false, false};  // interpreted
     compiler.tests = false;
+    compiler.warningsAsErrors = warningsAsErrors;
     CompileResult result = compiler.compile(arena, unit.source, true, false, parseDefines(args));
     if (!result.success) {
         for (const std::string& error : result.errors) printError(error);
@@ -415,7 +418,8 @@ int runTests(std::vector<std::string> args) {
     if (auto error = run.parse(args)) exitWith(ExitStatus::USAGE, *error);
     if (namesProject(args)) return ProjectCommands::test(args, run);
     if (args.empty()) exitWith(ExitStatus::USAGE, "Usage: azora test <file.az | dir>");
-    bool strict = std::find(args.begin(), args.end(), "--strict") != args.end();
+    bool warningsAsErrors = std::find(args.begin(), args.end(), "--warnings-as-errors") != args.end();
+    bool strict = warningsAsErrors || std::find(args.begin(), args.end(), "--strict") != args.end();
     bool native = std::find(args.begin(), args.end(), "--llvm") != args.end();
     std::vector<std::string> linkArgs;
     for (size_t i = 0; i + 1 < args.size(); i++) {
@@ -444,6 +448,7 @@ int runTests(std::vector<std::string> args) {
         try {
             SourceCompilation unit = resolveCompilation(file);
             Compiler compiler(unit.libraries);
+            compiler.warningsAsErrors = warningsAsErrors;
             compiler.targets = {native && !run.list, false};
             result = compiler.compile(arena, unit.source, run.release, false, parseDefines(args));
         } catch (const CompileFailure& failure) {

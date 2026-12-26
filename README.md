@@ -736,6 +736,9 @@ clone, run `tools/run-cases.sh --update` once before changing the compiler.
 
 # Roadmap
 
+See the [diagnostic code index](DIAGNOSTICS.md) or run `azora diagnostics`.
+Use `--warnings-as-errors` to fail a build on warnings.
+
 `ROADMAPs/VERSION_0_1_ROADMAP.MD` is the complete accounting of what `0.1`
 needs, what is done, and what is only partly done. The largest open items:
 

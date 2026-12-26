@@ -217,6 +217,7 @@ struct PackageBuild {
     PackageBuild(Store store, std::string compilerIdentity, std::function<bool(const LibrarySource&)> isPackageSource)
         : store(std::move(store)), compilerIdentity(std::move(compilerIdentity)), isPackageSource(std::move(isPackageSource)) {}
 
+    bool warningsAsErrors = false;
     Result compile(const std::string& entry, const std::vector<LibrarySource>& libraries, int32_t parts,
                    const OrderedMap<std::string, std::string>& defines, bool release);
 
