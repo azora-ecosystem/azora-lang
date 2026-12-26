@@ -237,6 +237,7 @@ struct Canonicalizer {
             case IrStmtKind::VarDecl: {
                 IrStmtVarDecl c = cast<IrStmtVarDecl>(s);
                 c.name = symbol(c.name), c.type = type(c.type), c.initializer = expr(c.initializer);
+                if (c.dropDescriptor) c.dropDescriptor = expr(c.dropDescriptor);
                 return make(arena, std::move(c));
             }
             case IrStmtKind::FinDecl: {

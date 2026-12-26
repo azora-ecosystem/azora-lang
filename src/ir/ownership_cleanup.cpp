@@ -747,6 +747,11 @@ OrderedSet<std::string> handedResults(const Functions& functions, const IndexSet
             std::function<void(const std::vector<IrStmt>&)> walk = [&](const std::vector<IrStmt>& stmts) {
                 for (const IrStmt& stmt : stmts) {
                     switch (stmt.kind()) {
+                        case IrStmtKind::VarDecl: {
+                            const IrStmtVarDecl& local = cast<IrStmtVarDecl>(stmt);
+                            if (local.dropDescriptor) owned.add(local.name);
+                            break;
+                        }
                         // A binding that never changes holds what it was given.
                         case IrStmtKind::FinDecl:
                             if (ownedValue(cast<IrStmtFinDecl>(stmt).initializer)) owned.add(cast<IrStmtFinDecl>(stmt).name);
@@ -1836,7 +1841,17 @@ struct Body {
         return make(arena, std::move(extended));
     }
 
-    IrStmt purge(const IrExpr& value) { return make(arena, IrStmtExprStmt{call("__purge", {value}, IrTypes::unit())}); }
+    OrderedMap<std::string, IrExpr> localDrops;
+
+    IrStmt purge(const IrExpr& value) {
+        if (const IrExprVar* local = as<IrExprVar>(value)) {
+            if (const IrExpr* descriptor = localDrops.get(local->name)) {
+                IrExpr taken = call("__take", {value}, local->type);
+                return make(arena, IrStmtExprStmt{call("__witness_drop", {*descriptor, taken}, IrTypes::unit())});
+            }
+        }
+        return make(arena, IrStmtExprStmt{call("__purge", {value}, IrTypes::unit())});
+    }
 
     /**
      * `x = value` for an `x: T!` parameter. A pack is known to its owners by
@@ -2240,8 +2255,10 @@ struct Body {
             auto owning = [&](const std::string& name, const IrType& type, bool ownsValue, bool reactive) {
                 if (ownsValue && !reactive) declaration = make(arena, IrExprVar{name, type});
             };
-            if (const IrStmtVarDecl* v = as<IrStmtVarDecl>(stmt)) owning(v->name, v->type, v->ownsValue, (bool)v->reactiveLifetime);
-            else if (const IrStmtFinDecl* f = as<IrStmtFinDecl>(stmt)) owning(f->name, f->type, f->ownsValue, (bool)f->reactiveLifetime);
+            if (const IrStmtVarDecl* v = as<IrStmtVarDecl>(stmt)) {
+                if (v->dropDescriptor && context.dropping) localDrops.set(v->name, v->dropDescriptor);
+                owning(v->name, v->type, v->ownsValue && (!v->dropDescriptor || context.dropping), (bool)v->reactiveLifetime);
+            } else if (const IrStmtFinDecl* f = as<IrStmtFinDecl>(stmt)) owning(f->name, f->type, f->ownsValue, (bool)f->reactiveLifetime);
             else if (const IrStmtLetDecl* l = as<IrStmtLetDecl>(stmt)) owning(l->name, l->type, l->ownsValue, (bool)l->reactiveLifetime);
             if (declaration) {
                 const IrTypeFunction* fn = irAs<IrTypeFunction>(declaration->type);

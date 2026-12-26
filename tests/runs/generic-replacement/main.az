@@ -1,0 +1,19 @@
+import std.io::println
+
+pack File { var id: Int }
+impl File { dtor .() { println("close ${self.id}") } }
+func<T> last(a: T, b: T): T {
+    var made = take a
+    made = take b
+    return made
+}
+func<T> replace(a: T, b: T) {
+    var made = take a
+    made = take b
+}
+
+func main() {
+    println(last(File(1), File(2)).id)
+    replace(File(3), File(4))
+    println(last(7, 9))
+}

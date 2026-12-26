@@ -390,6 +390,8 @@ struct IrStmtVarDecl {
     bool lazy = false;
     /** This binding owns its value; checked reference declarations never do. */
     bool ownsValue = false;
+    /** How an owning local of erased type T destroys its current value. */
+    IrExpr dropDescriptor;
 };
 struct IrStmtFinDecl {
     std::string name;

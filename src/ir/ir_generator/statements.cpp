@@ -104,7 +104,14 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
             if (!s.lazy) stampDrops(mangled, type, s.initializer);
             // `var best: Mesh? = null` owns what it is given later; a `var best: Mesh&?` shows it where it is.
             bool owns = is<ExprNullLiteral>(s.initializer) ? !lentRef(s.type.ref) && (hasOwner(type) || copiedByValue(type)) : ownsBinding(s.type, s.initializer, init);
-            return make(arena, IrStmtVarDecl{mangled, type, init, std::nullopt, s.valueMutable, s.lazy, owns});
+            IrExpr descriptor;
+            const IrExprCall* moved = as<IrExprCall>(init);
+            if (irIs<IrTypeAny>(type) && moved && moved->name == "__take") {
+                if (std::optional<std::string> param = describedParam(s.initializer)) {
+                    if (const IrExpr* drop = dropSources.get(*param)) descriptor = *drop;
+                }
+            }
+            return make(arena, IrStmtVarDecl{mangled, type, init, std::nullopt, s.valueMutable, s.lazy, owns || descriptor, descriptor});
         }
         case StmtKind::FinDecl: {
             const StmtFinDecl& s = cast<StmtFinDecl>(stmt);
