@@ -1,0 +1,11 @@
+module storage
+
+exposed solo pack Settings {
+    var retries: Int = 8
+}
+
+exposed func storageRetries(): Int = inject Settings.retries
+
+exposed func retryLess() {
+    inject Settings.retries -= 1
+}

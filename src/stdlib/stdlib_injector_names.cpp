@@ -118,6 +118,16 @@ void StdlibInjector::collectNamesFromItem(const TopLevel& item, OrderedSet<std::
             for (const FuncDecl& m : s.methods) collectNamesFromFunc(m, names);
             return;
         }
+        case TopLevelKind::Graph: {
+            const TopLevelGraph& graph = cast<TopLevelGraph>(item);
+            for (const std::string& included : graph.included) names.add(included);
+            for (const GraphReg& entry : graph.registrations) {
+                names.add(entry.typeName);
+                for (const std::string& spec : entry.bindSpecs) names.add(spec);
+                for (const Expr& argument : entry.args) collectNamesFromExpr(argument, names);
+            }
+            return;
+        }
         case TopLevelKind::Impl: {
             const TopLevelImpl& impl = cast<TopLevelImpl>(item);
             names.add(impl.typeName);

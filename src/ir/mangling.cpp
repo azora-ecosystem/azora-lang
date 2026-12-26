@@ -81,6 +81,10 @@ std::string sourceSymbol(const std::string& symbol) {
     return join(split(symbol, "__"), "::");
 }
 
+std::string injectsItself(const std::string& type) {
+    return "'" + sourceSymbol(type) + "' injects itself while it is being built";
+}
+
 std::string ctorSymbol(const std::string& typeName, int arity, bool repeated, bool overloaded) {
     if (!overloaded) return typeName + "_ctor";
     return typeName + "_ctor_" + str(arity) + (repeated ? "r" : "");

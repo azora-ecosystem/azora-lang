@@ -106,6 +106,16 @@ struct ImportingBlockWalker {
                 if (p.whereClause) expr(p.whereClause);
                 return;
             }
+            case TopLevelKind::Solo: {
+                const TopLevelSolo& s = cast<TopLevelSolo>(item);
+                for (const PackField& f : s.fields) field(f);
+                for (const FuncDecl& m : s.methods) func(m);
+                annotations(s.annotations);
+                return;
+            }
+            case TopLevelKind::Graph:
+                for (const GraphReg& entry : cast<TopLevelGraph>(item).registrations) exprs(entry.args);
+                return;
             case TopLevelKind::Deco: {
                 const TopLevelDeco& d = cast<TopLevelDeco>(item);
                 for (const PackField& f : d.fields) field(f);
@@ -499,6 +509,25 @@ TopLevel DeclarationRenamer::item(const TopLevel& item) {
             for (PackField& f : c.fields) f = field(f, scope);
             c.annotations = annotations(c.annotations, scope);
             if (c.whereClause) c.whereClause = expr(c.whereClause, scope);
+            return make(arena, std::move(c));
+        }
+        case TopLevelKind::Solo: {
+            TopLevelSolo c = cast<TopLevelSolo>(item);
+            c.name = declared(c.name);
+            for (PackField& f : c.fields) f = field(f, top);
+            for (FuncDecl& m : c.methods) m = func(m, top, m.name);
+            c.annotations = annotations(c.annotations, top);
+            return make(arena, std::move(c));
+        }
+        case TopLevelKind::Graph: {
+            TopLevelGraph c = cast<TopLevelGraph>(item);
+            c.name = declared(c.name);
+            for (std::string& graph : c.included) graph = declared(graph);
+            for (GraphReg& entry : c.registrations) {
+                entry.typeName = typeName(entry.typeName, top);
+                entry.args = exprs(entry.args, top);
+                for (std::string& spec : entry.bindSpecs) spec = typeName(spec, top);
+            }
             return make(arena, std::move(c));
         }
         case TopLevelKind::Deco: {

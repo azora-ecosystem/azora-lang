@@ -1,0 +1,17 @@
+import std.io::println
+
+// Which instances a function asks for is known only when it runs. The one that
+// asks for what is being built would wait for itself.
+
+solo pack Limits {
+    var most: Int = limitFor("disk")
+}
+
+func limitFor(name: String): Int {
+    println("limit for ${name}")
+    return inject Limits.most
+}
+
+func main() {
+    println(inject Limits.most)
+}

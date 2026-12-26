@@ -69,6 +69,7 @@ std::string WasmCodegen::generate(const IrProgram& source) {
     externs.clear();
     neededExterns.clear();
     injectedSingletons.clear();
+    injectedFunctions.clear();
     reactiveStorage.clear();
     reactiveAliases.clear();
     closureTypes.clear();
@@ -331,9 +332,7 @@ std::string WasmCodegen::generate(const IrProgram& source) {
         sb += "  (global $__azora_failed (mut i32) (i32.const 0))\n";
         sb += "  (global $__azora_err (mut i64) (i64.const 0))\n";
     }
-    for (const auto& [name, type] : injectedSingletons) {
-        sb += cat({"  (global $", name, " (mut ", wasmType(type), ") ", wasmZero(type), ")\n"});
-    }
+    sb += injectedFunctions;
     for (const auto& [name, type] : lentGlobals) {
         sb += cat({"  (global $", name, " (mut ", wasmType(type), ") ", wasmZero(type), ")\n"});
     }

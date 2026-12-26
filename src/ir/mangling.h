@@ -67,6 +67,9 @@ inline bool isRuntime(const std::string& name) { return name == TO_STRING || nam
 /** [symbol] written the way the source writes it (`std__println` -> `std::println`); a leading `__` is left alone. */
 std::string sourceSymbol(const std::string& symbol);
 
+/** What a program panics with when building its one [type] asks for that one. */
+std::string injectsItself(const std::string& type);
+
 /** A member's function name with every operator character spelled as a word (`oper+` -> `oper_plus`). */
 std::string mangleMethodSymbol(const std::string& name);
 

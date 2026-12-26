@@ -215,8 +215,9 @@ struct WasmCodegen {
     /** Names of the `union` types: every member of one sits at offset 0. */
     std::unordered_set<std::string> unions;
     OrderedMap<std::string, IrType> globalTypes;
-    /** The globals holding `inject`ed singletons, one per type, and their types. */
-    OrderedMap<std::string, IrType> injectedSingletons;
+    /** The types `inject` names, and for each the globals of its one instance and `$__azora_inject_T`. */
+    OrderedSet<std::string> injectedSingletons;
+    std::string injectedFunctions;
     /** literal -> offset. */
     OrderedMap<std::string, int32_t> stringConsts;
     int32_t constCursor = 0;

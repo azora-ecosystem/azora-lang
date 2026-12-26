@@ -349,7 +349,13 @@ private:
     std::unordered_set<std::string> foreign;
     std::unordered_map<std::string, const IrTopLevelStruct*> structs;
     std::unordered_map<std::string, const IrVariantShape*> variants;
-    std::map<std::string, Value> singletons;
+    /** The one instance of each `solo` asked for, by its type's name. */
+    struct Singleton {
+        Value value;
+        /** Taken to build it. */
+        Turn turn;
+    };
+    std::map<std::string, Singleton> singletons;
     /** The thread-local variables declared so far, by the names the program has for them. */
     std::vector<std::pair<std::string_view, IrExpr>> threadLocalInits;
     std::vector<std::shared_ptr<Job>> launchedTasks;
@@ -3052,19 +3058,29 @@ Value Machine::evalCallValue(const IrExprCall& expr) {
     if (name == "__elementBytes") return longValue(0);
     if (name == "__inject") {
         std::string typeName = expectString(arg(args, 0));
+        Singleton* one;
         {
             std::lock_guard<std::recursive_mutex> hold(sync);
-            auto cached = singletons.find(typeName);
-            if (cached != singletons.end() && !cached->second.isNull()) return cached->second;
+            one = &singletons[typeName];
+            if (!one->value.isNull()) return one->value;
         }
         std::string factoryName = "__singleton_" + removePrefix(typeName, "__");
         const IrFunction* factory = function(factoryName);
         if (!factory) raiseState("No singleton factory for '" + typeName + "' - is it declared as `solo`?");
+        // The first task that asks for it builds it; the others wait for that.
+        if (!takeTurn(one->turn)) raisePanic(injectsItself(typeName));
+        struct Ending {
+            Machine& machine;
+            Turn& turn;
+            ~Ending() { machine.endTurn(turn); }
+        } ending{*this, one->turn};
+        {
+            std::lock_guard<std::recursive_mutex> hold(sync);
+            if (!one->value.isNull()) return one->value;
+        }
         Value instance = executeFunction(*factory, {});
         std::lock_guard<std::recursive_mutex> hold(sync);
-        auto existing = singletons.find(typeName);
-        if (existing != singletons.end() && !existing->second.isNull()) return existing->second;
-        singletons[typeName] = instance;
+        one->value = instance;
         return instance;
     }
     if (name == "__safeMember") {

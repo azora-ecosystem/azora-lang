@@ -57,6 +57,21 @@ solo pack Counter {
     var count: Int = 10
 }
 
+solo pack Slow {
+    var sum: Int = added()
+}
+
+func added(): Int {
+    println("adding")
+    var sum = 0
+    for i in 0..<200003 {
+        sum = (sum + i) % 1000
+    }
+    return sum
+}
+
+async func slowSum(): Int = inject Slow.sum
+
 graph Network {
     solo Config("https://api")
     solo Client(inject Config) binds Api
@@ -115,6 +130,11 @@ func main() {
     var count = inject Counter.count
     count += 1
     println("${inject Counter.count} ${count}")
+
+    // Built for the first task that asks; the others wait for it.
+    let first = slowSum()
+    let next = slowSum()
+    println(await first + await next + inject Slow.sum)
 
     var second = copied()
     second.retries = 50

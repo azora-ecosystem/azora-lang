@@ -505,6 +505,9 @@ StdlibInjector::Index StdlibInjector::buildIndex() {
                 case TopLevelKind::InlineLet: registerName(cast<TopLevelInlineLet>(item).name, item); break;
                 case TopLevelKind::InlineVar: registerName(cast<TopLevelInlineVar>(item).name, item); break;
                 case TopLevelKind::Pack: registerName(cast<TopLevelPack>(item).name, item); break;
+                case TopLevelKind::Solo: registerName(cast<TopLevelSolo>(item).name, item); break;
+                // `includes (Network)` brings the graph another module declares.
+                case TopLevelKind::Graph: registerName(cast<TopLevelGraph>(item).name, item); break;
                 case TopLevelKind::Enum: registerName(cast<TopLevelEnum>(item).name, item); break;
                 case TopLevelKind::Fail: registerName(cast<TopLevelFail>(item).name, item); break;
                 case TopLevelKind::Spec: registerName(cast<TopLevelSpec>(item).name, item); break;
@@ -1006,6 +1009,8 @@ OrderedSet<std::string> programDeclaredNames(const Program& program) {
             case TopLevelKind::LetDecl: names.add(cast<TopLevelLetDecl>(item).name); break;
             case TopLevelKind::VarDecl: names.add(cast<TopLevelVarDecl>(item).name); break;
             case TopLevelKind::Pack: names.add(cast<TopLevelPack>(item).name); break;
+            case TopLevelKind::Solo: names.add(cast<TopLevelSolo>(item).name); break;
+            case TopLevelKind::Graph: names.add(cast<TopLevelGraph>(item).name); break;
             case TopLevelKind::Enum: names.add(cast<TopLevelEnum>(item).name); break;
             case TopLevelKind::Fail: names.add(cast<TopLevelFail>(item).name); break;
             case TopLevelKind::Deco: names.add(cast<TopLevelDeco>(item).name); break;

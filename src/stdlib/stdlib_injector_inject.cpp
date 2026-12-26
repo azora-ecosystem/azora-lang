@@ -87,6 +87,8 @@ std::string StdlibInjector::itemIdentity(const TopLevel& item) {
         case TopLevelKind::LetDecl: return "let:" + cast<TopLevelLetDecl>(item).name;
         case TopLevelKind::VarDecl: return "var:" + cast<TopLevelVarDecl>(item).name;
         case TopLevelKind::Pack: return "pack:" + cast<TopLevelPack>(item).name;
+        case TopLevelKind::Solo: return "solo:" + cast<TopLevelSolo>(item).name;
+        case TopLevelKind::Graph: return "graph:" + cast<TopLevelGraph>(item).name;
         case TopLevelKind::Enum: return "enum:" + cast<TopLevelEnum>(item).name;
         case TopLevelKind::Fail: return "fail:" + cast<TopLevelFail>(item).name;
         case TopLevelKind::Spec: return "spec:" + cast<TopLevelSpec>(item).name;
@@ -749,7 +751,7 @@ void StdlibInjector::attachStaticMembersForType(const std::string& typeName, con
     const OrderedMap<std::string, TopLevel>* declarations = index().modules.get(*module);
     if (declarations == nullptr) return;
     const TopLevel* owner = declarations->get(typeName);
-    if (owner == nullptr || !(is<TopLevelPack>(*owner) || is<TopLevelEnum>(*owner) || is<TopLevelSpec>(*owner))) return;
+    if (owner == nullptr || !(is<TopLevelPack>(*owner) || is<TopLevelSolo>(*owner) || is<TopLevelEnum>(*owner) || is<TopLevelSpec>(*owner))) return;
     const std::vector<std::string>* members = staticMembersByOwner().get(typeName);
     if (members == nullptr) return;
     for (const std::string& member : *members) {

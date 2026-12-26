@@ -1,0 +1,28 @@
+module network
+
+exposed spec Api {
+    func &.name(): String
+}
+
+exposed pack Wire {
+    var url: String
+}
+
+impl Api for Wire {
+    func &.name(): String = self.url
+}
+
+exposed solo pack Settings {
+    var retries: Int = 3
+}
+
+exposed graph Network {
+    solo Wire("https://network") binds Api
+}
+
+// Left out by a program that does not include it.
+exposed graph Offline {
+    solo Wire("nowhere") binds Api
+}
+
+exposed func networkRetries(): Int = inject Settings.retries

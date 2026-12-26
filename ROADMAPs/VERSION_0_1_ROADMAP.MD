@@ -2044,25 +2044,37 @@ generation. Every form the parser accepts:
   memory natively. The program keeps it: it is lent, as what a function
   returning `Db!` answers is, a `Copy` one is copied where it is stored, and
   taking or replacing it is refused (`everyInjectionHasOneAnswer`)
-- ⬜ **`include` is parsed and ignored**; `replace` has no keyword; a `graph`'s
-  name is still recorded and never read
-- ⬜ `func main() { using AppGraph { ... } }` - static graph selection, so an unsatisfiable
-  injection is a compile error rather than a runtime surprise
+- 🟨 *(2026-12-26)* `includes` brings a graph another module declares into the
+  program. ⬜ Every graph a program holds is in effect, included or not, and
+  `replace` has no keyword
+- ⬜ `func main() { using AppGraph { ... } }` - static graph selection. An
+  unsatisfiable injection is a compile error since 2026-12-26, over all the graphs
+  a program holds
 - ✅ *(2026-12-26)* Missing and ambiguous definitions are diagnosed at compile
   time: `nothing answers 'inject Db'`, `'inject Db' has 2 answers: …` naming
   both. The definition an `inject` means is chosen by the checker and named by
   the symbol of the function that builds it
-- ⬜ One concurrent construction attempt and one successful instance; today's
-  race duplicates construction
+- ✅ *(2026-12-26)* One concurrent construction attempt and one successful
+  instance: the first task that asks builds it and the others wait
+  (`tests/runs/injection`)
 - ⬜ Graph-owned values destroyed in reverse dependency order; `solo`/`scope`
-  return a shared ref natively, `factory` an owned value
-- ⬜ `Many<T>` in `std.di` for multibinding, and `inject T` erroring on
-  ambiguity instead of colliding
+  return a shared ref natively, `factory` an owned value. ✅ *(2026-12-26)* the
+  second half; ⬜ what a graph owns is not destroyed when the program ends
+- ⬜ `Many<T>` in `std.di` for multibinding. ✅ *(2026-12-26)* `inject T` errors
+  on ambiguity instead of colliding
 - ⬜ `reflect<Graph>.implementations<T>` - compile-time discovery, separate
   from runtime resolution
-- ⬜ `lazy` defers nothing yet; both forms lower to the same eager `__inject`
+- ✅ *(re-checked 2026-12-26)* ~~`lazy` defers nothing yet~~: `lazy fin c = inject
+  Cache` builds the `Cache` when `c` is first read
 - ✅ *(2026-12-26)* Injection cycles are refused: `'A' cannot be built: it injects
-  'B', which injects 'A'`
+  'B', which injects 'A'`. One that goes through a function or a `ctor` is only
+  known when it runs, and is a panic there instead of a stack overflow
+  (`tests/runs/injection-ring`)
+- ✅ *(found and fixed 2026-12-26)* A `solo pack` was not a declaration of its
+  module: a second module's of the same name was mixed with the first's, and a
+  graph could name nothing of another module. Each is its module's own now, and
+  `graph App includes (Network)` brings the `Network` another module declares
+  (`tests/runs/injection-modules`)
 - ✅ *(2026-12-26)* Graph validation: every injection satisfiable, no cycles, no
   ambiguity (`everyInjectionHasOneAnswer`)
 - ✅ *(re-checked 2026-12-26)* ~~`solo` method bodies are never type-checked~~: its

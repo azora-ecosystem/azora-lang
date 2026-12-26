@@ -5,6 +5,7 @@
 
 #include "base/failure.h"
 #include "base/text.h"
+#include "ir/mangling.h"
 
 namespace azora {
 
@@ -368,7 +369,11 @@ std::string LlvmCodegen::ownForeignString(const std::string& returned, const std
     return copy;
 }
 
-/** `inject T`: the program's one `T`, built by `__singleton_T` the first time it is asked for. */
+/**
+ * `inject T`: the program's one `T`, which `__singleton_T` builds for the first
+ * task that asks; the others wait for it. A builder that asks for what it is
+ * building would wait for itself, so that is a panic.
+ */
 std::string LlvmCodegen::emitInject(const IrExprCall& expr) {
     const IrExprStringLiteral* literal = expr.args.size() == 1 ? as<IrExprStringLiteral>(expr.args[0]) : nullptr;
     if (!literal) fail("LLVM inject lowering requires a type name");
@@ -378,27 +383,48 @@ std::string LlvmCodegen::emitInject(const IrExprCall& expr) {
     if (found == funcReturnTypes.end()) fail("no singleton factory for '" + typeName + "' - is it declared as `solo`?");
     IrType factoryType = found->second;
     std::string type = mapType(factoryType);
-    std::string global = "@__azora_singleton_" + sanitizeName(typeName);
-    if (injectedSingletons.insert(global).second) {
-        deferredFunctions.push_back(global + " = internal global " + type + " " + defaultValue(factoryType) + "\n\n");
+    std::string name = sanitizeName(typeName);
+    if (injectedSingletons.insert(name).second) {
+        lazyClaimHelper();
+        usesPuts = true;
+        usesAbort = true;
+        std::string text = addTextConstant("panic: " + injectsItself(typeName));
+        std::string instance = "@__azora_singleton_" + name;
+        std::string state = instance + "_state";
+        std::string building = instance + "_building";
+        std::string sb = instance + " = internal global " + type + " " + defaultValue(factoryType) + "\n";
+        sb += state + " = internal global i8 0\n";
+        sb += building + " = internal thread_local global i1 0\n\n";
+        sb += "define " + type + " @__azora_inject_" + name + "() {\n";
+        sb += "entry:\n";
+        sb += "  %state = load atomic i8, i8* " + state + " acquire, align 1\n";
+        sb += "  %made = icmp eq i8 %state, 2\n";
+        sb += "  br i1 %made, label %ready, label %missing\n";
+        sb += "missing:\n";
+        sb += "  %again = load i1, i1* " + building + "\n";
+        sb += "  br i1 %again, label %itself, label %claim\n";
+        sb += "itself:\n";
+        sb += "  %ignored = call i32 @puts(i8* " + text + ")\n";
+        sb += "  call void @__azora_abort()\n";
+        sb += "  unreachable\n";
+        sb += "claim:\n";
+        sb += "  %mine = call i1 @__azora_lazy_claim(i8* " + state + ")\n";
+        sb += "  br i1 %mine, label %build, label %ready\n";
+        sb += "build:\n";
+        sb += "  store i1 1, i1* " + building + "\n";
+        sb += "  %built = call " + type + " @" + factory + "()\n";
+        sb += "  store i1 0, i1* " + building + "\n";
+        sb += "  store " + type + " %built, " + type + "* " + instance + "\n";
+        sb += "  store atomic i8 2, i8* " + state + " release, align 1\n";
+        sb += "  br label %ready\n";
+        sb += "ready:\n";
+        sb += "  %instance = load " + type + ", " + type + "* " + instance + "\n";
+        sb += "  ret " + type + " %instance\n";
+        sb += "}\n";
+        deferredFunctions.push_back(std::move(sb));
     }
-    std::string current = nextTmp();
-    emit("  " + current + " = load " + type + ", " + type + "* " + global);
-    std::string missing = nextTmp();
-    emit("  " + missing + " = icmp eq " + type + " " + current + ", " + defaultValue(factoryType));
-    std::string make_ = nextLabel("inject.make");
-    std::string done = nextLabel("inject.done");
-    std::string from = currentBlock;
-    emitTerminator("  br i1 " + missing + ", label %" + make_ + ", label %" + done);
-    startBlock(make_);
-    std::string made = nextTmp();
-    emit("  " + made + " = call " + type + " @" + factory + "()");
-    emit("  store " + type + " " + made + ", " + type + "* " + global);
-    std::string madeFrom = currentBlock;
-    emitTerminator("  br label %" + done);
-    startBlock(done);
     std::string instance = nextTmp();
-    emit("  " + instance + " = phi " + type + " [ " + current + ", %" + from + " ], [ " + made + ", %" + madeFrom + " ]");
+    emit("  " + instance + " = call " + type + " @__azora_inject_" + name + "()");
     return coerceNumeric(instance, factoryType, expr.type);
 }
 

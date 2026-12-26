@@ -540,9 +540,8 @@ std::string WasmCodegen::freeLent(const std::string& value, const IrType& type, 
 }
 
 /**
- * `inject T`: the program's one `T`, built by `__singleton_T` the first time
- * it is asked for and kept in a global for the rest of the program, as the
- * interpreter keeps it in its singleton table.
+ * `inject T`: the program's one `T`, built by `__singleton_T` the first time it
+ * is asked for. A builder that asks for what it is building is a panic.
  */
 std::string WasmCodegen::emitInject(const IrExprCall& expr) {
     const IrExprStringLiteral* literal = expr.args.size() == 1 ? as<IrExprStringLiteral>(expr.args[0]) : nullptr;
@@ -552,12 +551,23 @@ std::string WasmCodegen::emitInject(const IrExprCall& expr) {
     auto found = functionResults.find(factory);
     if (found == functionResults.end()) fail("no singleton factory for '" + typeName + "' - is it declared as `solo`?");
     IrType factoryType = found->second;
-    std::string global = "__azora_singleton_" + symbolSafe(typeName);
-    injectedSingletons.set(global, factoryType);
+    std::string name = symbolSafe(typeName);
+    std::string instance = "$__azora_singleton_" + name;
+    std::string building = instance + "_building";
     std::string scalar = wasmType(factoryType);
-    std::string read = "(global.get $" + global + ")";
-    return "(block (result " + scalar + ") (if (" + scalar + ".eqz " + read + ") (then (global.set $" + global + " (call $" + factory +
-           ")))) " + coerceWasm(read, factoryType, expr.type) + ")";
+    if (injectedSingletons.add(name)) {
+        std::string text = "(i32.const " + str(internString("panic: " + injectsItself(typeName))) + ")";
+        injectedFunctions += cat({"  (global ", instance, " (mut ", scalar, ") ", wasmZero(factoryType), ")\n",
+                                  "  (global ", building, " (mut i32) (i32.const 0))\n",
+                                  "  (func $__azora_inject_", name, " (result ", scalar, ")\n",
+                                  "    (if (", scalar, ".eqz (global.get ", instance, ")) (then\n",
+                                  "      (if (global.get ", building, ") (then (call $print_str ", text, ") unreachable))\n",
+                                  "      (global.set ", building, " (i32.const 1))\n",
+                                  "      (global.set ", instance, " (call $", factory, "))\n",
+                                  "      (global.set ", building, " (i32.const 0))))\n",
+                                  "    (global.get ", instance, "))\n"});
+    }
+    return coerceWasm("(call $__azora_inject_" + name + ")", factoryType, expr.type);
 }
 
 /**

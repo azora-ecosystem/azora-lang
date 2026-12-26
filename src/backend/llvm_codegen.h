@@ -145,7 +145,7 @@ struct LlvmCodegen {
     /** Outlined async/task helper functions emitted after source functions. */
     std::vector<std::string> deferredFunctions;
 
-    /** The globals holding `inject`ed singletons, one per type. */
+    /** The types `inject` names whose one instance has its variables and `__azora_inject_T`. */
     std::unordered_set<std::string> injectedSingletons;
 
     /** Function-local structured task scopes; spawned tasks attach to the innermost scope. */

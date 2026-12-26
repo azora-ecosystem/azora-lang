@@ -1,0 +1,23 @@
+import std.io::println
+import network::*
+import storage::{ storageRetries, retryLess }
+
+// Each module has a `Settings` of its own, and a graph of another module is
+// part of the program that includes it.
+
+pack Client {
+    let api: Api&
+    var id: Int
+}
+
+graph App includes (Network) {
+    solo Settings(5)
+    factory Client(inject Api, inject Settings.retries)
+}
+
+func main() {
+    retryLess()
+    println("${networkRetries()} ${storageRetries()} ${inject Settings.retries}")
+    fin client = inject Client
+    println("${client.api.name()} ${client.id}")
+}
