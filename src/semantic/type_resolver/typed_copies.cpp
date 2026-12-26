@@ -46,6 +46,12 @@ bool saysAType(const TypeRef& ref, const OrderedSet<std::string>& params) {
     }
 }
 
+/** Whether [value] is a literal, whose type is the same wherever it is read. */
+bool saysOwnType(const Expr& value) {
+    return is<ExprIntLiteral>(value) || is<ExprDoubleLiteral>(value) || is<ExprStringLiteral>(value) || is<ExprBoolLiteral>(value) ||
+           is<ExprCharLiteral>(value);
+}
+
 /** How many types [ref] is written around, itself included: `Box<Box<Int>>` is 3 deep. */
 int32_t depthOf(const TypeRef& ref) {
     int32_t inner = 0;
@@ -72,6 +78,52 @@ void TypeResolver::noteComputed() {
     if (!checkedFunction.empty() && !currentFuncTypeParams.empty()) computingFunctions.add(checkedFunction);
 }
 
+/** The body being checked asks what a [source] is: nothing in a slot of a `T`, or in an `Any`, says so, and the call knows. */
+void TypeResolver::noteTypeAsked(const IrType& source) {
+    const IrTypeNullable* optional = irAs<IrTypeNullable>(source);
+    const IrType& asked = optional ? optional->inner : source;
+    if (!irIs<IrTypeAny>(asked) && !namesTypeParameter(asked)) return;
+    noteComputed();
+    if (!checkedFunction.empty() && takesAny(checkedFunction)) computingFunctions.add(checkedFunction);
+}
+
+/** Whether a parameter of [callee], a function or a member by its symbol, is an `Any`. */
+bool TypeResolver::takesAny(const std::string& callee) {
+    const FunctionSymbol* symbol = table.lookupFunction(callee);
+    return symbol && std::any_of(symbol->paramTypeRefs.begin(), symbol->paramTypeRefs.end(), isAnyRef);
+}
+
+/** [type], the type of [value], or what [value] is known to hold when that is `Any`. */
+IrType TypeResolver::heldType(const Expr& value, const IrType& type) {
+    if (!irIs<IrTypeAny>(type)) return type;
+    if (const ExprGrouping* grouping = as<ExprGrouping>(value)) return heldType(grouping->expr, type);
+    if (const ExprIsolated* isolated = as<ExprIsolated>(value)) return heldType(isolated->value, type);
+    const ExprIdentifier* id = as<ExprIdentifier>(value);
+    const VariableSymbol* variable = id ? table.lookupVariable(id->name) : nullptr;
+    return variable && variable->holds ? variable->holds : type;
+}
+
+/** What each `Any` that [callee], declared as [symbol], takes holds in a call given [given], of [types]: `Any` where the call does not say. */
+std::vector<TypeRef> TypeResolver::heldByAnys(const std::string& symbol, const FuncDecl& callee, const std::vector<Expr>& given, const std::vector<IrType>& types) {
+    std::vector<TypeRef> held;
+    for (size_t i = 0; i < callee.params.size(); i++) {
+        if (!isAnyRef(callee.params[i].type)) continue;
+        const Expr& left = callee.params[i].defaultValue;
+        bool isGiven = i < types.size() && i < given.size();
+        IrType type = isGiven ? types[i] : left && saysOwnType(left) ? resolveExpr(left) : IrType{};
+        type = type && isGiven ? heldType(given[i], type) : type ? type : IrTypes::any();
+        TypeRef ref = typeRefOf(arena, type);
+        if (!saysAType(ref, currentFuncTypeParams)) {
+            passOnTypes(symbol);
+            TypeRefNamed untold;
+            untold.name = "Any";
+            ref = make(arena, std::move(untold));
+        }
+        held.push_back(ref);
+    }
+    return held;
+}
+
 /** The function being checked answers a [result]. A closure in terms of its `T` is called as what the caller sees, so it has to be made as that. */
 void TypeResolver::noteReturnedClosure(const TypeRef& result) {
     const TypeRefNullable* optional = as<TypeRefNullable>(result);
@@ -79,27 +131,34 @@ void TypeResolver::noteReturnedClosure(const TypeRef& result) {
     if (is<TypeRefFunction>(closure) && mentionsOwnTypeParameter(closure, currentFuncTypeParams)) noteComputed();
 }
 
-/** Remembers a call of generic [callee], bound to [arguments]: either it knows the types, or its caller's own caller does. */
-void TypeResolver::rememberGenericCall(ExprCall& call, const FuncDecl& callee, const std::vector<TypeRef>& arguments) {
+/**
+ * Remembers a call of [callee], generic at [arguments] or taking an `Any` of what is [given], of [givenTypes]: either it knows
+ * the types, or its caller's own caller does.
+ */
+void TypeResolver::rememberGenericCall(ExprCall& call, const FuncDecl& callee, const std::vector<TypeRef>& arguments,
+                                       const std::vector<Expr>& given, const std::vector<IrType>& givenTypes) {
     if (callee.isInline || callee.body.empty() || !callee.constParams.empty()) return;
-    rememberTypedCall(call.typedCopy, callee.name, arguments);
+    rememberTypedCall(call.typedCopy, callee.name, arguments, heldByAnys(callee.name, callee, given, givenTypes));
 }
 
 /**
  * Remembers a call on [target] of [member] of the generic type [receiver], whose own type parameters are bound to [own]; the
- * call keeps the name of its [copy]. One whose types the call does not say has the one body.
+ * call keeps the name of its [copy]. One whose types the call does not say has the one body. An `Any` it takes of what is
+ * [given], of [givenTypes], is told as a function's is.
  */
 void TypeResolver::rememberMemberCall(std::optional<std::string>& copy, const Expr& target, const IrTypeNamed& receiver,
-                                      const FunctionSymbol& member, const Bindings& own) {
+                                      const FunctionSymbol& member, const Bindings& own, const std::vector<Expr>& given,
+                                      const std::vector<IrType>& givenTypes) {
     if (table.lookupSpec(receiver.name)) return;
     const std::vector<std::string> ownerParams = typeParamsOf(receiver.name);
-    if (ownerParams.empty() && member.typeParams.empty()) return;
+    std::optional<GenericMember> declared = takesAny(member.name) ? declaredMember(member.name) : std::nullopt;
+    if (ownerParams.empty() && member.typeParams.empty() && !declared) return;
     std::vector<TypeRef> arguments;
     const VariableSymbol* named = nullptr;
     if (const ExprIdentifier* id = as<ExprIdentifier>(target)) named = table.lookupVariable(id->name);
-    const TypeRef declared = named ? named->declaredRef : TypeRef{};
-    const TypeRefReference* lent = as<TypeRefReference>(declared);
-    const TypeRefNamed* written = as<TypeRefNamed>(lent ? lent->inner : declared);
+    const TypeRef stated = named ? named->declaredRef : TypeRef{};
+    const TypeRefReference* lent = as<TypeRefReference>(stated);
+    const TypeRefNamed* written = as<TypeRefNamed>(lent ? lent->inner : stated);
     for (size_t i = 0; i < ownerParams.size(); i++) {
         if (i < receiver.constArgs.size() && receiver.constArgs[i]) {
             arguments.push_back(make(arena, TypeRefConst{*receiver.constArgs[i], std::nullopt}));
@@ -117,10 +176,13 @@ void TypeResolver::rememberMemberCall(std::optional<std::string>& copy, const Ex
         if (!bound || bound->size() != 1 || !bound->front()) return passOnTypes(member.name);
         arguments.push_back(bound->front());
     }
-    rememberTypedCall(copy, member.name, arguments);
+    rememberTypedCall(copy, member.name, arguments,
+                      declared ? heldByAnys(member.name, *declared->method, given, givenTypes) : std::vector<TypeRef>{});
 }
 
-void TypeResolver::rememberTypedCall(std::optional<std::string>& copy, const std::string& callee, const std::vector<TypeRef>& arguments) {
+/** Remembers a call of [callee] at [arguments], whose `Any`s hold [held]: the types it says, `Any` for those it does not. */
+void TypeResolver::rememberTypedCall(std::optional<std::string>& copy, const std::string& callee, std::vector<TypeRef> arguments,
+                                     const std::vector<TypeRef>& held) {
     copy = std::nullopt;
     OrderedSet<std::string> params = currentFuncTypeParams;
     if (const StructType* owner = currentReceiverType ? table.lookupStruct(*currentReceiverType) : nullptr) {
@@ -139,7 +201,9 @@ void TypeResolver::rememberTypedCall(std::optional<std::string>& copy, const std
             }
         }
     }
+    if (arguments.empty() && std::all_of(held.begin(), held.end(), isAnyRef)) return;
     if (std::all_of(arguments.begin(), arguments.end(), [&](const TypeRef& ref) { return saysAType(ref, params); })) {
+        arguments.insert(arguments.end(), held.begin(), held.end());
         genericCalls.push_back(GenericCall{&copy, callee, arguments});
     } else {
         passOnTypes(callee);
@@ -148,7 +212,8 @@ void TypeResolver::rememberTypedCall(std::optional<std::string>& copy, const std
 
 /** The generic code being checked calls [callee] with types only a copy of that code knows. */
 void TypeResolver::passOnTypes(const std::string& callee) {
-    if (!checkedFunction.empty() && !currentFuncTypeParams.empty()) genericCallers.getOrPut(callee, {}).add(checkedFunction);
+    if (checkedFunction.empty() || (currentFuncTypeParams.empty() && !takesAny(checkedFunction))) return;
+    genericCallers.getOrPut(callee, {}).add(checkedFunction);
 }
 
 /** The type parameters of the type called [name], which an enum or a primitive has none of. */
@@ -255,13 +320,13 @@ std::vector<std::string> TypeResolver::makeTypedCopies() {
         const TopLevel copy = typedCopies.back();
         std::vector<std::string> params;
         if (const TopLevelFunc* function = as<TopLevelFunc>(copy)) {
-            params = declaredFunction(request.callee)->typeParams;
+            params = toldParams(*declaredFunction(request.callee));
             asDeclared(*name, [&] { resolveFunction(function->decl); });
         } else {
             const TopLevelImpl& item = cast<TopLevelImpl>(copy);
             const FuncDecl& written = *declaredMember(request.callee)->method;
             params = typeParamsOf(item.typeName);
-            params.insert(params.end(), written.typeParams.begin(), written.typeParams.end());
+            for (const std::string& param : toldParams(written)) params.push_back(param);
             asDeclared(*name, [&] { resolveMethod(item, item.methods[0], false); });
         }
         if (std::exchange(mixesBuffers, savedMixes)) {

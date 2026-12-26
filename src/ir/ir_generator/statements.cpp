@@ -116,7 +116,9 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
             declareRef(s.name, s.type, s.initializer);
             IrType type = resolveTypeAnnotation(s.type, init);
             std::string mangled = registerLocal(s.name);
-            table.defineVariable(variable(s.name, type, false));
+            VariableSymbol bound = variable(s.name, type, false);
+            if (irIs<IrTypeAny>(type)) bound.holds = heldType(s.initializer, init);
+            table.defineVariable(bound);
             if (IrExprEnumLiteral* e = as<IrExprEnumLiteral>(init)) knownEnumValues.set(mangled, e);
             else knownEnumValues.remove(mangled);
             if (const IrExprVar* v = as<IrExprVar>(init); v && caughtErrors.contains(v->name)) caughtErrors.add(mangled);
@@ -137,7 +139,9 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
             declareRef(s.name, s.type, s.initializer);
             IrType type = resolveTypeAnnotation(s.type, init);
             std::string mangled = registerLocal(s.name);
-            table.defineVariable(variable(s.name, type, false));
+            VariableSymbol bound = variable(s.name, type, false);
+            if (irIs<IrTypeAny>(type)) bound.holds = heldType(s.initializer, init);
+            table.defineVariable(bound);
             if (IrExprEnumLiteral* e = as<IrExprEnumLiteral>(init)) knownEnumValues.set(mangled, e);
             else knownEnumValues.remove(mangled);
             if (const IrExprVar* v = as<IrExprVar>(init); v && caughtErrors.contains(v->name)) caughtErrors.add(mangled);
@@ -377,6 +381,7 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
             // A type parameter's value is compared by its concrete type's `==`: each pattern becomes a condition.
             if (describedParam(s.scrutinee)) return lowerDescribedWhen(s);
             IrExpr scrutinee = lowerExpr(s.scrutinee);
+            if (asksKnownType(s, scrutinee)) return lowerDescribedWhen(s);
             std::optional<std::string> scrutineeSlot;
             if (const IrTypeNamed* n = irAs<IrTypeNamed>(typeOf(scrutinee)); n && table.lookupSlot(n->name)) scrutineeSlot = n->name;
             std::vector<IrWhenBranch> branches;
@@ -610,6 +615,26 @@ IrStmt IrGenerator::lowerFor(const StmtFor& stmt) {
 }
 
 /**
+ * Whether a `when` over [scrutinee] has an `is` pattern that is a condition rather than a test of the value itself: its type
+ * answers it, it may be null, or it is made here and has to be read once.
+ */
+bool IrGenerator::asksKnownType(const StmtWhen& stmt, const IrExpr& scrutinee) {
+    // Its patterns are conditions already.
+    if (const ExprBoolLiteral* always = as<ExprBoolLiteral>(stmt.scrutinee); always && always->value) return false;
+    bool asks = false;
+    IrType held = heldType(stmt.scrutinee, scrutinee);
+    for (const WhenBranch& branch : stmt.branches) {
+        for (const Expr& pattern : branch.patterns) {
+            const ExprIsCheck* check = as<ExprIsCheck>(pattern);
+            if (!check) continue;
+            const IrExprCall* asked = as<IrExprCall>(isOf(scrutinee, held, table.canonicalTypeName(check->typeName)));
+            asks = asks || !readsPlace(scrutinee) || !asked || asked->name != "__isCheck";
+        }
+    }
+    return asks;
+}
+
+/**
  * A `when` over a value of a type parameter: `when { x == a, x == b { … } }`, each
  * pattern compared by the concrete type's own `==`. The value is read once.
  */
@@ -630,15 +655,24 @@ IrStmt IrGenerator::lowerDescribedWhen(const StmtWhen& stmt) {
         const std::string name = "__subject";
         IrExpr value = lowerExpr(subject);
         declaredRefs.set(name, declaredRefOf(subject));
-        out.push_back(make(arena, IrStmtFinDecl{registerLocal(name), typeOf(value), value}));
-        table.defineVariable(variable(name, typeOf(value), false));
+        bool owns = ownsBinding(TypeAnnotation{}, subject, value);
+        out.push_back(make(arena, IrStmtFinDecl{registerLocal(name), typeOf(value), value, std::nullopt, false, owns}));
+        VariableSymbol held = variable(name, typeOf(value), false);
+        held.holds = heldType(subject, value);
+        table.defineVariable(held);
         subject = make(arena, ExprIdentifier{name, stmt.line, stmt.column});
     }
     StmtWhen conditions = stmt;
     conditions.scrutinee = make(arena, ExprBoolLiteral{true, stmt.line, stmt.column});
     for (WhenBranch& branch : conditions.branches) {
         for (Expr& pattern : branch.patterns) {
-            if (!is<ExprIsCheck>(pattern)) pattern = make(arena, ExprBinary{subject, TokenType::EQUAL_EQUAL, pattern, stmt.line, stmt.column});
+            if (const ExprIsCheck* check = as<ExprIsCheck>(pattern)) {
+                ExprIsCheck asked = *check;
+                asked.expr = subject;
+                pattern = make(arena, std::move(asked));
+            } else {
+                pattern = make(arena, ExprBinary{subject, TokenType::EQUAL_EQUAL, pattern, stmt.line, stmt.column});
+            }
         }
     }
     IrStmt lowered = lowerStmt(make(arena, std::move(conditions)));

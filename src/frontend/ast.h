@@ -511,6 +511,8 @@ struct Param {
     bool variadic = false;
     std::vector<Annotation> annotations;
     bool returnsOwnership = false;
+    /** Written `Any`, and this copy's calls say what it holds: its default is that only for the calls that leave it out. */
+    bool told = false;
 };
 
 struct FieldRepeat {

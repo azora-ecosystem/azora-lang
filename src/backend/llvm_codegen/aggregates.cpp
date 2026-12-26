@@ -234,6 +234,16 @@ std::string LlvmCodegen::coerceNumeric(const std::string& value, const IrType& f
         registerSpecDrop(box);
         return box;
     }
+    // What a view shows, once its type id was found to be that pack's (see typeAnswer).
+    if (const IrTypeNamed* pack = irAs<IrTypeNamed>(to); pack && isSpecValue(from) && specTypeIds.contains(pack->name)) {
+        std::string slot = nextTmp();
+        emit("  " + slot + " = getelementptr i8, i8* " + value + ", i64 8");
+        std::string typed = nextTmp();
+        emit("  " + typed + " = bitcast i8* " + slot + " to " + mapType(to) + "*");
+        std::string shown = nextTmp();
+        emit("  " + shown + " = load " + mapType(to) + ", " + mapType(to) + "* " + typed);
+        return shown;
+    }
     std::string ft = mapType(from);
     std::string tt = mapType(to);
     if (ft == tt) return value;

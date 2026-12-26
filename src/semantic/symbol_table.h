@@ -79,6 +79,8 @@ struct VariableSymbol {
     std::optional<std::string> shownPlace;
     /** The variant enum a `when` branch names a payload of, by its path: `e` of `m` in `when e { .Loaded(m) { … } }`. */
     std::optional<std::string> payloadOf;
+    /** What a name declared `Any` holds, where its one value says it: `Int` for `fin a: Any = 3`. */
+    IrType holds;
 };
 
 /** Two symbols with every field equal (identity aside). */
@@ -217,6 +219,8 @@ struct SymbolTable {
     void defineMethod(const std::string& typeName, const std::string& methodName, const std::string& funcName);
     std::optional<std::string> lookupMethod(const std::string& typeName, const std::string& methodName) const;
     /** The conversion [owner] declares to [target] (`impl Cast<Fahrenheit> for Celsius`); [member] is `operas`, `operas?` or `operas*`. */
+    /** Whether `value as? [found]` shows the value it asks about: a number, a text or an enum's case is one of its own. */
+    bool castLends(const IrType& found) const;
     std::optional<std::string> castMethod(const std::string& owner, const std::string& member, const std::string& target) const;
     std::vector<std::string> methodOwners() const;
     /** A unary operator's member - the bare name only. */

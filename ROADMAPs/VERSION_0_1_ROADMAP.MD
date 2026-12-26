@@ -1285,9 +1285,20 @@ Each lets a program be silently wrong. This list must be empty to ship.
   for each pack that implements both, which the IR lists. WebAssembly's `when
   s { is Box -> … }` compared `s` with the test's result instead of taking it.
   `tests/runs/spec-is` (leak checker).
-- ⬜ **`is` on an `Any` value fails in compiled code**: `a is Dot` crashes
-  natively and does not assemble for WebAssembly, since an erased slot holds
-  the pack itself and no type (found 2026-12-22).
+- ✅ *(2026-12-26)* **`is` on an `Any` value failed in compiled code**: `a is
+  Dot` crashed natively and did not assemble for WebAssembly, since an erased
+  slot holds the pack itself and no type (found 2026-12-22). A function that
+  asks what its `T` or its `Any` holds is now called through copies made for
+  what each call gives, as generic code that computes with a `T` is, and a
+  `fin a: Any = 3` remembers what it was given. `x is T` asks for the `T` of
+  the copy. A `when` with `is` branches reads its subject once: `when made() {
+  is Box … is Own … }` called `made` for every branch. `tests/runs/type-questions`.
+- ⬜ **An `Any` that was stored has no type in compiled code**: `is` and `as?`
+  on an `Any` read from a field, a list or a reassigned `var`, in a closure's
+  parameter, or in a member a spec's table names, is refused by both compiled
+  targets ("cannot tell whether an 'Any' is a Box yet"), where `azora run`
+  answers it. The slot would have to carry a type id (found 2026-12-26).
+  Under `azora run` an enum's case kept in such an `Any` is a `String`.
 - ⬜ **A member of a spec nothing implements cannot be compiled**, natively or
   for WebAssembly ("LLVM cannot call '.area' on Shape yet"), though such a
   call is never reached. A package that declares a spec for its users to
@@ -1564,7 +1575,7 @@ Each lets a program be silently wrong. This list must be empty to ship.
   parser, before names are known, that a call with arguments is a payload
   pattern.
 
-- ⬜ *(found 2026-11-19)* **`as?` from `Any` to an enum.** `fin code: Any =
+- ✅ *(found 2026-11-19, fixed 2026-12-26)* **`as?` from `Any` to an enum.** `fin code: Any =
   KeyCode.A; code as? KeyCode` is `null` on the interpreter (a pack works).
   LLVM emits a call to an undefined `@__dynCast` and WebAssembly to an unknown
   `$__dynCast`, so the output does not assemble instead of being a target
@@ -1572,7 +1583,12 @@ Each lets a program be silently wrong. This list must be empty to ship.
   *(2026-12-22)* `s as? Box` from a spec value does not assemble either, and
   the ownership pass purges what it gives (`let b = s as? Box` on an `s:
   Shape&` would free the caller's pack): `b` sees the view's pack and owns
-  nothing.
+  nothing. *(2026-12-26)* Fixed: `x as? T` holds exactly where `x is T` does,
+  and what it finds is lent, as by a function that answers a `T&?`: the
+  checker refuses to keep, take or outlive it. Between two types the answer is
+  known (`300 as? Long` is null: an `Int` is not a `Long`, and `as` converts
+  it). `s as Box` from a spec value, which read the view as the pack, is
+  refused for `as?`. `tests/runs/type-questions`.
 
 - ⬜ *(found 2026-11-20)* **LLVM crashes on a generic pack holding an array
   of a pack narrower than a slot.** `pack Store<T> { var items: Array<T> }`

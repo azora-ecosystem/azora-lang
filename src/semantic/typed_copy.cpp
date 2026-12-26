@@ -35,6 +35,15 @@ void giveTypes(AstRewriter& rewriter, const OrderedMap<std::string, TypeRef>& bo
         const ExprIdentifier* id = as<ExprIdentifier>(e);
         if (const int64_t* number = id ? numbers.get(id->name) : nullptr) return make(arena, ExprIntLiteral{*number, id->line, id->column});
         Expr copied = rw.baseExpr(e);
+        if (const ExprIsCheck* check = as<ExprIsCheck>(copied)) {
+            const TypeRef* asked = bound.get(check->typeName);
+            const TypeRefNamed* type = asked ? as<TypeRefNamed>(*asked) : nullptr;
+            if (!type) return copied;
+            ExprIsCheck typed = *check;
+            typed.typeName = type->name;
+            typed.typeArgs = type->args;
+            return make(arena, std::move(typed));
+        }
         // What the checker finds out about these it keeps by their site, and each copy has types of its own.
         if (const ExprLambda* lambda = as<ExprLambda>(copied)) {
             ExprLambda own = *lambda;
@@ -48,6 +57,29 @@ void giveTypes(AstRewriter& rewriter, const OrderedMap<std::string, TypeRef>& bo
         }
         return copied;
     };
+}
+
+/** [written] with its `Any`s as type parameters of its own, when the arguments from [first] on, those for [written], say what they hold. */
+FuncDecl withAnysNamed(Arena& arena, const FuncDecl& written, const std::vector<TypeRef>& arguments, size_t first) {
+    if (arguments.size() <= first + written.typeParams.size()) return written;
+    FuncDecl out = written;
+    out.typeParams = toldParams(written);
+    size_t next = written.typeParams.size();
+    for (Param& param : out.params) {
+        if (!isAnyRef(param.type)) continue;
+        param.told = true;
+        TypeRefNamed named;
+        named.name = out.typeParams[next++];
+        TypeRef own = make(arena, std::move(named));
+        const TypeRefReference* lent = as<TypeRefReference>(param.type);
+        if (lent) {
+            TypeRefReference borrow = *lent;
+            borrow.inner = own;
+            own = make(arena, std::move(borrow));
+        }
+        param.type = own;
+    }
+    return out;
 }
 
 /** Gives [out]'s declaration and symbol the types [rewriter] writes. The symbol's first [receivers] parameters are not in the declaration. */
@@ -76,8 +108,23 @@ void writeTypes(Arena& arena, TypedCopy& out, AstRewriter& rewriter, size_t rece
 
 }  // namespace
 
-TypedCopy typedCopy(Arena& arena, const FuncDecl& written, const FunctionSymbol& symbol, const std::string& name,
+bool isAnyRef(const TypeRef& ref) {
+    const TypeRefReference* lent = as<TypeRefReference>(ref);
+    const TypeRefNamed* named = as<TypeRefNamed>(lent ? lent->inner : ref);
+    return named && named->name == "Any" && named->args.empty();
+}
+
+std::vector<std::string> toldParams(const FuncDecl& written) {
+    std::vector<std::string> params = written.typeParams;
+    for (const Param& param : written.params) {
+        if (isAnyRef(param.type)) params.push_back(param.name + ": Any");
+    }
+    return params;
+}
+
+TypedCopy typedCopy(Arena& arena, const FuncDecl& source, const FunctionSymbol& symbol, const std::string& name,
                     const std::vector<TypeRef>& arguments, const std::vector<TypeFunctionDecl>& typeFunctions) {
+    const FuncDecl written = withAnysNamed(arena, source, arguments, 0);
     OrderedMap<std::string, TypeRef> bound;
     OrderedMap<std::string, int64_t> numbers;
     for (size_t i = 0; i < written.typeParams.size() && i < arguments.size(); i++) {
@@ -95,9 +142,10 @@ TypedCopy typedCopy(Arena& arena, const FuncDecl& written, const FunctionSymbol&
     return out;
 }
 
-TypedCopy typedMember(Arena& arena, const FuncDecl& written, const FunctionSymbol& symbol, const std::string& owner,
+TypedCopy typedMember(Arena& arena, const FuncDecl& source, const FunctionSymbol& symbol, const std::string& owner,
                       const std::vector<std::string>& ownerParams, const std::string& name, const std::vector<TypeRef>& arguments,
                       const std::vector<TypeFunctionDecl>& typeFunctions) {
+    const FuncDecl written = withAnysNamed(arena, source, arguments, ownerParams.size());
     std::vector<std::string> params = ownerParams;
     params.insert(params.end(), written.typeParams.begin(), written.typeParams.end());
     OrderedMap<std::string, TypeRef> bound;

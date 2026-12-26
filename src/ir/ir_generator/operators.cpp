@@ -35,7 +35,7 @@ IrExpr IrGenerator::lowerCast(const ExprCast& expr) {
     const IrTypeNamed* innerNamed = irAs<IrTypeNamed>(innerType);
     if (innerType) userCast = table.castMethod(innerNamed ? innerNamed->name : toString(innerType), castMember, targetKey);
     // `raw as? Key` - the case of a valued enum whose value is `raw`.
-    if (expr.kind == CastKind::DYNAMIC && targetNamed && !irEquals(innerType, target)) {
+    if (expr.kind == CastKind::DYNAMIC && targetNamed && !irEquals(heldType(expr.expr, inner), target)) {
         if (const EnumValues* values = table.lookupEnumValues(targetNamed->name)) return enumCaseOf(coerceToFloat(inner, values->type), *targetNamed);
     }
     if (userCast) {
@@ -46,12 +46,7 @@ IrExpr IrGenerator::lowerCast(const ExprCast& expr) {
         IrType result = declared ? declared : expr.kind == CastKind::DYNAMIC ? IrType(make(arena, IrTypeNullable{target})) : target;
         return call(*userCast, {inner}, result);
     }
-    if (expr.kind == CastKind::DYNAMIC) {
-        // `x as? T` - runtime-checked downcast to `T?`.
-        const TypeRefNamed* written = as<TypeRefNamed>(expr.targetType);
-        return call("__dynCast", {inner, make(arena, IrExprStringLiteral{written ? written->name : displayName(expr.targetType)})},
-                    make(arena, IrTypeNullable{target}));
-    }
+    if (expr.kind == CastKind::DYNAMIC) return checkedCast(expr, inner, target);
     // A custom `impl as String` conversion takes priority over the default stringify.
     if (irIs<IrTypeString>(target) && innerNamed && table.lookupMethod(innerNamed->name, "asString")) {
         return call(*table.lookupMethod(innerNamed->name, "asString"), {inner}, IrTypes::string());
@@ -80,43 +75,6 @@ IrExpr IrGenerator::lowerCast(const ExprCast& expr) {
     if (isNumericish(target) && isPointerish(innerType)) return make(arena, IrExprNumCast{inner, target});
     if (isPointerish(target) && isNumericish(innerType)) return make(arena, IrExprNumCast{inner, target});
     return inner;
-}
-
-IrExpr IrGenerator::lowerIsCheck(const ExprIsCheck& expr) {
-    IrExpr inner = lowerExpr(expr.expr);
-    // `x is Int` carries the scope-qualified name; the runtime compares against the declared name.
-    std::string typeName = table.canonicalTypeName(expr.typeName);
-    if (std::optional<bool> known = staticIsCheck(inner, typeName)) return make(arena, IrExprBoolLiteral{*known});
-    std::vector<IrExpr> args{inner};
-    for (const std::string& name : namesPassingIs(typeOf(inner), typeName)) args.push_back(make(arena, IrExprStringLiteral{name}));
-    return call("__isCheck", args, IrTypes::boolean());
-}
-
-/**
- * The type names `value is [typeName]` holds for, any one of them: the name
- * itself, but for a value of a spec asked about a spec, every pack that
- * implements both, perhaps none. Such a value knows its pack and not the specs
- * the pack implements.
- */
-std::vector<std::string> IrGenerator::namesPassingIs(const IrType& valueType, const std::string& typeName) {
-    const IrTypeNamed* spec = irAs<IrTypeNamed>(valueType);
-    if (!spec || !table.lookupSpec(spec->name) || !table.lookupSpec(typeName)) return {typeName};
-    auto implements = [&](const std::string& pack, const std::string& wanted) {
-        for (const TraitConformance& c : table.allConformances()) {
-            if (c.isDecorator || c.typeName != pack) continue;
-            for (const std::string& name : table.specAndAncestors(c.contractName)) {
-                if (name == wanted) return true;
-            }
-        }
-        return false;
-    };
-    std::vector<std::string> packs;
-    OrderedSet<std::string> seen;
-    for (const TraitConformance& c : table.allConformances()) {
-        if (c.isDecorator || !table.lookupStruct(c.typeName) || !seen.add(c.typeName)) continue;
-        if (implements(c.typeName, spec->name) && implements(c.typeName, typeName)) packs.push_back(c.typeName);
-    }
-    return packs;
 }
 
 IrExpr IrGenerator::lowerInCheck(const ExprInCheck& expr) {

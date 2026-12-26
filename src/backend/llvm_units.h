@@ -48,8 +48,9 @@ std::vector<Part> splitOnly(const std::string& module, int32_t parts, const Orde
 
 /**
  * Numbered over the program and never compared by address: drop functions,
- * closure, task and C-callback bodies, and the generated `==`/`hash` and
- * valued-enum helpers. A part keeps its own copy of each it uses.
+ * closure, task and C-callback bodies, and the generated `==`/`hash`,
+ * valued-enum, `is` and `as?` helpers. A part keeps its own copy of each it
+ * uses.
  */
 bool isCopied(const std::string& name);
 

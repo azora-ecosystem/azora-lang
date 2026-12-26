@@ -186,7 +186,6 @@ duplication uses the same call.
 | `__nullCoalesce`  | `a ?? b`                | first non-null                  |
 | `__safeMember`    | `a?.b`                  | member read that tolerates null |
 | `__isCheck`       | `x is T`                | runtime type test               |
-| `__dynCast`       | `x as? T`               | checked cast, `T?`              |
 | `__panic`         | `panic "msg"`           | unrecoverable abort             |
 | `__null`          | internal                | the null sentinel               |
 | `__tag`           | internal                | a variant's discriminant        |

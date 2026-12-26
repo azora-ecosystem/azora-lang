@@ -191,6 +191,12 @@ std::optional<std::string> SymbolTable::lookupMethod(const std::string& typeName
     return *found;
 }
 
+bool SymbolTable::castLends(const IrType& found) const {
+    const IrTypeNamed* named = irAs<IrTypeNamed>(found);
+    return !IrTypes::isNumeric(found) && !irIs<IrTypeChar>(found) && !irIs<IrTypeBool>(found) && !irIs<IrTypeString>(found) &&
+           !irIs<IrTypeVector>(found) && !(named && lookupEnum(named->name));
+}
+
 std::optional<std::string> SymbolTable::castMethod(const std::string& owner, const std::string& member, const std::string& target) const {
     std::optional<std::string> found = lookupMethod(owner, member + "@" + target);
     return found ? found : lookupMethod(owner, member);
@@ -562,6 +568,7 @@ bool sameVariable(const VariableSymbol& a, const VariableSymbol& b) {
         a.shownPlace != b.shownPlace || a.payloadOf != b.payloadOf) {
         return false;
     }
+    if (bool(a.holds) != bool(b.holds) || (a.holds && !irEquals(a.holds, b.holds))) return false;
     if (bool(a.declaredRef) != bool(b.declaredRef)) return false;
     return !a.declaredRef || sameTypeRef(a.declaredRef, b.declaredRef);
 }

@@ -562,7 +562,7 @@ std::optional<IrType> TypeResolver::resolveNamedMethodCall(const ExprMethodCall&
             ownBindings = checkGenericMemberArguments(expr.name, typeParamSet, expr.typeArgs, std::move(ownBindings), writtenRefs, *positioned,
                                                       argTypes, expr.line);
         }
-        rememberMemberCall(const_cast<ExprMethodCall&>(expr).typedCopy, expr.target, named, *declaredFunc, ownBindings);
+        rememberMemberCall(const_cast<ExprMethodCall&>(expr).typedCopy, expr.target, named, *declaredFunc, ownBindings, *positioned, argTypes);
         std::vector<std::pair<int32_t, Expr>> passed{{0, expr.target}};
         for (size_t i = 0; i < positioned->size(); i++) passed.emplace_back((int32_t)i + writtenFrom, (*positioned)[i]);
         rememberLenders(&expr, func, passed);

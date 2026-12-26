@@ -332,6 +332,12 @@ std::string LlvmCodegen::emitCallValue(const IrExprCall& expr) {
     // `x is Variant` lowers to `@__isCheck(slot, "Variant")`: the helper (and strcmp) must be emitted.
     if (expr.name == "__isCheck") {
         if (isSpecValue(typeOf(at(expr.args, 0)))) return emitSpecIsCheck(expr);
+        // Only a variant enum's value begins with the name it is asked for.
+        const IrTypeNamed* asked = irAs<IrTypeNamed>(typeOf(at(expr.args, 0)));
+        if (!irIs<IrTypeVariant>(typeOf(at(expr.args, 0))) && (!asked || structDefs.contains(asked->name))) {
+            fail("LLVM cannot tell whether an 'Any' is a " + cast<IrExprStringLiteral>(expr.args.back()).value + " yet: "
+                 "nothing in an 'Any' that was stored says what it holds; ask where its type is known, or keep it as a 'variant enum' or behind a 'spec'");
+        }
         usesIsCheck = true;
         usesStrcmp = true;
     }

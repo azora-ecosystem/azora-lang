@@ -385,12 +385,21 @@ IrType TypeResolver::resolveExprInner(const Expr& expr) {
                 return target;
             }
             // A dynamic cast (`x as? T`) may fail, so its result is `T?`.
-            if (c.kind == CastKind::DYNAMIC && !irIs<IrTypeNullable>(target)) return make(arena, IrTypeNullable{target});
+            if (c.kind == CastKind::DYNAMIC) {
+                noteTypeAsked(source);
+                noteTypeAsked(target);
+                rememberCheckedCast(expr, source, target);
+                if (!irIs<IrTypeNullable>(target)) return make(arena, IrTypeNullable{target});
+            }
             return target;
         }
-        case ExprKind::IsCheck:
-            if (!resolveExpr(cast<ExprIsCheck>(expr).expr)) return IrType{};
+        case ExprKind::IsCheck: {
+            IrType asked = resolveExpr(cast<ExprIsCheck>(expr).expr);
+            if (!asked) return IrType{};
+            noteTypeAsked(asked);
+            if (currentFuncTypeParams.contains(cast<ExprIsCheck>(expr).typeName)) noteComputed();
             return IrTypes::boolean();
+        }
         case ExprKind::InlineForArgs:
             errors.push_back("line " + str(cast<ExprInlineForArgs>(expr).line) + ": 'inline for' argument was not expanded at compile time");
             return IrType{};

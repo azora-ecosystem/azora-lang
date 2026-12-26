@@ -71,6 +71,17 @@ Yields `T?`: the value when it really is a `T`, `null` when it is not.
 fin maybe: Circle? = shape as? Circle
 ```
 
+`x as? T` holds a value exactly where `x is T` is true, and never converts one:
+an `Int` is not a `Long`, so `300 as? Long` is `null` where `300 as Long` is
+`300`. What it finds is lent, as by a function that answers a `T&?`: the pack
+behind `shape` stays its owner's, `maybe` may not outlive it, and keeping it
+takes a copy. A number, a text or an enum's case is a value of its own.
+
+Nothing in an `Any` says what it holds once compiled. A function that asks one
+it was given is told by each call, and a `fin a: Any = …` remembers what it was
+given; an `Any` read out of a field or a list is asked by `azora run` alone, and
+the compiled targets refuse it.
+
 `as?` is **not** `as` with a null check bolted on. A type may be convertible one
 way and not the other, which is why §4 keeps them separate specs.
 

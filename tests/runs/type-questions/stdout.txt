@@ -1,0 +1,37 @@
+dot box int text other
+8 -1 -1
+true false
+true false
+true false
+abcd none
+true false
+true false
+true true
+true
+1 2 0
+true false
+2 1 0
+4 -1
+1 1 -1
+drop 2
+2
+1
+7 -1 -1
+made 8
+8
+made 3
+true
+drop 9
+true
+end of specs
+drop 8
+drop 1
+made 4
+box
+made 6
+own
+drop 6
+5
+true true
+300 true 7
+true true

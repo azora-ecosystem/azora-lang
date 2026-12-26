@@ -96,6 +96,7 @@ TypeResolver::Passing TypeResolver::passingIn(const Expr& value, bool borrowed) 
             if (method && builtCases.contains(nodeId(value))) return made(method->args);
             return passingInCall(value, borrowed);
         }
+        case ExprKind::Cast: return lenders.contains(nodeId(value)) ? passingInCall(value, borrowed) : Passing{};
         default: return {};
     }
 }

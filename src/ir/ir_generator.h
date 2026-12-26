@@ -179,6 +179,16 @@ struct IrGenerator {
         bool toCase = false;
     };
     OrderedMap<std::string, EnumValueHelper> enumValueHelpers;
+    /** A generated helper that asks whether a value [given] as one type, and known to be a [held], is an [asked]. */
+    struct TypeQuestion {
+        std::string name;
+        IrType given;
+        IrType held;
+        std::string asked;
+        /** The type `as?` finds; none for `is`. */
+        IrType found;
+    };
+    OrderedMap<std::string, TypeQuestion> typeQuestions;
 
     /** The witness bounds in scope: type parameter -> the specs a descriptor serves. */
     OrderedMap<std::string, OrderedSet<std::string>> witnessBounds;
@@ -374,7 +384,7 @@ struct IrGenerator {
     IrType repeatedElementType(const Expr& construct);
     IrExpr lowerRepeatedConstruction(const Expr& construct, const Expr& count);
     IrExpr boundedSelf(const std::string& pack, const std::vector<TypeRef>& typeArgs, int32_t line, const std::optional<std::vector<TypeRef>>& inferred = std::nullopt);
-    std::optional<bool> staticIsCheck(const IrExpr& value, const std::string& typeName);
+    bool readsPlace(const IrExpr& value);
     std::optional<std::string> aggregateMemberSymbol(const IrType& type, const std::string& name);
     IrExpr iteratorCall(const IrExpr& receiver, const std::string& method, const IrType& fallbackType);
     IrExpr contextualValueOf(const IrType& type);
@@ -478,6 +488,13 @@ struct IrGenerator {
     // operators.cpp
     IrExpr lowerCast(const ExprCast& expr);
     IrExpr lowerIsCheck(const ExprIsCheck& expr);
+    IrType heldType(const Expr& source, const IrExpr& value);
+    IrExpr checkedCast(const ExprCast& expr, const IrExpr& value, const IrType& target);
+    std::string typeQuestion(const IrType& given, const IrType& held, const std::string& asked, const IrType& found);
+    std::vector<IrStmt> typeAnswer(const IrExpr& value, const IrType& held, const TypeQuestion& question);
+    std::optional<bool> knownToBe(const IrType& held, const IrType& asked);
+    IrExpr isOf(const IrExpr& value, const IrType& held, const std::string& typeName);
+    std::vector<IrTopLevel> typeQuestionFunctions();
     std::vector<std::string> namesPassingIs(const IrType& valueType, const std::string& typeName);
     IrExpr lowerInCheck(const ExprInCheck& expr);
     IrExpr lowerNullCoalesce(const ExprNullCoalesce& expr);
@@ -490,6 +507,7 @@ struct IrGenerator {
     IrStmt lowerStmtInner(const Stmt& stmt);
     IrStmt lowerFor(const StmtFor& stmt);
     IrStmt lowerDescribedWhen(const StmtWhen& stmt);
+    bool asksKnownType(const StmtWhen& stmt, const IrExpr& scrutinee);
     // support.cpp
     bool typeRefMentionsAny(const TypeRef& ref, const OrderedSet<std::string>& names);
     IrExpr autoDerefMemberTarget(const IrExpr& target, const std::string& name, bool method);

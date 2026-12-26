@@ -134,7 +134,9 @@ fin sq = s as? Square           // Square?, null if it is not one
 ```
 
 `is` and `as?` read the box's type id. This is the way back down from a spec to
-a concrete type, and the only one - there is no unchecked downcast.
+a concrete type, and the only one - there is no unchecked downcast: `s as
+Square` is refused, and says to write `as?`. The square `as?` finds is the one
+behind the box, lent and not copied.
 
 ---
 

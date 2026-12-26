@@ -500,6 +500,24 @@ bool TypeResolver::isInstance(const Expr& value) {
     return definition && definition->lifetime == ProviderLifetime::SOLO;
 }
 
+/**
+ * `value as? T` shows what it asks about, as a call declared to answer a `T&?` does: a cast owns nothing. A number, a text or
+ * an enum's case is a value of its own, and so is what a type's own `oper as?` answers.
+ */
+void TypeResolver::rememberCheckedCast(const Expr& expr, const IrType& source, const IrType& target) {
+    const ExprCast& c = cast<ExprCast>(expr);
+    const TypeRefNullable* optional = as<TypeRefNullable>(c.targetType);
+    const IrTypeNullable* maybe = irAs<IrTypeNullable>(target);
+    const IrType& wanted = maybe ? maybe->inner : target;
+    const IrTypeNamed* from = irAs<IrTypeNamed>(source);
+    const IrTypeNamed* to = irAs<IrTypeNamed>(wanted);
+    if (table.castMethod(from ? from->name : toString(source), "operas?", to ? to->name : toString(wanted))) return;
+    if (!table.castLends(wanted)) return;
+    TypeRef shown = make(arena, TypeRefReference{RefKind::BORROWED, optional ? optional->inner : c.targetType});
+    lentResults[nodeId(expr)] = make(arena, TypeRefNullable{shown});
+    lenders[nodeId(expr)] = {c.expr};
+}
+
 TypeRef TypeResolver::callResultRef(const Expr& value) {
     if (isInstance(value)) {
         return make(arena, TypeRefReference{RefKind::MUTABLE, make(arena, TypeRefNamed{cast<ExprInject>(value).typeName})});
@@ -513,6 +531,11 @@ TypeRef TypeResolver::callResultRef(const Expr& value) {
     if (const ExprMethodCall* call = as<ExprMethodCall>(value)) {
         auto found = lentResults.find(nodeId(value));
         return found != lentResults.end() ? found->second : memberReturnRef(call->target, call->name, call->args);
+    }
+    // `shape as? Circle` shows the value it asks about.
+    if (is<ExprCast>(value)) {
+        auto found = lentResults.find(nodeId(value));
+        return found != lentResults.end() ? found->second : TypeRef{};
     }
     return TypeRef{};
 }
@@ -659,7 +682,7 @@ std::string TypeResolver::lentSpelling(const Expr& value) {
         case ExprKind::Cast: {
             const ExprCast& c = cast<ExprCast>(value);
             // Parenthesised, so a member read or `.clone()` after it reads right.
-            return "(" + base(c.expr) + " as " + toString(c.targetType) + ")";
+            return "(" + base(c.expr) + (c.kind == CastKind::DYNAMIC ? " as? " : " as ") + toString(c.targetType) + ")";
         }
         default: return "…";
     }

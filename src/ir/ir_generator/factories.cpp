@@ -155,38 +155,6 @@ IrExpr IrGenerator::boundedSelf(const std::string& pack, const std::vector<TypeR
     return make(arena, IrExprStructCtor{pack, names, values, make(arena, std::move(type))});
 }
 
-/** The answer to `value is Type` where the value's own type already gives it, or none. */
-std::optional<bool> IrGenerator::staticIsCheck(const IrExpr& value, const std::string& typeName) {
-    std::function<bool(const IrExpr&)> pure = [&](const IrExpr& expr) -> bool {
-        switch (expr.kind()) {
-            case IrExprKind::Var: return true;
-            case IrExprKind::Member: return pure(cast<IrExprMember>(expr).target);
-            case IrExprKind::TupleAccess: return pure(cast<IrExprTupleAccess>(expr).target);
-            case IrExprKind::IntLiteral:
-            case IrExprKind::DoubleLiteral:
-            case IrExprKind::StringLiteral:
-            case IrExprKind::BoolLiteral:
-            case IrExprKind::CharLiteral:
-                return true;
-            default:
-                return false;
-        }
-    };
-    if (!pure(value)) return std::nullopt;
-    IrType own = typeOf(value);
-    bool dynamic = irIs<IrTypeAny>(own) || irIs<IrTypeVariant>(own) || irIs<IrTypeNullable>(own);
-    if (const IrTypeNamed* n = irAs<IrTypeNamed>(own)) {
-        dynamic = dynamic || table.lookupSpec(n->name) || table.lookupSlot(n->name) || !table.lookupStruct(n->name);
-    }
-    if (dynamic) return std::nullopt;
-    TypeRefNamed askedRef;
-    askedRef.name = typeName;
-    IrType asked = resolveType(make(arena, std::move(askedRef)));
-    if (irEquals(own, asked)) return true;
-    if (const IrTypeNamed* n = irAs<IrTypeNamed>(own); n && table.lookupSpec(typeName)) return table.conformsTo(n->name, typeName);
-    return false;
-}
-
 /** The symbol of a member declared in an `impl` on an aggregate builtin, or none. */
 std::optional<std::string> IrGenerator::aggregateMemberSymbol(const IrType& type, const std::string& name) {
     std::string owner;

@@ -190,7 +190,13 @@ struct SpecViews::Looker {
             const IrExprCatchExpr& e = cast<IrExprCatchExpr>(expr);
             return looks(e.expr, looked) && looks(e.fallback, looked);
         }
-        case IrExprKind::NumCast: return looks(cast<IrExprNumCast>(expr).value, looked);
+        case IrExprKind::NumCast: {
+            const IrExprNumCast& e = cast<IrExprNumCast>(expr);
+            // The pack a view shows is read out of it, and the view is done with.
+            const IrTypeNamed* shown = irAs<IrTypeNamed>(e.type);
+            bool opened = shown && !views.isSpec(e.type) && views.isSpec(typeOf(e.value));
+            return looks(e.value, looked || opened);
+        }
         case IrExprKind::ArrayLiteral: return all(cast<IrExprArrayLiteral>(expr).elements);
         case IrExprKind::SetLit: return all(cast<IrExprSetLit>(expr).elements);
         case IrExprKind::TupleLit: return all(cast<IrExprTupleLit>(expr).elements);

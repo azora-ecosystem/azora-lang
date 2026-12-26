@@ -852,7 +852,7 @@ void TypeResolver::checkParameterDefaults(const std::vector<Param>& params, cons
         const Expr& defaultValue = param.defaultValue;
         if (!defaultValue) continue;
         const IrType* declared = types.get(param.name);
-        if (!declared) continue;
+        if (!declared || param.told) continue;
         const TypeRefNamed* written = as<TypeRefNamed>(param.type);
         if (is<ExprInferredMember>(defaultValue) && written && contains(settled, written->name)) continue;
         bool savedDeclares = std::exchange(table.declaresDefaults, true);

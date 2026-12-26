@@ -1,0 +1,179 @@
+// `is` and `as?` ask what a value is. The type of the value answers where it can; a spec's view says what pack it shows; and a
+// function that asks what its `T` or its `Any` holds is told by each call. What `as?` finds is lent: it owns nothing, so a pack
+// found behind a view is destroyed once, by its owner. All of it holds on every backend, and nothing leaks.
+import std.io::println
+import std.traits::*
+
+pack Box { var n: Int }
+pack Dot { var n: Int }
+
+pack Own {
+    var n: Int
+    var held: Array<Int>
+}
+
+impl Own { dtor .() { println("drop ${self.n}") } }
+
+enum KeyCode { A
+B }
+
+enum Num: Int { One(1)
+Two(2) }
+
+spec Shape { func &.area(): Int }
+impl Shape for Box { func &.area(): Int = self.n }
+impl Shape for Dot { func &.area(): Int = 0 }
+impl Shape for Own { func &.area(): Int = self.n * 2 }
+
+func mk(n: Int): Own = Own(n, [n])
+
+func made(n: Int): Shape {
+    println("made ${n}")
+    if n > 5 then return mk(n)
+    return Box(n)
+}
+
+// -- `Any` ----------------------------------------------------------------------------------------------------------------
+
+func kind(a: Any): String = when a {
+    is Dot then "dot"
+    is Box then "box"
+    is Int then "int"
+    is String then "text"
+    else "other"
+}
+
+func boxed(a: Any&): Int {
+    let b = a as? Box
+    return if b != null then b.n else -1
+}
+
+func inner(a: Any&): Bool = a is Box
+func outer(a: Any&, depth: Int): Bool = if depth == 0 then inner(a) else outer(a, depth - 1)
+func<T> through(a: T&): Bool = outer(a, 2)
+
+func isShape(a: Any): Bool = a is Shape
+func number(a: Any = 3): Bool = a is Int
+func text(a: Any): String = (a as? String) ?? "none"
+func wide(a: Any): Bool = (a as? Cent) != null
+
+pack Tool { var k: Int }
+impl Tool { func &.fits(a: Any): Bool = a is Box }
+
+func anys() {
+    println("${kind(Dot(1))} ${kind(Box(1))} ${kind(3)} ${kind("x")} ${kind(KeyCode.A)}")
+    println("${boxed(Box(8))} ${boxed(Dot(8))} ${boxed("x")}")
+    println("${through(Box(1))} ${through("s")}")
+    println("${isShape(Box(1))} ${isShape(3)}")
+    println("${number()} ${number("s")}")
+    println("${text("ab" + "cd")} ${text(4)}")
+    let c: Cent = 5
+    println("${wide(c)} ${wide(5)}")
+    println("${Tool(1).fits(Box(1))} ${Tool(1).fits(1)}")
+
+    fin code: Any = KeyCode.A
+    println("${(code as? KeyCode) == KeyCode.A} ${(code as? Num) == null}")
+    fin two: Any = Num.Two
+    println((two as? Num) == Num.Two)
+}
+
+// -- type parameters ------------------------------------------------------------------------------------------------------
+
+func<T> which(a: T): Int {
+    when a {
+        is Dot { return 1 }
+        is Box { return 2 }
+        else { return 0 }
+    }
+}
+
+func<T> isA(x: Shape&): Bool = x is T
+
+func<T> count(xs: Array<Shape>&): Int {
+    var n = 0
+    for x in xs {
+        if (x as? T) != null then n += 1
+    }
+    return n
+}
+
+pack Cell<T> { var v: T }
+impl Cell {
+    func &.box(): Int {
+        let b = self.v as? Box
+        return if b != null then b.n else -1
+    }
+}
+
+func generics() {
+    println("${which(Dot(1))} ${which(Box(1))} ${which(3)}")
+    println("${isA<Box>(Box(1))} ${isA<Dot>(Box(1))}")
+    let xs: Array<Shape> = [Box(1), Dot(2), Box(3)]
+    println("${count<Box>(xs)} ${count<Dot>(xs)} ${count<Own>(xs)}")
+    println("${Cell(Box(4)).box()} ${Cell(4).box()}")
+}
+
+// -- specs ----------------------------------------------------------------------------------------------------------------
+
+func owned(s: Shape&): Own&? = s as? Own
+
+func look(s: Shape&): Int {
+    let o = s as? Own
+    return if o != null then o.n else -1
+}
+
+func maybe(s: Shape?): Int {
+    let b = s as? Box
+    return if b != null then b.n else -1
+}
+
+func specs() {
+    let o = mk(1)
+    println("${look(o)} ${look(o)} ${look(Box(4))}")
+    println(look(mk(2)))
+    fin found = owned(o)
+    if found != null then println(found.n)
+    println("${maybe(Box(7))} ${maybe(Dot(7))} ${maybe(null)}")
+
+    // What was made for the question is there as long as the name for it.
+    let there = made(8) as? Own
+    if there != null then println(there.n)
+    println((made(3) as? Own) == null)
+    println(mk(9) is Own)
+    println("end of specs")
+}
+
+// -- `when` on what is made for it is made once ---------------------------------------------------------------------------
+
+func once() {
+    println(when made(4) {
+        is Own then "own"
+        is Box then "box"
+        else "other"
+    })
+    when made(6) {
+        is Box { println("box") }
+        is Own { println("own") }
+        else { println("other") }
+    }
+}
+
+// -- a cast that is known -------------------------------------------------------------------------------------------------
+
+func known() {
+    let b = Box(5)
+    let same = b as? Box
+    if same != null then println(same.n)
+    println("${(b as? Dot) == null} ${b is Shape}")
+    let i = 300
+    println("${(i as? Int) ?? -1} ${(i as? Long) == null} ${(7 as? Long) ?? -1}")
+    println("${(2 as? Num) == Num.Two} ${(3 as? Num) == null}")
+}
+
+func main() {
+    anys()
+    generics()
+    specs()
+    once()
+    known()
+}

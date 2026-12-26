@@ -541,16 +541,23 @@ struct TypeResolver {
     OrderedMap<std::string, OrderedSet<std::string>> genericCallers;
     IrType seenHere(const IrType& type);
     void noteComputed();
+    void noteTypeAsked(const IrType& source);
+    bool takesAny(const std::string& callee);
+    IrType heldType(const Expr& value, const IrType& type);
+    void rememberCheckedCast(const Expr& expr, const IrType& source, const IrType& target);
     void noteReturnedClosure(const TypeRef& result);
     void noteErasedCase(const IrType& type);
     void noteErasedCopy(const IrType& type);
-    void rememberGenericCall(ExprCall& call, const FuncDecl& callee, const std::vector<TypeRef>& arguments);
+    std::vector<TypeRef> heldByAnys(const std::string& symbol, const FuncDecl& callee, const std::vector<Expr>& given, const std::vector<IrType>& types);
+    void rememberGenericCall(ExprCall& call, const FuncDecl& callee, const std::vector<TypeRef>& arguments, const std::vector<Expr>& given,
+                             const std::vector<IrType>& givenTypes);
     void rememberMemberCall(std::optional<std::string>& copy, const Expr& target, const IrTypeNamed& receiver, const FunctionSymbol& member,
-                            const Bindings& own);
+                            const Bindings& own, const std::vector<Expr>& given = {}, const std::vector<IrType>& givenTypes = {});
     void rememberOperator(const Expr& target, const IrTypeNamed& receiver, const FunctionSymbol& member);
     std::deque<std::optional<std::string>> operatorCopies;
     void passOnTypes(const std::string& callee);
-    void rememberTypedCall(std::optional<std::string>& copy, const std::string& callee, const std::vector<TypeRef>& arguments);
+    void rememberTypedCall(std::optional<std::string>& copy, const std::string& callee, std::vector<TypeRef> arguments,
+                           const std::vector<TypeRef>& held);
     /** A member of a generic type, or a generic member. */
     struct GenericMember {
         const TopLevelImpl* item = nullptr;

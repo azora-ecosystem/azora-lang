@@ -694,3 +694,25 @@ TEST(everyInjectionHasOneAnswer) {
     EXPECT_IN("cannot replace 'f' - it names the program's one 'File'", errors(file + "var f = inject File\nf = File([2]) }"));
     EXPECT_EQ("", errors("graph App { factory File([1]) }\nfunc keep(f: File) { }\nfunc main() { var f = inject File\nkeep(take f)\nf = inject File\nkeep(inject File) }"));
 }
+
+// What `as?` finds is its owner's: it is lent, as by a function that answers a `T&?`, and a spec's value is asked rather than read as a pack.
+TEST(aCheckedCastLendsWhatItFinds) {
+    auto errors = [&](const std::string& code) {
+        Arena own;
+        CompileResult result = Compiler().compile(own, "import std.io\nimport std.traits::*\npack Own { var n: Int\nvar held: Array<Int> }\n"
+                                                       "spec Shape { func &.area(): Int }\nimpl Shape for Own { func &.area(): Int = self.n }\n"
+                                                       "pack Hold { var own: Own? }\nfunc eat(o: Own): Int = o.n\nfunc give(s: Shape) { }\n" + code, false);
+        std::string messages;
+        for (const std::string& error : result.errors) messages += error + "\n";
+        return messages;
+    };
+    const std::string made = "func main() { let s: Shape = Own(1, [])\n";
+    EXPECT_EQ("", errors(made + "let o = s as? Own\nif o != null then println(o.n) }"));
+    EXPECT_IN("line 11: 'Shape' cannot be cast to 'Own' with 'as' - it may show another type; write 'as? Own', which is 'Own?'",
+              errors(made + "println((s as Own).n) }"));
+    EXPECT_IN("cannot take 'o' - 'o' shows '(s as? Own)', which it does not own", errors(made + "let o = s as? Own\nif o != null then println(eat(take o)) }"));
+    EXPECT_IN("cannot pass '(s as? Own)' by ownership - 'Own' is not Copy", errors(made + "let h = Hold(s as? Own) }"));
+    EXPECT_IN("'o' borrows something that may be gone - line 12 takes 's'", errors(made + "let o = s as? Own\ngive(take s)\nif o != null then println(o.n) }"));
+    EXPECT_IN("cannot return a borrow of 's', which ends with the function", errors("func bad(): Own&? { let s: Shape = Own(1, [])\nreturn s as? Own }"));
+    EXPECT_EQ("", errors("func good(s: Shape&): Own&? = s as? Own"));
+}

@@ -330,6 +330,12 @@ std::string WasmCodegen::emitCallValue(const IrExprCall& expr, bool cellResult) 
     }
     if (expr.name == "__isCheck") {
         if (isSpecValue(typeOf(component(expr.args, 0)))) return specIsCheck(expr);
+        // Only a variant enum's value begins with the name it is asked for.
+        const IrTypeNamed* asked = irAs<IrTypeNamed>(typeOf(component(expr.args, 0)));
+        if (!irIs<IrTypeVariant>(typeOf(component(expr.args, 0))) && (!asked || structs.count(asked->name))) {
+            fail("WebAssembly cannot tell whether an 'Any' is a " + cast<IrExprStringLiteral>(expr.args.back()).value + " yet: "
+                 "nothing in an 'Any' that was stored says what it holds; ask where its type is known, or keep it as a 'variant enum' or behind a 'spec'");
+        }
         usesIsCheck = true;
     }
     if (expr.name == "__inject") return emitInject(expr);

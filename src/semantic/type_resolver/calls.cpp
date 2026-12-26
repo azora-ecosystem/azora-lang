@@ -847,6 +847,10 @@ IrType TypeResolver::resolveFunctionCall(ExprCall& expr) {
             }
         }
     }
+    // A function that asks what its `Any` holds is told by the call, through a copy of it for what is given.
+    if (!isGeneric && takesAny(func->name)) {
+        if (const FuncDecl* funcDecl = declaredFunction(expr.callee)) rememberGenericCall(expr, *funcDecl, {}, effectiveArgs, argTypes);
+    }
     // A task can outlive the call that lent a parameter, even when its
     // handle is discarded. Check the captures after resolving the body so
     // inferred captures and borrows held by copied closures are visible too.
@@ -965,7 +969,7 @@ std::optional<IrType> TypeResolver::resolveGenericCall(ExprCall& expr, const Fun
         inferredArgs.push_back(single);
     }
     if (!funcDecl.variadicParam) {
-        if (allBound) rememberGenericCall(expr, funcDecl, inferredArgs);
+        if (allBound) rememberGenericCall(expr, funcDecl, inferredArgs, effectiveArgs, argTypes);
         else passOnTypes(funcDecl.name);
     }
     if (expr.typeArgs.empty() && !funcDecl.variadicParam && allBound) {

@@ -512,6 +512,10 @@ std::string WasmCodegen::emitNumCast(const IrExprNumCast& expr) {
     if (irIs<IrTypeVector>(fromType) && irIs<IrTypeVector>(expr.type)) return emitVectorCast(emitExpr(expr.value), fromType, expr.type);
     // A pack as a spec it implements is the view of it.
     if (seenThroughView(fromType, expr.type)) return emitAs(expr.value, expr.type);
+    // What a view shows, once its type id was found to be that pack's (see typeAnswer).
+    if (const IrTypeNamed* pack = irAs<IrTypeNamed>(expr.type); pack && isSpecValue(fromType) && specTypeIds.count(pack->name)) {
+        return "(i32.load offset=4 " + emitExpr(expr.value) + ")";
+    }
     // Casting an erased value names the type it already holds.
     if (irIs<IrTypeAny>(fromType) || irIs<IrTypeAny>(expr.type)) return emitAs(expr.value, expr.type);
     // Unwrapping a narrowed nullable, or wrapping a value into one.

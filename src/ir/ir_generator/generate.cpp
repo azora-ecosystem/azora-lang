@@ -1001,6 +1001,7 @@ IrProgram IrGenerator::generate(const Program& program) {
     lowerCalled();
     // A valued enum's helpers, which may compare tuples.
     std::vector<IrTopLevel> enumHelpers = enumValueFunctions();
+    std::vector<IrTopLevel> questions = typeQuestionFunctions();
     // And after those, whose bodies may compare or hash a tuple too.
     std::vector<IrTopLevel> helpers = structuralFunctions();
     // A helper may call an operator given descriptors (a pack's own `==`), which the dispatchers then describe.
@@ -1010,7 +1011,7 @@ IrProgram IrGenerator::generate(const Program& program) {
         lowerCalled();
         for (const IrTopLevel& t : structuralFunctions()) helpers.push_back(t);
     }
-    for (const std::vector<IrTopLevel>* built : {&dispatchers, &enumHelpers, &helpers}) items.insert(items.end(), built->begin(), built->end());
+    for (const std::vector<IrTopLevel>* built : {&dispatchers, &enumHelpers, &questions, &helpers}) items.insert(items.end(), built->begin(), built->end());
 
     // Source order, item for item.
     IrProgram lowered;
