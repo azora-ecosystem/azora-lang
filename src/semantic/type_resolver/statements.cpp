@@ -7,6 +7,7 @@
 #include "base/text.h"
 #include "frontend/ast_util.h"
 #include "ir/mangling.h"
+#include "semantic/index_operators.h"
 #include "semantic/member_types.h"
 #include "semantic/optional_narrowing.h"
 #include "semantic/slot_patterns.h"
@@ -675,7 +676,13 @@ void TypeResolver::resolveIndexAssign(const StmtIndexAssign& stmt) {
     }
     // A pack's own `oper[]=`, or the one a spec declares.
     if (const IrTypeNamed* named = irAs<IrTypeNamed>(targetType)) {
-        std::optional<std::string> mangled = table.lookupMethod(named->name, "oper[]=");
+        IrType resolved;
+        auto mangled = table.lookupMethod(named->name, "oper[]=");
+        if (!mangled && IndexOperators::overloaded(table, named->name, "oper[]=")) {
+            resolved = resolveExpr(stmt.index);
+            if (!resolved) return;
+            mangled = table.lookupOperator(named->name, "oper[]=", operandKeyOf(resolved), literalOperandOf(stmt.index));
+        }
         std::optional<std::vector<IrType>> params;
         // Which of the two the operator only borrows, by their places in [params].
         OrderedSet<int32_t> lent;
@@ -705,7 +712,7 @@ void TypeResolver::resolveIndexAssign(const StmtIndexAssign& stmt) {
         }
         IrType indexParam = params->size() > 0 ? (*params)[0] : IrType{};
         IrType valueParam = params->size() > 1 ? (*params)[1] : IrType{};
-        IrType indexType = subscriptArgument(stmt.index, indexParam, targetType, stmt.line);
+        IrType indexType = subscriptArgument(stmt.index, indexParam, targetType, stmt.line, "index", resolved);
         if (!indexType) return;
         IrType valueType = subscriptArgument(stmt.value, valueParam, targetType, stmt.line, "value");
         if (!valueType) return;

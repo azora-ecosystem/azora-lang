@@ -9,6 +9,7 @@
 #include "frontend/ast_util.h"
 #include "ir/mangling.h"
 #include "semantic/comparison_dispatch.h"
+#include "semantic/index_operators.h"
 #include "semantic/member_types.h"
 #include "semantic/optional_narrowing.h"
 
@@ -455,8 +456,35 @@ IrType TypeResolver::resolveExprInner(const Expr& expr) {
         // `a[start:stop:step]` -> the target's `slice` method return type (or Any).
         case ExprKind::Slice: {
             const ExprSlice& slice = cast<ExprSlice>(expr);
-            resolveExpr(slice.target);
-            if (slice.start) resolveExpr(slice.start);
+            IrType target = resolveExpr(slice.target);
+            IrType start = slice.start ? resolveExpr(slice.start) : IrTypes::intType();
+            if (const auto* owner = irAs<IrTypeNamed>(target); owner && start) {
+                std::vector<IrType> params;
+                IrType result;
+                auto selected = table.lookupOperator(owner->name, "oper[:]", operandKeyOf(start), literalOperandOf(slice.start));
+                if (const auto* f = selected ? table.lookupFunction(*selected) : nullptr; f && f->params.size() >= 3) {
+                    auto member = instantiateMember(arena, table, *owner, *f);
+                    for (size_t i = 1; i < member.params.size(); i++) params.push_back(member.params[i].second);
+                    result = member.returnType;
+                    rememberOperator(slice.target, *owner, *f);
+                } else if (const auto* sig = table.lookupSpecMethod(owner->name, "oper[:]")) {
+                    auto required = instantiateSpecMember(arena, table, *owner, *sig);
+                    params = required.paramTypes;
+                    result = required.returnType;
+                } else if (IndexOperators::overloaded(table, owner->name, "oper[:]")) {
+                    errors.push_back("line " + str(slice.line) + ": no slice of '" + shown(target) + "' takes " + shown(start));
+                }
+                if (params.size() >= 2) {
+                    if (slice.start) subscriptArgument(slice.start, params[0], target, slice.line, "start", start);
+                    if (slice.stop) subscriptArgument(slice.stop, params[1], target, slice.line, "stop");
+                    if ((!slice.start || !slice.stop) && !irEquals(params[0], IrTypes::intType())) {
+                        errors.push_back("line " + str(slice.line) + ": a non-Int slice requires both bounds");
+                    }
+                    if (slice.step && params.size() < 3) errors.push_back("line " + str(slice.line) + ": this slice takes no step");
+                    if (slice.step && params.size() >= 3) subscriptArgument(slice.step, params[2], target, slice.line, "step");
+                    return result;
+                }
+            }
             if (slice.stop) resolveExpr(slice.stop);
             if (slice.step) resolveExpr(slice.step);
             return IrTypes::any();

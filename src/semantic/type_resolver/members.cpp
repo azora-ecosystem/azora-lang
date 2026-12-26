@@ -8,6 +8,7 @@
 #include "base/text.h"
 #include "frontend/ast_util.h"
 #include "ir/mangling.h"
+#include "semantic/index_operators.h"
 #include "semantic/member_types.h"
 
 #include <algorithm>
@@ -28,11 +29,22 @@ IrType TypeResolver::resolveIndex(const ExprIndex& expr) {
     // `List<Int>` is the spec's subscript, typed by the receiver's arguments
     // and dispatched like any member of it.
     if (const IrTypeNamed* named = irAs<IrTypeNamed>(targetType)) {
-        if (std::optional<std::string> mangled = table.lookupMethod(named->name, "oper[]")) {
+        IrType resolved;
+        auto mangled = table.lookupMethod(named->name, "oper[]");
+        if (!mangled && IndexOperators::overloaded(table, named->name, "oper[]")) {
+            resolved = resolveExpr(expr.index);
+            if (!resolved) return IrType{};
+            mangled = table.lookupOperator(named->name, "oper[]", operandKeyOf(resolved), literalOperandOf(expr.index));
+        }
+        if (resolved && !mangled) {
+            errors.push_back("line " + str(expr.line) + ": no subscript of '" + shown(targetType) + "' takes " + shown(resolved));
+            return {};
+        }
+        if (mangled) {
             std::optional<FunctionSymbol> op;
             if (const FunctionSymbol* function = table.lookupFunction(*mangled)) op = instantiateMember(arena, table, *named, *function);
             IrType lastParam = op && !op->params.empty() ? op->params.back().second : IrType{};
-            IrType key = subscriptArgument(expr.index, lastParam, targetType, expr.line);
+            IrType key = subscriptArgument(expr.index, lastParam, targetType, expr.line, "index", resolved);
             if (!key) return IrType{};
             checkOperatorUse("oper[]", *mangled, key, expr.line, expr.index, targetType, expr.target);
             return op ? op->returnType : IrTypes::any();

@@ -1255,7 +1255,24 @@ std::vector<IrSpecTable> IrGenerator::buildSpecTables(const std::vector<IrTopLev
             }
         }
         std::vector<IrSpecMethod> callable;
-        for (const auto& [n, m] : callableByName) callable.push_back(m);
+        // An erased view still knows which subscript slot the caller selected.
+        for (const auto& [name, method] : callableByName) {
+            callable.push_back(method);
+            if (!startsWith(name, "oper[")) continue;
+            OrderedSet<std::string> slots;
+            for (const auto* c : confs) {
+                if (const auto* members = table.methods.get(c->typeName)) {
+                    for (const auto& entry : *members) {
+                        if (startsWith(entry.first, name + "@")) slots.add(entry.first);
+                    }
+                }
+            }
+            for (const auto& slot : slots) {
+                IrSpecMethod specialized = method;
+                specialized.name = slot;
+                callable.push_back(std::move(specialized));
+            }
+        }
         std::vector<IrSpecMethod> properties;
         for (const auto& [n, m] : propertyByName) properties.push_back(m);
         std::vector<IrSpecMethod> methods = callable;
@@ -1272,6 +1289,13 @@ std::vector<IrSpecTable> IrGenerator::buildSpecTables(const std::vector<IrTopLev
             bool complete = true;
             for (const IrSpecMethod& m : callable) {
                 std::optional<std::string> fn = table.lookupMethod(typeName, m.name);
+                if (!fn && startsWith(m.name, "oper[") && contains(m.name, '@')) {
+                    for (const auto* c : confs) {
+                        if (c->typeName != typeName) continue;
+                        std::string key = c->typeArgs.empty() ? "Int" : toString(c->typeArgs.front());
+                        if (key == substringAfter(m.name, "@")) fn = table.lookupMethod(typeName, substringBefore(m.name, "@"));
+                    }
+                }
                 if (fn) {
                     methodFuncs.set(m.name, *fn);
                 } else if (!Operators::isMember(m.name)) {

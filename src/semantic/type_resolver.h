@@ -635,7 +635,7 @@ struct TypeResolver {
     TypeRef substituteTypeParams(const TypeRef& ref, const Bindings& bindings);
     bool sameTypeName(const std::string& written, const std::string& resolved);
     const IrTypeNamed* seenAsSpec(const IrTypeNamed& actual, const std::string& spec);
-    IrType subscriptArgument(const Expr& operand, const IrType& expected, const IrType& owner, int32_t line, const std::string& role = "index");
+    IrType subscriptArgument(const Expr& operand, const IrType& expected, const IrType& owner, int32_t line, const std::string& role = "index", IrType resolved = {});
     bool conformsAsSpec(const IrTypeNamed& declared, const IrTypeNamed& actual);
     bool typeArgumentsAgree(const IrType& declared, const IrType& actual);
     IrType literalAdopting(const Expr& branch, const IrType& type, const IrType& other);

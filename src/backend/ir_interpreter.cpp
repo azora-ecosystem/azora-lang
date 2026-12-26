@@ -2126,7 +2126,11 @@ Value Machine::evalMethodCall(const IrExprMethodCall& expr, bool& direct) {
         // A pack instance carries its concrete type in `__type`: a spec-typed call
         // reaches the concrete implementation rather than a builtin.
         if (std::optional<std::string> structType = receiver.asMap()->typeName()) {
-            if (const IrFunction* func = function(memberSymbol(*structType, expr.name))) {
+            const IrFunction* func = function(memberSymbol(*structType, expr.name));
+            if (!func && startsWith(expr.name, "oper[") && contains(expr.name, '@')) {
+                func = function(memberSymbol(*structType, substringBefore(expr.name, "@")));
+            }
+            if (func) {
                 std::vector<Value> callArgs{receiver};
                 callArgs.insert(callArgs.end(), args.begin(), args.end());
                 std::vector<IrExpr> places{IrExpr{}};

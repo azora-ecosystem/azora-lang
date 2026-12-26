@@ -1,0 +1,16 @@
+import std.io
+import std.traits::Index
+pack Cell { var n: Int }
+pack Table { var value: Int }
+impl Index<Int, Cell> for Table {
+    oper[] &.(row: Int): Cell = Cell(self.value + row)
+}
+impl Index<String, Cell> for Table {
+    oper[] &.(name: String): Cell = Cell(self.value + 100)
+}
+func read(table: Index<String, Cell>&): Int = table["name"].n
+func main() {
+    var table = Table(9)
+    println(table[2].n)
+    println(read(table))
+}

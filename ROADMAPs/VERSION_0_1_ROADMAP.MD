@@ -1838,8 +1838,8 @@ lines).
 - ✅ *(2026-12-26)* A subscript through a spec (`xs: Index<Int, T>&`) runs the
   type's own `oper[]` on LLVM and WebAssembly, for a type that leaves out some of
   its spec's operators as well; asking for one it leaves out stops the program
-- ⬜ A type has one `oper[]`: a second `Index` implementation, for another index
-  type, is refused as a duplicate function
+- ✅ A pack can implement `Index` for several key types. The key selects
+  the read, write or slice, including through an index view (#164).
 
 ### 2.5 Conversion and display
 

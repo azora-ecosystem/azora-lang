@@ -8,6 +8,7 @@
 #include "base/text.h"
 #include "frontend/ast_util.h"
 #include "ir/mangling.h"
+#include "semantic/index_operators.h"
 #include "semantic/member_types.h"
 #include "semantic/program_passes.h"
 #include "semantic/variadic_monomorphizer.h"
@@ -241,6 +242,25 @@ IrExpr IrGenerator::lowerExprInner(const Expr& expr) {
             IrExpr start = e.start ? lowerExpr(e.start) : IrExpr(make(arena, IrExprIntLiteral{0}));
             IrExpr stop = e.stop ? lowerExpr(e.stop) : IrExpr(make(arena, IrExprIntLiteral{-1}));
             IrExpr step = e.step ? lowerExpr(e.step) : IrExpr(make(arena, IrExprIntLiteral{1}));
+            if (const auto* owner = irAs<IrTypeNamed>(typeOf(target))) {
+                auto selected = table.lookupOperator(owner->name, "oper[:]", operandKeyOf(typeOf(start)), literalOperandOf(e.start));
+                if (selected) {
+                    auto symbol = typedOperator(*owner, *selected);
+                    const auto* f = table.lookupFunction(symbol);
+                    if (f && f->params.size() >= 3) {
+                        auto member = instantiateMember(arena, table, *owner, *f);
+                        std::vector<IrExpr> args{target, start, stop};
+                        if (member.params.size() > 3) args.push_back(step);
+                        for (const IrExpr& d : operatorDescriptorArgs(*owner, symbol, e.target, e.line)) args.push_back(d);
+                        return call(symbol, std::move(args), member.returnType);
+                    }
+                }
+                if (const auto* sig = table.lookupSpecMethod(owner->name, "oper[:]")) {
+                    auto required = instantiateSpecMember(arena, table, *owner, *sig);
+                    std::string slot = IndexOperators::viewMember(table, *owner, "oper[:]");
+                    return make(arena, IrExprMethodCall{target, slot, {start, stop}, required.returnType});
+                }
+            }
             return make(arena, IrExprMethodCall{target, "oper[:]", {start, stop, step}, IrTypes::any()});
         }
         // Macros are expanded before IR generation; a MetaInvoke here is a bug.
@@ -414,12 +434,18 @@ IrExpr IrGenerator::lowerIndex(const ExprIndex& expr) {
     if (irIs<IrTypeVector>(tt)) return vectorLane(target, lowerExpr(expr.index));
     // User-defined index operator (`oper[]`) on a struct -> Type_index(self, i).
     if (const IrTypeNamed* n = irAs<IrTypeNamed>(tt)) {
-        if (std::optional<std::string> mangled = table.lookupMethod(n->name, "oper[]")) {
+        IrExpr selectedIndex;
+        auto mangled = table.lookupMethod(n->name, "oper[]");
+        if (!mangled && IndexOperators::overloaded(table, n->name, "oper[]")) {
+            selectedIndex = lowerExpr(expr.index);
+            mangled = table.lookupOperator(n->name, "oper[]", operandKeyOf(typeOf(selectedIndex)), literalOperandOf(expr.index));
+        }
+        if (mangled) {
             mangled = typedOperator(*n, *mangled);
             const FunctionSymbol* f = table.lookupFunction(*mangled);
             if (!f) failWith(FailureKind::NullPointer, "");
             FunctionSymbol func = instantiateMember(arena, table, *n, *f);
-            IrExpr index = lowerExpr(expr.index);
+            IrExpr index = selectedIndex ? selectedIndex : lowerExpr(expr.index);
             if (func.params.size() > 1) {
                 const IrType& bound = func.params[1].second;
                 index = seenAsBound(coerceToFloat(index, bound), f->params[1].second, bound);
@@ -432,7 +458,7 @@ IrExpr IrGenerator::lowerIndex(const ExprIndex& expr) {
         if (const SpecMethodSig* sig = table.lookupSpecMethod(n->name, "oper[]")) {
             SpecMethodSig required = instantiateSpecMember(arena, table, *n, *sig);
             IrExpr index = givenToSpec(expr.index, *sig, required, 0);
-            return make(arena, IrExprMethodCall{target, "oper[]", {index}, required.returnType});
+            return make(arena, IrExprMethodCall{target, IndexOperators::viewMember(table, *n, "oper[]"), {index}, required.returnType});
         }
     }
     IrExpr index = lowerExpr(expr.index);

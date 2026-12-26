@@ -3,6 +3,7 @@
 
 #include "base/numbers.h"
 #include "base/text.h"
+#include "frontend/ast_util.h"
 #include "semantic/alloc_drop_analyzer.h"
 #include "semantic/bound_checker.h"
 #include "semantic/ctfe_evaluator.h"
@@ -15,6 +16,27 @@ namespace azora {
 namespace SemanticPipeline {
 
 namespace {
+
+// Keep the existing symbol for a single implementation. With several,
+// distinguish every index member by the index, including a write's first
+// argument and a slice's lower bound.
+void qualifyIndexMembers(Arena& arena, Program& program) {
+    OrderedMap<std::string, size_t> counts;
+    for (const auto& item : program.items) {
+        const auto* impl = as<TopLevelImpl>(item);
+        if (impl && impl->traitName && substringAfterLast(*impl->traitName, "__") == "Index") counts.getOrPut(impl->typeName, 0)++;
+    }
+    for (auto& item : program.items) {
+        const auto* impl = as<TopLevelImpl>(item);
+        if (!impl || !impl->traitName || substringAfterLast(*impl->traitName, "__") != "Index" || *counts.get(impl->typeName) < 2) continue;
+        TopLevelImpl copy = *impl;
+        std::string key = impl->traitArgs.empty() ? "Int" : toString(impl->traitArgs.front());
+        for (auto& method : copy.methods) {
+            if (method.name == "oper[]" || method.name == "oper[]=" || method.name == "oper[:]") method.name += "@" + key;
+        }
+        item = make(arena, std::move(copy));
+    }
+}
 
 bool hasHardErrors(const std::vector<std::string>& errors) {
     for (const std::string& e : errors) {
@@ -72,6 +94,7 @@ SemanticResult analyze(Arena& arena, const Program& program, const OrderedMap<st
     if (stopAfter == Stop::TopLevel) return result;
     // What `inject` answers is built by functions, checked as any other is.
     currentProgram = Definitions::expand(arena, currentProgram, table.definitions);
+    qualifyIndexMembers(arena, currentProgram);
     result.program = currentProgram;
 
     // Pass 1: symbol collection - every declaration registered, so forward references work.

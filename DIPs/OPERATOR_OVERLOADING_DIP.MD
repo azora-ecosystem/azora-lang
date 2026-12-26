@@ -710,6 +710,19 @@ own may declare operators like any of std's.
 
 ---
 
+### 6.6 More than one index type
+
+A pack can implement `Index<Int, Cell>` and `Index<String, Cell>`.
+The index selects `oper[]` and `oper[]=` for a read or a write. The
+first bound selects a two-bound `oper[:]` and the second must fit the
+same implementation. For example, `table[1:3]` uses the integer slice
+and `table["a":"c"]` uses the string slice. Supply both bounds for
+non-integer keys.
+
+A view such as `Index<String, Cell>&` retains that choice when the
+concrete pack is known only at runtime. Two implementations for the
+same key cannot distinguish their reads by result type alone.
+
 ## 7. Derivation
 
 Both specs are `bridge` for the reason `Clone` is: the compiler can generate the

@@ -614,7 +614,7 @@ std::vector<Stmt> Parser::parseOperatorBody(const std::string& opName) {
     return parseMemberBody("operator", "oper" + opName + " &.(…) { … }");
 }
 
-/** Operators a type has one of, whatever its operands: their member name carries none. */
+/** Index operators acquire their key when the implementations are collected together. */
 bool Parser::isBareLookupOperator(const std::string& opName) {
     return opName == "[]" || opName == "[]=" || opName == "[:]";
 }

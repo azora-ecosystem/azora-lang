@@ -1,0 +1,33 @@
+import std.io
+import std.traits::Index
+
+pack Table { var value: Int }
+impl Index<Int, Int> for Table {
+    oper[] &.(row: Int&): Int = self.value + row
+    oper[]= !.(row: Int&, value: Int) { self.value = value + row }
+    oper[:] &.(from: Int&, to: Int&): Table = Table(self.value + to - from)
+}
+impl Index<String, Int> for Table {
+    oper[] &.(key: String&): Int = self.value + 100
+    oper[]= !.(key: String&, value: Int) { self.value = value + 200 }
+    oper[:] &.(from: String&, to: String&): Table = Table(self.value + 300)
+}
+
+func named(table: Index<String, Int>&): Int = table["name"]
+func numbered(table: Index<Int, Int>&): Int = table[5]
+func setNamed(table: Index<String, Int>!, n: Int) { table["name"] = n }
+func main() {
+    var table = Table(1)
+    println(table[2])
+    println(table["name"])
+    table[3] = 4
+    println(table.value)
+    table["name"] = 9
+    println(table.value)
+    println(table[2:4].value)
+    println(table["a":"b"].value)
+    println(named(table))
+    println(numbered(table))
+    setNamed(table, 11)
+    println(table.value)
+}

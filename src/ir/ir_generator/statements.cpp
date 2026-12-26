@@ -5,6 +5,7 @@
 #include "base/text.h"
 #include "frontend/assertion.h"
 #include "ir/ir_rewriter.h"
+#include "semantic/index_operators.h"
 #include "semantic/member_types.h"
 #include "semantic/slot_patterns.h"
 #include "semantic/step_text.h"
@@ -200,7 +201,13 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
             if (irIs<IrTypeVector>(tt)) return lowerVectorLaneStore(target, lowerExpr(s.index), s.value);
             // User-defined index-assign operator (`oper[]=`) on a struct -> Type_indexSet(self, i, v).
             if (const IrTypeNamed* n = irAs<IrTypeNamed>(tt)) {
-                if (std::optional<std::string> mangled = table.lookupMethod(n->name, "oper[]=")) {
+                IrExpr selectedIndex;
+                auto mangled = table.lookupMethod(n->name, "oper[]=");
+                if (!mangled && IndexOperators::overloaded(table, n->name, "oper[]=")) {
+                    selectedIndex = lowerKept(s.index);
+                    mangled = table.lookupOperator(n->name, "oper[]=", operandKeyOf(typeOf(selectedIndex)), literalOperandOf(s.index));
+                }
+                if (mangled) {
                     mangled = typedOperator(*n, *mangled);
                     // The operator's parameters read the receiver's arguments.
                     const FunctionSymbol* f = table.lookupFunction(*mangled);
@@ -209,7 +216,7 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
                     auto given = [&](const Expr& argument, size_t slot) {
                         if (slot >= typed.params.size()) return lowerKept(argument);
                         const IrType& bound = typed.params[slot].second;
-                        IrExpr value = coerceToFloat(lowerKept(argument), bound);
+                        IrExpr value = coerceToFloat(slot == 1 && selectedIndex ? selectedIndex : lowerKept(argument), bound);
                         return slot < f->params.size() ? seenAsBound(value, f->params[slot].second, bound) : value;
                     };
                     IrExpr index = given(s.index, 1);
@@ -222,7 +229,7 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
                     SpecMethodSig required = instantiateSpecMember(arena, table, *n, *sig);
                     IrExpr index = givenToSpec(copiedArgument(s.index), *sig, required, 0);
                     IrExpr value = givenToSpec(copiedArgument(s.value), *sig, required, 1);
-                    return make(arena, IrStmtExprStmt{make(arena, IrExprMethodCall{target, "oper[]=", {index, value}, IrTypes::unit()})});
+                    return make(arena, IrStmtExprStmt{make(arena, IrExprMethodCall{target, IndexOperators::viewMember(table, *n, "oper[]="), {index, value}, IrTypes::unit()})});
                 }
             }
             IrExpr index = lowerExpr(s.index);

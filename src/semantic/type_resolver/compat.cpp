@@ -361,9 +361,9 @@ const IrTypeNamed* TypeResolver::seenAsSpec(const IrTypeNamed& actual, const std
 }
 
 IrType TypeResolver::subscriptArgument(const Expr& operand, const IrType& expected, const IrType& owner, int32_t line,
-                                       const std::string& role /*= "index"*/) {
-    seedExpectedValue(operand, expected);
-    IrType actual = resolveExpr(operand);
+                                       const std::string& role /*= "index"*/, IrType resolved) {
+    if (!resolved) seedExpectedValue(operand, expected);
+    IrType actual = resolved ? resolved : resolveExpr(operand);
     if (!actual) return IrType{};
     if (!expected) return actual;
     if (!isCompatible(expected, adoptLiteralType(operand, actual, expected))) {
