@@ -436,7 +436,7 @@ bool IrGenerator::returnsUnownedPlace(const Expr& value) {
 /** Whether [expr] yields a value some place still owns (directly or through a branch). */
 bool IrGenerator::leavesPlace(const IrExpr& expr) {
     switch (expr.kind()) {
-        case IrExprKind::Var:
+        case IrExprKind::Var: return cast<IrExprVar>(expr).name != "__null";
         case IrExprKind::Member:
         case IrExprKind::Index:
         case IrExprKind::TupleAccess:

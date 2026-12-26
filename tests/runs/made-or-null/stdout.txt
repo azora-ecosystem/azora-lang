@@ -1,0 +1,28 @@
+none
+none
+none
+given
+some
+close 20
+none
+close 30
+some
+close 1
+some
+close 1
+some
+close 10
+given
+close 1
+none
+some
+close 31
+none
+some
+close 2
+some
+close 2
+given
+none
+none
+close 32

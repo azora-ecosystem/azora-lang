@@ -1,0 +1,54 @@
+// A variable that is given a value made for it in one branch and `null` in the other owns that value.
+import std.io::println
+
+pack File {
+    var n: Int
+    var kept: Array<Int>
+}
+
+impl File {
+    dtor .() { println("close ${self.n}") }
+}
+
+func file(n: Int): File = File(n, [n])
+
+func first(i: Int) {
+    let f: File? = if i == 1 then file(i) else null
+    println(if f == null then "none" else "some")
+}
+
+func second(i: Int) {
+    let f = if i == 0 then null else file(i)
+    println(if f == null then "none" else "some")
+}
+
+func matched(i: Int) {
+    let f: File? = when i { 0 then null
+        1 then file(10)
+        else file(i) }
+    println(if f == null then "none" else "some")
+}
+
+func replaced(i: Int) {
+    var f: File? = if i == 1 then file(i) else null
+    println("given")
+    f = if i == 0 then file(20) else null
+    println(if f == null then "none" else "some")
+}
+
+// One that only looks at another's does not destroy it.
+func seen(i: Int) {
+    let own = file(30 + i)
+    let f: File&? = if i == 1 then own.& else null
+    println(if f == null then "none" else "some")
+}
+
+func main() {
+    for i: Int in 0..<3 {
+        first(i)
+        second(i)
+        matched(i)
+        replaced(i)
+        seen(i)
+    }
+}
