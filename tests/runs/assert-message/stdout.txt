@@ -1,2 +1,2 @@
 4
-7 has no whole half
+7 has no whole half (1 == 0)

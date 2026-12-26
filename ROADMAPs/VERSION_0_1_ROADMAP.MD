@@ -2751,8 +2751,7 @@ keeps this gate shut is CI on every platform (§9.2).
   documentation cannot drift from the language without failing the build
 - ✅ `TESTING_TRACING_DIP.MD` written: `test` blocks, `.This` / `.All`,
   `azora test`, `trace` and `panic`
-- ⬜ **`assert` reports its message, never the operand values.** `assert a == b`
-  cannot say what `a` and `b` were, which is the largest gap in using the suite
+- ✅ A failed direct scalar comparison shows both operand values (#125).
 - ✅ *(re-checked 2026-12-26)* `azora test --wasm` runs them under node
 - ⬜ Tests compile with `release = false`, so a release-only miscompile cannot
   be caught by the suite at all

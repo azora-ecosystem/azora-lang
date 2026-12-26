@@ -45,11 +45,10 @@ are not part of the grammar.
 |-------------|--------------------------------------------------|
 | interpreter | raises `Assertion failed: <message>`             |
 | LLVM        | `puts(message)` then `abort()`, then unreachable |
-| Wasm        | `unreachable` - **the message is lost**          |
+| Wasm        | prints the message before trapping                |
 
-- ⬜ Wasm discards the message, so a failed assertion there says only that the
-  program trapped. Either route it to a host import or state that Wasm
-  assertions are messageless
+A direct scalar comparison appends the two values and operator to the
+message (TESTING_TRACING_DIP §2). This also applies inside a contract.
 
 ---
 

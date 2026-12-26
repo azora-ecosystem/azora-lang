@@ -138,9 +138,12 @@ A failing assertion raises, the runner catches it, and the message becomes the
 test's failure text. That is the whole protocol - which is why there is no
 `assertEquals`, no matcher vocabulary, and nothing to learn beyond the language.
 
-- ⬜ A failure reports the message and not the values. `assert a == b` says what
-  the author wrote, never what `a` and `b` were, which is the single largest
-  gap in the experience of using it
+For a direct comparison of numbers, strings, characters, booleans or simple
+enums, the failure includes the compared values. For example, a failed
+`assert count == 3 panic "wrong count"` can say `wrong count (2 == 3)`.
+The operands are evaluated once, left to right. The message and formatting
+run only on failure. Compound conditions and user-defined comparisons keep
+the supplied message.
 
 ---
 

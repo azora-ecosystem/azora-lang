@@ -89,6 +89,29 @@ expect_status 1 "$azora" test --project flags --features bogus
 grep -q "unknown feature 'bogus'" err
 expect_status 1 "$azora" run --project flags --profile bogus
 grep -q "unknown profile 'bogus'" err
+# A failure shows the values as compared. Each operand runs once, left to right.
+cat >comparison.az <<'AZ'
+threadlocal var calls: Int = 0
+func next(): Int {
+    calls += 1
+    return calls
+}
+func message(): String = "calls ${calls}"
+test "capture" { assert next() == next() panic message() }
+test "quoted" { assert "left" == "right" panic "text" }
+test "order" { assert 8 < 3 panic "order" }
+test "lazy" {
+    assert next() != next() panic "${next()}"
+    assert calls == 2 panic "unexpected evaluation"
+}
+AZ
+for backend in '' $backends; do
+    expect_status 1 "$azora" test comparison.az --release --strict $backend
+    grep -Fq 'calls 2 (1 == 2)' out
+    grep -Fq 'text ("left" == "right")' out
+    grep -Fq 'order (8 < 3)' out
+    grep -q '^1 passed, 3 failed$' out
+done
 # A test reads the values a program makes before its main starts.
 cat >constants.az <<'AZ'
 pack Pair {

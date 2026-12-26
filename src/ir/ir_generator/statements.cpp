@@ -3,6 +3,7 @@
 
 #include "base/failure.h"
 #include "base/text.h"
+#include "frontend/assertion.h"
 #include "ir/ir_rewriter.h"
 #include "semantic/member_types.h"
 #include "semantic/slot_patterns.h"
@@ -294,7 +295,34 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
             const StmtAssert& s = cast<StmtAssert>(stmt);
             IrExpr cond = lowerExpr(s.condition);
             IrExpr msg = lowerExpr(s.message);
-            return make(arena, IrStmtAssert{cond, msg});
+            auto [source, op] = assertionComparison(s.condition);
+            const auto* binary = as<IrExprBinary>(cond);
+            auto printable = [&](const IrExpr& value) {
+                IrType type = typeOf(value);
+                if (const auto* named = irAs<IrTypeNamed>(type)) return table.lookupEnum(named->name) != nullptr;
+                return IrTypes::isNumeric(type) || irIs<IrTypeBool>(type) || irIs<IrTypeString>(type) || irIs<IrTypeChar>(type);
+            };
+            const auto* compare = binary ? as<IrExprCall>(binary->left) : nullptr;
+            if (!source || !binary || !printable(binary->left) || !printable(binary->right) ||
+                (compare && startsWith(compare->name, "__witness_"))) {
+                return make(arena, IrStmtAssert{cond, msg});
+            }
+
+            // Snapshot even a plain variable: evaluating the right operand or
+            // the failure message can change it. Only failure builds the text.
+            std::vector<IrStmt> body;
+            auto capture = [&](IrExpr value) {
+                std::string name = "__assert_" + std::to_string(mangledCounter++);
+                body.push_back(make(arena, IrStmtFinDecl{name, typeOf(value), value}));
+                return var(name, typeOf(value));
+            };
+            IrExpr left = capture(binary->left);
+            IrExpr right = capture(binary->right);
+            cond = make(arena, IrExprBinary{left, binary->op, right, binary->type});
+            msg = make(arena, IrExprStringTemplate{{irExprPart(msg), irLiteralPart(" ("), renderedElement(left),
+                                                   irLiteralPart(" " + op + " "), renderedElement(right), irLiteralPart(")")}});
+            body.push_back(make(arena, IrStmtAssert{cond, msg}));
+            return make(arena, IrStmtScope{std::move(body)});
         }
         case StmtKind::Trace: {
             const StmtTrace& s = cast<StmtTrace>(stmt);

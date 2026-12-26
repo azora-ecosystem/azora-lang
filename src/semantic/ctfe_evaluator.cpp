@@ -6,6 +6,7 @@
 #include "base/collections.h"
 #include "base/failure.h"
 #include "base/text.h"
+#include "frontend/assertion.h"
 #include "frontend/ast_util.h"
 #include "frontend/local_names.h"
 #include "semantic/type_resolver.h"
@@ -579,7 +580,19 @@ CtfeEvaluator::Stmts CtfeEvaluator::foldStmt(const Stmt& stmt, const Program& pr
         }
         case StmtKind::Assert: {
             const StmtAssert& s = cast<StmtAssert>(stmt);
-            Exprs cond = foldExpr(s.condition, program);
+            // Fold the operands, keeping their comparison for the failure message.
+            Exprs cond;
+            if (Expr comparison = assertionComparison(s.condition).expression) {
+                const auto& binary = cast<ExprBinary>(comparison);
+                Exprs left = foldExpr(binary.left, program);
+                Exprs right = foldExpr(binary.right, program);
+                cond = {edit<ExprBinary>(arena, comparison, [&](auto& c) {
+                            c.left = left.first;
+                            c.right = right.first;
+                        }), left.second || right.second};
+            } else {
+                cond = foldExpr(s.condition, program);
+            }
             Exprs message = foldExpr(s.message, program);
             return {{edit<StmtAssert>(arena, stmt, [&](StmtAssert& c) {
                          c.condition = cond.first;
