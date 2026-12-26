@@ -15,6 +15,7 @@
 // `azora.azon` is; see NAMES.
 #pragma once
 
+#include "base/ordered.h"
 #include "packages/azon.h"
 
 #include <optional>
@@ -60,6 +61,13 @@ struct Manifest {
         std::vector<std::string> sources;
     };
 
+    struct Profile {
+        bool release = false;
+        std::vector<std::string> features;
+    };
+
+    OrderedMap<std::string, bool> features;
+    OrderedMap<std::string, Profile> profiles;
     std::string dir;
     std::string file;
     std::string source;

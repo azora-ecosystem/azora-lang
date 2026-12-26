@@ -153,6 +153,39 @@ Manifest Manifest::parse(const std::string& dir, const std::string& file, const 
     if (const AzonValue* native = objectAt(doc, "native")) {
         manifest.native = Native{strings(native->get("frameworks")), strings(native->get("libs")), strings(native->get("sources"))};
     }
+    if (const auto* features = doc.get("features")) {
+        if (!features->isObject()) throw PackageError{file + ": 'features' must be an object"};
+        for (const auto& [key, value, start] : features->members) {
+            if (key.empty() || key.front() < 'a' || key.front() > 'z' ||
+                key.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") != std::string::npos) {
+                throw PackageError{file + ": invalid feature name '" + key + "'"};
+            }
+            if (value.kind != AzonValue::Kind::Bool) throw PackageError{file + ": feature '" + key + "' needs a boolean default"};
+            manifest.features.set(key, value.truth);
+        }
+    }
+    manifest.profiles.set("debug", Profile{false});
+    manifest.profiles.set("release", Profile{true});
+    if (const auto* profiles = doc.get("profiles")) {
+        if (!profiles->isObject()) throw PackageError{file + ": 'profiles' must be an object"};
+        for (const auto& [key, value, start] : profiles->members) {
+            std::string where = file + ": profile '" + key + "'";
+            if (key.empty() || key == "debug" || key == "release") throw PackageError{where + " needs a distinct name"};
+            const auto* release = value.get("release");
+            if (!release || release->kind != AzonValue::Kind::Bool) throw PackageError{where + " needs a boolean 'release'"};
+            Profile profile{release->truth};
+            if (const auto* list = value.get("features")) {
+                if (list->kind != AzonValue::Kind::Arr) throw PackageError{where + " needs an array of features"};
+                for (const auto& item : list->elements) {
+                    if (!item.text() || !manifest.features.contains(item.content)) {
+                        throw PackageError{where + " names an unknown feature '" + item.content + "'"};
+                    }
+                    profile.features.push_back(item.content);
+                }
+            }
+            manifest.profiles.set(key, std::move(profile));
+        }
+    }
     manifest.members = strings(doc.get("members"));
     if (manifest.members.empty()) {
         if (const AzonValue* declared = objectAt(doc, "workspace")) manifest.members = strings(declared->get("members"));

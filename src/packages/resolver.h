@@ -127,6 +127,8 @@ struct BuildPlan {
     std::string name;
     std::string projectDir;
     bool isPackage = false;
+    bool release = true;
+    OrderedMap<std::string, std::string> defines;
     /** The project's entry file; none for a package. */
     std::optional<std::string> entryPath;
     /** The project's or package's own sources: absolute path to the library module it is. */

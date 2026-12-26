@@ -346,8 +346,10 @@ std::vector<TestResult> interpretTests(const IrProgram& ir) {
 bool namesProject(const std::vector<std::string>& args) {
     if (std::find(args.begin(), args.end(), "--project") != args.end()) return true;
     std::optional<std::string> named;
-    for (const std::string& a : args) {
+    for (size_t i = 0; i < args.size(); i++) {
+        const auto& a = args[i];
         if (a == "--") break;
+        if (a == "--profile" || a == "--features") { i++; continue; }
         if (!startsWith(a, "-")) {
             named = a;
             break;

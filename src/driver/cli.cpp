@@ -586,6 +586,9 @@ package.azon or workspace.azon; --project <dir> names another):
                                 root, every member
   run [-- <args>]               Build the project and run it
   test [--llvm | --wasm]        Run the `test` blocks (every member's at a root)
+  --profile <name>              Build, run or test in debug, release or a named profile
+  --features <a,b>              Enable declared features in addition to the profile
+  --no-default-features         Ignore manifest feature defaults
   add <name> --path <dir>       Depend on a local package
   add <name> --git <url> [--rev <commit> | --tag <tag> | --branch <branch>]
                                 Depend on a package in a git repository

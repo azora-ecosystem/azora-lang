@@ -54,6 +54,41 @@ for backend in '' $backends; do
     expect_status 1 "$azora" test "$file" --filter=skip --release $backend
     grep -q '^0 passed, 1 failed$' out
 done
+# Profiles drive both the optimizer and the constants seen by the program and tests.
+mkdir -p flags/src
+cat >flags/azora.azon <<'AZON'
+project: { name: "flags" }
+features: { fast: false log: true }
+profiles: { ci: { release: true features: ["fast"] } }
+AZON
+cat >flags/src/main.az <<'AZ'
+import std.io::println
+func main() {
+    inline if DEBUG then println("debug") else println("release")
+    inline if featureFast then println("fast")
+    inline if featureLog then println("log")
+}
+test "flags" {
+    inline if !RELEASE then panic "expected release"
+    inline if !featureFast then panic "missing fast"
+    inline if featureLog then panic "unexpected log"
+}
+AZ
+"$azora" build --project flags --profile debug
+printf 'debug\nlog\n' >wanted
+flags/build/flags >out
+cmp wanted out
+printf 'release\nfast\n' >wanted
+(cd flags && "$azora" run --features fast --no-default-features -- --debug) >out
+cmp wanted out
+for backend in '' $backends; do
+    (cd flags && "$azora" test --strict --profile=ci --no-default-features --locked $backend)
+done
+expect_status 2 "$azora" build --project flags --profile ci --debug
+expect_status 1 "$azora" test --project flags --features bogus
+grep -q "unknown feature 'bogus'" err
+expect_status 1 "$azora" run --project flags --profile bogus
+grep -q "unknown profile 'bogus'" err
 # A test reads the values a program makes before its main starts.
 cat >constants.az <<'AZ'
 pack Pair {

@@ -156,6 +156,32 @@ file, and roadmap B0 replaces it with Azora code. They are compiled by the same
 `clang` that links (`AZORA_CLANG`, else `/usr/bin/clang`, else `clang` on
 `PATH`).
 
+### 2.7 Profiles and feature flags
+
+A project or package can declare compile-time Boolean features and named profiles.
+
+```azon
+features: { fast: false log: true }
+profiles: { ci: { release: true features: ["fast"] } }
+```
+
+`build`, project `run` and project `test` accept `--profile <name>`.
+The built-in profiles are `debug` (unoptimized, `DEBUG` true) and `release`
+(optimized, `RELEASE` true). The other constant is false. The aliases
+`--debug` and `--release` select the same profiles. Choose just one.
+Build and run default to release, tests to debug. A custom profile sets
+`release` and can enable features.
+
+Feature names begin with a lowercase ASCII letter followed by ASCII letters
+or digits. The compiler capitalizes the first letter and prefixes `feature`,
+so `inline if featureFast then useFastPath()` selects the fast code. Defaults apply
+unless `--no-default-features` is given. Profile features and any
+`--features fast,log` selections are then enabled. Unknown names fail the build.
+
+Each workspace member uses its own declarations for the selected profile
+and features. Its compilation sees one set of constants, including in imported
+modules. These flags leave the dependency graph and lockfile unchanged.
+
 ## 3. Resolution
 
 Resolution turns a manifest into the list of packages a build compiles.
@@ -342,4 +368,4 @@ These wait for a registry (roadmap D5) or for a need:
 - a package registry, version ranges and a version solver;
 - checksums of git checkouts in the lockfile (the commit hash pins the
   content today);
-- per-target dependencies and optional features.
+- per-target and feature-dependent dependencies.

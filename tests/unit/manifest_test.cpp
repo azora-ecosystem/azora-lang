@@ -102,6 +102,17 @@ TEST(aProjectTakesItsDefaults) {
     EXPECT(m.dependencies.empty());
 }
 
+TEST(profilesSelectDeclaredBooleanFeatures) {
+    Manifest m = manifest(R"(features: { fast: false } profiles: { ci: { release: true features: ["fast"] } })");
+    EXPECT(!*m.features.get("fast"));
+    EXPECT(m.profiles.get("ci")->release);
+    EXPECT_EQ("fast", m.profiles.get("ci")->features.at(0));
+    EXPECT(refused("features: { fast: 1 }"));
+    EXPECT(refused("features: { bad-name: true }"));
+    EXPECT(refused("profiles: { debug: { release: true } }"));
+    EXPECT(refused(R"(profiles: { ci: { release: false features: ["typo"] } })"));
+}
+
 TEST(aPackageNamesItsModuleAndWhatItLinks) {
     Manifest m = manifest(
         "package: { name: \"gfx\" version: \"0.2.0\" module: \"lib.gfx\" }\n"

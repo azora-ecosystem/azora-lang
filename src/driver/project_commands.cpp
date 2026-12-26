@@ -130,10 +130,58 @@ void refuseCrossTarget(const std::vector<std::string>& args) {
     }
 }
 
-std::vector<BuildPlan> plansFor(const std::string& dir, const std::vector<std::string>& args) {
+std::vector<BuildPlan> plansFor(const std::string& dir, const std::vector<std::string>& args, bool testing = false) {
+    std::optional<std::string> profile;
+    std::vector<std::string> features;
+    for (size_t i = 0; i < args.size(); i++) {
+        const auto& arg = args[i];
+        if (arg == "--project") { i++; continue; }
+        bool selection = arg == "--profile" || startsWith(arg, "--profile=");
+        std::string value;
+        if (arg == "--profile" || arg == "--features") {
+            if (++i == args.size() || startsWith(args[i], "-")) stop(arg + " needs a value", ExitStatus::USAGE);
+            value = args[i];
+        } else if (selection || startsWith(arg, "--features=")) {
+            value = arg.substr(arg.find('=') + 1);
+        } else if (arg == "--debug" || arg == "--release") {
+            selection = true;
+            value = arg.substr(2);
+        } else continue;
+        if (value.empty()) stop(arg + " needs a value", ExitStatus::USAGE);
+        if (selection) {
+            if (profile) stop("choose only one of --profile, --debug and --release", ExitStatus::USAGE);
+            profile = value;
+        } else {
+            for (const auto& name : split(value, ",")) features.push_back(name);
+        }
+    }
+    std::string name = profile.value_or(testing ? "debug" : "release");
     try {
         std::vector<BuildPlan> plans;
-        for (const PackageResolver::Resolution& resolution : resolveTargets(dir, args)) plans.push_back(BuildPlan::of(resolution));
+        for (const auto& resolution : resolveTargets(dir, args)) {
+            const Manifest& manifest = resolution.project;
+            const auto* selected = manifest.profiles.get(name);
+            if (!selected) throw PackageError{manifest.file + ": unknown profile '" + name + "'"};
+            BuildPlan plan = BuildPlan::of(resolution);
+            plan.release = selected->release;
+            plan.defines.set("DEBUG", plan.release ? "false" : "true");
+            plan.defines.set("RELEASE", plan.release ? "true" : "false");
+            auto enabled = manifest.features;
+            if (has(args, "--no-default-features")) {
+                for (auto& entry : enabled) entry.second = false;
+            }
+            for (const auto& feature : selected->features) enabled.set(feature, true);
+            for (const auto& feature : features) {
+                if (!enabled.contains(feature)) throw PackageError{manifest.file + ": unknown feature '" + feature + "'"};
+                enabled.set(feature, true);
+            }
+            for (const auto& [feature, on] : enabled) {
+                std::string symbol = feature;
+                symbol[0] += 'A' - 'a';
+                plan.defines.set("feature" + symbol, on ? "true" : "false");
+            }
+            plans.push_back(std::move(plan));
+        }
         return plans;
     } catch (const PackageError& error) {
         stop(error.message);
@@ -188,11 +236,11 @@ std::vector<std::string> linkArguments(const BuildPlan& plan) {
 }
 
 /** The LLVM text of [file] of [plan] compiled as the entry; none, having said why, when it does not compile for the LLVM target. */
-std::optional<std::string> compileLlvm(const BuildPlan& plan, const std::string& file, bool debug, const std::string& base) {
+std::optional<std::string> compileLlvm(const BuildPlan& plan, const std::string& file, const std::string& base) {
     Arena arena;
     Compiler compiler(plan.librariesFor(file));
     compiler.tests = false;
-    CompileResult result = compiler.compile(arena, plan.ownSources.get(file)->source, !debug);
+    CompileResult result = compiler.compile(arena, plan.ownSources.get(file)->source, plan.release, false, plan.defines);
     std::string shown = Paths::relative(base, file);
     if (!result.success) {
         printError("error: " + shown + " does not compile");
@@ -207,10 +255,10 @@ std::optional<std::string> compileLlvm(const BuildPlan& plan, const std::string&
 }
 
 /** Checks every source of a package, each as the entry; whether all of them compile. */
-bool check(const BuildPlan& plan, bool debug, const std::string& base) {
+bool check(const BuildPlan& plan, const std::string& base) {
     size_t broken = 0;
     for (const auto& [file, source] : plan.ownSources) {
-        if (!compileLlvm(plan, file, debug, base)) broken++;
+        if (!compileLlvm(plan, file, base)) broken++;
     }
     size_t count = plan.ownSources.size();
     if (broken == 0) printOut("Checked " + plan.name + " (" + str(count) + (count == 1 ? " source)" : " sources)"));
@@ -218,15 +266,15 @@ bool check(const BuildPlan& plan, bool debug, const std::string& base) {
 }
 
 /** Compiles and links a project into `build/<name>`; none, having said why, when it fails. */
-std::optional<std::string> link(const BuildPlan& plan, bool debug, bool quiet) {
-    std::optional<std::string> llvm = compileLlvm(plan, *plan.entryPath, debug, PackageHost::canonical("."));
+std::optional<std::string> link(const BuildPlan& plan, bool quiet) {
+    std::optional<std::string> llvm = compileLlvm(plan, *plan.entryPath, PackageHost::canonical("."));
     if (!llvm) return std::nullopt;
     std::string out = plan.projectDir + "/build";
     makeDirectories(out);
     std::string ir = out + "/" + plan.name + ".ll";
     writeFile(ir, *llvm);
     std::string executable = out + "/" + plan.name;
-    std::vector<std::string> command{clang(), ir, "-Wno-override-module", debug ? "-O0" : "-O2"};
+    std::vector<std::string> command{clang(), ir, "-Wno-override-module", plan.release ? "-O2" : "-O0"};
     for (const std::string& argument : linkArguments(plan)) command.push_back(argument);
     command.push_back("-o");
     command.push_back(executable);
@@ -409,12 +457,11 @@ int fetch(const std::vector<std::string>& args, bool vendor) {
 
 int build(const std::vector<std::string>& args) {
     refuseCrossTarget(args);
-    bool debug = has(args, "--debug");
     std::string dir = projectDir(args);
     std::vector<BuildPlan> plans = plansFor(dir, args);
     size_t failed = 0;
     for (const BuildPlan& plan : plans) {
-        bool ok = plan.isPackage ? check(plan, debug, dir) : link(plan, debug, false).has_value();
+        bool ok = plan.isPackage ? check(plan, dir) : link(plan, false).has_value();
         if (!ok) failed++;
     }
     if (plans.size() > 1) printOut("\n" + str(plans.size() - failed) + " of " + str(plans.size()) + " members built");
@@ -430,7 +477,7 @@ int run(const std::vector<std::string>& args) {
     if (plans.size() != 1) stop("a workspace has no program to run; run one of its projects with --project <dir>");
     const BuildPlan& plan = plans.front();
     if (plan.isPackage) stop("'" + plan.name + "' is a package, which has no program to run; 'azora test' runs its tests");
-    std::optional<std::string> executable = link(plan, has(own, "--debug"), true);
+    std::optional<std::string> executable = link(plan, true);
     if (!executable) return 1;
     std::vector<std::string> command{*executable};
     command.insert(command.end(), programArgs.begin(), programArgs.end());
@@ -442,7 +489,7 @@ int test(const std::vector<std::string>& args, TestRun& run) {
     refuseCrossTarget(args);
     std::string dir = projectDir(args);
     bool native = has(args, "--llvm");
-    for (const BuildPlan& plan : plansFor(dir, args)) {
+    for (const BuildPlan& plan : plansFor(dir, args, true)) {
         for (const auto& [file, own] : plan.ownSources) {
             if (!hasTestBlock(own.source)) continue;
             std::string shown = Paths::relative(dir, file);
@@ -450,17 +497,12 @@ int test(const std::vector<std::string>& args, TestRun& run) {
             Compiler compiler(plan.librariesFor(file));
             compiler.tests = true;
             compiler.targets = {native && !run.list, false};
-            OrderedMap<std::string, std::string> defines;
-            if (run.release || has(args, "--debug")) {
-                defines.set("DEBUG", run.release ? "false" : "true");
-                defines.set("RELEASE", run.release ? "true" : "false");
-            }
-            CompileResult result = compiler.compile(arena, own.source, run.release, false, defines);
+            CompileResult result = compiler.compile(arena, own.source, plan.release, false, plan.defines);
             if (!result.success) {
                 run.fileError(shown, "compile error", result.errors);
                 continue;
             }
-            IrProgram& program = run.release ? *result.optimizedIr : *result.ir;
+            IrProgram& program = plan.release ? *result.optimizedIr : *result.ir;
             if (run.list) {
                 run.discover(shown, program);
                 continue;
@@ -473,7 +515,7 @@ int test(const std::vector<std::string>& args, TestRun& run) {
                 if (const std::string* reason = result.backendErrors.get("llvm")) {
                     for (const auto& name : selected.names) outcomes.push_back(TestResult{name, false, "cannot run natively: " + *reason});
                 } else {
-                    outcomes = runTestsNatively(result.llvm, selected, linkArguments(plan), run.release);
+                    outcomes = runTestsNatively(result.llvm, selected, linkArguments(plan), plan.release);
                 }
             } else {
                 outcomes = run.interpret(program);

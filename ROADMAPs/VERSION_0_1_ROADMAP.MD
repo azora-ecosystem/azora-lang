@@ -2665,7 +2665,7 @@ Several constructs degrade silently; each is a potential miscompile.
 - ✅ Registry decision (#118, R-3). Defer hosting, publishing, authentication
   and yanking until after 0.1 (PACKAGES_DIP §2.5).
 - ✅ Path and git dependencies
-- ⬜ Build profiles and feature flags
+- ✅ Build profiles and feature flags (#119, PACKAGES_DIP §2.7)
 - ⬜ Reproducible builds
 - ⬜ Vendoring / offline mode
 - ✅ Workspaces (one lockfile at the root; `azora build` checks every member)
