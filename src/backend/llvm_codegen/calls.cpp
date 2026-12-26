@@ -1376,7 +1376,7 @@ void LlvmCodegen::emitPrintHeld(const std::string& pointer, const IrType& inner,
         printReal(pointer, inner, nl);
     } else if (irIs<IrTypeChar>(inner)) {
         printChar(pointer, nl);
-    } else if (IrTypes::isInteger(inner)) {
+    } else if (IrTypes::isInteger(inner) && !isIntegerOf(inner, 128, true) && !isIntegerOf(inner, 128, false)) {
         std::string value = widenToI64(pointer, inner);
         std::string format = isUnsigned(inner) ? "%llu" + nl : "%lld" + nl;
         printfFmt(format, {"i64 " + value});

@@ -1,0 +1,16 @@
+true
+false
+true
+true
+true
+true
+false
+true
+true
+3
+9
+1267650600228229401496703205376
+null
+2.5
+Tuple<Int, Int>(1, 2)
+x1, null

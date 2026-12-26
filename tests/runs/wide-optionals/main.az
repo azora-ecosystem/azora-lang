@@ -1,0 +1,48 @@
+import std.io::println
+
+// An optional of 128 bits compares as what it holds, and a task answers an optional, on every target.
+func cent(n: Int): Cent? {
+    if n > 0 then return (n as Cent) << 100
+    return null
+}
+func whole(n: Int): UCent? {
+    if n > 0 then return n as UCent
+    return null
+}
+
+async func number(n: Int): Int? {
+    if n > 0 then return n
+    return null
+}
+async func far(n: Int): Cent? = cent(n)
+async func real(n: Int): Double? {
+    if n > 0 then return 2.5
+    return null
+}
+async func pair(): (Int, Int)? = (1, 2)
+async func text(n: Int): String? {
+    if n > 0 then return "x${n}"
+    return null
+}
+
+func main() {
+    println(cent(1) == cent(1))
+    println(cent(1) == cent(2))
+    println(cent(1) != cent(0))
+    println(cent(0) == cent(0))
+    println(cent(0) == null)
+    println(cent(1) == (1 as Cent) << 100)
+    println(cent(0) == 0)
+    println(whole(3) == whole(3))
+    println(whole(3) == 3)
+
+    fin started = number(3)
+    fin none = number(0)
+    println(await started)
+    println((await none) ?? 9)
+    println(await far(1))
+    println(await far(0))
+    println(await real(1))
+    println(await pair())
+    println("${await text(1)}, ${await text(0)}")
+}

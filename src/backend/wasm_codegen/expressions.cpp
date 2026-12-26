@@ -184,7 +184,11 @@ WasmCodegen::EqualitySide WasmCodegen::equalitySide(const IrExpr& e) {
 /** Whether two sides that are set are equal, as an i32: neither holds a value, or both hold equal ones. */
 std::string WasmCodegen::sidesEqual(const EqualitySide& l, const EqualitySide& r) {
     std::string same;
-    if (isNumericWasm(l.type) && isNumericWasm(r.type)) {
+    if (isWide(l.type) || isWide(r.type)) {
+        // Read from their cells: address 0, where an absent side reads, is memory too, and the flags decide for it.
+        IrType common = isWide(l.type) ? l.type : r.type;
+        same = cat({"(i64x2.all_true (i64x2.eq ", coerceWasm(l.value, l.type, common), " ", coerceWasm(r.value, r.type, common), "))"});
+    } else if (isNumericWasm(l.type) && isNumericWasm(r.type)) {
         IrType common = commonNumericWasm(l.type, r.type);
         same = cat({"(", numPrefix(common), ".eq ", coerceWasm(l.value, l.type, common), " ", coerceWasm(r.value, r.type, common), ")"});
     } else if (irIs<IrTypeBool>(l.type) && irIs<IrTypeBool>(r.type)) {
@@ -528,6 +532,9 @@ const IrExprNumCast* WasmCodegen::viewAtErased(const IrExpr& arg, const IrType& 
 
 /** Emits a Wasm numeric conversion of [value] from [from] to [to] (no-op when the Wasm type is unchanged). */
 std::string WasmCodegen::coerceWasm(const std::string& value, const IrType& from, const IrType& to) {
+    // A task ran where it was started: it is what it answered.
+    if (const IrTypeTask* task = irAs<IrTypeTask>(from)) return coerceWasm(value, task->result, to);
+    if (const IrTypeTask* task = irAs<IrTypeTask>(to)) return coerceWasm(value, from, task->result);
     if (seenThroughView(from, to)) {
         std::string box;
         return boxForSpec(value, irCast<IrTypeNamed>(from).name, box);

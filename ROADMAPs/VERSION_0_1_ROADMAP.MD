@@ -608,8 +608,11 @@ Each lets a program be silently wrong. This list must be empty to ship.
   `for item in maker`, with `func !.next(): Item`, never freed an item nor ran
   its `dtor`, and a row that lends one part (`(Id, Item!)`) kept its others.
   `tests/runs/iterator-rows`.
-- ⬜ **WebAssembly: `Cent? == Cent?`, `Cent? == null` and an `async func`
-  returning `Int?` do not assemble** (found 2026-12-23).
+- ✅ *(2026-12-26)* **WebAssembly: `Cent? == Cent?`, `Cent? == null` and an
+  `async func` returning `Int?` do not assemble** (found 2026-12-23). A wide
+  optional compares as what it holds, and a task passes on the optional it
+  answered. Natively `println` cut a `Cent?` to 64 bits; it writes them all
+  now. `tests/runs/wide-optionals`.
 - ✅ *(2026-12-07)* **A `T` generic code lets go of is never destroyed**, for
   any `T`, not just 16-byte ones. Now each pack that stores a type parameter
   itself (`T`, the slots of a `T^` or an `Array<T>`) carries a hidden `Int`
