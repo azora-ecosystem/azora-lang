@@ -155,7 +155,10 @@ void IrGenerator::initWitnesses(const Program& program) {
     for (size_t id = 0; id < interfaceWitnesses.size(); id++) {
         const auto& [type, needs] = interfaceWitnesses[id];
         witnessTypes.set(typeKey(type), type);
-        if (!needs.empty()) witnessNeeds[(int32_t)id] = needs;
+        if (needs.empty()) continue;
+        witnessNeeds[(int32_t)id] = needs;
+        // The packages were compiled without an `==` that only the program declares for a type of theirs.
+        if (needs.contains(Witnesses::DROP) && comparedByValue(type)) witnessNeeds[(int32_t)id].add(Witnesses::SAME);
     }
     for (const std::string& d : interfaceWitnessDispatchers) witnessDispatchers.add(d);
     witnessBounds = {};

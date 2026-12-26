@@ -744,11 +744,13 @@ Each lets a program be silently wrong. This list must be empty to ship.
   clones lists and compares tags for both `Int` and `String` in one program.
   Any number of generic levels pass the types on, members among them, and
   generic code nobody calls is not lowered: `tests/runs/generic-descriptors`.
-- ⬜ **A program's own `==` for a package's generic pack is not seen by the
-  package's precompiled code**: a package function comparing two of them
-  through a `T` compares their bits, so two equal ones differ, unless the
-  program itself compares that instance through a `T` too, which describes it
-  as compared by value (found 2026-12-19).
+- ✅ *(2026-12-26)* **A program's own `==` for a package's type was not seen by
+  the package's precompiled code**: a package function comparing two of them
+  through a `T` compared their bits, so two equal ones differed, unless the
+  program compared that type through a `T` too (found 2026-12-19). The program
+  now asks of each type the interface describes whether it is compared by
+  value in the program, the arrays of it included. Unit test
+  `precompiledCodeComparesByTheEqualityTheProgramDeclares`.
 - ✅ *(2026-12-19)* **A local passed to a payload without `take` was destroyed
   twice natively**: `return Tree.Many(l)` was accepted, and both the payload and
   the local destroyed the list (found 2026-12-16). A case's payload owns what it

@@ -624,6 +624,50 @@ func main() {
     EXPECT_EQ("true true true true\nfalse true false", run(second.parts, memory, second.link));
 }
 
+TEST(precompiledCodeComparesByTheEqualityTheProgramDeclares) {
+    // Nothing in the program compares two `Mark`s, or two `Plain`s, through a type parameter: only the package does.
+    const LibrarySource marks{"pkg/marks.az", R"az(module pkg.marks
+
+pack Mark<T> { var item: T }
+
+pack Plain {
+    var id: Int
+    var note: Int
+}
+
+func mark(n: Int): Mark<Int> = Mark(n)
+func text(n: Int): Mark<String> = Mark("m${n}")
+func<T> same(a: T, b: T): Bool = a == b
+func marks(): String = "${same(mark(3), mark(3))} ${same(mark(3), mark(4))} ${same(text(1), text(1))}"
+func plains(): String = "${same(Plain(1, 2), Plain(1, 3))} ${same(Plain(1, 2), Plain(2, 2))} ${same([Plain(1, 2)], [Plain(1, 5)])}"
+)az", true};
+    const std::string source = R"az(import std.io
+import std.traits::Equal
+import pkg.marks
+
+oper== Mark<T>&.(rhs: Mark<T>&): Bool where T: Equal {
+    return self.item == rhs.item
+}
+
+oper== Plain&.(rhs: Plain&): Bool { return self.id == rhs.id }
+
+func main() {
+    println(marks())
+    println(plains())
+}
+)az";
+    Memory memory;
+    PackageBuild builder(memory.store(), "test", [](const LibrarySource& library) { return startsWith(library.path, "pkg/"); });
+    PackageBuild::Result made = builder.compile(source, {marks}, 2, {}, true);
+    for (const std::string& error : made.errors) unit::failed(__FILE__, __LINE__, error);
+    PackageBuild::Outcome first = made.outcome.value_or(PackageBuild::Outcome{});
+    EXPECT(noted(first, "package interface made"));
+    PackageBuild::Outcome second = builder.compile(source, {marks}, 2, {}, true).outcome.value_or(PackageBuild::Outcome{});
+    EXPECT(noted(second, "package interface used"));
+    EXPECT_EQ("true false true\ntrue false true", run(first.parts, memory, first.link));
+    EXPECT_EQ("true false true\ntrue false true", run(second.parts, memory, second.link));
+}
+
 TEST(aLocalNamedAsALibraryFunctionAsksNothingOfIt) {
     // `min` is a number here: the package needs no `std.math::min` for every type there is.
     const LibrarySource spans{"pkg/spans.az", R"az(module pkg.spans
