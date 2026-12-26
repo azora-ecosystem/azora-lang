@@ -317,7 +317,7 @@ IrType TypeResolver::resolveExprInner(const Expr& expr) {
             errors.push_back("line " + str(await.line) + ": await requires a task, got " + toString(t));
             return IrType{};
         }
-        case ExprKind::Inject: return make(arena, IrTypeNamed{cast<ExprInject>(expr).typeName});
+        case ExprKind::Inject: return resolveInject(cast<ExprInject>(expr));
         case ExprKind::Spread: {
             const IrTypeArray* array = resolveSpreadArray(cast<ExprSpread>(expr));
             return array ? array->element : IrType{};
@@ -526,6 +526,55 @@ IrType TypeResolver::resolveIdentifier(const ExprIdentifier& expr) {
         return irCast<IrTypeNullable>(sym->type).inner;
     }
     return sym->type;
+}
+
+/**
+ * `inject T`: the program's one `T`, or a new one each time when its entry in
+ * a graph is a `factory`. What answers is known here, so that nothing does, or
+ * that several do, is said before the program runs.
+ */
+IrType TypeResolver::resolveInject(const ExprInject& expr) {
+    IrType answered = make(arena, IrTypeNamed{expr.typeName});
+    std::string at = "line " + str(expr.line) + ": ";
+    std::string name = sourceSymbol(expr.typeName);
+    const std::vector<Definition>& found = table.definitions.of(expr.typeName);
+    if (found.empty()) {
+        if (!table.isKnownType(expr.typeName)) {
+            errors.push_back(at + "unknown type '" + name + "'");
+            return IrType{};
+        }
+        // A library may leave a definition to the program that uses it.
+        if (runs) {
+            std::string how = table.lookupSpec(expr.typeName) ? "bind it to an entry of a graph: 'solo Pack() binds " + name + "'"
+                                                              : "declare it a 'solo pack', or give a graph an entry for it: 'solo " + name + "()'";
+            errors.push_back(at + "nothing answers 'inject " + name + "': " + how);
+        }
+        return answered;
+    }
+    if (found.size() > 1) {
+        std::string places;
+        for (const Definition& definition : found) {
+            places += places.empty() ? "" : &definition == &found.back() ? " and " : ", ";
+            places += "'" + sourceSymbol(definition.type) + "' in graph '" + definition.graph + "' at line " + str(definition.line);
+        }
+        errors.push_back(at + "'inject " + name + "' has " + str((int64_t)found.size()) + " answers: " + places);
+        return answered;
+    }
+    const Definition& definition = found.front();
+    if (!definition.missing.empty()) {
+        errors.push_back(at + "nothing says what '" + name + "." + definition.missing.front() + "' is: give the field a default, or give a graph an entry " +
+                         "that passes it: 'solo " + name + "(…)'");
+        return answered;
+    }
+    if (definition.lifetime == ProviderLifetime::SCOPED) {
+        errors.push_back(at + "'" + name + "' is 'scoped' in graph '" + definition.graph +
+                         "', one for each active scope, and nothing opens such a scope yet: make its entry 'solo' or 'factory'");
+        return answered;
+    }
+    if (definition.lifetime == ProviderLifetime::FACTORY) {
+        return resolveExpr(make(arena, ExprCall{definition.builder, {}, expr.line, expr.column, expr.length}));
+    }
+    return answered;
 }
 
 const FunctionSymbol* TypeResolver::staticPropertyRead(const std::string& name) {

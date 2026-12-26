@@ -569,7 +569,6 @@ struct IrGenerator {
     IrType fixedArgumentType(const FuncDecl* decl, const std::string& param, const std::vector<IrExpr>& arguments);
     std::vector<IrExpr> descriptorArgs(const std::string& callee, const ExprCall& callExpr, const std::vector<std::string>& typeParams, const std::vector<IrExpr>& arguments);
     std::vector<IrExpr> factoryDescriptorArgs(const std::string& factory, const IrTypeNamed& target, int32_t line);
-    std::vector<IrTopLevel> oneSingletonFactoryEach(const std::vector<IrTopLevel>& items);
     size_t witnessesDescribed();
     std::vector<IrTopLevel> witnessDispatchFunctions();
     std::vector<IrTopLevel> witnessDispatchPass();

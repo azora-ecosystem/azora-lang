@@ -6,6 +6,7 @@
 #include "base/collections.h"
 #include "base/text.h"
 #include "frontend/ast_util.h"
+#include "ir/mangling.h"
 
 #include <algorithm>
 #include <cctype>
@@ -486,12 +487,23 @@ std::optional<std::string> TypeResolver::ownedPlaceSpelling(const Expr& value) {
         // What a call lends is owned where it came from, as a place's value is.
         case ExprKind::Call:
         case ExprKind::MethodCall:
+        case ExprKind::Inject:
         case ExprKind::Cast: return lentBorrow(value) ? std::optional<std::string>(lentSpelling(value)) : std::nullopt;
         default: return std::nullopt;
     }
 }
 
+/** Whether [value] is `inject T` of the program's one `T`, which the program keeps. */
+bool TypeResolver::isInstance(const Expr& value) {
+    const ExprInject* inject = as<ExprInject>(value);
+    const Definition* definition = inject ? table.definitions.only(inject->typeName) : nullptr;
+    return definition && definition->lifetime == ProviderLifetime::SOLO;
+}
+
 TypeRef TypeResolver::callResultRef(const Expr& value) {
+    if (isInstance(value)) {
+        return make(arena, TypeRefReference{RefKind::MUTABLE, make(arena, TypeRefNamed{cast<ExprInject>(value).typeName})});
+    }
     if (const ExprCall* call = as<ExprCall>(value)) {
         const FunctionSymbol* func = table.lookupFunction(call->callee);
         return func ? func->returnTypeRef : TypeRef{};
@@ -565,7 +577,8 @@ const TypeRefReference* TypeResolver::lentBorrow(const Expr& value) {
     switch (value.kind()) {
         case ExprKind::Grouping: return lentBorrow(cast<ExprGrouping>(value).expr);
         case ExprKind::Call:
-        case ExprKind::MethodCall: return as<TypeRefReference>(callResultRef(value));
+        case ExprKind::MethodCall:
+        case ExprKind::Inject: return as<TypeRefReference>(callResultRef(value));
         case ExprKind::Cast: {
             const ExprCast& c = cast<ExprCast>(value);
             return c.kind == CastKind::STATIC ? as<TypeRefReference>(c.targetType) : nullptr;
@@ -581,6 +594,7 @@ Expr TypeResolver::lendingRoot(const Expr& target) {
         case ExprKind::Grouping: return lendingRoot(cast<ExprGrouping>(target).expr);
         case ExprKind::Call:
         case ExprKind::MethodCall:
+        case ExprKind::Inject:
         case ExprKind::Cast: return lentBorrow(target) ? target : Expr{};
         default: return Expr{};
     }
@@ -637,6 +651,7 @@ std::string TypeResolver::lentSpelling(const Expr& value) {
         case ExprKind::TupleAccess: return base(cast<ExprTupleAccess>(value).target) + "." + str(cast<ExprTupleAccess>(value).index);
         case ExprKind::Deref: return base(cast<ExprDeref>(value).target) + ".*";
         case ExprKind::Call: return callSpelling(cast<ExprCall>(value));
+        case ExprKind::Inject: return "inject " + sourceSymbol(cast<ExprInject>(value).typeName);
         case ExprKind::MethodCall: {
             const ExprMethodCall& call = cast<ExprMethodCall>(value);
             return base(call.target) + "." + call.name + (call.args.empty() ? "()" : "(…)");
@@ -694,6 +709,7 @@ IrType TypeResolver::storedPlaceType(const Expr& value) {
             auto found = lentTypes.find(nodeId(value));
             return found == lentTypes.end() ? IrType{} : found->second;
         }
+        case ExprKind::Inject: return isInstance(value) ? make(arena, IrTypeNamed{cast<ExprInject>(value).typeName}) : IrType{};
         case ExprKind::Grouping: return storedPlaceType(cast<ExprGrouping>(value).expr);
         case ExprKind::Deref: {
             const IrTypePointer* pointer = irAs<IrTypePointer>(storedPlaceType(cast<ExprDeref>(value).target));

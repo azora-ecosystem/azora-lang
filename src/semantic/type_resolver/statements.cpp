@@ -187,6 +187,11 @@ void TypeResolver::resolveStmtInner(const Stmt& stmt, const IrType& returnType) 
                 errors.push_back("line " + str(s.line) + ": cannot reassign immutable binding '" + s.name + "'");
                 return;
             }
+            if (varSym->shownPlace) {
+                errors.push_back("line " + str(s.line) + ": cannot replace '" + s.name + "' - it names the program's one '" + shown(varSym->type) + "' ('" +
+                                 *varSym->shownPlace + "'), which stays where it is; change its fields, or give the new value a name of its own");
+                return;
+            }
             // `var`/`val` may be rebound after a move, which makes the name
             // usable again - the ownership model's whole distinction between
             // the rebindable and fixed keywords after a `take`. The value is

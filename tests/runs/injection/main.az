@@ -1,0 +1,124 @@
+import std.io::println
+import std.container.list::*
+
+// `solo` entries of a graph have one instance, which the program keeps; a
+// `factory` entry builds one for each `inject`, and whoever asked owns it.
+
+spec Api {
+    func &.name(): String
+}
+
+pack Config {
+    var url: String = ""
+    var retries: Int = 2
+}
+
+pack Client {
+    let config: Config&
+    var calls: Int = 0
+}
+
+impl Api for Client {
+    func &.name(): String = "${self.config.url} after ${self.calls}"
+}
+
+pack Request {
+    var id: Int = 0
+}
+
+impl Request {
+    dtor .() { println("request ${self.id} ends") }
+}
+
+pack Page {
+    var request: Request
+    let api: Api&
+    var settings: Config
+}
+
+spec Report {
+    func &.text(): String
+}
+
+pack Daily {
+    var day: Int
+}
+
+impl Daily {
+    ctor .(first: Int) { self.day = first + 1 }
+    dtor .() { println("report ${self.day} ends") }
+}
+
+impl Report for Daily {
+    func &.text(): String = "day ${self.day}"
+}
+
+solo pack Counter {
+    var count: Int = 10
+}
+
+graph Network {
+    solo Config("https://api")
+    solo Client(inject Config) binds Api
+}
+
+graph App includes (Network) {
+    factory Request(1)
+    factory Page(inject Request, inject Api, inject Config)
+    factory Daily(4) binds Report
+}
+
+func one(): Counter! = inject Counter
+
+func copied(): Config = inject Config
+
+func chosen(first: Bool): Config = if first then inject Config else Config("none", 1)
+
+func handed(request: Request) = println("handed ${request.id}")
+
+func read(api: Api&): String = api.name()
+
+func main() {
+    var a = inject Request
+    a.id = 5
+    let b = inject Request
+    println("${a.id} ${b.id}")
+    handed(inject Request)
+    println("asked ${(inject Request).id}")
+
+    let waiting = ArrayList<Request>()
+    waiting.add(inject Request)
+    waiting.add(inject Request)
+    println("holds ${waiting.size}")
+
+    // One instance, by whatever name and through the spec it answers.
+    var client = inject Client
+    client.calls = 3
+    println((inject Api).name())
+    println(read(inject Api))
+    var config = inject Config
+    config.url = "https://other"
+    println((inject Api).name())
+
+    // A pack built from injections of its own, with a copy of what it holds by value.
+    var page = inject Page
+    page.request.id = 7
+    page.settings.retries = 9
+    println("${page.request.id} ${page.api.name()} ${page.settings.retries} ${inject Config.retries}")
+
+    let report = inject Report
+    println(report.text())
+
+    var counter = inject Counter
+    counter.count += 1
+    one().count += 1
+    var count = inject Counter.count
+    count += 1
+    println("${inject Counter.count} ${count}")
+
+    var second = copied()
+    second.retries = 50
+    var third = chosen(true)
+    third.retries = 60
+    println("${inject Config.retries} ${second.retries} ${third.retries} ${chosen(false).retries}")
+}

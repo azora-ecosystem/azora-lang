@@ -2015,7 +2015,8 @@ generation. Every form the parser accepts:
 
 ### 3.5 Dependency injection
 
-- 🟨 `solo pack`, `graph`, `inject` - resolution works, **interpreter only**
+- ✅ *(2026-12-26)* `solo pack`, `graph`, `inject` - resolution works on every
+  target (`tests/runs/injection`)
 - ✅ `DEPENDENCY_INJECTION_DIP.MD` written. A `graph` is a **graph**; every entry
   states its provider lifetime first (`solo` per graph, `factory` per
   resolution, `scope` per active scope); `bind` binds a definition to the specs
@@ -2025,20 +2026,32 @@ generation. Every form the parser accepts:
 - ✅ Keywords added: `lazy`, `factory`, `include` (and `derive`, reserved ahead
   of use). `solo` became a modifier on `pack`, so a `solo pack` follows every
   pack rule: fields only, members in an `impl` block, receiver `self`
-- ⬜ **`__inject` has no lowering in LLVM or Wasm.** A program using DI compiles
-  for those targets and then does not resolve; nothing warns (§6.1)
-- ⬜ **Lifetimes are parsed and ignored** - `factory` and `scope` behave as
-  `solo`, so a view model is a singleton and a request object outlives its
-  request
-- ⬜ **`bind` is parsed and ignored** - without it `inject` names a concrete
-  type and no test double can replace a real service
+- ✅ *(re-checked 2026-12-26)* ~~`__inject` has no lowering in LLVM or Wasm~~:
+  both resolve it, to the one instance the program keeps
+- 🟨 *(2026-12-26)* **Lifetimes were parsed and ignored** - `factory` and
+  `scoped` behaved as `solo`. A `factory` entry builds a value for each
+  `inject` now, and whoever asked owns it, on every target
+  (`tests/runs/injection`). What builds each definition is a function the checker
+  reads like any other, so an entry's arguments are checked and a declared
+  `ctor` runs. ⬜ `scoped`: nothing opens the scope such an entry lives in, so
+  injecting one is refused instead of answering with one instance for the whole
+  program
+- ✅ *(re-checked 2026-12-26)* ~~`bind` is parsed and ignored~~: `solo Client()
+  binds Api` answers `inject Api` with the same instance `inject Client` gives,
+  and a pack that does not implement `Api` is refused
+- ✅ *(found and fixed 2026-12-26)* The one instance of a `solo` could be given
+  away: `keep(take inject Db)` destroyed it, and the next `inject Db` read freed
+  memory natively. The program keeps it: it is lent, as what a function
+  returning `Db!` answers is, a `Copy` one is copied where it is stored, and
+  taking or replacing it is refused (`everyInjectionHasOneAnswer`)
 - ⬜ **`include` is parsed and ignored**; `replace` has no keyword; a `graph`'s
   name is still recorded and never read
 - ⬜ `func main() { using AppGraph { ... } }` - static graph selection, so an unsatisfiable
   injection is a compile error rather than a runtime surprise
-- ⬜ Replace the string-keyed `typeName → instance` map with compiler-generated
-  `DefinitionId` symbols, so missing and ambiguous definitions are diagnosed at
-  compile time and scope-scoped types stop colliding
+- ✅ *(2026-12-26)* Missing and ambiguous definitions are diagnosed at compile
+  time: `nothing answers 'inject Db'`, `'inject Db' has 2 answers: …` naming
+  both. The definition an `inject` means is chosen by the checker and named by
+  the symbol of the function that builds it
 - ⬜ One concurrent construction attempt and one successful instance; today's
   race duplicates construction
 - ⬜ Graph-owned values destroyed in reverse dependency order; `solo`/`scope`
@@ -2048,11 +2061,13 @@ generation. Every form the parser accepts:
 - ⬜ `reflect<Graph>.implementations<T>` - compile-time discovery, separate
   from runtime resolution
 - ⬜ `lazy` defers nothing yet; both forms lower to the same eager `__inject`
-- ⬜ Injection cycles undetected
-- ⬜ Graph validation: every injection satisfiable, no cycles, no ambiguity
-- ⬜ **`solo` method bodies are never type-checked.** `TypeResolver` has no
-  `TopLevel.Solo` case at all, so a body referring to an undefined name reaches
-  the interpreter and fails there with a cast error rather than a diagnostic
+- ✅ *(2026-12-26)* Injection cycles are refused: `'A' cannot be built: it injects
+  'B', which injects 'A'`
+- ✅ *(2026-12-26)* Graph validation: every injection satisfiable, no cycles, no
+  ambiguity (`everyInjectionHasOneAnswer`)
+- ✅ *(re-checked 2026-12-26)* ~~`solo` method bodies are never type-checked~~: its
+  members live in an `impl`, which is checked as any other is, and the defaults
+  of its fields are checked now too
 
 ### 3.6 Annotations
 
@@ -2350,7 +2365,7 @@ unspellable, so the fixes reach every scope-scoped type in the language.
   target**, never silently degraded output
 - ⬜ The known silent divergences, each of which compiles everywhere and means
   something different per target:
-  - ⬜ `inject` - `__inject` has no lowering in LLVM or Wasm (§3.5)
+  - ✅ *(re-checked 2026-12-26)* `inject` (§3.5)
   - ⬜ `await` under Wasm lowers to its operand; tasks run inline (§3.3)
   - ⬜ `delay` under Wasm degrades - no host clock (§6.4)
   - ✅ *(2026-12-26)* A failed `assert` under Wasm loses its message (§3.2)

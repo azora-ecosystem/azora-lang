@@ -203,6 +203,8 @@ struct TypeResolver {
     TypeRef returnRef;
     /** True while resolving something a test-scope declaration may be used from. */
     bool testContext = false;
+    /** The program has a `main` or a test of its own, so everything it needs is in it. */
+    bool runs = false;
     std::vector<LambdaFrame> lambdaFrames;
 
     std::optional<std::vector<IrType>> expectedLambdaParamTypes;
@@ -490,6 +492,7 @@ struct TypeResolver {
     /** Why the name [name] has nothing to give away: it only shows what someone else owns. */
     std::optional<std::string> showsOnly(const std::string& name);
     /** The declared result of the call [value] is; none for anything else. */
+    bool isInstance(const Expr& value);
     TypeRef callResultRef(const Expr& value);
     /** The call or cast at the root of [target]'s path that lends a borrow; none when nothing does. */
     Expr lendingRoot(const Expr& target);
@@ -835,6 +838,7 @@ struct TypeResolver {
     OrderedMap<std::string, std::vector<std::string>> collectScopeMembers(const Program& source);
     std::vector<std::string> resolve(const Program& source);
     void resolveMethod(const TopLevelImpl& item, const FuncDecl& method, bool overloadedCtors);
+    IrType resolveInject(const ExprInject& expr);
     const FunctionSymbol* staticPropertyRead(const std::string& name);
     std::string selfToReceiver(const std::string& name);
     IrType inferredTargetType(const Expr& expr);

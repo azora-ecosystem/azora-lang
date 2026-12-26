@@ -814,17 +814,6 @@ IrProgram IrGenerator::generate(const Program& program) {
                     } restore{*this, saved};
                     items.push_back(func(lowerMethod(s.name, method)));
                 }
-                // A __singleton_Name factory that constructs the struct from field defaults.
-                std::vector<IrExpr> defaults;
-                std::vector<std::string> fieldNames;
-                for (const PackField& f : s.fields) {
-                    fieldNames.push_back(f.name);
-                    defaults.push_back(f.default_ ? coerceToFloat(lowerExpr(f.default_), resolveType(f.type)) : defaultValueForType(resolveType(f.type)));
-                }
-                IrType type = named(s.name);
-                IrFunction factory{"__singleton_" + s.name, {}, type,
-                                   {make(arena, IrStmtReturn{make(arena, IrExprStructCtor{s.name, fieldNames, defaults, type})})}};
-                items.push_back(func(std::move(factory)));
                 break;
             }
             case TopLevelKind::Impl: {
@@ -975,33 +964,6 @@ IrProgram IrGenerator::generate(const Program& program) {
         items.push_back(func(std::move(f)));
     }
 
-    // __singleton factories for `graph` registrations (DI wiring).
-    for (const TopLevel& item : program.items) {
-        const TopLevelGraph* graph = as<TopLevelGraph>(item);
-        if (!graph) continue;
-        for (const GraphReg& reg : graph->registrations) {
-            const StructType* structType = table.lookupStruct(reg.typeName);
-            if (!structType) continue;
-            // A field the registration leaves out takes its declared default; only one without is zeroed.
-            std::vector<IrExpr> fullArgs = loweredFieldValues(*structType, reg.args, {});
-            for (size_t i = 0; i < fullArgs.size(); i++) {
-                if (i >= reg.args.size() && !structType->fields[i].default_) fullArgs[i] = defaultValueForType(structType->fields[i].type);
-            }
-            IrType type = named(reg.typeName);
-            std::vector<std::string> fieldNames;
-            for (const StructField& f : structType->fields) fieldNames.push_back(f.name);
-            IrFunction factory{"__singleton_" + reg.typeName, {}, type,
-                               {make(arena, IrStmtReturn{make(arena, IrExprStructCtor{reg.typeName, fieldNames, fullArgs, type})})}};
-            items.push_back(func(std::move(factory)));
-            // `binds Spec` lets `inject Spec` answer with this provider.
-            for (const std::string& spec : reg.bindSpecs) {
-                IrFunction bound{"__singleton_" + spec, {}, named(spec),
-                                 {make(arena, IrStmtReturn{call("__inject", {make(arena, IrExprStringLiteral{reg.typeName})}, type)})}};
-                items.push_back(func(std::move(bound)));
-            }
-        }
-    }
-
     // Last of the functions, once every call is known: one may call another.
     size_t nextCalled = 0;
     auto lowerCalled = [&] {
@@ -1055,7 +1017,7 @@ IrProgram IrGenerator::generate(const Program& program) {
     lowered.moduleName = program.moduleName;
     for (const IrFunction& f : generatedTraceFunctions) lowered.items.push_back(func(f));
     for (const auto& [n, f] : generatedRenderFunctions) lowered.items.push_back(func(f));
-    for (const IrTopLevel& t : oneSingletonFactoryEach(items)) lowered.items.push_back(t);
+    for (const IrTopLevel& t : items) lowered.items.push_back(t);
     lowered.specTables = buildSpecTables(lowered.items);
     for (const TopLevel& item : program.items) {
         if (const TopLevelSlot* s = as<TopLevelSlot>(item)) {

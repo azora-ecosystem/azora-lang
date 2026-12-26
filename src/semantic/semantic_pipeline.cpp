@@ -70,6 +70,9 @@ SemanticResult analyze(Arena& arena, const Program& program, const OrderedMap<st
     currentProgram = topResult.program;
     result.program = currentProgram;
     if (stopAfter == Stop::TopLevel) return result;
+    // What `inject` answers is built by functions, checked as any other is.
+    currentProgram = Definitions::expand(arena, currentProgram, table.definitions);
+    result.program = currentProgram;
 
     // Pass 1: symbol collection - every declaration registered, so forward references work.
     std::vector<std::string> collectErrors = SymbolCollector::collect(arena, currentProgram, table);

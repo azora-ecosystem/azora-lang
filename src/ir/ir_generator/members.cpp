@@ -145,6 +145,11 @@ IrExpr IrGenerator::lowerExprInner(const Expr& expr) {
         }
         case ExprKind::Inject: {
             const std::string& typeName = cast<ExprInject>(expr).typeName;
+            // A `factory` builds a value for each `inject`, and whoever asked owns it.
+            const Definition* definition = table.definitions.only(typeName);
+            if (definition && definition->lifetime == ProviderLifetime::FACTORY) {
+                return lowerExpr(make(arena, ExprCall{definition->builder, {}, expr.line(), expr.column()}));
+            }
             return call("__inject", {make(arena, IrExprStringLiteral{typeName})}, named(typeName));
         }
         case ExprKind::Spread: return make(arena, IrExprSpread{lowerExpr(cast<ExprSpread>(expr).array)});

@@ -426,6 +426,7 @@ bool IrGenerator::returnsUnownedPlace(const Expr& value) {
         // What a call lends stays its owner's, as a place does.
         case ExprKind::Call:
         case ExprKind::MethodCall:
+        case ExprKind::Inject:
             return lendsResult(value) != nullptr;
         default:
             return false;
@@ -452,7 +453,8 @@ bool IrGenerator::leavesPlace(const IrExpr& expr) {
 
 IrExpr IrGenerator::withBindingCopy(const TypeAnnotation& annotation, const Expr& source, const IrExpr& lowered, bool holdsShared /*= false*/,
                                     bool holdsMutable /*= false*/) {
-    if (lentRef(annotation.ref)) return lowered;
+    // A name for the program's one instance names it where it is.
+    if (lentRef(annotation.ref) || is<ExprInject>(source)) return lowered;
     // `fin a = view()` and `let m = counterOf(bag)` hold the borrow the call
     // lends; only a binding of its own value copies it.
     const TypeRefReference* lent = annotation.isExplicit() ? nullptr : lentResult(lowered);
@@ -512,6 +514,12 @@ const TypeRefReference* IrGenerator::lendsResult(const Expr& source) {
         return f ? lentRef(f->returnTypeRef) : nullptr;
     }
     if (const ExprMethodCall* call = as<ExprMethodCall>(source)) return lentRef(memberRefOf(call->target, call->name));
+    // The program keeps its one instance of what is not made anew for each `inject`.
+    if (const ExprInject* inject = as<ExprInject>(source)) {
+        const Definition* definition = table.definitions.only(inject->typeName);
+        if (!definition || definition->lifetime != ProviderLifetime::SOLO) return nullptr;
+        return make(arena, TypeRefReference{RefKind::MUTABLE, make(arena, TypeRefNamed{inject->typeName})});
+    }
     return nullptr;
 }
 

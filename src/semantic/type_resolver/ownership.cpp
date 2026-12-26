@@ -203,6 +203,8 @@ void TypeResolver::checkByValueTransfer(const Expr& arg, const IrType& argType, 
         }
     } else if (bindTo && !mayBeNull) {
         fixes.push_back("borrow it with '" + (constant ? *place : borrowSpelling(value)) + ".&'");
+    } else if (construction && isInstance(value)) {
+        fixes.push_back("keep it in a field declared '" + shownType + "&'");
     } else if (!construction && !storeInto && !bindTo) {
         fixes.push_back("declare the parameter '" + shownType + "&" + orNull + "' to borrow it");
     }
@@ -499,6 +501,11 @@ IrType TypeResolver::resolveOwnershipOp(const ExprIsolated& expr) {
                 return type;
             }
         }
+        if (isInstance(expr.value)) {
+            errors.push_back("line " + str(expr.line) + ": cannot " + spelling(expr.op) + " '" + lentSpelling(expr.value) + "' - the program keeps its one '" +
+                             sourceSymbol(cast<ExprInject>(expr.value).typeName) + "'; borrow it, or make its entry in the graph a 'factory' to own one");
+            return type;
+        }
         if (isLentPart(expr.value)) {
             errors.push_back("line " + str(expr.line) + ": cannot " + spelling(expr.op) + " '" + lentSpelling(expr.value) +
                              "' - it lends a borrow, which owns nothing; take what it is a part of, or give away a copy made with '.clone()'");
@@ -615,8 +622,9 @@ void TypeResolver::resolveBinding(const std::string& name, const TypeAnnotation&
     // their own. A mutable borrow is held by `let` alone - `fin` would forbid
     // the changes it is for - and is never quietly copied: whoever writes
     // `var m = counterOf(bag)` means to change the bag, or to have a copy, and
-    // says which.
-    const TypeRefReference* lent = synthesized ? nullptr : lentBorrow(initializer);
+    // says which. Any name may stand for the program's one instance of a type.
+    bool instance = isInstance(initializer) && !borrowTyped;
+    const TypeRefReference* lent = synthesized || instance ? nullptr : lentBorrow(initializer);
     bool letBinding = !mutable_ && valueMutable;
     bool holdsLent = lent && !typeAnn.isExplicit() && (lent->kind == RefKind::MUTABLE ? letBinding : !mutable_);
     // `let (id, box) = walk.next()`: a part that is a mutable borrow is held as what a call lends is. A loop's row is
@@ -638,7 +646,7 @@ void TypeResolver::resolveBinding(const std::string& name, const TypeAnnotation&
         }
         errors.push_back("line " + str(line) + ": '" + spelled + "' lends a mutable borrow ('" + lentTypeSpelling(value) +
                          "'), which only 'let' holds - " + why + "; " + fixes);
-    } else if (!synthesized && !borrowTyped && !holdsLent) {
+    } else if (!synthesized && !borrowTyped && !holdsLent && !instance) {
         // A local copy of T can own storage even when the function never
         // passes it on. Its concrete type supplies both the copy and the drop.
         noteErasedCopy(initType);
@@ -671,6 +679,7 @@ void TypeResolver::resolveBinding(const std::string& name, const TypeAnnotation&
     symbol.hasStorageEffects = hasStorageEffects;
     symbol.sharedBorrow = lent && lent->kind != RefKind::MUTABLE && (holdsLent || borrowTyped);
     if (!mutable_ && !synthesized) symbol.shownPlace = shownBy(initializer, initType);
+    if (instance) symbol.shownPlace = lentSpelling(initializer);
     if (mutable_ && !borrowTyped && lentOrNone(typeAnn.ref)) checkOnlyShown(initializer, typeAnn.ref, name, line);
     if (typeAnn.isExplicit()) {
         const IrType& wanted = declaredType;

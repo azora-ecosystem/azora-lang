@@ -258,6 +258,11 @@ std::vector<std::string> TypeResolver::resolve(const Program& source) {
     stableArraySizes.clear();
     closureBorrows.clear();
     program = &source;
+    runs = std::any_of(source.items.begin(), source.items.end(), [](const TopLevel& item) {
+        const TopLevelFunc* function = as<TopLevelFunc>(item);
+        return is<TopLevelTest>(item) || (function && function->decl.name == "main");
+    });
+    for (const std::string& cycle : table.definitions.cycles(arena, source)) errors.push_back(cycle);
     table.stability.attach(source);
     scopeMembers = collectScopeMembers(source);
     tupleTemplateMembers.clear();
@@ -344,8 +349,20 @@ std::vector<std::string> TypeResolver::resolve(const Program& source) {
             }
         }
     }
+    // An entry of a graph answers for a spec its pack implements.
+    std::unordered_set<std::string> misbound;
+    for (const auto& [name, definitions] : table.definitions.byName) {
+        for (const Definition& definition : definitions) {
+            if (definition.type == name || !table.lookupStruct(definition.type)) continue;
+            if (table.lookupSpec(name) && isCompatible(make(arena, IrTypeNamed{name}), make(arena, IrTypeNamed{definition.type}))) continue;
+            misbound.insert(definition.builder);
+            errors.push_back("line " + str(definition.line) + ": '" + sourceSymbol(definition.type) + "' cannot answer 'inject " + sourceSymbol(name) + "' - " +
+                             (table.lookupSpec(name) ? "it does not implement '" + sourceSymbol(name) + "'" : "'" + sourceSymbol(name) + "' is not a spec"));
+        }
+    }
     for (const TopLevel& item : source.items) {
         if (const TopLevelFunc* f = as<TopLevelFunc>(item)) {
+            if (misbound.count(f->decl.name)) continue;
             StabilityRecorder::Owner stabilityOwner = table.stability.enterFunction(f->decl);
             asDeclared(f->decl.name, [&] { resolveFunction(f->decl); });
             table.stability.leave(std::move(stabilityOwner));

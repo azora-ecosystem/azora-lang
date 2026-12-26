@@ -31,7 +31,7 @@ func main() {
 
 ## 1. What exists today
 
-Implemented, interpreter only:
+Implemented:
 
 | form                             | meaning                                       |
 |----------------------------------|-----------------------------------------------|
@@ -127,8 +127,8 @@ declared graph is known to the compiler, so an unsatisfiable injection is a
 compile error; an installed one is a runtime fact, and every check it could
 support becomes a runtime check.
 
-- ⬜ Two graphs defining the same type, without an explicit `replace`, is an
-  error naming both
+- ✅ `inject` of a type two entries define is an error naming both. Every graph
+  of a program is in effect until one can be selected
 
 ---
 
@@ -158,8 +158,9 @@ its own member syntax, or its own receiver word.
 
 ### 3.2 Provider lifetimes - `solo`, `factory`, `scoped`
 
-✅ Parsed. The lifetime is a `graph` entry's **first word**, and it is the whole
-difference between the forms:
+✅ `solo` and `factory` are implemented; `scoped` is parsed, and injecting such
+an entry is refused, since nothing opens a scope yet. The lifetime is a `graph`
+entry's **first word**, and it is the whole difference between the forms:
 
 ```azora
 graph AppGraph {
@@ -193,7 +194,7 @@ graph AppGraph {
 
 ### 3.3 Dependencies between definitions
 
-⬜ **Proposed.** A definition's arguments may themselves be injections:
+✅ Implemented. A definition's arguments may themselves be injections:
 
 ```azora
 graph AppGraph {
@@ -202,12 +203,17 @@ graph AppGraph {
 }
 ```
 
-Resolving `HttpClient` resolves `Config` first.
+Resolving `HttpClient` resolves `Config` first. A pack that holds the one
+instance declares the field a borrow, `let config: Config&`; a field declared
+`Config` owns its value, so it holds a copy of a `Copy` one, and what is not
+`Copy` is refused.
+
+Two definitions that need each other to be built are an error naming the ring:
+`'A' cannot be built: it injects 'B', which injects 'A'`.
 
 ### 3.4 `bind` - satisfying a spec
 
-⬜ **Proposed.** This is the missing feature: today `inject` names a concrete
-type, so nothing can be substituted.
+✅ Implemented, written `binds`: `solo HttpClient(inject Config) binds Api`.
 
 ```azora
 spec Api {
@@ -232,9 +238,8 @@ HttpClient(inject Config) bind (Api, Closeable)
 definition binding to a spec says the same thing about a value. Reusing it costs
 no new vocabulary.
 
-- ⬜ Binding a type to a spec it does not implement is a compile error
-- ⬜ Two definitions binding the same spec in one installed graph set is a
-  compile error naming both
+- ✅ Binding a type to a spec it does not implement is a compile error
+- ✅ `inject` of a spec two definitions bind is a compile error naming both
 
 ---
 
@@ -381,8 +386,11 @@ That distinction decides the native representation:
 
 | lifetime          | LLVM returns                                          |
 |-------------------|-------------------------------------------------------|
-| `solo` / `scoped` | `shared` ref `T` - the graph or scope keeps ownership |
+| `solo` / `scoped` | `T!` - the graph or scope keeps ownership              |
 | `factory`         | an owned `T` - the caller has it                      |
+
+✅ That is what `inject` answers. Giving the one instance away, `take inject Db`,
+is refused. ⬜ What a graph owns is not destroyed when the program ends.
 
 ---
 
@@ -508,31 +516,19 @@ one rather than delegating to one - there is nothing for `by` to introduce.
 
 ## 9. What has to be built
 
-The syntax is in: lifetimes, `bind`, `include` and `lazy` parse. Almost none of
-it means anything yet - the parser records the shape and the rest of the
-pipeline still behaves as if every entry were a singleton.
-
 Ordered by how much they block.
 
-- ⬜ **`inject` does not work outside the interpreter.** `__inject` has no
-  lowering in `LlvmCodegen` or `WasmCodegen` - zero occurrences in either. A
-  program using DI compiles for those targets and then does not resolve, with
-  no warning
-- ⬜ **Lifetimes are parsed and ignored** (§3.2). `factory` and `scope` behave
-  as `solo`, so a view model is a singleton and a request object outlives its
-  request. This is the change that makes the rest worth having
-- ⬜ **`bind` is parsed and ignored** (§3.4). Without it `inject` names a
-  concrete type and no test double can replace a real service
+- ✅ `inject` works on every target
+- ✅ `solo` and `factory` lifetimes (§3.2). ⬜ `scoped`, which needs something to
+  open a scope
+- ✅ `binds` (§3.4)
 - ⬜ **`include` is parsed and ignored** (§2.1), and `replace` (§2.2) has no
   keyword. A `graph`'s name is still recorded and never read, so two graphs
   defining one type collide silently
 - ⬜ **`func main() { using AppGraph { ... } }`** (§2.3) - static selection, so an
   unsatisfiable injection is a compile error rather than a runtime surprise
-- ⬜ **Resolution is keyed by a string.** `__inject("TypeName")` looks the
-  instance up in a `typeName → instance` map, which is why a scope-scoped
-  `Config` collides with another scope's. Replace it with compiler-generated
-  `DefinitionId` symbols: one per definition, resolved at compile time, so a
-  missing definition and an ambiguous one are both diagnosed there
+- ✅ A missing definition and an ambiguous one are diagnosed at compile time: the
+  checker chooses the definition, and names it by the function that builds it
 - ⬜ **One concurrent attempt, one successful instance** (§6.3) - today's race
   duplicates construction
 - ⬜ **Ownership and reverse-order destruction** (§5), and the `shared`/owned
@@ -543,13 +539,10 @@ Ordered by how much they block.
   separate from runtime resolution
 - ⬜ **Pack fields do not yet accept `lazy`.** Local `lazy fin` and `lazy let`
   use the general one-shot lazy cell and can defer an `inject` expression.
-- ⬜ **Cycles are undetected** - mutually injecting definitions recurse until
-  the stack ends. Publishing the in-progress handle before running the factory
-  makes detecting them free
+- ✅ Definitions that inject each other are refused by the checker
 - ⬜ **Named qualifiers** - a way to tell two definitions of one type apart.
   Decide whether `Many<T>` and graph selection cover it
-- ⬜ **Graph validation.** Every injection in a graph is satisfiable, no cycles,
-  no ambiguity - checkable at compile time once definitions carry identity
+- ✅ Graph validation: every injection is satisfiable, no cycles, no ambiguity
 
 ---
 

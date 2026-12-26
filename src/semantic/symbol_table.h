@@ -9,6 +9,7 @@
 // of its shared_ptr).
 #pragma once
 
+#include "semantic/definitions.h"
 #include "semantic/semantic_facts.h"
 #include "semantic/stability.h"
 #include "base/ordered.h"
@@ -166,6 +167,9 @@ using VariableScope = OrderedMap<std::string, std::shared_ptr<VariableSymbol>>;
 struct SymbolTable {
     /** What type resolution resolved, for tooling (enabled only by analysis). */
     SemanticFactRecorder semanticFacts;
+    /** What answers the program's `inject`s. */
+    Definitions definitions;
+    bool isKnownType(const std::string& name) const;
     /** What the analyzed unit's code resolves its members to, for stability warnings. */
     StabilityRecorder stability;
 
@@ -402,7 +406,6 @@ struct SymbolTable {
     bool isDeclaredType(const std::string& name) const;
     std::optional<std::string> literalReading(const std::vector<std::string>& typeNames, LiteralOperand literal) const;
     bool isUnaryMember(const std::string& mangled) const;
-    bool isKnownType(const std::string& name) const;
 };
 
 // Dumps of the symbol table, in the canonical format of base/dump.h.

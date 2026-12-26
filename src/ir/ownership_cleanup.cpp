@@ -3203,7 +3203,11 @@ struct Body {
 
     /** Whether [value] is what a call lends: a borrow of something that goes on holding it. */
     bool lentByCall(const IrExpr& value) {
-        if (const IrExprCall* c = as<IrExprCall>(value)) return !c->receiver && context.functions.contains(c->name) && context.returnsBorrow(c->name);
+        if (const IrExprCall* c = as<IrExprCall>(value)) {
+            // The program keeps the one instance `inject` answers with.
+            if (c->name == "__inject") return true;
+            return !c->receiver && context.functions.contains(c->name) && context.returnsBorrow(c->name);
+        }
         const IrExprMethodCall* m = as<IrExprMethodCall>(value);
         const IrFunction* function = m ? context.implementer(typeOf(m->target), m->name) : nullptr;
         return function && context.returnsBorrow(function->name);

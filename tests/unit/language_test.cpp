@@ -651,3 +651,46 @@ TEST(aGenericValueIsTextOnlyThroughDisplay) {
     EXPECT_IN("cannot write as text a 'T' - 'T' is not bounded by 'Display'", errors("func<T> shown(xs: Array<T>&): String = xs[0] as String"));
     EXPECT_EQ("", errors("func shown(xs: ArrayList<Int>): String = xs.into"));
 }
+
+// What answers each `inject` is known when the program is checked: nothing, several answers and a ring are refused there.
+TEST(everyInjectionHasOneAnswer) {
+    auto errors = [&](const std::string& code) {
+        Arena own;
+        CompileResult result = Compiler().compile(own, "import std.io\nimport std.traits::*\npack Db { var n: Int = 0 }\npack File { var kept: Array<Int> }\n"
+                                                       "spec Api { func &.name(): String }\n" + code, false);
+        std::string messages;
+        for (const std::string& error : result.errors) messages += error + "\n";
+        return messages;
+    };
+    const std::string use = "\nfunc main() { fin d = inject Db\nprintln(d.n) }";
+    EXPECT_EQ("", errors("graph App { solo Db(1) }" + use));
+    EXPECT_EQ("", errors("graph App { factory Db(1) }" + use));
+    EXPECT_IN("line 7: nothing answers 'inject Db': declare it a 'solo pack', or give a graph an entry for it: 'solo Db()'", errors(use));
+    EXPECT_IN("nothing answers 'inject Api': bind it to an entry of a graph", errors("func main() { fin a = inject Api }"));
+    EXPECT_IN("unknown type 'Nope'", errors("func main() { fin a = inject Nope }"));
+    // A library may leave the answer to the program that uses it.
+    EXPECT_EQ("", errors("func count(): Int = inject Db.n"));
+    EXPECT_IN("'inject Db' has 2 answers: 'Db' in graph 'App' at line 6 and 'Db' in graph 'Other' at line 7",
+              errors("graph App { solo Db(1) }\ngraph Other { factory Db(2) }" + use));
+    EXPECT_IN("'Db' is 'scoped' in graph 'App', one for each active scope, and nothing opens such a scope yet", errors("graph App { scoped Db(1) }" + use));
+    EXPECT_IN("line 6: 'Db' cannot answer 'inject Api' - it does not implement 'Api'", errors("graph App { solo Db(1) binds Api }" + use));
+    EXPECT_IN("line 6: 'Db' cannot answer 'inject File' - 'File' is not a spec", errors("graph App { solo Db(1) binds File }" + use));
+    EXPECT_IN("line 6: field 'n' of 'Db': expected Int, got String", errors("graph App { solo Db(\"one\") }" + use));
+    EXPECT_IN("nothing says what 'Clock.start' is", errors("solo pack Clock { var start: Int }\nfunc main() { println(inject Clock.start) }"));
+
+    EXPECT_IN("line 6: 'A' cannot be built: it injects 'B', which injects 'A'",
+              errors("solo pack A { let b: B& = inject B }\nsolo pack B { let a: A& = inject A }\nfunc main() { }"));
+    EXPECT_IN("line 6: 'A' cannot be built: it injects itself", errors("solo pack A { let a: A&? = inject A }\nfunc main() { }"));
+    EXPECT_IN("'A' cannot be built: it injects 'B', which injects 'A'",
+              errors("pack A { var b: B = B() }\npack B { let a: A& = inject A }\ngraph App { solo A(inject B)\nfactory B() }\nfunc main() { }"));
+    // The entry gives the field another value, so its default is not asked for.
+    EXPECT_EQ("", errors("pack A { let d: Db& = inject Db }\nsolo pack B { var n: Int = 1 }\ngraph App { solo Db(inject B.n)\nfactory A() }\nfunc main() { }"));
+
+    // The program keeps its one instance, by whatever name.
+    const std::string file = "graph App { solo File([1]) }\nfunc keep(f: File) { }\nfunc main() { ";
+    EXPECT_IN("cannot take 'inject File' - the program keeps its one 'File'", errors(file + "keep(take inject File) }"));
+    EXPECT_IN("cannot pass 'inject File' by ownership", errors(file + "keep(inject File) }"));
+    EXPECT_IN("cannot take 'f' - 'f' shows 'inject File', which it does not own", errors(file + "var f = inject File\nkeep(take f) }"));
+    EXPECT_IN("cannot replace 'f' - it names the program's one 'File'", errors(file + "var f = inject File\nf = File([2]) }"));
+    EXPECT_EQ("", errors("graph App { factory File([1]) }\nfunc keep(f: File) { }\nfunc main() { var f = inject File\nkeep(take f)\nf = inject File\nkeep(inject File) }"));
+}

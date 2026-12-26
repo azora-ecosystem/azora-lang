@@ -1030,21 +1030,6 @@ std::vector<IrExpr> IrGenerator::factoryDescriptorArgs(const std::string& factor
     return out;
 }
 
-/** One `__singleton_Name` factory per name: the last, which says how to build it. */
-std::vector<IrTopLevel> IrGenerator::oneSingletonFactoryEach(const std::vector<IrTopLevel>& items) {
-    std::unordered_map<std::string, size_t> lastIndex;
-    for (size_t index = 0; index < items.size(); index++) {
-        const IrTopLevelFunc* f = as<IrTopLevelFunc>(items[index]);
-        if (f && startsWith(f->function.name, "__singleton_")) lastIndex[f->function.name] = index;
-    }
-    std::vector<IrTopLevel> out;
-    for (size_t index = 0; index < items.size(); index++) {
-        const IrTopLevelFunc* f = as<IrTopLevelFunc>(items[index]);
-        if (!f || !startsWith(f->function.name, "__singleton_") || lastIndex[f->function.name] == index) out.push_back(items[index]);
-    }
-    return out;
-}
-
 /**
  * `__witness_hash(d, v)`, `__witness_equal(d, a, b)` and the rest: one branch per
  * type a descriptor names. Building a branch lowers code, which may describe
