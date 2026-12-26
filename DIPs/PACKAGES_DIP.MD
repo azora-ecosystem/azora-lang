@@ -119,6 +119,12 @@ member (§4).
 
 ### 2.5 Dependencies
 
+Azora 0.1 supports only path and git dependencies (roadmap R-3, #118).
+A local path covers packages developed together. A git URL and the revision
+in the lockfile let projects share a package without a central service.
+Registry hosting, publishing, authentication and yanking are deferred until
+after 0.1. A package name or version alone never triggers a registry lookup.
+
 `dependencies:` maps a package name to where the package is:
 
 | Form | Meaning |

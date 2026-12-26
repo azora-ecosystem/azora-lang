@@ -2662,7 +2662,8 @@ Several constructs degrade silently; each is a potential miscompile.
 - ✅ Manifest format specified (PACKAGES_DIP.MD §1-§2)
 - ✅ Dependency resolution with a lockfile (PACKAGES_DIP §3-§4)
 - ⬜ Semantic versioning policy
-- ⬜ Registry: hosting, publishing, authentication, yanking
+- ✅ Registry decision (#118, R-3). Defer hosting, publishing, authentication
+  and yanking until after 0.1 (PACKAGES_DIP §2.5).
 - ✅ Path and git dependencies
 - ⬜ Build profiles and feature flags
 - ⬜ Reproducible builds
@@ -2938,8 +2939,7 @@ listed in §14.
 **M5 - Packages (§7.4).** Retire `build-tool` and its `TomlParser` (the
 `azora` CLI already does its job with AZON); a semantic-versioning policy in
 PACKAGES_DIP; a test that a lockfile reproduces a build byte for byte.
-**Owner's decision:** a registry in 0.1, or only path and git dependencies
-(proposed: path and git only; the registry after 0.1).
+**Decision (R-3).** Ship path and git dependencies only in 0.1.
 
 Exit: `new` → `add --git` → `build` → `test` on a clean machine, twice, with
 identical lockfiles.
@@ -2975,7 +2975,7 @@ weeks without a change to the stable surface.
 |---|---|---|
 | R-1 | Float text notation (M1.4): keep today's interpreter form (`0.30000000000000004`, `1.0E19`, `Infinity`, `NaN`) or another | keep it; only the digits are fixed by the rule |
 | R-2 | Concurrency in 0.1 (M4) | as proposed under M4 |
-| R-3 | Registry in 0.1 (M5) | path and git only |
+| R-3 ✅ decided | Registry in 0.1 (M5) | path and git only, registry after 0.1 |
 | R-4 ✅ decided and done 2026-12-26 | `launch { }`: syntax or delete | deleted; `async { }` covers it |
 | R-5 | `azls`: speak LSP or keep the bespoke interface (§7.2) | LSP |
 | R-6 | Experimental features: opt-in to use, or only to report (§11) | report only for 0.1 |
