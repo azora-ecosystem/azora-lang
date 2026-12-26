@@ -7,11 +7,47 @@
 #include "base/text.h"
 #include "frontend/ast_rewriter.h"
 #include "frontend/ast_util.h"
+#include "frontend/operators.h"
+#include "ir/mangling.h"
 #include "semantic/constraints.h"
 
 #include <unordered_map>
 
 namespace azora {
+
+void SpecOverloads::qualify(Arena& arena, Program& program) {
+    // A receiver-free member occurs twice: in its impl for conformance
+    // checking and as a lifted function for calls. Keep both names in sync.
+    OrderedMap<std::string, size_t> counts;
+    auto family = [](const TopLevelImpl& impl) { return impl.typeName + ":" + *impl.traitName; };
+    for (const auto& item : program.items) {
+        const auto* impl = as<TopLevelImpl>(item);
+        if (impl && impl->traitName && !impl->traitArgs.empty()) counts.getOrPut(family(*impl), 0)++;
+    }
+    for (auto& item : program.items) {
+        const auto* impl = as<TopLevelImpl>(item);
+        if (!impl || !impl->traitName || impl->traitArgs.empty() || *counts.get(family(*impl)) < 2) continue;
+        TopLevelImpl copy = *impl;
+        std::string key = toString(impl->traitArgs.front());
+        for (auto& method : copy.methods) {
+            if (Operators::isMember(method.name) || contains(method.name, '@')) continue;
+            if (!method.declaresReceiver) {
+                std::string name = impl->typeName + "__" + method.name;
+                for (auto& entry : program.items) {
+                    const auto* fn = as<TopLevelFunc>(entry);
+                    if (!fn || fn->decl.name != name || fn->decl.line != method.line || fn->decl.column != method.column) continue;
+                    TopLevelFunc lifted = *fn;
+                    lifted.decl.name += "__spec_" + mangleMethodSymbol(key);
+                    entry = make(arena, std::move(lifted));
+                    break;
+                }
+            }
+            method.name += "@" + key;
+        }
+        item = make(arena, std::move(copy));
+    }
+}
+
 
 // ---------------------------------------------------------------------------
 // ScopeQualifiedImplTargets

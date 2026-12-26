@@ -210,7 +210,7 @@ Expr Parser::parsePostfix(const Expr& initial /*= nullptr*/) {
             call.length = start.length();
             call.typeArgs = reflectTargetArgs;
             expr = make(arena, call);
-        } else if (check(TokenType::LESS) && isGenericCallAhead()) {
+        } else if (check(TokenType::LESS) && isGenericCallAhead(is<ExprMember>(expr))) {
             // `f<T, U>(args)` - explicit type arguments for the call.
             advance();  // '<'
             std::vector<TypeRef> tArgs;
@@ -223,7 +223,15 @@ Expr Parser::parsePostfix(const Expr& initial /*= nullptr*/) {
                 }
             }
             consumeTypeArgumentClose("Expected '>' to close call type arguments");
-            pendingCallTypeArgs = tArgs;
+            if (const auto* member = as<ExprMember>(expr); member && !check(TokenType::L_PAREN) &&
+                !check(TokenType::L_BRACE) && !check(TokenType::L_BRACKET)) {
+                if (tArgs.size() != 1) fail("a property selects one target type at line " + str(member->line));
+                ExprMember selected = *member;
+                selected.name += "@" + toString(tArgs.front());
+                expr = make(arena, std::move(selected));
+            } else {
+                pendingCallTypeArgs = tArgs;
+            }
         } else if (check(TokenType::L_PAREN)) {
             advance();
             std::vector<Expr> args = withinExpressionDelimiter([&] { return parseCallArgumentList(); });
@@ -487,7 +495,17 @@ bool Parser::isGenericStaticAccessAhead() {
     return false;
 }
 
-bool Parser::isGenericCallAhead() {
+bool Parser::isGenericCallAhead(bool property) {
+    auto closes = [&](int32_t end) {
+        if (closesGenericApplication(end)) return true;
+        if (!property || end + 1 >= (int32_t)tokens.size()) return false;
+        TokenType next = tokens[(size_t)end + 1].type;
+        return isBorrowTerminator(next) || next == TokenType::CATCH || next == TokenType::EQUAL_EQUAL ||
+               next == TokenType::BANG_EQUAL || next == TokenType::SEMICOLON || next == TokenType::ELSE ||
+               next == TokenType::THEN || next == TokenType::PLUS || next == TokenType::MINUS || next == TokenType::STAR ||
+               next == TokenType::SLASH || next == TokenType::PERCENT || next == TokenType::GREATER || next == TokenType::LESS ||
+               next == TokenType::GREATER_EQUAL || next == TokenType::LESS_EQUAL || next == TokenType::AND_AND || next == TokenType::OR_OR;
+    };
     int32_t i = current + 1;  // token after '<'
     int depth = 1;
     // A type argument may itself be a callable type whose parentheses must balance.
@@ -517,7 +535,7 @@ bool Parser::isGenericCallAhead() {
                     continue;
                 }
                 depth--;
-                if (depth == 0) return closesGenericApplication(i);
+                if (depth == 0) return closes(i);
                 break;
             // `>>` closes two nested generic levels at once, and `>>>` three.
             case TokenType::SHIFT_RIGHT: case TokenType::SHIFT_RIGHT_UNSIGNED:
@@ -527,7 +545,7 @@ bool Parser::isGenericCallAhead() {
                     continue;
                 }
                 depth -= closingLevels(t);
-                if (depth == 0) return closesGenericApplication(i);
+                if (depth == 0) return closes(i);
                 if (depth < 0) return false;
                 break;
             default:

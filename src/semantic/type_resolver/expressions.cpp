@@ -9,7 +9,7 @@
 #include "frontend/ast_util.h"
 #include "ir/mangling.h"
 #include "semantic/comparison_dispatch.h"
-#include "semantic/index_operators.h"
+#include "semantic/spec_members.h"
 #include "semantic/member_types.h"
 #include "semantic/optional_narrowing.h"
 
@@ -471,7 +471,7 @@ IrType TypeResolver::resolveExprInner(const Expr& expr) {
                     auto required = instantiateSpecMember(arena, table, *owner, *sig);
                     params = required.paramTypes;
                     result = required.returnType;
-                } else if (IndexOperators::overloaded(table, owner->name, "oper[:]")) {
+                } else if (SpecMembers::overloaded(table, owner->name, "oper[:]")) {
                     errors.push_back("line " + str(slice.line) + ": no slice of '" + shown(target) + "' takes " + shown(start));
                 }
                 if (params.size() >= 2) {

@@ -384,6 +384,7 @@ FrontendResult Compiler::frontend(Arena& arena, const SourceUnit& unit, bool deb
     ReturnedVariants::Result returned = ReturnedVariants::resolve(arena, monomorphized);
     if (!returned.errors.empty()) return failed(returned.errors);
     Program ast = returned.program;
+    SpecOverloads::qualify(arena, ast);
 
     // 3. AST validation.
     OrderedMap<std::string, LibraryDecorator> decorators = libraries->libraryDecorators();

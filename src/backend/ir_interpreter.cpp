@@ -2080,7 +2080,8 @@ Value Machine::evalMember(const IrExprMember& expr, bool& direct) {
             // spec-typed value reads the pack's own `.size`, not its field count.
             if (typeName) {
                 const IrFunction* propFunc = function(*typeName + "_prop_" + expr.name);
-                if (!propFunc) propFunc = function(*typeName + "_" + expr.name);
+                if (!propFunc) propFunc = function(memberSymbol(*typeName, expr.name));
+                if (!propFunc && contains(expr.name, '@')) propFunc = function(memberSymbol(*typeName, substringBefore(expr.name, "@")));
                 if (propFunc && propFunc->params.size() == 1) {
                     direct = true;
                     return executeFunction(*propFunc, {receiver});
@@ -2127,7 +2128,7 @@ Value Machine::evalMethodCall(const IrExprMethodCall& expr, bool& direct) {
         // reaches the concrete implementation rather than a builtin.
         if (std::optional<std::string> structType = receiver.asMap()->typeName()) {
             const IrFunction* func = function(memberSymbol(*structType, expr.name));
-            if (!func && startsWith(expr.name, "oper[") && contains(expr.name, '@')) {
+            if (!func && contains(expr.name, '@') && (!Operators::isMember(expr.name) || startsWith(expr.name, "oper["))) {
                 func = function(memberSymbol(*structType, substringBefore(expr.name, "@")));
             }
             if (func) {

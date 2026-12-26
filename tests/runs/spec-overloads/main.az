@@ -1,0 +1,65 @@
+import std.io
+import std.core::{From, Into, TryFrom, TryInto}
+
+pack Port { var n: Int }
+error Invalid { Unknown }
+
+impl From<Int> for Port {
+    func from(value: Int): Self = Port(value)
+}
+impl From<String> for Port {
+    func from(value: String): Self = Port(80)
+}
+impl Into<Int> for Port {
+    prop &.into: Int = self.n
+}
+impl Into<String> for Port {
+    prop &.into: String = "number ${self.n}"
+}
+impl TryFrom<Int, Invalid> for Port {
+    func tryFrom(value: Int): Self ?! Invalid = if value < 0 then .Unknown else Port(value)
+}
+impl TryFrom<String, Invalid> for Port {
+    func tryFrom(value: String): Self ?! Invalid = if value == "http" then Port(80) else .Unknown
+}
+impl TryInto<Int, Invalid> for Port {
+    prop &.tryInto: Int ?! Invalid = if self.n < 0 then .Unknown else self.n
+}
+impl TryInto<String, Invalid> for Port {
+    prop &.tryInto: String ?! Invalid = if self.n == 80 then "http" else .Unknown
+}
+
+pack Other { var n: Int }
+impl Into<Int> for Other {
+    prop &.into: Int = self.n
+}
+func number(value: Into<Int>&): Int = value.into
+func text(value: Into<String>&): String = value.into
+func service(value: TryInto<String, Invalid>&): String = value.tryInto catch "unknown"
+
+spec Scale<T> { func &.scale(value: T): Int }
+impl Scale<Int> for Port { func &.scale(value: Int): Int = self.n * value }
+impl Scale<String> for Port { func &.scale(value: String): Int = self.n + 1 }
+func twice(value: Scale<Int>&): Int = value.scale(2)
+
+func main() {
+    fin port = Port::from(7)
+    println(port.into<Int>)
+    println(port.into<String>)
+    println(Port::from("http").toInt)
+    println(port.toString)
+    fin bad = Port::tryFrom(-1) catch Port(0)
+    fin good = Port::tryFrom("http") catch Port(0)
+    println(bad.n)
+    println(good.tryInto<String> catch "unknown")
+    println(port.tryInto<Int> catch -1)
+    println(port.tryToString catch "unknown")
+    println(number(port))
+    println(text(port))
+    println(number(Other(12)))
+    println(service(good))
+    println(service(port))
+    println(port.into<Int> + 1)
+    println(port.scale("more"))
+    println(twice(port))
+}

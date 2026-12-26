@@ -7,8 +7,9 @@
 #include "base/numbers.h"
 #include "base/text.h"
 #include "frontend/ast_util.h"
+#include "frontend/operators.h"
 #include "ir/mangling.h"
-#include "semantic/index_operators.h"
+#include "semantic/spec_members.h"
 #include "semantic/member_types.h"
 
 #include <algorithm>
@@ -31,7 +32,7 @@ IrType TypeResolver::resolveIndex(const ExprIndex& expr) {
     if (const IrTypeNamed* named = irAs<IrTypeNamed>(targetType)) {
         IrType resolved;
         auto mangled = table.lookupMethod(named->name, "oper[]");
-        if (!mangled && IndexOperators::overloaded(table, named->name, "oper[]")) {
+        if (!mangled && SpecMembers::overloaded(table, named->name, "oper[]")) {
             resolved = resolveExpr(expr.index);
             if (!resolved) return IrType{};
             mangled = table.lookupOperator(named->name, "oper[]", operandKeyOf(resolved), literalOperandOf(expr.index));
@@ -271,6 +272,16 @@ IrType TypeResolver::resolveNamedMember(const ExprMember& expr, const IrTypeName
         errors.push_back("line " + str(expr.line) + ": member '" + expr.name + "' on " + named.name + " requires a method call");
         return IrType{};
     }
+    if (contains(expr.name, '@') && !Operators::isMember(expr.name)) {
+        errors.push_back("line " + str(expr.line) + ": no implementation of '" + substringBefore(expr.name, "@") + "<" +
+                         substringAfter(expr.name, "@") + ">' on " + sourcePackTypeName(named.name));
+        return IrType{};
+    }
+    if (!Operators::isMember(expr.name) && SpecMembers::overloaded(table, named.name, expr.name)) {
+        errors.push_back("line " + str(expr.line) + ": ambiguous property '" + expr.name + "' on " + sourcePackTypeName(named.name) +
+                         ", select a target type with '." + expr.name + "<T>'");
+        return IrType{};
+    }
     const IrTypeNamed* dereferenced = userDerefType(named);
     const StructField* derefField = nullptr;
     std::optional<std::string> derefMethod;
@@ -452,6 +463,18 @@ IrType TypeResolver::resolveMethodCall(const ExprMethodCall& expr) {
  * none falls through to the primitive, infix and builtin lookups.
  */
 std::optional<IrType> TypeResolver::resolveNamedMethodCall(const ExprMethodCall& expr, const IrTypeNamed& named) {
+    IrType selectedArgument;
+    if (expr.args.size() == 1 && !Operators::isMember(expr.name) && !table.lookupMethod(named.name, expr.name) &&
+        SpecMembers::overloaded(table, named.name, expr.name)) {
+        selectedArgument = resolveExpr(expr.args.front());
+        if (!selectedArgument) return IrType{};
+        std::string selected = expr.name + "@" + toString(selectedArgument);
+        if (!table.lookupMethod(named.name, selected)) {
+            errors.push_back("line " + str(expr.line) + ": no implementation of '" + expr.name + "' takes " + shown(selectedArgument));
+            return IrType{};
+        }
+        const_cast<ExprMethodCall&>(expr).name = selected;
+    }
     if (std::optional<std::string> mangled = table.lookupMethod(named.name, expr.name)) {
         const FunctionSymbol* declaredFunc = table.lookupFunction(*mangled);
         if (!declaredFunc) failWith(FailureKind::NullPointer, "");
@@ -537,7 +560,7 @@ std::optional<IrType> TypeResolver::resolveNamedMethodCall(const ExprMethodCall&
             if (writtenRefs[i] && takesItsTypeFromContext(argument) && mentionsOwnTypeParameter(writtenRefs[i], typeParamSet)) {
                 if (TypeRef known = boundMemberParameter(writtenRefs[i], named, typeParamSet, boundSoFar)) paramType = IrTypes::resolve(arena, known);
             }
-            IrType argType = resolveContextualArgument(argument, paramType);
+            IrType argType = selectedArgument && i == 0 ? selectedArgument : resolveContextualArgument(argument, paramType);
             if (!argType) return IrType{};
             recordInlineTarget(argument, paramType, named.name, expr.name, *mangled);
             argTypes[i] = argType;

@@ -761,7 +761,7 @@ struct Parser {
     std::vector<Expr> parseMacroInvokeArgs();
     bool closesGenericApplication(int32_t closingIndex);
     bool isGenericStaticAccessAhead();
-    bool isGenericCallAhead();
+    bool isGenericCallAhead(bool property = false);
     // parser_receivers.cpp
     TopLevel parseUse(bool exported = false, const Expr& condition = nullptr);
     ImportSpec parseImportSpec(const std::string& prefix = "");

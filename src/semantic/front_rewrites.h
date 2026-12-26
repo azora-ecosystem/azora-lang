@@ -7,6 +7,11 @@
 
 namespace azora {
 
+/** Qualify repeated spec members before validating the lifted static functions. */
+namespace SpecOverloads {
+void qualify(Arena& arena, Program& program);
+}
+
 /** Decides what `A::B` means as an implementation target: a scope-qualified type, or a field. */
 namespace ScopeQualifiedImplTargets {
 Program resolve(Arena& arena, const Program& program);

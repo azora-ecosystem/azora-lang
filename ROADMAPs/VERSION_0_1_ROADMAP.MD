@@ -1938,6 +1938,10 @@ generation. Every form the parser accepts:
   program on every target
 - ✅ *(2026-12-26)* **Fallible conversion** - `TryInto<T, E>` and `TryFrom<T, E>`
   in `std.core` (CAST_DIP §1.6)
+- ✅ *(2026-12-26)* **Several conversions on one type (#165)**. The argument
+  selects `Port::from(80)` or `Port::from("http")`. A target type, its alias
+  or a typed view selects the property. The same rules cover fallible
+  conversions. See `tests/runs/spec-overloads`.
 - ⬜ Operator precedence table published and frozen
 - ⬜ Reserved-word list frozen
 - ⬜ Trailing-closure / named-argument interaction rules

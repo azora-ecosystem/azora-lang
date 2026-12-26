@@ -5,7 +5,7 @@
 #include "base/text.h"
 #include "frontend/assertion.h"
 #include "ir/ir_rewriter.h"
-#include "semantic/index_operators.h"
+#include "semantic/spec_members.h"
 #include "semantic/member_types.h"
 #include "semantic/slot_patterns.h"
 #include "semantic/step_text.h"
@@ -203,7 +203,7 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
             if (const IrTypeNamed* n = irAs<IrTypeNamed>(tt)) {
                 IrExpr selectedIndex;
                 auto mangled = table.lookupMethod(n->name, "oper[]=");
-                if (!mangled && IndexOperators::overloaded(table, n->name, "oper[]=")) {
+                if (!mangled && SpecMembers::overloaded(table, n->name, "oper[]=")) {
                     selectedIndex = lowerKept(s.index);
                     mangled = table.lookupOperator(n->name, "oper[]=", operandKeyOf(typeOf(selectedIndex)), literalOperandOf(s.index));
                 }
@@ -229,7 +229,7 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
                     SpecMethodSig required = instantiateSpecMember(arena, table, *n, *sig);
                     IrExpr index = givenToSpec(copiedArgument(s.index), *sig, required, 0);
                     IrExpr value = givenToSpec(copiedArgument(s.value), *sig, required, 1);
-                    return make(arena, IrStmtExprStmt{make(arena, IrExprMethodCall{target, IndexOperators::viewMember(table, *n, "oper[]="), {index, value}, IrTypes::unit()})});
+                    return make(arena, IrStmtExprStmt{make(arena, IrExprMethodCall{target, SpecMembers::viewMember(table, *n, "oper[]="), {index, value}, IrTypes::unit()})});
                 }
             }
             IrExpr index = lowerExpr(s.index);

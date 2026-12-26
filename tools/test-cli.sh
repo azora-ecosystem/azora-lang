@@ -323,4 +323,23 @@ echo 'package: { name: "helper" module: "std.io" }' >origin/package.azon
 expect_status 1 "$azora" build --project origin
 grep -q 'reserved for the standard library' err
 
+# An overload needs one matching source or an explicit conversion target.
+mkdir conversions
+cat >conversions/port.txt <<'AZ'
+pack Port { var n: Int }
+impl From<Int> for Port { func from(value: Int): Self = Port(value) }
+impl From<String> for Port { func from(value: String): Self = Port(80) }
+impl Into<Int> for Port { prop &.into: Int = self.n }
+impl Into<String> for Port { prop &.into: String = "port" }
+AZ
+check_conversion_error() {
+    cp conversions/port.txt conversions/main.az
+    echo "func main() { fin value = $1 }" >>conversions/main.az
+    expect_status 1 "$azora" check conversions/main.az
+    grep -Fq "$2" err
+}
+check_conversion_error 'Port::from(true)' "no implementation of 'Port::from' takes Bool"
+check_conversion_error 'Port(1).into' "ambiguous property 'into'"
+check_conversion_error 'Port(1).into<Bool>' "no implementation of 'into<Bool>'"
+
 echo 'CLI checks passed'

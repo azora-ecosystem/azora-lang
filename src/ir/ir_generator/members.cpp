@@ -8,7 +8,7 @@
 #include "base/text.h"
 #include "frontend/ast_util.h"
 #include "ir/mangling.h"
-#include "semantic/index_operators.h"
+#include "semantic/spec_members.h"
 #include "semantic/member_types.h"
 #include "semantic/program_passes.h"
 #include "semantic/variadic_monomorphizer.h"
@@ -257,7 +257,7 @@ IrExpr IrGenerator::lowerExprInner(const Expr& expr) {
                 }
                 if (const auto* sig = table.lookupSpecMethod(owner->name, "oper[:]")) {
                     auto required = instantiateSpecMember(arena, table, *owner, *sig);
-                    std::string slot = IndexOperators::viewMember(table, *owner, "oper[:]");
+                    std::string slot = SpecMembers::viewMember(table, *owner, "oper[:]");
                     return make(arena, IrExprMethodCall{target, slot, {start, stop}, required.returnType});
                 }
             }
@@ -436,7 +436,7 @@ IrExpr IrGenerator::lowerIndex(const ExprIndex& expr) {
     if (const IrTypeNamed* n = irAs<IrTypeNamed>(tt)) {
         IrExpr selectedIndex;
         auto mangled = table.lookupMethod(n->name, "oper[]");
-        if (!mangled && IndexOperators::overloaded(table, n->name, "oper[]")) {
+        if (!mangled && SpecMembers::overloaded(table, n->name, "oper[]")) {
             selectedIndex = lowerExpr(expr.index);
             mangled = table.lookupOperator(n->name, "oper[]", operandKeyOf(typeOf(selectedIndex)), literalOperandOf(expr.index));
         }
@@ -458,7 +458,7 @@ IrExpr IrGenerator::lowerIndex(const ExprIndex& expr) {
         if (const SpecMethodSig* sig = table.lookupSpecMethod(n->name, "oper[]")) {
             SpecMethodSig required = instantiateSpecMember(arena, table, *n, *sig);
             IrExpr index = givenToSpec(expr.index, *sig, required, 0);
-            return make(arena, IrExprMethodCall{target, IndexOperators::viewMember(table, *n, "oper[]"), {index}, required.returnType});
+            return make(arena, IrExprMethodCall{target, SpecMembers::viewMember(table, *n, "oper[]"), {index}, required.returnType});
         }
     }
     IrExpr index = lowerExpr(expr.index);
@@ -570,7 +570,7 @@ IrExpr IrGenerator::lowerMember(const ExprMember& expr) {
         if (const IrType* specProp = table.lookupSpecProp(n->name, expr.name)) {
             IrType typed = *specProp;
             if (const SpecMethodSig* sig = table.lookupSpecMethod(n->name, expr.name)) typed = instantiateSpecMember(arena, table, *n, *sig).returnType;
-            return make(arena, IrExprMember{target, expr.name, typed});
+            return make(arena, IrExprMember{target, SpecMembers::viewMember(table, *n, expr.name), typed});
         }
     }
     // A member declared in an `impl` on an aggregate builtin lowers to a call.
@@ -763,7 +763,7 @@ IrExpr IrGenerator::lowerMethodCall(const ExprMethodCall& expr) {
                 for (size_t i = 0; i < expr.args.size(); i++) args.push_back(givenToSpec(expr.args[i], *found, sig, i));
                 for (const IrExpr& d : specDescriptorArgs(*n, sig.owner.empty() ? n->name : sig.owner, expr.name, expr.target, expr.line)) args.push_back(d);
                 IrType result = expr.boundResult ? resolveType(expr.boundResult) : sig.returnType;
-                return make(arena, IrExprMethodCall{target, expr.name, std::move(args), result});
+                return make(arena, IrExprMethodCall{target, SpecMembers::viewMember(table, *n, expr.name), std::move(args), result});
             }
         }
     }

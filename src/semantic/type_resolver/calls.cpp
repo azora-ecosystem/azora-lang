@@ -564,6 +564,31 @@ IrType TypeResolver::resolveNamedClosure(const VariableSymbol& v, const std::str
 /** Calls whose callee names a function. */
 IrType TypeResolver::resolveFunctionCall(ExprCall& expr) {
     const FunctionSymbol* func = table.lookupFunction(expr.callee);
+    IrType selectedArgument;
+    if (!func && contains(expr.callee, "__") && expr.args.size() == 1) {
+        std::string prefix = expr.callee + "__spec_";
+        std::vector<const FunctionSymbol*> candidates;
+        for (const auto& [name, candidate] : table.functions) {
+            if (startsWith(name, prefix) && candidate->params.size() == 1) candidates.push_back(candidate.get());
+        }
+        if (!candidates.empty()) {
+            selectedArgument = resolveExpr(expr.args.front());
+            if (!selectedArgument) return {};
+            for (const auto* candidate : candidates) {
+                if (!irEquals(candidate->params.front().second, selectedArgument)) continue;
+                if (func) {
+                    errors.push_back("line " + str(expr.line) + ": ambiguous implementation of '" + sourceSymbol(expr.callee) + "'");
+                    return {};
+                }
+                func = candidate;
+            }
+            if (!func) {
+                errors.push_back("line " + str(expr.line) + ": no implementation of '" + sourceSymbol(expr.callee) + "' takes " + shown(selectedArgument));
+                return {};
+            }
+            expr.callee = func->name;
+        }
+    }
     // A closure in scope hides a function of its name. The call is written as
     // one of a value from here on, so no later pass finds the function.
     if (const VariableSymbol* closure = func ? table.lookupLocal(expr.callee) : nullptr; closure && irIs<IrTypeFunction>(closure->type)) {
@@ -793,7 +818,7 @@ IrType TypeResolver::resolveFunctionCall(ExprCall& expr) {
             spreadSizes.set((int32_t)i, knownSpreadSize(spread->array, *array));
             argType = array->element;
         } else {
-            argType = resolveContextualArgument(arg, paramType);
+            argType = selectedArgument && i == 0 ? selectedArgument : resolveContextualArgument(arg, paramType);
             if (!argType) return IrType{};
             recordInlineTarget(arg, paramType, "", expr.callee, func->name);
         }

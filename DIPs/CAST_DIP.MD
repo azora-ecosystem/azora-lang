@@ -135,6 +135,7 @@ impl Into<String> for Label {
     prop &.into: String = "Label(" + self.value + ")"
 }
 
+label.into<String>  // the target type selects the implementation
 label.toString      // the alias
 ```
 
@@ -215,8 +216,13 @@ Accurate as of `0.0.5`, because the rest of this document is a delta against it.
   operators are not sugar for a function.
 - **`Into`, `From`, `TryInto` and `TryFrom` are as §1.4 to §1.6 describe**: the
   first of each pair a generic `prop` with an `inline prop` alias, the second a
-  receiver-less (static) `func`. One type implements each of them once: two
-  `From`s of different `T` on one type are refused as duplicate members today.
+  receiver-less (static) `func`. A type can implement each for several values of
+  `T`. With both `From<Int>` and `From<String>`, `Port::from(80)` selects the
+  first and `Port::from("http")` the second. The same rule applies to `tryFrom`.
+  Write `port.into<Int>` or `port.toInt` to select a result, and
+  `port.tryInto<Int>` or `port.tryToInt` for a fallible conversion. A plain
+  `.into` or `.tryInto` needs a single target, which a typed view already supplies.
+  The error type alone does not distinguish two conversions.
 
 ---
 

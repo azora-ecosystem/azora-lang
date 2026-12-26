@@ -7,7 +7,7 @@
 #include "base/text.h"
 #include "frontend/ast_util.h"
 #include "ir/mangling.h"
-#include "semantic/index_operators.h"
+#include "semantic/spec_members.h"
 #include "semantic/member_types.h"
 #include "semantic/optional_narrowing.h"
 #include "semantic/slot_patterns.h"
@@ -678,7 +678,7 @@ void TypeResolver::resolveIndexAssign(const StmtIndexAssign& stmt) {
     if (const IrTypeNamed* named = irAs<IrTypeNamed>(targetType)) {
         IrType resolved;
         auto mangled = table.lookupMethod(named->name, "oper[]=");
-        if (!mangled && IndexOperators::overloaded(table, named->name, "oper[]=")) {
+        if (!mangled && SpecMembers::overloaded(table, named->name, "oper[]=")) {
             resolved = resolveExpr(stmt.index);
             if (!resolved) return;
             mangled = table.lookupOperator(named->name, "oper[]=", operandKeyOf(resolved), literalOperandOf(stmt.index));

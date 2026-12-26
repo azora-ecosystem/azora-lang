@@ -8,6 +8,7 @@
 #include "frontend/operators.h"
 #include "ir/ir_symbol_canonicalizer.h"
 #include "ir/mangling.h"
+#include "semantic/spec_members.h"
 #include "ir/tuple_locals.h"
 #include "ir/value_copies.h"
 #include "semantic/inline_expansion.h"
@@ -1254,27 +1255,31 @@ std::vector<IrSpecTable> IrGenerator::buildSpecTables(const std::vector<IrTopLev
                 }
             }
         }
-        std::vector<IrSpecMethod> callable;
-        // An erased view still knows which subscript slot the caller selected.
-        for (const auto& [name, method] : callableByName) {
-            callable.push_back(method);
-            if (!startsWith(name, "oper[")) continue;
-            OrderedSet<std::string> slots;
-            for (const auto* c : confs) {
-                if (const auto* members = table.methods.get(c->typeName)) {
-                    for (const auto& entry : *members) {
-                        if (startsWith(entry.first, name + "@")) slots.add(entry.first);
+        // A view selects its slot before the concrete receiver type is erased.
+        auto slotsFor = [&](const auto& byName) {
+            std::vector<IrSpecMethod> result;
+            for (const auto& [name, method] : byName) {
+                result.push_back(method);
+                if (Operators::isMember(name) && !startsWith(name, "oper[")) continue;
+                OrderedSet<std::string> slots;
+                for (const auto* c : confs) {
+                    if (table.lookupMethod(c->typeName, name)) continue;
+                    if (const auto* members = table.methods.get(c->typeName)) {
+                        for (const auto& entry : *members) {
+                            if (startsWith(entry.first, name + "@")) slots.add(entry.first);
+                        }
                     }
                 }
+                for (const auto& slot : slots) {
+                    IrSpecMethod specialized = method;
+                    specialized.name = slot;
+                    result.push_back(std::move(specialized));
+                }
             }
-            for (const auto& slot : slots) {
-                IrSpecMethod specialized = method;
-                specialized.name = slot;
-                callable.push_back(std::move(specialized));
-            }
-        }
-        std::vector<IrSpecMethod> properties;
-        for (const auto& [n, m] : propertyByName) properties.push_back(m);
+            return result;
+        };
+        auto callable = slotsFor(callableByName);
+        auto properties = slotsFor(propertyByName);
         std::vector<IrSpecMethod> methods = callable;
         methods.insert(methods.end(), properties.begin(), properties.end());
         if (methods.empty()) continue;
@@ -1289,7 +1294,7 @@ std::vector<IrSpecTable> IrGenerator::buildSpecTables(const std::vector<IrTopLev
             bool complete = true;
             for (const IrSpecMethod& m : callable) {
                 std::optional<std::string> fn = table.lookupMethod(typeName, m.name);
-                if (!fn && startsWith(m.name, "oper[") && contains(m.name, '@')) {
+                if (!fn && contains(m.name, '@')) {
                     for (const auto* c : confs) {
                         if (c->typeName != typeName) continue;
                         std::string key = c->typeArgs.empty() ? "Int" : toString(c->typeArgs.front());
@@ -1298,7 +1303,7 @@ std::vector<IrSpecTable> IrGenerator::buildSpecTables(const std::vector<IrTopLev
                 }
                 if (fn) {
                     methodFuncs.set(m.name, *fn);
-                } else if (!Operators::isMember(m.name)) {
+                } else if (!Operators::isMember(m.name) && !contains(m.name, '@') && !SpecMembers::overloaded(table, typeName, m.name)) {
                     // A type writes the operators it has; a spec's other members, all of them.
                     complete = false;
                     break;

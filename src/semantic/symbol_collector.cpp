@@ -770,7 +770,7 @@ struct Collector {
         if (item.traitName) {
             if (const TopLevelSpec* spec = specNamed(*item.traitName)) {
                 for (const FuncDecl& m : spec->methods) {
-                    if (m.name == method.name) {
+                    if (m.name == substringBefore(method.name, "@")) {
                         declaredStyle = m.memberCallStyle;
                         break;
                     }
@@ -816,7 +816,10 @@ struct Collector {
         if (item.traitName) {
             if (const TopLevelSpec* spec = specNamed(*item.traitName)) {
                 for (const FuncDecl& declared : spec->methods) {
-                    if (declared.name != method.name) continue;
+                    if (declared.name != substringBefore(method.name, "@")) continue;
+                    if (declared.memberCallStyle == MemberCallStyle::PROPERTY && !item.traitArgs.empty()) {
+                        table.defineMethod(item.typeName, declared.name + "@" + toString(item.traitArgs.front()), mangled);
+                    }
                     if (declared.useAsTemplate) {
                         std::string alias = UseAsTemplate::expand(*declared.useAsTemplate, spec->typeParams, item.traitArgs);
                         if (!alias.empty() && alias != method.name) table.defineMethod(item.typeName, alias, mangled);
@@ -989,7 +992,7 @@ struct Collector {
                 continue;
             }
             std::unordered_set<std::string> provided;
-            for (const FuncDecl& m : item.methods) provided.insert(m.name);
+            for (const FuncDecl& m : item.methods) provided.insert(substringBefore(m.name, "@"));
             const TopLevelSpec* specDeclaration = specNamed(traitName);
             std::vector<std::string> required = contract->callback
                                                     ? std::vector<std::string>{callbackTraitMethodName(traitName, item.traitArgs, contract->callback)}
@@ -1003,7 +1006,7 @@ struct Collector {
             };
             auto writtenMember = [&](const std::string& name) -> const FuncDecl* {
                 for (const FuncDecl& m : item.methods) {
-                    if (m.name == name) return &m;
+                    if (m.name == name || (!Operators::isMember(m.name) && substringBefore(m.name, "@") == name)) return &m;
                 }
                 return nullptr;
             };
