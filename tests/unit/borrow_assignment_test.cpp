@@ -27,3 +27,13 @@ TEST(anOwnerCannotBeReboundToABorrow) {
     EXPECT_EQ("", refusalOf("var x = File(3)\nx = take b"));
     EXPECT_EQ("", refusalOf("var x = a.&\nx = b.&"));
 }
+
+TEST(aBorrowCannotBeRepointedIntoAShorterBlock) {
+    for (const char* start : {"var x = a.&", "var x: File& = a.&", "var x = a.!"}) {
+        std::string body = std::string(start) + "\nif b.id == 2 {\nvar inner = File(5)\nx = ";
+        EXPECT_IN("cannot assign a borrow of 'inner' to 'x'", refusalOf(body + (contains(start, ".!") ? "inner.!" : "inner.&") + "\n}"));
+    }
+    EXPECT_IN("cannot assign a borrow of 'inner' to 'x'",
+              refusalOf("var x = a.&\nif b.id == 2 {\nfin inner = File(5)\nfin alias = inner.&\nx = alias\n}\nfin id = x.id"));
+    EXPECT_EQ("", refusalOf("var x = a.&\nif b.id == 2 {\nfin alias = b.&\nx = alias\n}\nfin id = x.id"));
+}

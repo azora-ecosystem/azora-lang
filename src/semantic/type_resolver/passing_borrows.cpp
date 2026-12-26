@@ -280,6 +280,19 @@ void TypeResolver::boundAgain(const std::string& name, const Expr& value, bool b
     const VariableSymbol* symbol = ownerOf(table.lookupVariable(name));
     if (!symbol) return;
     Passing shown = passingIn(value, borrowed);
+    // A repointed borrow must still be valid when the assigning block ends.
+    // Follow aliases to the owner, which may live longer than the alias.
+    if (borrowed) {
+        std::optional<int32_t> destination = table.scopeIndexOf(*symbol);
+        for (const VariableSymbol* local : shown.locals) {
+            std::optional<int32_t> source = table.scopeIndexOf(*local);
+            if (destination && source && *source > *destination) {
+                errors.push_back("line " + str(line) + ": cannot assign a borrow of '" + local->name + "' to '" + name +
+                                 "', which outlives the block that owns '" + local->name + "'");
+                return;
+            }
+        }
+    }
     // The caller's place, or a global, is there after everything here ended.
     if (!borrowed && passingOf(symbol, true).locals.empty()) return storedIn(make(arena, ExprIdentifier{name, line, 0, 0}), shown, line);
     BindingShows& known = bindingShows.try_emplace(symbol, BindingShows{Passing{false, {symbol}}, {}}).first->second;
