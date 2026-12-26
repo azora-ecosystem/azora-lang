@@ -420,6 +420,9 @@ IrType TypeResolver::joinExpressionTypes(const IrType& first, const IrType& seco
     if (irIs<IrTypeNothing>(second)) return first;
     if (isNullType(first)) return irIs<IrTypeNullable>(second) ? second : IrType(make(arena, IrTypeNullable{second}));
     if (isNullType(second)) return irIs<IrTypeNullable>(first) ? first : IrType(make(arena, IrTypeNullable{first}));
+    // An integer arm widens to the real arm's type in either order.
+    if (IrTypes::isInteger(first) && IrTypes::isFloat(second)) return second;
+    if (IrTypes::isFloat(first) && IrTypes::isInteger(second)) return first;
     if (isCompatible(first, second)) return first;
     if (isCompatible(second, first)) return second;
     // Once the branches meet, a single tuple type decides which parts to destroy.

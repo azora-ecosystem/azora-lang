@@ -270,6 +270,8 @@ IrType IrGenerator::branchJoin(const IrExpr& thenExpr, const IrExpr& elseExpr) {
     // A literal has no width of its own to insist on, nor has `count * 0.5`.
     auto unstated = [&](const IrExpr& e) { return isNumberLiteral(e) || realConstantAt(e, IrTypes::doubleType()); };
     if (IrTypes::isNumeric(a) && IrTypes::isNumeric(b) && !irEquals(a, b)) {
+        // A real literal may adopt a real width, but never an integer one.
+        if (IrTypes::isFloat(a) != IrTypes::isFloat(b)) return IrTypes::isFloat(a) ? a : b;
         bool first = unstated(thenExpr), second = unstated(elseExpr);
         if (first && second) return IrTypes::isFloat(a) ? a : b;
         if (first) return b;

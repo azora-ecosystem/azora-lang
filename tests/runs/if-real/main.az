@@ -1,0 +1,13 @@
+import std.io::println
+
+func choose(k: Int, real: Double) {
+    fin v = if k == 1 then k + 10 else 0.5
+    fin w = if k == 1 then 0.5 else k + 10
+    fin x = if k == 1 then k + 10 else real
+    println("${v} ${w} ${x}")
+}
+
+func main() {
+    choose(2, 0.25)
+    choose(1, 0.25)
+}
