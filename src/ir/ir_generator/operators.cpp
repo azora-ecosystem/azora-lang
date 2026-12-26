@@ -173,7 +173,7 @@ IrExpr IrGenerator::lowerIdentifier(const ExprIdentifier& expr) {
     // `Vec3f::zero`: a receiver-free property is read by its name.
     const FunctionSymbol* property = table.staticProperty(expr.name);
     if (!property && aliased) property = table.staticProperty(*aliased);
-    if (property) return lowerExpr(make(arena, ExprCall{property->name, {}, expr.line, expr.column, expr.length}));
+    if (property) return lowerExpr(make(arena, ExprCall{property->name, {}, expr.line, expr.column, expr.length, expr.ownerArgs}));
     if (expr.name == "Unit") return irUnit();
     // Implicit self: a bare field name in a method reads the receiver's field.
     const StructField* field = nullptr;

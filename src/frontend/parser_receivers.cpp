@@ -180,9 +180,9 @@ std::vector<std::string> Parser::parseImportExclusionNames() {
 
 /**
  * Binds `Self` to [typeName] throughout an impl block's members: inside
- * `impl Model`, `Self` means `Model`.
+ * `impl Model`, `Self` means `Model`, and inside `impl Pair<T>`, `Pair<T>`.
  */
-std::vector<FuncDecl> Parser::bindSelf(const std::vector<FuncDecl>& methods, const std::string& typeName) {
+std::vector<FuncDecl> Parser::bindSelf(const std::vector<FuncDecl>& methods, const std::string& typeName, const std::vector<std::string>& typeParams) {
     bool any = false;
     for (const FuncDecl& m : methods) {
         if (declMentionsSelf(m)) any = true;
@@ -190,6 +190,7 @@ std::vector<FuncDecl> Parser::bindSelf(const std::vector<FuncDecl>& methods, con
     if (!any) return methods;
     TypeRefNamed* target = make(arena, TypeRefNamed{});
     target->name = typeName;
+    for (const std::string& param : typeParams) target->args.push_back(make(arena, TypeRefNamed{param}));
     std::vector<FuncDecl> out;
     for (const FuncDecl& m : methods) {
         FuncDecl copy = m;

@@ -1,0 +1,44 @@
+import std.io::println
+import std.traits::*
+
+// What a type's own members build keeps the type's arguments, and a number
+// written in them is a number of those arguments.
+
+pack Pair<T> where T is Number {
+    var x: T = 0
+    var y: T = 0
+}
+
+impl Pair<T> {
+    prop right: Self = .(1, 0)
+
+    func made(): Self = .(-3, 4)
+    func &.next(): Self = Pair(self.x + 1, 1)
+}
+
+pack Counted<T> where T is Number {
+    var unit: T = 1
+    var count: Int = 0
+}
+
+func<T> counted(count: Int): Counted<T> where T is Number = Counted<T>(count: count)
+
+pack Wrap<T> {
+    var it: T
+}
+
+impl Wrap<T> {
+    func &.same(): Self where T: Copy = Wrap(self.it)
+}
+
+func main() {
+    println("${Pair<Int>::right.x} ${Pair<Double>::right.x}")
+    fin right = Pair<Double>::right
+    println("${right.x} ${right.y}")
+    println("${Pair<Int>::made().x} ${Pair<Double>::made().x} ${Pair<Float>::made().y}")
+    println("${Pair(1.5, 2.5).next().x} ${Pair(1.5, 2.5).next().y}")
+    println("${counted<Double>(2).unit} ${counted<Long>(3).unit}")
+
+    let word = Wrap("a word")
+    println(word.same().it)
+}

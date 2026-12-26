@@ -2407,6 +2407,17 @@ unspellable, so the fixes reach every scope-scoped type in the language.
   generic `x` needs `where T: Display`, as `"${x}"` does. `ArrayList.into`,
   `Set.into`, `Deque.toString` and `Queue.toString` need it too
   (`tests/runs/text-of-values`, `containers-as-text`, `errors-with-data-named`)
+- ✅ *(found and fixed 2026-12-26)* A member of an applied type lost the type's
+  arguments: `Self` in `impl Pair<T>` was a bare `Pair`, and
+  `Pair<Double>::right` called the property without `Double`, so a field read
+  off either had no type, and `<value>` was printed for it. A number written in
+  such a member, or given to a field of a generic pack (`Pair(1, 0)` where
+  `T is Number`), stayed an integer's bits: `Pair<Double>::right.x` printed
+  `4.9E-324` (`tests/runs/members-of-applied-types`)
+- ⬜ *(found 2026-12-26)* Generic code may answer `One<Int>` where it declares
+  `One<T>`: `func<T> f(x: Int): One<T> where T is Number = One(x)` is accepted,
+  and `f<Double>(1).x` reads the integer's bits. Outside generic code the same
+  is refused (`expected One<Double> but got One<Int>`)
 - ✅ *(reported and fixed 2026-11-20)* Adding a new module that declares one
   trivial annotated pack (an `@Panel` pack) and importing it from the entry
   made a multi-file program that built on LLVM fail with `LLVM cannot read

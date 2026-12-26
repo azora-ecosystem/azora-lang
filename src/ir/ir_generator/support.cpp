@@ -618,8 +618,13 @@ std::vector<IrExpr> IrGenerator::loweredFieldValues(const StructType& structType
             if (index < typeArgs.size()) type = make(arena, IrTypeNullable{typeArgs[index]});
         }
         Expr source = given ? given : field.default_ ? field.default_ : Expr(make(arena, ExprNullLiteral{}));
-        IrExpr held = given ? expecting(builtWith(structType.name, built, field.typeRef), [&] { return lowerExpr(source); })
-                            : defaulting(field.typeRef, drops, [&] { return lowerExpr(source); });
+        // `Pair(1, 0)` of a `Number` type parameter holds the numbers at that parameter's type.
+        TypeRef heldRef = builtWith(structType.name, built, field.typeRef);
+        IrExpr held = numberLiteralAs(source, heldRef);
+        if (!held) {
+            held = given ? expecting(heldRef, [&] { return lowerExpr(source); })
+                         : defaulting(field.typeRef, drops, [&] { return lowerExpr(source); });
+        }
         IrExpr lowered = coerceToFloat(held, type);
         IrExpr value = lentRef(field.typeRef) ? lowered : withImplicitCopy(source, lowered);
         // So does one declared as a borrow of a type parameter: either is a pack's view where the argument is a spec.

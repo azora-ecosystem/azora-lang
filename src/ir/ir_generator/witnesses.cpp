@@ -177,6 +177,12 @@ void IrGenerator::initWitnesses(const Program& program) {
         if (!bounds.empty()) packWitnessBounds[pack->name] = bounds;
     }
     initPackDrops(program);
+    // What every pack asks of its parameters, with the `Number` its values store no descriptor of.
+    std::unordered_map<std::string, OrderedMap<std::string, OrderedSet<std::string>>> asked;
+    for (const TopLevel& item : program.items) {
+        const TopLevelPack* pack = as<TopLevelPack>(item);
+        if (pack && pack->whereClause) asked[pack->name] = Witnesses::bounds(pack->whereClause, pack->typeParams);
+    }
     for (const TopLevel& item : program.items) {
         const TopLevelFunc* func = as<TopLevelFunc>(item);
         if (!func) continue;
@@ -190,7 +196,7 @@ void IrGenerator::initWitnesses(const Program& program) {
         OrderedMap<std::string, OrderedSet<std::string>> owner;
         size_t at = decl.name.rfind("__");
         std::string ownerName = at == std::string::npos ? "" : decl.name.substr(0, at);
-        if (auto it = packWitnessBounds.find(ownerName); it != packWitnessBounds.end()) {
+        if (auto it = asked.find(ownerName); it != asked.end()) {
             for (const auto& [param, specs] : it->second) {
                 bool typeParam = false;
                 for (const std::string& tp : decl.typeParams) typeParam = typeParam || tp == param;

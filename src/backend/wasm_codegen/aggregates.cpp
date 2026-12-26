@@ -482,6 +482,10 @@ WasmCodegen::TextPiece WasmCodegen::textOfValue(const std::string& value, const 
         std::string wide = wasmType(type) == "i64" ? value : "(i64.extend_i32_u " + unsignedBits(value, type) + ")";
         return TextPiece{"(call $__ulong_to_str " + wide + ")", true};
     }
+    // A pack that says nothing about how it prints renders as its type name.
+    if (const IrTypeNamed* named = irAs<IrTypeNamed>(type); named && structs.contains(named->name)) {
+        return TextPiece{cat({"(block (result i32) (drop ", value, ") (i32.const ", str(internString(named->name)), "))"})};
+    }
     if (irIs<IrTypeUnit>(type)) {
         return TextPiece{cat({"(block (result i32) (drop ", value, ") (i32.const ", str(internString("Unit")), "))"})};
     }

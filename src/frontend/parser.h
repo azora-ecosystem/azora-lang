@@ -771,7 +771,7 @@ struct Parser {
     ImportSpec parseImportGroup(const std::string& base, const Token& clauseStart);
     ImportSpec parseWildcardImportGroup(const std::string& base, const Token& clauseStart, TokenType closer, const std::string& closerText);
     std::vector<std::string> parseImportExclusionNames();
-    std::vector<FuncDecl> bindSelf(const std::vector<FuncDecl>& methods, const std::string& typeName);
+    std::vector<FuncDecl> bindSelf(const std::vector<FuncDecl>& methods, const std::string& typeName, const std::vector<std::string>& typeParams = {});
     bool saysMemberOfSelf(int32_t from);
     bool declMentionsSelf(const FuncDecl& m);
     bool mentionsSelf(const TypeRef& t);

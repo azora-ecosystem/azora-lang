@@ -677,7 +677,7 @@ TopLevelImpl* Parser::parseImpl(bool isBridge /*= false*/, const std::vector<Ann
     TopLevelImpl impl;
     impl.typeName = typeName;
     // Who takes a loop's members over says what `Self` is, with the type's arguments.
-    impl.methods = generatesMembers ? instanceMethods : bindSelf(instanceMethods, typeName);
+    impl.methods = generatesMembers ? instanceMethods : bindSelf(instanceMethods, typeName, implTypeParams.variadic ? std::vector<std::string>{} : implTypeParams.names);
     if (!generatesMembers && saysMemberOfSelf(startsAt)) {
         for (FuncDecl& member : impl.methods) member = bindStaticNames(arena, member, typeName);
     }

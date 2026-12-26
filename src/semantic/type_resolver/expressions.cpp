@@ -502,7 +502,7 @@ IrType TypeResolver::resolveIdentifier(const ExprIdentifier& expr) {
         if (openedMember) return openedMember->type;
         // `Vec3f::zero`: a receiver-free property is read by its name.
         if (const FunctionSymbol* property = staticPropertyRead(expr.name)) {
-            return resolveExpr(make(arena, ExprCall{property->name, {}, expr.line, expr.column, expr.length}));
+            return resolveExpr(make(arena, ExprCall{property->name, {}, expr.line, expr.column, expr.length, expr.ownerArgs}));
         }
         // Unit is both a type and the single value
         // inhabiting it. It needs no declaration in the value table: the
