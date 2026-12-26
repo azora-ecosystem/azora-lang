@@ -2465,7 +2465,9 @@ Value Machine::evalBinary(const IrExprBinary& expr) {
 
     // A pack's own equality has already been dispatched by its witness.
     // The remaining erased comparison compares the two addresses.
+    const IrTypeNullable* optional = irAs<IrTypeNullable>(typeOf(expr.left));
     if ((expr.op == IrBinaryOp::EQ || expr.op == IrBinaryOp::NEQ) &&
+        irIs<IrTypeAny>(optional ? optional->inner : typeOf(expr.left)) &&
         left.kind() == ValueKind::Map && right.kind() == ValueKind::Map && left.asMap()->containsString("__type")) {
         return boolValue((left.asMap() == right.asMap()) == (expr.op == IrBinaryOp::EQ));
     }
