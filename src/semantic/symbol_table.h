@@ -197,6 +197,14 @@ struct SymbolTable {
     }
     /** The generic functions called through copies made for the types of the calls (see TypeResolver::makeTypedCopies). */
     OrderedSet<std::string> copiedFunctions;
+    /**
+     * The parameters given by value that a function, or a lambda ([lambdaOwner]), changes. The caller goes on owning a
+     * `Copy` one, so what is changed is a copy.
+     */
+    OrderedMap<std::string, OrderedSet<std::string>> changedParameters;
+    /** The type parameters, by place, a generic pack that is `Copy` keeps values of: it is copied only where those are `Copy`. */
+    OrderedMap<std::string, OrderedSet<int32_t>> keptArguments;
+    static std::string lambdaOwner(uint64_t site) { return "{" + std::to_string(site) + "}"; }
     std::vector<std::string> allFunctionNames() const;
 
     // -- Structs, enums, error sets, slots ------------------------------------

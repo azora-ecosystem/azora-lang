@@ -4,6 +4,8 @@
 #include "base/failure.h"
 #include "ir/ir_optimizer.h"
 
+#include <algorithm>
+
 namespace azora {
 
 /**
@@ -13,6 +15,10 @@ namespace azora {
 struct SpecViews::Looker {
     SpecViews& views;
     OrderedSet<std::string> names;
+    /** The parameter is given by value, so what it shows is another's to change. */
+    bool given = false;
+    /** The body may change the pack all the same. */
+    bool changes = false;
     /** A name was added that code already passed over may use. */
     bool grew = false;
 
@@ -165,9 +171,11 @@ struct SpecViews::Looker {
         case IrExprKind::MethodCall: {
             const IrExprMethodCall& e = cast<IrExprMethodCall>(expr);
             if (!looks(e.target, true)) return false;
+            if (views.mayChange(typeOf(e.target), e.name)) changed(e.target);
             const IrTypeNamed* spec = irAs<IrTypeNamed>(typeOf(e.target));
             for (size_t i = 0; i < e.args.size(); i++) {
                 if (!looks(e.args[i], spec && views.memberLooksOnly(spec->name, e.name, (int32_t)i))) return false;
+                if (spec && (views.memberBorrows(spec->name, e.name, (int32_t)i) || views.memberChanges(spec->name, e.name, (int32_t)i))) changed(e.args[i]);
             }
             return true;
         }
@@ -231,6 +239,11 @@ struct SpecViews::Looker {
         AZORA_UNREACHABLE();
     }
 
+    /** What [value] shows is changed. */
+    void changed(const IrExpr& value) {
+        if (given && !looks(value)) changes = true;
+    }
+
     bool looks(const IrExprCall& call, bool looked) {
         // The ownership pass's marks around an argument and a result are the value itself.
         if (call.name == "__temporary" || call.name == "__temporaryUnlessReturned" || call.name == "__cellResult") {
@@ -248,8 +261,11 @@ struct SpecViews::Looker {
                 // A closure is told whether it is given a spec's value or lent it, and one it is lent stays where it is.
                 const IrTypeFunction* closure = irAs<IrTypeFunction>(typeOf(call.receiver));
                 looksOnly = (closure && i < closure->params.size() && views.isSpec(closure->params[i])) || views.closuresLookOnly((int32_t)i);
+                if (closure && closure->exclusive.contains((int32_t)i)) changed(call.args[i]);
             } else {
                 looksOnly = views.looksOnly(call.name, (int32_t)i) || (i == 0 && call.name == "__isCheck");
+                const OrderedSet<int32_t>* borrowed = views.borrowing.get(call.name);
+                if ((borrowed && borrowed->contains((int32_t)i)) || views.changes(call.name, (int32_t)i)) changed(call.args[i]);
             }
             if (!looks(call.args[i], looksOnly)) return false;
         }
@@ -257,10 +273,13 @@ struct SpecViews::Looker {
     }
 };
 
-SpecViews::SpecViews(const IrProgram& program, const OrderedMap<std::string, OrderedSet<int32_t>>& given, bool open)
+SpecViews::SpecViews(const IrProgram& program, const Facts& given, bool open)
     : openMembers(open), openClosures(open) {
     for (const IrSpecTable& table : program.specTables) {
         specs.add(table.specName);
+        for (const IrSpecMethod& method : table.methods) {
+            if (method.changesValue) changing.getOrPut(table.specName, {}).add(method.name);
+        }
         OrderedMap<std::string, OrderedSet<std::string>>& byMember = members.getOrPut(table.specName, {});
         for (const IrSpecImpl& impl : table.impls) {
             for (const auto& [member, function] : impl.methodFuncs) byMember.getOrPut(member, {}).add(function);
@@ -276,10 +295,12 @@ SpecViews::SpecViews(const IrProgram& program, const OrderedMap<std::string, Ord
         if (!top) continue;
         const IrFunction& f = top->function;
         code.insert(code.end(), f.body.begin(), f.body.end());
+        if (!f.exclusiveParams.empty()) borrowing.set(f.name, f.exclusiveParams);
         if (f.isPrecompiled) {
             // Its closures are as unseen as its body.
             openClosures = true;
-            if (const OrderedSet<int32_t>* told = given.get(f.name)) looked.set(f.name, *told);
+            if (const OrderedSet<int32_t>* told = given.looked.get(f.name)) known.looked.set(f.name, *told);
+            if (const OrderedSet<int32_t>* told = given.changed.get(f.name)) known.changed.set(f.name, *told);
             continue;
         }
         // A task may still run when its call has returned.
@@ -290,7 +311,7 @@ SpecViews::SpecViews(const IrProgram& program, const OrderedMap<std::string, Ord
             if (isSpec(f.params[i].second) || irIs<IrTypeAny>(f.params[i].second)) candidates.add((int32_t)i);
         }
         if (candidates.empty()) continue;
-        looked.set(f.name, candidates);
+        known.looked.set(f.name, candidates);
         functions.push_back(&f);
     }
     settle();
@@ -302,23 +323,52 @@ bool SpecViews::isSpec(const IrType& type) const {
     return named && specs.contains(named->name);
 }
 
+bool SpecViews::mayChange(const IrType& spec, const std::string& member) const {
+    const IrTypeNullable* optional = irAs<IrTypeNullable>(spec);
+    const IrTypeNamed* named = irAs<IrTypeNamed>(optional ? optional->inner : spec);
+    const OrderedSet<std::string>* members = named ? changing.get(named->name) : nullptr;
+    return members && members->contains(member);
+}
+
 bool SpecViews::mayBeSpec(const IrType& type) const {
     if (const IrTypeNamed* named = irAs<IrTypeNamed>(type)) return !otherTypes.contains(named->name);
     return irIs<IrTypeAny>(type) || irIs<IrTypeNullable>(type);
 }
 
 bool SpecViews::looksOnly(const std::string& function, int32_t index) const {
-    const OrderedSet<int32_t>* found = looked.get(function);
+    const OrderedSet<int32_t>* found = known.looked.get(function);
     return found && found->contains(index);
+}
+
+bool SpecViews::changes(const std::string& function, int32_t index) const {
+    const OrderedSet<int32_t>* found = known.changed.get(function);
+    return found && found->contains(index);
+}
+
+const OrderedSet<std::string>* SpecViews::implementers(const std::string& spec, const std::string& member) const {
+    const OrderedMap<std::string, OrderedSet<std::string>>* byMember = members.get(spec);
+    return byMember ? byMember->get(member) : nullptr;
+}
+
+bool SpecViews::memberChanges(const std::string& spec, const std::string& member, int32_t index) const {
+    const OrderedSet<std::string>* functions = implementers(spec, member);
+    return functions && std::any_of(functions->begin(), functions->end(), [&](const std::string& f) { return changes(f, index + 1); });
+}
+
+bool SpecViews::memberBorrows(const std::string& spec, const std::string& member, int32_t index) const {
+    const OrderedSet<std::string>* functions = implementers(spec, member);
+    return functions && std::any_of(functions->begin(), functions->end(), [&](const std::string& f) {
+        const OrderedSet<int32_t>* borrowed = borrowing.get(f);
+        return borrowed && borrowed->contains(index + 1);
+    });
 }
 
 bool SpecViews::memberLooksOnly(const std::string& spec, const std::string& member, int32_t index) const {
     if (openMembers) return false;
-    const OrderedMap<std::string, OrderedSet<std::string>>* byMember = members.get(spec);
-    const OrderedSet<std::string>* implementers = byMember ? byMember->get(member) : nullptr;
-    if (!implementers) return false;
+    const OrderedSet<std::string>* functions = implementers(spec, member);
+    if (!functions) return false;
     // An implementer's function takes the pack before the member's own arguments.
-    for (const std::string& function : *implementers) {
+    for (const std::string& function : *functions) {
         if (!looksOnly(function, index + 1)) return false;
     }
     return true;
@@ -335,23 +385,26 @@ bool SpecViews::closuresLookOnly(int32_t index) {
     return !closuresKeep.contains(index);
 }
 
-std::optional<OrderedSet<int32_t>> SpecViews::lookedAt(const std::string& function) const {
-    const OrderedSet<int32_t>* found = looked.get(function);
-    return found ? std::optional<OrderedSet<int32_t>>(*found) : std::nullopt;
-}
-
 void SpecViews::settle() {
     for (bool changed = true; changed;) {
         changed = false;
         for (const IrFunction* f : functions) {
-            OrderedSet<int32_t> found = *looked.get(f->name);
+            OrderedSet<int32_t> found = *known.looked.get(f->name);
             OrderedSet<int32_t> left;
+            OrderedSet<int32_t> changing;
             for (int32_t index : found) {
-                Looker looker{*this, {f->params[(size_t)index].first}};
+                bool given = !f->exclusiveParams.contains(index) && !f->refParams.contains(index) && !f->shownParams.contains(index);
+                Looker looker{*this, {f->params[(size_t)index].first}, given};
                 if (looker.onlyLooks(f->body)) left.add(index);
+                if (looker.changes) changing.add(index);
+            }
+            const OrderedSet<int32_t>* before = known.changed.get(f->name);
+            if (changing.size() > (before ? before->size() : 0)) {
+                known.changed.set(f->name, changing);
+                changed = true;
             }
             if (left.size() == found.size()) continue;
-            looked.set(f->name, left);
+            known.looked.set(f->name, left);
             changed = true;
         }
         if (!closures) continue;

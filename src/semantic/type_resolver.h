@@ -166,6 +166,20 @@ struct TypeResolver {
     /** Keyed by the binding's identity; the table keeps every symbol alive. */
     std::unordered_map<const VariableSymbol*, std::vector<ClosureBorrow>> closureBorrows;
 
+    /** A parameter given by value: whose it is, a function's or a lambda's, and its name. */
+    struct GivenParameter {
+        std::string owner;
+        const VariableSymbol* whole = nullptr;
+    };
+    /** The names of a parameter given by value and of parts of it. */
+    std::unordered_map<const VariableSymbol*, GivenParameter> givenParameters;
+    /** The line each is first changed at, by whose they are. */
+    OrderedMap<std::string, OrderedMap<std::string, int32_t>> changedLines;
+    /** Those of them the code reads other than to change them, by whose they are. */
+    OrderedMap<std::string, OrderedSet<std::string>> readParameters;
+    /** What the statement being resolved changes. */
+    const VariableSymbol* changing = nullptr;
+
     /** The program's own scope members by bare name, each with the qualified spelling that reaches it. */
     OrderedMap<std::string, std::vector<std::string>> scopeMembers;
     /** Names of every declared type property. */
@@ -823,6 +837,23 @@ struct TypeResolver {
     void boundAgain(const std::string& name, const Expr& value, bool borrowed, int32_t line);
     /** [name] is a part of [whole]: a payload, or an element a loop walks. [lent]: a borrow that [whole] holds. */
     void rememberPart(const std::string& name, const Expr& whole, bool lent);
+    /** The variable [name], just declared, is a parameter [owner] is given by value. */
+    void rememberGiven(const std::string& owner, const std::string& name);
+    /** [part] names the value [whole] does, or a part of it. */
+    void rememberGivenPart(const VariableSymbol* part, const VariableSymbol* whole);
+    /**
+     * Whether [type], [written] so where that is known, is a `Copy` pack given a type that is not where it keeps values of
+     * it: `Box<Mesh>`, or `Box<T>` of any `T`.
+     */
+    bool keepsUncopied(const IrType& type, const TypeRef& written);
+    /** The value [variable] names is changed, a parameter's too where it names one. */
+    void noteChanged(const VariableSymbol* variable, int32_t line);
+    /** Resolves a statement that changes [target]: what it reads of that is read for the change. */
+    void changesOnly(const Expr& target, const std::function<void()>& resolve);
+    /** The value [variable] names is read, unless that is for the statement that changes it. */
+    void noteRead(const VariableSymbol* variable);
+    /** Warns that [owner] changes its copy of the parameter [name], in scope still, and nothing reads it; [instead]: what to write. */
+    void checkChangeIsRead(const std::string& owner, const std::string& name, const std::string& instead);
     /** What the caller lends the body being resolved - [names], and every `T&?` of [params] - is there after it. */
     void rememberLentParameters(const OrderedSet<std::string>& names, const std::vector<Param>& params);
     /** Whether [local] ends with the body - of a function, or of the lambda in it - that is being resolved. */
@@ -868,6 +899,10 @@ struct TypeResolver {
     void leaveSuspendable(const SuspensionState& saved);
     OrderedSet<std::string> sharedBorrowedNamesOf(const FuncDecl& decl, const std::optional<std::string>& receiver);
     bool isSharedBorrow(const Param& param);
+    /** [checkChangeIsRead] for each of [params]. */
+    void checkChangesAreRead(const std::string& owner, const std::vector<Param>& params);
+    /** Whether a call gives [param] a value, and not a borrow of one or one lent. */
+    bool givenByValue(const Param& param);
     OrderedSet<std::string> borrowedNamesOf(const FuncDecl& decl, const std::optional<std::string>& receiver);
     static OrderedSet<std::string> lentNamesOf(const FuncDecl& decl);
     /** The lent parameter that [target] is, or is a field or an element of. */

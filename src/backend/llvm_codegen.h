@@ -34,13 +34,13 @@ struct LlvmCodegen {
     explicit LlvmCodegen(bool library = false, OrderedMap<std::string, std::string> exports = {},
                          OrderedMap<std::string, int32_t> interfaceTypeIds = {},
                          OrderedMap<std::string, OrderedSet<int32_t>> interfaceElementReads = {},
-                         OrderedMap<std::string, OrderedSet<int32_t>> interfaceLookedAt = {}, TextCleanup::Facts interfaceTexts = {},
+                         SpecViews::Facts interfaceViews = {}, TextCleanup::Facts interfaceTexts = {},
                          bool open = false)
         : library(library),
           exports(std::move(exports)),
           interfaceTypeIds(std::move(interfaceTypeIds)),
           interfaceElementReads(std::move(interfaceElementReads)),
-          interfaceLookedAt(std::move(interfaceLookedAt)),
+          interfaceViews(std::move(interfaceViews)),
           interfaceTexts(std::move(interfaceTexts)),
           open(open) {}
     LlvmCodegen(const LlvmCodegen&) = delete;
@@ -55,7 +55,7 @@ struct LlvmCodegen {
     /** What each of a package interface's functions reads of its array parameters (see ElementReads). */
     OrderedMap<std::string, OrderedSet<int32_t>> interfaceElementReads;
     /** The spec parameters each of a package interface's functions only looks at (see SpecViews). */
-    OrderedMap<std::string, OrderedSet<int32_t>> interfaceLookedAt;
+    SpecViews::Facts interfaceViews;
     /** What each of a package interface's functions does with text. */
     TextCleanup::Facts interfaceTexts;
     /** The program is packages alone, compiled for any program that uses them. */
@@ -388,7 +388,7 @@ struct LlvmCodegen {
     const TextCleanup::Facts& textFacts() const { return texts; }
 
     /** The spec parameters the last generate()'s function [name] only looks at; none for one without any. */
-    std::optional<OrderedSet<int32_t>> lookedAtOf(const std::string& name) const { return specViews.lookedAt(name); }
+    const SpecViews::Facts& viewFacts() const { return specViews.facts(); }
 
     /** The key of a (first, second) pair in a map keyed by a pair. */
     static std::string slotKey(const std::string& first, const std::string& second) { return first + '\x1f' + second; }

@@ -963,7 +963,12 @@ IrExpr IrGenerator::lowerLambda(const ExprLambda& expr) {
     } else {
         sourceBody = expr.body;
     }
-    std::vector<IrStmt> loweredBody = unnarrowed([&] { return lowerBody(sourceBody); });
+    std::vector<IrStmt> loweredBody = unnarrowed([&] {
+        std::vector<IrStmt> out = ownCopies(SymbolTable::lambdaOwner(expr.site));
+        std::vector<IrStmt> lowered = lowerBody(sourceBody);
+        out.insert(out.end(), lowered.begin(), lowered.end());
+        return out;
+    });
     std::vector<IrStmt> body;
     if (positionalSelf) body.push_back(positionalSelf);
     body.insert(body.end(), loweredBody.begin(), loweredBody.end());

@@ -167,6 +167,8 @@ IrFunction IrGenerator::lowerMethodInternal(const std::string& typeName, const F
                     ~Back() { self.dropSources = std::move(outer); }
                 } back{*this, outer};
                 std::vector<IrStmt> out = receiverTuplePrelude;
+                std::vector<IrStmt> own = ownCopies(symbol->name);
+                out.insert(out.end(), own.begin(), own.end());
                 std::vector<IrStmt> lowered = lowerBody(method.body);
                 out.insert(out.end(), lowered.begin(), lowered.end());
                 return out;
@@ -253,6 +255,29 @@ IrExpr IrGenerator::intoNullable(const IrExpr& value, const IrType& declared) {
  * Lowers a list of statements, handling friend scope blocks by sharing a name
  * scope across all friend scopes in the same body.
  */
+std::vector<IrStmt> IrGenerator::ownCopies(const std::string& owner) {
+    std::vector<IrStmt> out;
+    const OrderedSet<std::string>* changed = table.changedParameters.get(owner);
+    if (!changed) return out;
+    for (const std::string& name : *changed) {
+        Expr given = make(arena, ExprIdentifier{name});
+        IrExpr value = lowerExpr(given);
+        // One that is not `Copy` was given away.
+        if (same(withImplicitCopy(given, value), value)) continue;
+        std::string before = resolveName(name);
+        StmtLetDecl own;
+        own.name = name;
+        own.initializer = given;
+        out.push_back(lowerStmt(make(arena, std::move(own))));
+        for (ContextFrame& frame : contextualValues) {
+            for (IrExpr& known : frame.values) {
+                if (const IrExprVar* v = as<IrExprVar>(known); v && v->name == before) known = var(resolveName(name), v->type);
+            }
+        }
+    }
+    return out;
+}
+
 std::vector<IrStmt> IrGenerator::lowerBody(const std::vector<Stmt>& stmts) {
     bool hasScopes = false;
     for (const Stmt& s : stmts) {

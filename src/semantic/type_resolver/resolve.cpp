@@ -523,6 +523,8 @@ void TypeResolver::resolveMethod(const TopLevelImpl& item, const FuncDecl& metho
         symbol.declaredRef = declaredRef;
         table.defineVariable(std::move(symbol));
         if (const VariableSymbol* defined = table.lookupVariable(name)) table.semanticFacts.declaration(*defined, method.line);
+        bool given = isReceiver ? method.receiverModifier == ParamModifier::NONE : written && givenByValue(*written);
+        if (given) rememberGiven(func->name, name);
         const IrTypeFunction* callable = irAs<IrTypeFunction>(type);
         if (callable && !callable->isEscaping) {
             if (const VariableSymbol* defined = table.lookupVariable(name)) {
@@ -628,6 +630,10 @@ void TypeResolver::resolveMethod(const TopLevelImpl& item, const FuncDecl& metho
     currentFuncTypeParams = savedMethodTypeParams;
     currentTypeParamBounds = savedMethodBounds;
     checkBorrowedArraysWhole(borrowedNames);
+    if (method.declaresReceiver) {
+        checkChangeIsRead(func->name, method.receiverName, "declare the member '!." + method.writtenName() + "' to change what it is called on");
+    }
+    checkChangesAreRead(func->name, method.params);
     emptiedArrays = {};
     movedBindings = savedMethodMoves;
     activeBorrows = std::move(savedBorrows);
@@ -767,6 +773,7 @@ void TypeResolver::resolveFunction(const FuncDecl& func) {
         variable.declaredRef = param ? param->type : TypeRef{};
         table.defineVariable(std::move(variable));
         if (const VariableSymbol* defined = table.lookupVariable(name)) table.semanticFacts.declaration(*defined, func.line);
+        if (param && givenByValue(*param)) rememberGiven(symbol->name, name);
         const IrTypeFunction* callable = irAs<IrTypeFunction>(type);
         if (callable && !callable->isEscaping) {
             if (const VariableSymbol* defined = table.lookupVariable(name)) {
@@ -820,6 +827,7 @@ void TypeResolver::resolveFunction(const FuncDecl& func) {
     returnRef = savedReturnRef;
     nonNullGenericReturn = savedGenericReturn;
     checkBorrowedArraysWhole(borrowedNames);
+    checkChangesAreRead(symbol->name, func.params);
     emptiedArrays = {};
     borrowedNames = savedBorrowed;
     sharedBorrowedNames = savedShared;
@@ -1008,6 +1016,16 @@ OrderedSet<std::string> TypeResolver::sharedBorrowedNamesOf(const FuncDecl& decl
     return names;
 }
 
+void TypeResolver::checkChangesAreRead(const std::string& owner, const std::vector<Param>& params) {
+    for (const Param& param : params) {
+        checkChangeIsRead(owner, param.name, "declare it '" + param.name + ": " + displayName(param.type) + "!' to change the caller's");
+    }
+}
+
+bool TypeResolver::givenByValue(const Param& param) {
+    return param.modifier == ParamModifier::NONE && !param.returnsOwnership && !lentOrNone(param.type);
+}
+
 bool TypeResolver::isSharedBorrow(const Param& param) {
     switch (param.modifier) {
         case ParamModifier::SHARED: return true;
@@ -1190,6 +1208,7 @@ void TypeResolver::defineCapture(const Capture& capture, const VariableSymbol& o
     Passing shown = passingOf(&outer, false);
     table.defineVariable(capturedSymbol(capture, outer));
     const VariableSymbol* own = table.lookupVariable(capture.name);
+    if (capture.mode == CaptureMode::MUTABLE) rememberGivenPart(own, &outer);
     if (!captureOwnsItsValue(capture, outer)) held.capturedFrom[own] = &outer;
     else bindingShows[own] = BindingShows{Passing{false, {own}}, std::move(shown)};
     // `[x.&]`, `[x.!]` and `[take x]` of a borrow reach the same owner's value

@@ -544,6 +544,8 @@ IrType TypeResolver::resolveOwnershipOp(const ExprIsolated& expr) {
                                  "; the borrow would outlive the value");
             }
         }
+        // What is left of a value after a part of it was taken is not what it was.
+        if (expr.op == OwnershipOp::LEND || !is<ExprIdentifier>(expr.value)) noteChanged(writeRoot(expr.value), expr.line);
         // `lend` hands ownership over for the length of the call and gets it
         // back, so the binding is never left without a value to name.
         if (expr.op == OwnershipOp::TAKE) {
@@ -551,7 +553,10 @@ IrType TypeResolver::resolveOwnershipOp(const ExprIsolated& expr) {
             // A payload is a part of its enum, which is not whole without it.
             const std::optional<std::string> name = movableRootName(expr.value);
             const VariableSymbol* payload = name ? table.lookupVariable(*name) : nullptr;
-            if (payload && payload->payloadOf) markMoved(*payload->payloadOf, substringBefore(*payload->payloadOf, "."), expr.line);
+            if (payload && payload->payloadOf) {
+                markMoved(*payload->payloadOf, substringBefore(*payload->payloadOf, "."), expr.line);
+                noteChanged(payload, expr.line);
+            }
             if (!refused) placeChanged(ChangeKind::REPLACED, expr.value, type, "takes '" + borrowSpelling(expr.value) + "'", expr.line);
             // A field is spent on its own: `take a.db` leaves the rest of `a`
             // usable, and only `a.db` unreadable.

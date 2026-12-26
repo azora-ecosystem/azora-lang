@@ -1083,7 +1083,7 @@ IrProgram IrGenerator::generate(const Program& program) {
     }
     canonical.ownsTuples = lattice;
     canonical = TupleLocals::split(arena, canonical, returnsBorrow, copied, lattice);
-    SpecViews views(canonical, interfaceLookedAt, open);
+    SpecViews views(canonical, interfaceViews, open);
     IrProgram owned = OwnershipCleanup::lower(
         arena, canonical, views, returnsBorrow, transferred, copied,
         [this, declaredNames](const std::string& name) {
@@ -1248,7 +1248,7 @@ std::vector<IrSpecTable> IrGenerator::buildSpecTables(const std::vector<IrTopLev
                         for (size_t i = 0; i < it->second.size(); i++) paramTypes.push_back(IrTypes::intType());
                     }
                     callableByName.set(methodName, IrSpecMethod{methodName, paramTypes, sig.returnType, placesAmong(paramTypes, sig.exclusiveParams),
-                                                                borrowedRef(sig.returnTypeRef)});
+                                                                borrowedRef(sig.returnTypeRef), sig.receiver == ParamModifier::EXCLUSIVE});
                 }
             }
         }
@@ -1426,7 +1426,10 @@ IrFunction IrGenerator::lowerFunction(const FuncDecl& func) {
                     OrderedMap<std::string, IrExpr>& outer;
                     ~Back() { self.dropSources = std::move(outer); }
                 } back{*this, outer};
-                return lowerBody(func.body);
+                std::vector<IrStmt> out = ownCopies(symbol->name);
+                std::vector<IrStmt> lowered = lowerBody(func.body);
+                out.insert(out.end(), lowered.begin(), lowered.end());
+                return out;
             });
         }
     }

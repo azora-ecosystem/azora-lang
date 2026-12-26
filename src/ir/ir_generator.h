@@ -38,13 +38,13 @@ struct WitnessError {
 struct IrGenerator {
     IrGenerator(Arena& arena, SymbolTable& table, std::vector<std::pair<IrType, OrderedSet<std::string>>> interfaceWitnesses = {},
                 OrderedSet<std::string> interfaceWitnessDispatchers = {}, OwnershipCleanup::Facts interfaceOwnership = {},
-                OrderedMap<std::string, OrderedSet<int32_t>> interfaceLookedAt = {}, bool open = false)
+                SpecViews::Facts interfaceViews = {}, bool open = false)
         : arena(arena),
           table(table),
           interfaceWitnesses(std::move(interfaceWitnesses)),
           interfaceWitnessDispatchers(std::move(interfaceWitnessDispatchers)),
           interfaceOwnership(std::move(interfaceOwnership)),
-          interfaceLookedAt(std::move(interfaceLookedAt)),
+          interfaceViews(std::move(interfaceViews)),
           open(open) {}
     IrGenerator(const IrGenerator&) = delete;
     IrGenerator& operator=(const IrGenerator&) = delete;
@@ -58,7 +58,7 @@ struct IrGenerator {
     /** What a package interface's functions do with what they are given and return. */
     OwnershipCleanup::Facts interfaceOwnership;
     /** The spec parameters each of a package interface's functions only looks at (see SpecViews). */
-    OrderedMap<std::string, OrderedSet<int32_t>> interfaceLookedAt;
+    SpecViews::Facts interfaceViews;
     /** The specs whose values a package interface's code copies (see ValueCopies). */
     OrderedSet<std::string> interfaceCopiedSpecs;
     /** Generating packages for any program, whose code this one does not show (see SpecViews). */
@@ -448,6 +448,8 @@ struct IrGenerator {
     IrExpr takenFromOptional(const Expr& target, const IrExpr& value);
     IrExpr intoNullable(const IrExpr& value, const IrType& declared);
     std::vector<IrStmt> lowerBody(const std::vector<Stmt>& stmts);
+    /** What [owner]'s code starts with: a copy of each `Copy` parameter it changes, which the caller goes on owning. */
+    std::vector<IrStmt> ownCopies(const std::string& owner);
     std::vector<IrStmt> ctorResultBody(IrStmtVarDecl* fresh, IrExprVar* self, const IrExpr& callExpr, const IrType& declared);
     bool ownsBinding(const TypeAnnotation& annotation, const Expr& source, const IrExpr& lowered);
     bool returnsUnownedPlace(const Expr& value);

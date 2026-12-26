@@ -1,0 +1,230 @@
+import std.io
+import std.traits
+
+// A parameter taken by value holds a value of the callee's own. What the callee
+// changes in it, its caller does not see, however the change is written.
+
+pack Point derives (Copy, Equal) {
+    var x: Int
+    var y: Int
+}
+
+pack Segment derives Copy {
+    var from: Point
+    var to: Point
+    var name: String
+}
+
+spec Moves {
+    func !.move()
+    func !.join(other: Moves)
+    func &.at(): Int
+}
+
+impl Moves for Point {
+    func !.move() scope self.x += 100
+    func !.join(other: Moves) {
+        other.move()
+        self.x += other.at()
+    }
+    func &.at(): Int = self.x
+}
+
+pack Named {
+    var x: Int
+    var name: String
+}
+
+impl Moves for Named {
+    func !.move() scope self.x += 1000
+    func !.join(other: Moves) scope other.move()
+    func &.at(): Int = self.x
+}
+
+impl Point {
+    func !.shift(step: Int) scope self.x += step
+    func .moved(step: Int): Point {
+        self.x += step
+        return self
+    }
+}
+
+func set(p: Point!) scope p.y = 40
+
+func field(p: Point): Int {
+    p.x = 9
+    return p.x
+}
+
+func nested(s: Segment): String {
+    s.to.x = 7
+    s.name = s.name + "!"
+    return "${s.to.x} ${s.name}"
+}
+
+func method(p: Point): Int {
+    p.shift(5)
+    return p.x
+}
+
+func argument(p: Point): Int {
+    set(p)
+    return p.y
+}
+
+func borrowed(p: Point): Int {
+    let r: Point! = p!
+    r.x = 11
+    return r.x
+}
+
+func part(s: Segment, more: Point): Int {
+    s.from.y = more.y
+    s.from.shift(more.x)
+    return s.from.x
+}
+
+func swapped(p: Point): Int {
+    p.x <> p.y
+    return p.x
+}
+
+func handed(p: Point): Point {
+    p.x = 12
+    return p
+}
+
+func pair(p: (Int, Point)): Int {
+    p.1.x = 13
+    return p.1.x
+}
+
+func maybe(p: Point?): Int {
+    if p != null {
+        p.x = 14
+        return p.x
+    }
+    return 0
+}
+
+func captured(p: Point): Int {
+    fin change = [p.!] { p.x = 15 }
+    change()
+    return p.x
+}
+
+func branch(p: Point, really: Bool): Int {
+    if really then p.x = 16
+    return p.x
+}
+
+func again(p: Point, depth: Int): Int {
+    p.x += 1
+    return if depth == 0 then p.x else again(p, depth - 1) + p.x
+}
+
+func moves(m: Moves): Int {
+    m.move()
+    return m.at()
+}
+
+func pushed(m: Moves!) scope m.move()
+
+func passedOn(m: Moves): Int {
+    pushed(m)
+    return m.at()
+}
+
+func looked(m: Moves): Int = m.at()
+
+func chosen(first: Bool, p: Point): Int = moves(if first then p else Point(7, 7))
+
+func joined(a: Moves!, b: Moves) scope a.join(take b)
+
+func<T> bounded(t: T): Int where T: [Moves, Copy] {
+    t.move()
+    return t.at()
+}
+
+pack Pair<T> { var first: T  var second: T }
+
+derive Copy for Pair<T: Copy>
+
+func<T> exchanged(p: Pair<T>, v: T): T where T: Copy {
+    p.first = take v
+    return take p.first
+}
+
+pack Kept { var p: Point }
+
+func keep(k: Kept!, p: Point) {
+    p.x = 17
+    k.p = take p
+}
+
+// One that is not `Copy` was given away, so changing it needs no copy.
+pack Owned { var values: Array<Int> }
+
+func filled(o: Owned): Int {
+    o.values[0] = 5
+    return o.values[0]
+}
+
+// What holds a value that is not `Copy` is no `Copy` either: it was given away, and there is one of it.
+pack Mesh { var name: Int = 0 }
+impl Mesh { dtor .() { println("  gone ${self.name}") } }
+pack Box<T> { var item: T }
+func<T> opened(b: Box<T>): T = take b.item
+func<T> openedPair(b: (Box<T>, Int)): T = take b.0.item
+func<T> put(b: Box<T>, value: T): Box<T> where T: Copy {
+    b.item = value
+    return b
+}
+func raised(b: Box<Point>): Int {
+    b.item.x += 1
+    return b.item.x
+}
+
+func main() {
+    fin a = Point(1, 2)
+    fin s = Segment(Point(1, 2), Point(3, 4), "s${1}")
+    println("${field(a)} ${method(a)} ${argument(a)} ${borrowed(a)} ${part(s, a)} ${swapped(a)} ${handed(a).x} | ${a.x} ${a.y}")
+    println("${nested(s)} | ${s.to.x} ${s.name}")
+    fin both = (1, Point(1, 2))
+    fin present: Point? = Point(1, 2)
+    println("${pair(both)} ${maybe(present)} ${maybe(null)} | ${both.1.x} ${if present != null then present.x else 0}")
+    println("${captured(a)} ${branch(a, true)} ${branch(a, false)} ${again(a, 3)} ${a.moved(4).x} | ${a.x}")
+    var kept = Kept(Point(0, 0))
+    keep(kept, a)
+    println("${kept.p.x} | ${a.x}")
+    fin closure = { p: Point -> 
+        p.x = 18
+        p.x
+    }
+    fin given: (Point) -> Int = { p ->
+        p.x = 19
+        p.x
+    }
+    println("${closure(a)} ${given(a)} | ${a.x}")
+    println("${moves(a)} ${passedOn(a)} ${looked(a)} ${bounded(a)} | ${a.x}")
+    fin view = { m: Moves ->
+        m.move()
+        m.at()
+    }
+    println("${view(a)} ${view(Point(3, 3))} ${chosen(true, a)} ${chosen(false, a)} | ${a.x}")
+    var sum = Point(0, 0)
+    sum.join(a)
+    joined(sum, a)
+    fin named = Named(1, "n${1}")
+    joined(sum, take named)
+    println("${sum.x} | ${a.x}")
+    fin two = Pair(Point(1, 2), Point(3, 4))
+    fin numbers = Pair(1, 2)
+    fin words = Pair("a${1}", "b${2}")
+    println("${exchanged(two, Point(5, 5)).x} ${exchanged(numbers, 6)} ${exchanged(words, "c${3}")} | ${two.first.x} ${numbers.first} ${words.first}")
+    println("${field(Point(3, 3))} ${filled(Owned([1, 2]))}")
+    println("${opened(Box(Mesh(20))).name}")
+    println("${openedPair((Box(Mesh(21)), 1)).name}")
+    fin box = Box(Point(1, 1))
+    println("${put(box, Point(7, 7)).item.x} ${put(Box(1), 8).item} ${raised(box)} | ${box.item.x}")
+}

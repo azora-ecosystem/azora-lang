@@ -667,16 +667,24 @@ struct Context {
         return nullptr;
     }
 
-    /**
-     * Whether [member] of [spec], given a pack of [type] by value as its
-     * argument [index], may keep the view it sees it through.
-     */
-    bool memberKeepsView(const IrType& spec, const std::string& member, int32_t index, const IrExpr& argument) const {
+    /** The type of argument [index] of [member] of [spec], a spec given by value; none for any other argument. */
+    IrType memberView(const IrType& spec, const std::string& member, int32_t index) const {
         // An implementer's function takes the pack before the member's own arguments.
         const IrFunction* function = implementer(spec, member);
-        if (!function || function->refParams.contains(index + 1) || index + 1 >= (int32_t)function->params.size()) return false;
-        return seenThroughView(argument, function->params[(size_t)index + 1].second) &&
-               !views->memberLooksOnly(irCast<IrTypeNamed>(spec).name, member, index);
+        if (!function || function->refParams.contains(index + 1) || index + 1 >= (int32_t)function->params.size()) return {};
+        const IrType& type = function->params[(size_t)index + 1].second;
+        return sees(presentType(type)) ? type : IrType{};
+    }
+
+    /** Whether [member] of [spec] may keep the view it sees the pack [argument] through, its argument [index]. */
+    bool memberKeepsView(const IrType& spec, const std::string& member, int32_t index, const IrExpr& argument) const {
+        IrType view = memberView(spec, member, index);
+        return view && seenThroughView(argument, view) && !views->memberLooksOnly(irCast<IrTypeNamed>(spec).name, member, index);
+    }
+
+    /** Whether [member] of [spec] is given a view as its argument [index], and is done with it when it returns. */
+    bool memberLooksAt(const IrType& spec, const std::string& member, int32_t index) const {
+        return memberView(spec, member, index) && views->memberLooksOnly(irCast<IrTypeNamed>(spec).name, member, index);
     }
 
     /** Whether [function] owns its by-value parameter [index] and destroys it. */
@@ -2726,6 +2734,10 @@ struct Body {
                         // A task's result is no sign of what it will hand back.
                         bool handedBack = orEmpty(context.returnedOnly, c.name).contains(at) && !callee->isTask;
                         args.push_back(givenToView(argument, parameter, handedBack));
+                    } else if (parameter && context.seenThroughView(argument, parameter) && context.views->changes(c.name, at) &&
+                               !same(isolatedPlace(argument), argument)) {
+                        // What the callee changes is a copy made for the call.
+                        args.push_back(holdMade(isolatedPlace(argument)));
                     } else if (context.ownsParameter(*callee, at)) {
                         // The callee owns what it was given and destroys it.
                         if (!orEmpty(context.retained, c.name).contains(at) && !context.lends(*callee)) lookedAt(argument);
@@ -2827,6 +2839,7 @@ struct Body {
                     if (storing) argument = isolatedPlace(argument);
                     else if (holdsText(argument)) argument = givenText(argument, targetType, c.name, (int32_t)i);
                     else if (context.memberKeepsView(targetType, c.name, (int32_t)i, argument)) argument = ownPack(argument);
+                    else if (context.memberLooksAt(targetType, c.name, (int32_t)i)) argument = shownToMember(argument, irCast<IrTypeNamed>(targetType).name, c.name, (int32_t)i);
                     else if (onlyLooked(targetType, c.name, i)) argument = holdMade(argument);
                     c.args[i] = argument;
                 }
@@ -3345,6 +3358,16 @@ struct Body {
             return ownedPacks(e->thenExpr, spec) && ownedPacks(e->elseExpr, spec);
         }
         return context.copied(typeOf(value)) || freshArgument(value);
+    }
+
+    /**
+     * [argument], a pack or a view of one, for argument [index] of [spec]'s
+     * [member], which is done with it when it returns: a copy where it may
+     * change it. What nobody else has is freed after the call.
+     */
+    IrExpr shownToMember(const IrExpr& argument, const std::string& spec, const std::string& member, int32_t index) {
+        IrExpr shown = context.views->memberChanges(spec, member, index) ? isolatedPlace(argument) : argument;
+        return givenAway(shown) ? hold(shown) : holdMade(shown);
     }
 
     /**

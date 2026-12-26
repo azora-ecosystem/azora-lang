@@ -308,6 +308,64 @@ void TypeResolver::rememberPart(const std::string& name, const Expr& whole, bool
     if (!symbol) return;
     Passing in = passingIn(whole, false);
     bindingShows[symbol] = BindingShows{lent ? in : passingIn(whole, true), borrowsIn(symbol->type, symbol->declaredRef).empty() ? Passing{} : in};
+    if (!lent) rememberGivenPart(symbol, writeRoot(whole));
+}
+
+void TypeResolver::rememberGiven(const std::string& owner, const std::string& name) {
+    const VariableSymbol* variable = table.lookupVariable(name);
+    if (variable) givenParameters[variable] = GivenParameter{owner, variable};
+}
+
+bool TypeResolver::keepsUncopied(const IrType& type, const TypeRef& written) {
+    if (const IrTypeNullable* optional = irAs<IrTypeNullable>(type)) {
+        const TypeRefNullable* ref = written ? as<TypeRefNullable>(written) : nullptr;
+        return keepsUncopied(optional->inner, ref ? ref->inner : TypeRef{});
+    }
+    if (const IrTypeTuple* tuple = irAs<IrTypeTuple>(type)) {
+        return std::any_of(tuple->elements.begin(), tuple->elements.end(), [&](const IrType& part) { return keepsUncopied(part, TypeRef{}); });
+    }
+    const IrTypeNamed* named = irAs<IrTypeNamed>(type);
+    const OrderedSet<int32_t>* kept = named ? table.keptArguments.get(named->name) : nullptr;
+    const TypeRefNamed* ref = written ? as<TypeRefNamed>(written) : nullptr;
+    return kept && std::any_of(kept->begin(), kept->end(), [&](int32_t at) {
+        TypeRef argument = ref && at < (int32_t)ref->args.size() ? ref->args[(size_t)at] : TypeRef{};
+        // A type parameter's values are erased: what it is named says what it can do.
+        const TypeRefNamed* param = argument ? as<TypeRefNamed>(argument) : nullptr;
+        if (param && currentFuncTypeParams.contains(param->name)) return !typeParamBoundBy(param->name, "Copy");
+        if (at >= (int32_t)named->args.size() || irIs<IrTypeAny>(named->args[(size_t)at])) return true;
+        return !copiedByValue(named->args[(size_t)at]) || keepsUncopied(named->args[(size_t)at], argument);
+    });
+}
+
+void TypeResolver::rememberGivenPart(const VariableSymbol* part, const VariableSymbol* whole) {
+    auto found = givenParameters.find(whole);
+    if (part && found != givenParameters.end()) givenParameters[part] = GivenParameter{found->second};
+}
+
+void TypeResolver::noteChanged(const VariableSymbol* variable, int32_t line) {
+    auto found = givenParameters.find(variable);
+    if (found == givenParameters.end()) return;
+    const auto& [owner, whole] = found->second;
+    if (keepsUncopied(whole->type, whole->declaredRef)) return;
+    if (table.changedParameters.getOrPut(owner, {}).add(whole->name)) changedLines.getOrPut(owner, {}).set(whole->name, line);
+}
+
+void TypeResolver::noteRead(const VariableSymbol* variable) {
+    auto found = givenParameters.find(variable);
+    if (variable != changing && found != givenParameters.end()) readParameters.getOrPut(found->second.owner, {}).add(found->second.whole->name);
+}
+
+void TypeResolver::checkChangeIsRead(const std::string& owner, const std::string& name, const std::string& instead) {
+    const OrderedMap<std::string, int32_t>* lines = changedLines.get(owner);
+    const int32_t* line = lines ? lines->get(name) : nullptr;
+    const OrderedSet<std::string>* read = readParameters.get(owner);
+    if (!line || (read && read->contains(name))) return;
+    const VariableSymbol* variable = table.lookupVariable(name);
+    // One that is not `Copy` was given away: nobody else has it.
+    if (!variable || !copiedByValue(variable->type)) return;
+    std::string message = "warning: line " + str(*line) + ": the change to '" + name + "' is lost - '" + name +
+                          "' is given by value, so what changes is a copy of it; " + instead;
+    if (!contains(errors, message)) errors.push_back(message);
 }
 
 /** What the caller lends the body being resolved - [names], and every `T&?` of [params] - is there after it. */

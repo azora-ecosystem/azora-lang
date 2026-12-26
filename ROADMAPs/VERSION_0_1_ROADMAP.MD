@@ -1063,12 +1063,21 @@ Each lets a program be silently wrong. This list must be empty to ship.
   operations on the bits: `abs(-2.5)` prints -2.5 and `sumReal([1.5,
   2.5])` 0.0 (4.0 in `azora run`). Each needs the bounds `pow` now has
   (`Number`, and `Order` or `PartialOrder` where it compares).
-- ⬜ **A by-value `Copy` parameter's field write reaches the caller's
-  pack**: `func kept(k: Keep, x: Pt) { k.p = take x }` called as
-  `kept(k, Pt(5))` leaves `k.p` set in the caller (the interpreter prints
-  5), since the parameter is lent; natively the value it replaces leaks.
-  Whether such a write should be refused, or made on a copy, is open (found
-  2026-12-08).
+- ✅ *(2026-12-26)* **A by-value `Copy` parameter's field write reached the
+  caller's pack** (#45): `func kept(k: Keep, x: Pt) { k.p = take x }` called
+  as `kept(k, Pt(5))` left `k.p` set in the caller, and natively the value it
+  replaced leaked. A parameter given by value is the callee's own, so the
+  change is made on a copy: in a function, a method, a receiver `.name()`, a
+  closure, generic code (`T: Copy`), a tuple, a vector, and a pack seen
+  through a spec. The callee copies only a parameter it changes; one it only
+  reads is still lent. Refusing the write was the other answer: it would have
+  made a `Copy` bound take a capability away (an owned parameter may be
+  changed), and a spec-typed parameter cannot say whether its pack is `Copy`.
+  A change that nothing reads is a warning, `the change to 'p' is lost`, with
+  the borrow to declare instead. std's `shuffle` and `sample` drew from the
+  caller's generator only through this, and take `rng: Random!` now.
+  `tests/runs/given-copies` (leak checker), `given_parameters_test`,
+  `package_interface_test/aPackAPrecompiledFunctionChangesThroughAViewIsACopy`.
 - ✅ *(2026-12-24)* **A `T?` field was not a drop field**: generic code that
   overwrites one leaked the old value (found 2026-12-07), and `self.it = null`
   in it was not valid LLVM. The value is destroyed when it is replaced and
@@ -1505,6 +1514,11 @@ Each lets a program be silently wrong. This list must be empty to ship.
     functions (`map`, `forEach`, `any`, `all`, `reduce`, `scan`) hand
     `arr[i]` to their closures that way. Closing it means `(T&)` parameters
     or a `Clone` bound - a std API choice;
+  - a generic pack counts as `Copy` whatever its type arguments are, when
+    nothing else in it is not: with `pack Box<T> { var item: T }`, `let c =
+    b` of a `Box<Mesh>` is accepted, and the `Mesh` is destroyed twice
+    (found 2026-12-26). `SymbolTable::keptArguments` says which arguments
+    decide it; only a changed by-value parameter asks it so far (#45);
   - an array literal's elements are not checked: `func<T> both(a:
     Array<T>&): Array<T> = [a[0], a[0]]` passes;
   - the slice operators pass no member descriptors;

@@ -1182,6 +1182,34 @@ struct Collector {
                 }
             }
         }
+        findKeptArguments(packs);
+    }
+
+    /** Finds [SymbolTable::keptArguments]: a pack keeps what its fields do, and a field's pack its own arguments' values. */
+    void findKeptArguments(const std::vector<const TopLevelPack*>& packs) {
+        bool changed = true;
+        while (changed) {
+            changed = false;
+            for (const TopLevelPack* pack : packs) {
+                if (pack->typeParams.empty() || !table.conformsTo(pack->name, "Copy")) continue;
+                std::function<void(const TypeRef&)> keep = [&](const TypeRef& ref) {
+                    if (const TypeRefNullable* optional = as<TypeRefNullable>(ref)) return keep(optional->inner);
+                    const TypeRefNamed* named = as<TypeRefNamed>(ref);
+                    if (!named) return;
+                    auto param = std::find(pack->typeParams.begin(), pack->typeParams.end(), named->name);
+                    if (param != pack->typeParams.end()) {
+                        changed |= table.keptArguments.getOrPut(pack->name, {}).add((int32_t)(param - pack->typeParams.begin()));
+                        return;
+                    }
+                    const OrderedSet<int32_t>* kept = table.keptArguments.get(named->name);
+                    if (!kept) return;
+                    for (int32_t at : OrderedSet<int32_t>(*kept)) {
+                        if (at < (int32_t)named->args.size()) keep(named->args[(size_t)at]);
+                    }
+                };
+                for (const PackField& field : pack->fields) keep(field.type);
+            }
+        }
     }
 
     /**

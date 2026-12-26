@@ -339,7 +339,12 @@ void TypeResolver::resolveStmtInner(const Stmt& stmt, const IrType& returnType) 
             }
             break;
         }
-        case StmtKind::ExprStmt: resolveExpr(cast<StmtExprStmt>(stmt).expr); break;
+        case StmtKind::ExprStmt: {
+            const Expr& expr = cast<StmtExprStmt>(stmt).expr;
+            const ExprIncDec* step = as<ExprIncDec>(expr);
+            changesOnly(step ? step->target : Expr{}, [&] { resolveExpr(expr); });
+            break;
+        }
         case StmtKind::If: {
             const StmtIf& s = cast<StmtIf>(stmt);
             IrType condType = resolveExpr(s.condition);
@@ -464,7 +469,11 @@ void TypeResolver::resolveStmtInner(const Stmt& stmt, const IrType& returnType) 
             break;
         }
         case StmtKind::Exchange: resolveExchange(cast<StmtExchange>(stmt)); break;
-        case StmtKind::IndexAssign: resolveIndexAssign(cast<StmtIndexAssign>(stmt)); break;
+        case StmtKind::IndexAssign: {
+            const StmtIndexAssign& s = cast<StmtIndexAssign>(stmt);
+            changesOnly(s.target, [&] { resolveIndexAssign(s); });
+            break;
+        }
         case StmtKind::DerefAssign: {
             const StmtDerefAssign& s = cast<StmtDerefAssign>(stmt);
             IrType target = resolveExpr(s.target);
@@ -489,7 +498,11 @@ void TypeResolver::resolveStmtInner(const Stmt& stmt, const IrType& returnType) 
             }
             break;
         }
-        case StmtKind::MemberAssign: resolveMemberAssign(cast<StmtMemberAssign>(stmt)); break;
+        case StmtKind::MemberAssign: {
+            const StmtMemberAssign& s = cast<StmtMemberAssign>(stmt);
+            changesOnly(s.target, [&] { resolveMemberAssign(s); });
+            break;
+        }
         case StmtKind::When: resolveWhenStmt(cast<StmtWhen>(stmt), returnType); break;
         case StmtKind::Throw: {
             const StmtThrow& s = cast<StmtThrow>(stmt);
@@ -637,6 +650,12 @@ void TypeResolver::resolveFor(const StmtFor& stmt, const IrType& returnType) {
     walking(stmt.iterable, stmt.name, elementType, stmt.line,
             [&] { return inLoop(stmt.label, [&] { resolveBody(stmt.body, returnType); }); });
     table.popScope();
+}
+
+void TypeResolver::changesOnly(const Expr& target, const std::function<void()>& resolve) {
+    const VariableSymbol* saved = std::exchange(changing, target ? writeRoot(target) : nullptr);
+    resolve();
+    changing = saved;
 }
 
 /** Assignments through an index. */

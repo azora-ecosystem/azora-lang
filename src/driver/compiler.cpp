@@ -485,7 +485,7 @@ IrResult Compiler::lower(Arena& arena, const std::string& source, bool release, 
     const PackageInterface* use = context ? context->use : nullptr;
     IrGenerator generator(arena, *semantic.table, use ? use->witnesses : std::vector<std::pair<IrType, OrderedSet<std::string>>>{},
                           use ? use->witnessDispatchers : OrderedSet<std::string>{}, use ? use->ownership : OwnershipCleanup::Facts{},
-                          use ? use->lookedAt : OrderedMap<std::string, OrderedSet<int32_t>>{}, context && context->packages);
+                          use ? use->views : SpecViews::Facts{}, context && context->packages);
     if (use) generator.interfaceCopiedSpecs = use->copiedSpecs();
     IrProgram generated;
     try {
@@ -804,7 +804,7 @@ CompileResult Compiler::compile(Arena& arena, const std::string& source, bool re
     auto codegen = std::make_shared<LlvmCodegen>(!exports.empty(), lowered.exported,
                                                  use ? use->typeIds : OrderedMap<std::string, int32_t>{},
                                                  use ? use->elementReads : OrderedMap<std::string, OrderedSet<int32_t>>{},
-                                                 use ? use->lookedAt : OrderedMap<std::string, OrderedSet<int32_t>>{},
+                                                 use ? use->views : SpecViews::Facts{},
                                                  use ? use->texts : TextCleanup::Facts{}, context && context->packages);
     try {
         result.llvm = codegen->generate(*lowered.optimizedIr);

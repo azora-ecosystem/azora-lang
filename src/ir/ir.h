@@ -605,6 +605,8 @@ struct IrSpecMethod {
     OrderedSet<int32_t> placeParams;
     /** As a function's: it returns a borrow. */
     bool lendsResult = false;
+    /** Written `!.name`: it may change the value it is called on. */
+    bool changesValue = false;
 };
 
 /** A concrete implementer of a spec: its type name and, per method, the impl function. */

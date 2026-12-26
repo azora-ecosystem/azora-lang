@@ -79,7 +79,7 @@ impl Random {
  * the Fisher-Yates algorithm; the array itself is left as it is.
  */
 @Experimental(since: "0.1")
-func<T> shuffle(arr: Array<T>&, rng: Random): Array<T> where T: Clone {
+func<T> shuffle(arr: Array<T>&, rng: Random!): Array<T> where T: Clone {
     var result: Array<T> = .() * arr.size
     var i = 0
     while i < arr.size {
@@ -99,11 +99,19 @@ func<T> shuffle(arr: Array<T>&, rng: Random): Array<T> where T: Clone {
  * Returns copies of a random sample of n elements from the array.
  */
 @Experimental(since: "0.1")
-func<T> sample(arr: Array<T>&, count: Int, rng: Random): Array<T> where T: Clone {
+func<T> sample(arr: Array<T>&, count: Int, rng: Random!): Array<T> where T: Clone {
     var shuffled: Array<T> = shuffle<T>(arr, rng)
     var limit: Int = count
     if limit > shuffled.size { limit = shuffled.size }
     var result: Array<T> = .() * limit
     for i in 0..<limit then result[i] = take shuffled[i]
     return result
+}
+
+test "a generator goes on from where a shuffle left it" {
+    var used = Random(7)
+    var fresh = Random(7)
+    fin first = shuffle([1, 2, 3, 4, 5, 6, 7, 8], used)
+    assert first.size == 8 panic "a shuffle keeps every element"
+    assert used.next() != fresh.next() panic "a shuffle draws from the generator it is given"
 }

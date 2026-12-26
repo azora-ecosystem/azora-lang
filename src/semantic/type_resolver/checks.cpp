@@ -445,7 +445,11 @@ bool TypeResolver::checkValueMutable(const Expr& target, int32_t line, const std
             return false;
         }
     }
-    if (root->valueMutable) return true;
+    if (root->valueMutable) {
+        // What is written behind a pointer is no part of the value that holds it.
+        if (startsWith(what, "borrow") || !irIs<IrTypePointer>(pathType(target))) noteChanged(root, line);
+        return true;
+    }
     errors.push_back("line " + str(line) + ": cannot " + what + " through '" + root->name +
                      "' - its value is immutable; declare it 'var' (or 'let' to fix only the name)");
     return false;

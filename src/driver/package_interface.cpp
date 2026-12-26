@@ -273,7 +273,8 @@ std::string PackageInterface::render() const {
         record({"demand", name, words(demand.names), words(demand.members), words(demand.operators), words(demand.types)});
     }
     for (const auto& [name, reads] : sortedByKey(elementReads)) record({"reads", name, joinInts(reads)});
-    for (const auto& [name, looks] : sortedByKey(lookedAt)) record({"looks", name, joinInts(looks)});
+    for (const auto& [name, looks] : sortedByKey(views.looked)) record({"looks", name, joinInts(looks)});
+    for (const auto& [name, changes] : sortedByKey(views.changed)) record({"changes", name, joinInts(changes)});
     for (const std::string& name : sortedNames(texts.quiet)) record({"quiet", name});
     for (const auto& [type, id] : sortedByKey(typeIds)) record({"typeid", type, str(id)});
     for (const SpecImpl& impl : specImpls) {
@@ -337,7 +338,9 @@ std::optional<PackageInterface> PackageInterface::parse(Arena& arena, const std:
         } else if (kind == "reads") {
             out.elementReads.set(at(1), ints(at(2)));
         } else if (kind == "looks") {
-            out.lookedAt.set(at(1), ints(at(2)));
+            out.views.looked.set(at(1), ints(at(2)));
+        } else if (kind == "changes") {
+            out.views.changed.set(at(1), ints(at(2)));
         } else if (kind == "quiet") {
             out.texts.quiet.add(at(1));
         } else if (kind == "typeid") {
@@ -438,10 +441,7 @@ std::optional<OrderedSet<int32_t>> InterfaceContext::elementReads(const std::str
     return codegen->elementReadsOf(name);
 }
 
-std::optional<OrderedSet<int32_t>> InterfaceContext::lookedAt(const std::string& name) const {
-    if (!codegen) return std::nullopt;
-    return codegen->lookedAtOf(name);
-}
+SpecViews::Facts InterfaceContext::views() const { return codegen ? codegen->viewFacts() : SpecViews::Facts{}; }
 
 TextCleanup::Facts InterfaceContext::texts() const { return codegen ? codegen->textFacts() : TextCleanup::Facts{}; }
 
@@ -552,11 +552,17 @@ struct Build {
                         facts.handed.contains(name) == iface.expectations.handed.contains(name);
             if (!same) return refused("@" + name + " keeps, returns or allocates otherwise than the interface's code assumes");
         }
-        for (const auto& [name, looks] : iface.lookedAt) {
+        const SpecViews::Facts views = context.views();
+        for (const auto& [name, looks] : iface.views.looked) {
             if (!iface.imports.contains(name)) continue;
-            std::optional<OrderedSet<int32_t>> here = context.lookedAt(name);
+            const OrderedSet<int32_t>* here = views.looked.get(name);
+            const OrderedSet<int32_t>* changed = views.changed.get(name);
+            const OrderedSet<int32_t>* copied = iface.views.changed.get(name);
             for (int32_t index : looks) {
                 if (!here || !here->contains(index)) return refused("@" + name + " may keep a view the interface's code takes back");
+                if (changed && changed->contains(index) && !(copied && copied->contains(index))) {
+                    return refused("@" + name + " may change a value the interface's code shows it");
+                }
             }
         }
         const TextCleanup::Facts texts = context.texts();
@@ -719,11 +725,14 @@ struct Build {
         for (const std::string& name : precompiled) {
             if (std::optional<OrderedSet<int32_t>> found = context.elementReads(name)) reads.set(name, *found);
         }
-        OrderedMap<std::string, OrderedSet<int32_t>> looks;
+        const SpecViews::Facts seen = context.views();
+        SpecViews::Facts views;
         for (const IrFunction* function : functions) {
             if (!precompiled.contains(function->name) && !imports.contains(function->name)) continue;
-            std::optional<OrderedSet<int32_t>> found = context.lookedAt(function->name);
-            if (found && !found->empty()) looks.set(function->name, *found);
+            const OrderedSet<int32_t>* looks = seen.looked.get(function->name);
+            if (!looks || looks->empty()) continue;
+            views.looked.set(function->name, *looks);
+            if (const OrderedSet<int32_t>* changes = seen.changed.get(function->name)) views.changed.set(function->name, *changes);
         }
         const TextCleanup::Facts found = context.texts();
         TextCleanup::Facts texts;
@@ -747,7 +756,7 @@ struct Build {
         iface.lowered = lowered;
         iface.demands = demands;
         iface.elementReads = reads;
-        iface.lookedAt = looks;
+        iface.views = views;
         iface.texts = texts;
         iface.typeIds = context.typeIds;
         iface.specImpls = specImpls;

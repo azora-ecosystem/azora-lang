@@ -497,6 +497,7 @@ IrType TypeResolver::resolveIdentifier(const ExprIdentifier& expr) {
         }
     }
     const VariableSymbol* sym = openedMember ? nullptr : found;
+    if (sym) noteRead(sym);
     if (sym && table.isGlobalOnly(expr.name) && !requireTestCaller(expr.name, expr.line)) return IrType{};
     if (!sym) {
         // Otherwise a bare name inside a member resolves to parameters and

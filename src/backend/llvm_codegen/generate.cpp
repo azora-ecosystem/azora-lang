@@ -239,7 +239,7 @@ std::string LlvmCodegen::generate(const IrProgram& source) {
         for (const IrSpecMethod& m : t->methods) deferredFunctions.push_back(renderSpecDispatcher(*t, m));
     }
     elementReads = ElementReads(functions, interfaceElementReads);
-    specViews = SpecViews(program, interfaceLookedAt, open);
+    specViews = SpecViews(program, interfaceViews, open);
     for (const IrTopLevel& item : program.items) {
         switch (item.kind()) {
         case IrTopLevelKind::Func: {

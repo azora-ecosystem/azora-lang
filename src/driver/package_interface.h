@@ -53,7 +53,7 @@ struct PackageInterface {
     };
 
     static constexpr const char* FORMAT = "azora-package-interface";
-    static constexpr int32_t VERSION = 11;
+    static constexpr int32_t VERSION = 12;
 
     std::string key;
     /** The packages' declarations compiled, as `module::name`. */
@@ -73,7 +73,7 @@ struct PackageInterface {
      * SpecViews) and, as its code assumed them, those of the program's
      * functions it calls.
      */
-    OrderedMap<std::string, OrderedSet<int32_t>> lookedAt;
+    SpecViews::Facts views;
     /** What each precompiled function does with text and, as its code assumed them, the program's functions it calls. */
     TextCleanup::Facts texts;
     /** The spec type ids its code stores in dynamic values. */
@@ -159,7 +159,7 @@ struct InterfaceContext {
     /** Which array parameters' elements the function [name] reads, as the compile's code generator found. */
     std::optional<OrderedSet<int32_t>> elementReads(const std::string& name) const;
     /** Which spec parameters the function [name] only looks at, as the compile's code generator found. */
-    std::optional<OrderedSet<int32_t>> lookedAt(const std::string& name) const;
+    SpecViews::Facts views() const;
     /** What the compile's functions do with text, as its code generator found. */
     TextCleanup::Facts texts() const;
 };

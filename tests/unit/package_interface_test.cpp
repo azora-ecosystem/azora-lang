@@ -372,6 +372,55 @@ func main() {
     EXPECT(noted(refused, "package interface not used", "@described"));
 }
 
+TEST(aPackAPrecompiledFunctionChangesThroughAViewIsACopy) {
+    const LibrarySource movers{"pkg/movers.az", R"az(module pkg.movers
+
+spec Moves {
+    func !.move()
+    func &.at(): Int
+}
+
+func moved(m: Moves): Int {
+    m.move()
+    return m.at()
+}
+func movedLater(m: Moves!): Int {
+    m.move()
+    return m.at()
+}
+func passed(m: Moves): Int = movedLater(m)
+func looked(m: Moves): Int = m.at()
+)az", true};
+    const std::string source = R"az(import std.io
+import std.traits
+import pkg.movers
+
+pack Point derives Copy { var x: Int }
+impl Moves for Point {
+    func !.move() scope self.x += 1
+    func &.at(): Int = self.x
+}
+
+func main() {
+    var p = Point(1)
+    println("${moved(p)} ${passed(p)} ${looked(p)} ${p.x}")
+    println("${movedLater(p)} ${p.x}")
+}
+)az";
+    Memory memory;
+    PackageBuild builder(memory.store(), "test", [](const LibrarySource& library) { return startsWith(library.path, "pkg/"); });
+    PackageBuild::Result first = builder.compile(source, {movers}, 2, {}, true);
+    for (const std::string& error : first.errors) unit::failed(__FILE__, __LINE__, error);
+    std::string path = memory.list("").at(0) + "/" + PackageBuild::INTERFACE;
+    EXPECT_IN("\nchanges\tmoved\t0\n", memory.files.at(path));
+    EXPECT_IN("\nchanges\tpassed\t0\n", memory.files.at(path));
+    EXPECT(!contains(memory.files.at(path), "\nchanges\tlooked\t"));
+    EXPECT(!contains(memory.files.at(path), "\nchanges\tmovedLater\t"));
+    PackageBuild::Outcome second = builder.compile(source, {movers}, 2, {}, true).outcome.value_or(PackageBuild::Outcome{});
+    EXPECT(noted(second, "package interface used"));
+    EXPECT_EQ("2 2 1 1\n2 2", run(second.parts, memory, second.link));
+}
+
 TEST(aTextIsKeptAroundAPrecompiledFunctionThatMayLetGoOfIt) {
     // `described` enumerates the program, so it is the program's: the package's
     // `twice` calls it by name, and counts on what it lets go of.

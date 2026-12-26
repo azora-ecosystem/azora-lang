@@ -214,6 +214,7 @@ IrType TypeResolver::resolveLambda(const ExprLambda& expr) {
         symbol.sharedBorrow = shared.contains((int32_t)i);
         symbol.mutable_ = !symbol.sharedBorrow;
         table.defineVariable(std::move(symbol));
+        if (!lent.contains(effectiveParams[i].name)) rememberGiven(SymbolTable::lambdaOwner(expr.site), effectiveParams[i].name);
     }
     for (size_t i = 0; i < bracketReceivers.size(); i++) {
         VariableSymbol symbol;
@@ -222,6 +223,7 @@ IrType TypeResolver::resolveLambda(const ExprLambda& expr) {
         symbol.type = azora::at(receiverTypes, (int64_t)i);
         symbol.mutable_ = false;
         table.defineVariable(std::move(symbol));
+        if (!lent.contains(bracketReceivers[i].name)) rememberGiven(SymbolTable::lambdaOwner(expr.site), bracketReceivers[i].name);
     }
     if (inheritsReceivers) {
         for (size_t i = 0; i < receiverTypes.size(); i++) {
@@ -230,7 +232,9 @@ IrType TypeResolver::resolveLambda(const ExprLambda& expr) {
             symbol.type = receiverTypes[i];
             symbol.sharedBorrow = shared.contains((int32_t)(effectiveParams.size() + i));
             symbol.mutable_ = false;
+            std::string name = symbol.name;
             table.defineVariable(std::move(symbol));
+            if (!lent.contains(name)) rememberGiven(SymbolTable::lambdaOwner(expr.site), name);
         }
         if (receiverTypes.size() > 1) {
             VariableSymbol self;
@@ -299,6 +303,9 @@ IrType TypeResolver::resolveLambda(const ExprLambda& expr) {
     pathEnds = endsBefore;
     openLambdas.pop_back();
     checkBorrowedArraysWhole(lent);
+    for (const Param& param : effectiveParams) {
+        checkChangeIsRead(SymbolTable::lambdaOwner(expr.site), param.name, "change it where it is kept");
+    }
     borrowedNames = std::move(savedBorrowed);
     sharedBorrowedNames = std::move(savedShared);
     reactiveContext = savedReactive;

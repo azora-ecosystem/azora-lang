@@ -430,6 +430,31 @@ printNumber(number)
 trace number // Still valid
 ```
 
+The parameter is the callee's own, so what the callee changes in it is never
+seen by the caller:
+
+```azora
+pack Point derives Copy { var x: Int }
+
+func moved(p: Point): Point {
+    p.x += 1
+    return p
+}
+
+func move(p: Point!) scope p.x += 1
+
+var a = Point(1)
+trace moved(a).x // 2
+trace a.x        // Still 1
+move(a)
+trace a.x        // 2
+```
+
+The compiler makes the copy only in a callee that changes the parameter; one
+that only reads it is lent the caller's value. A change to a parameter
+that the callee never reads is a warning, since it does nothing: the
+parameter was meant to be `Point!`.
+
 Returning a `Copy` local copies it:
 
 ```azora
