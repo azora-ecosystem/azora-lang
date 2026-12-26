@@ -26,8 +26,11 @@ void TypeResolver::checkByValueTransfer(const Expr& arg, const IrType& argType, 
     Expr value = arg;
     if (const ExprNamedArg* namedArg = as<ExprNamedArg>(arg)) {
         value = namedArg->value;
-    } else if (const ExprGrouping* grouping = as<ExprGrouping>(arg)) {
-        value = grouping->expr;
+    }
+    while (const ExprGrouping* grouping = as<ExprGrouping>(value)) value = grouping->expr;
+    if (const ExprIsolated* written = as<ExprIsolated>(value); storeInto && !shows && written && isBorrow(written->op)) {
+        errors.push_back("line " + str(line) + ": cannot assign a borrow to '" + *storeInto + "', which owns its value");
+        return;
     }
     noteErasedCase(argType);
     if (!bindTo && !returned && passingIn(value, false).temporary) {
@@ -712,7 +715,7 @@ void TypeResolver::resolveBinding(const std::string& name, const TypeAnnotation&
     }
     rememberClosureBorrows(table.lookupVariable(name), initializer);
     if (const VariableSymbol* variable = table.lookupVariable(name)) table.semanticFacts.declaration(*variable, line);
-    if (borrowTyped) {
+    if (borrowTyped || (written && isBorrow(written->op))) {
         if (const VariableSymbol* variable = table.lookupVariable(name)) borrowBindings.push_back(variable);
     }
     placeRestored(name);
