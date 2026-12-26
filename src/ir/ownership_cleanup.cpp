@@ -379,6 +379,8 @@ struct Context {
     bool raisesValues = false;
     /** The enums: values that own nothing. */
     OrderedSet<std::string> choices;
+    /** The bridge functions, which have no body here. */
+    OrderedMap<std::string, const IrTopLevelExtern*> bridges;
     /** The program's closures, each a function here under a name of its own; none where some are out of sight. */
     OrderedMap<std::string, const IrTypeFunction*> closures;
     /** The names of variables a closure is lent, and of the program's own: what one holds may change while a closure runs. */
@@ -2663,7 +2665,10 @@ struct Body {
                         // The elements move into the block, which leaves an array made for it with nobody.
                         args.push_back(givenAway(argument) ? call("__temporary", {argument}, argumentType) : argument);
                     } else if (!callee) {
-                        args.push_back(argument);
+                        // `fromChars(toChars(text))`: a bridge function that borrows an array leaves it as it was.
+                        const IrTopLevelExtern* const* bridge = context.bridges.get(c.name);
+                        bool lent = bridge && (*bridge)->refParams.contains(at) && irIs<IrTypeArray>((*bridge)->params[i].second);
+                        args.push_back(lent ? holdMade(argument) : argument);
                     } else if (callee->refParams.contains(at)) {
                         // A borrow cannot be kept, so a new allocation lent to one is freed after the call
                         // too - or once the statement is done, where the answer may show a part of it.
@@ -3828,6 +3833,7 @@ IrProgram lower(Arena& arena, const IrProgram& source, SpecViews& views, const s
     }
     for (const IrTopLevel& item : program.items) {
         if (const IrTopLevelEnum* choice = as<IrTopLevelEnum>(item)) context.choices.add(choice->name);
+        if (const IrTopLevelExtern* bridge = as<IrTopLevelExtern>(item)) context.bridges.set(bridge->name, bridge);
     }
     context.reachable = reachableClosures(program);
     // Without `__witness_drop` no code described a type to destroy: no drop field is positive.

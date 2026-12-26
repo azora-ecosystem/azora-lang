@@ -1346,6 +1346,9 @@ Each lets a program be silently wrong. This list must be empty to ship.
   freed with it. `tests/runs/optional-spec`. An optional parameter tested for
   null is now narrowed in compiled code too, where a call on it was refused;
   `tests/runs/optional-parameter-narrows`.
+- ✅ *(2026-12-26)* **An array made for a bridge function that borrows it was
+  never freed natively**: `fromChars(toChars(text))`, and so each `Infinity` or
+  `NaN` a program printed. `tests/runs/lent-to-a-bridge`.
 - ✅ *(2026-12-24)* **WebAssembly never destroyed a buffer's elements**, so
   lists and maps of owned values grew the heap for any element type
   (`HashMap<Int, Pt>` too), nor packs and arrays lent to a call. A block's

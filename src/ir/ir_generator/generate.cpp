@@ -980,8 +980,12 @@ IrProgram IrGenerator::generate(const Program& program) {
         if (!bridge) continue;
         for (const BridgeSig& sig : bridge->funcs) {
             std::vector<IrParam> params;
-            for (const Param& p : sig.params) params.emplace_back(p.name, resolveType(p.type));
-            items.push_back(make(arena, IrTopLevelExtern{sig.name, std::move(params), resolveType(sig.returnType), isForeign(*bridge)}));
+            OrderedSet<int32_t> refParams;
+            for (const Param& p : sig.params) {
+                if (p.modifier != ParamModifier::NONE) refParams.add((int32_t)params.size());
+                params.emplace_back(p.name, resolveType(p.type));
+            }
+            items.push_back(make(arena, IrTopLevelExtern{sig.name, std::move(params), resolveType(sig.returnType), isForeign(*bridge), std::move(refParams)}));
         }
         for (const BridgeValue& value : bridge->values) {
             std::string irName = value.foreignName ? *value.foreignName : value.name;

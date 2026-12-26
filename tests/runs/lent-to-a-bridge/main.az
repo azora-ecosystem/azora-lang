@@ -1,0 +1,20 @@
+// An array made for a bridge function that only borrows it goes once the function answered.
+import std.io::println
+
+func made(n: Int): Array<Char> = ['a', 'z', if n > 1 then '+' else '-']
+
+func again(text: String): String = fromChars(toChars(text))
+
+func main() {
+    println(fromChars(['o', 'k']))
+    println(fromChars(made(2)))
+    println(again("text"))
+    let kept = made(1)
+    println(fromChars(kept))
+    println(fromChars(if kept.size > 5 then made(3) else kept))
+    println(kept.size)
+    // Written through the same calls.
+    let zero = 0.0
+    println("${1.0 / zero} ${zero / zero}")
+    println(-1.0 / zero)
+}

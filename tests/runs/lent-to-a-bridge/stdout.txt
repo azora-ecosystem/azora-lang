@@ -1,0 +1,8 @@
+ok
+az+
+text
+az-
+az-
+3
+Infinity NaN
+-Infinity

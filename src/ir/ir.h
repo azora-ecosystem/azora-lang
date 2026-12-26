@@ -645,6 +645,8 @@ struct IrTopLevelExtern {
     IrType returnType;
     /** Linked or imported from outside (`bridge .C`): its name never means a builtin. */
     bool foreign = false;
+    /** The parameters it borrows (`T&`, `T!`). */
+    OrderedSet<int32_t> refParams;
 };
 
 /** One payload of a variant enum's case. */
