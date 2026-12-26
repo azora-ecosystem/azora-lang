@@ -1,0 +1,12 @@
+import std.io::println
+
+// `panic` says why before the program stops, on every target.
+func named(n: Int): String {
+    if n == 1 then return "one"
+    panic "no name for ${n}"
+}
+
+func main() {
+    println(named(1))
+    println(named(2))
+}

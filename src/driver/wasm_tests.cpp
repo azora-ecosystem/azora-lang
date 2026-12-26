@@ -77,7 +77,6 @@ std::vector<TestResult> TestRun::runWasm(const IrProgram& program) const {
         for (const auto& wrapper : wrappers) roots.add(wrapper.function.name);
         module = IrOptimizer(&arena, std::move(roots)).unusedSymbolElimination(module);
         WasmCodegen generator;
-        generator.reportAssertions = true;
         auto wat = generator.generate(module);
         auto binary = WasmAssembler::assemble(wat);
         stage = "WASM test setup";

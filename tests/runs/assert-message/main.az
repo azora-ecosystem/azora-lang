@@ -1,0 +1,12 @@
+import std.io::println
+
+// A failed `assert` says why before the program stops, on every target.
+func half(n: Int): Int {
+    assert n % 2 == 0 panic "${n} has no whole half"
+    return n / 2
+}
+
+func main() {
+    println(half(8))
+    println(half(7))
+}

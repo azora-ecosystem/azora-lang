@@ -177,9 +177,8 @@ std::string WasmCodegen::emitCallValue(const IrExprCall& expr, bool cellResult) 
     // An array here keeps every element in a slot, and what the slots hold is not given back.
     if (expr.name == "__elementBytes") return "(i32.const 0)";
     if (expr.name == "__panic") {
-        // The message is evaluated even though the target has no host panic
-        // reporter. `unreachable` is Wasm's bottom instruction.
-        return "(block (result i32) (drop " + emitExpr(single(expr.args)) + ") unreachable)";
+        // `unreachable` is Wasm's bottom instruction: the trap says nothing, so the message goes out before it.
+        return "(block (result i32) (call $print_str " + stringify(single(expr.args)) + ") unreachable)";
     }
     // The compiler-supplied `clone` (and a `Copy` aggregate's copy): a deep
     // copy generated once per type (renderIsolatedCopy).

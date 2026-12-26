@@ -171,9 +171,7 @@ void WasmCodegen::emitStmt(const IrStmt& stmt) {
     case IrStmtKind::Assert: {
         const auto& assertion = cast<IrStmtAssert>(stmt);
         auto condition = emitExpr(assertion.condition);
-        std::string report;
-        if (reportAssertions) report = "(call $print_str " + stringify(assertion.message) + ") ";
-        line("(if (i32.eqz " + condition + ") (then " + report + "unreachable))");
+        line("(if (i32.eqz " + condition + ") (then (call $print_str " + stringify(assertion.message) + ") unreachable))");
         break;
     }
     case IrStmtKind::Trace: emitTrace(cast<IrStmtTrace>(stmt)); break;

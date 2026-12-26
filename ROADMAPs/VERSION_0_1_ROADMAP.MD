@@ -1881,7 +1881,9 @@ generation. Every form the parser accepts:
 - ⬜ An `inline assert` whose condition does not fold silently becomes a runtime
   check; decide whether that should be an error
 - ⬜ Contract inheritance: a spec cannot state a contract its implementers honour
-- ⬜ Wasm discards a failed assertion's message (`unreachable`)
+- ✅ *(2026-12-26)* Wasm discards a failed assertion's message (`unreachable`): it
+  prints it before the trap, and `panic`'s too (`tests/runs/assert-message`,
+  `tests/runs/panic-message`)
 
 ### 3.3 Concurrency
 
@@ -2348,7 +2350,7 @@ unspellable, so the fixes reach every scope-scoped type in the language.
   - ⬜ `inject` - `__inject` has no lowering in LLVM or Wasm (§3.5)
   - ⬜ `await` under Wasm lowers to its operand; tasks run inline (§3.3)
   - ⬜ `delay` under Wasm degrades - no host clock (§6.4)
-  - ⬜ A failed `assert` under Wasm loses its message (§3.2)
+  - ✅ *(2026-12-26)* A failed `assert` under Wasm loses its message (§3.2)
   - ✅ `hash` for pointer-backed values disagrees between LLVM and the
     interpreter (§1.1; closed 2026-11-07)
   - ✅ *(2026-11-19; closed 2026-12-09)* Float and Double text, and `Float`
