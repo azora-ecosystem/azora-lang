@@ -191,7 +191,20 @@ entry:
   %constant = icmp ne i64 %low, 0
   %none = icmp eq i8* %ptr, null
   %nothing = or i1 %none, %constant
-  br i1 %nothing, label %end, label %dropcheck
+  br i1 %nothing, label %end, label %viewcheck
+viewcheck:
+  ; No allocation has class 255. A retained spec view belongs to the pack it shows.
+  %marker.raw = getelementptr i8, i8* %ptr, i64 -8
+  %marker.slot = bitcast i8* %marker.raw to i64*
+  %marker = load i64, i64* %marker.slot
+  %view = icmp eq i64 %marker, -1
+  br i1 %view, label %shown, label %dropcheck
+shown:
+  %data.raw = getelementptr i8, i8* %ptr, i64 8
+  %data.slot = bitcast i8* %data.raw to i8**
+  %data = load i8*, i8** %data.slot
+  tail call void @__azora_free(i8* %data)
+  ret void
 dropcheck:
   %base = getelementptr inbounds i8, i8* %ptr, i64 -16
   %slot = bitcast i8* %base to void (i8*, i64)**

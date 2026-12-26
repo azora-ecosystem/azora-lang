@@ -536,8 +536,7 @@ std::string WasmCodegen::coerceWasm(const std::string& value, const IrType& from
     if (const IrTypeTask* task = irAs<IrTypeTask>(from)) return coerceWasm(value, task->result, to);
     if (const IrTypeTask* task = irAs<IrTypeTask>(to)) return coerceWasm(value, from, task->result);
     if (seenThroughView(from, to)) {
-        std::string box;
-        return boxForSpec(value, irCast<IrTypeNamed>(from).name, box);
+        return boxForSpec(value, irCast<IrTypeNamed>(from).name);
     }
     if (std::optional<std::string> nullable = coerceNullable(value, from, to)) return *nullable;
     checkSharedElements(from, to);
@@ -613,17 +612,13 @@ std::string WasmCodegen::unerase(const std::string& value, const IrType& to) {
     return "(i32.wrap_i64 " + value + ")";
 }
 
-/**
- * A pack seen through a spec it implements: `[type id, pack pointer]`, which
- * is what the spec's dispatchers switch on. A spec value passed on as a spec
- * keeps its box. [box] is the local that holds it: a new one unless given.
- */
-std::string WasmCodegen::boxForSpec(const std::string& value, const std::string& implementer, std::string& box) {
-    usesAlloc = true;
-    if (box.empty()) box = newTemp("i32");
-    return "(block (result i32) (local.set " + box + " (call $__alloc (i32.const 8))) " + "(i32.store (local.get " + box +
-           ") (i32.const " + str(specTypeId(implementer)) + ")) " + "(i32.store offset=4 (local.get " + box + ") " + value +
-           ") (local.get " + box + "))";
+/** The pack owns its view. Form it after evaluating the operand, even when a later argument may fail. */
+std::string WasmCodegen::boxForSpec(const std::string& value, const std::string& implementer) {
+    std::string pack = newTemp("i32");
+    std::string box = newTemp("i32");
+    return cat({"(block (result i32) (local.set ", pack, " ", value, ") (local.set ", box, " (i32.add (local.get ", pack,
+                ") (i32.const ", str(layoutOf(implementer).size - 8), "))) (i32.store (local.get ", box, ") (i32.const ",
+                str(specTypeId(implementer)), ")) (i32.store offset=4 (local.get ", box, ") (local.get ", pack, ")) (local.get ", box, "))"});
 }
 
 /** Whether a value of [type] is a spec's, a box whose type id says which pack it shows. */
@@ -648,59 +643,6 @@ std::string WasmCodegen::specIsCheck(const IrExprCall& check) {
     }
     if (passes.empty()) passes = "(i32.const 0)";
     return "(block (result i32) (local.set " + box + " " + emitExpr(check.args.front()) + ") " + passes + ")";
-}
-
-/**
- * [value] as an argument for the parameter type [to]. A callee that
- * [looksOnly] is done with a spec's box when it returns: the box is added to
- * [lent], what the call site frees (see freeLent), and the pack in it stays its
- * owner's. Any other callee may keep the box.
- */
-std::string WasmCodegen::emitArgument(const std::string& value, const IrType& from, const IrType& to, bool looksOnly,
-                                      std::vector<std::string>& lent) {
-    if (!looksOnly || !seenThroughView(from, to)) return coerceWasm(value, from, to);
-    std::string box;
-    std::string view = boxForSpec(value, irCast<IrTypeNamed>(from).name, box);
-    lent.push_back("(call $__free (local.get " + box + "))");
-    return view;
-}
-
-/** [argument] for the parameter type [to], as emitArgument does; see emitBranchViews for an `if` that chooses among packs. */
-std::string WasmCodegen::emitArgumentOf(const IrExpr& argument, const IrType& to, bool looksOnly, std::vector<std::string>& lent) {
-    if (!looksOnly || !viewedInBranches(argument, to)) return emitArgument(emitExpr(argument), typeOf(argument), to, looksOnly, lent);
-    std::string box = newTemp("i32");
-    lent.push_back("(call $__free (local.get " + box + "))");
-    return emitBranchViews(argument, to, box);
-}
-
-/** Whether [value] is an `if` of the spec [to] one of whose branches is a pack, which it sees through a box. */
-bool WasmCodegen::viewedInBranches(const IrExpr& value, const IrType& to) {
-    const IrExprIfExpr* choice = as<IrExprIfExpr>(value);
-    if (!choice || !irEquals(choice->type, to)) return false;
-    for (const IrExpr* branch : {&choice->thenExpr, &choice->elseExpr}) {
-        if (seenThroughView(typeOf(*branch), to) || viewedInBranches(*branch, to)) return true;
-    }
-    return false;
-}
-
-/**
- * [value], an `if` of the spec [to] whose branches are packs, for a callee that
- * only looks: the branch that runs boxes its pack in [box], which the call site
- * frees, as emitArgument does for a single pack. A branch that is already of
- * the spec is given as it is, and leaves [box] null.
- */
-std::string WasmCodegen::emitBranchViews(const IrExpr& value, const IrType& to, const std::string& box) {
-    IrType from = typeOf(value);
-    if (seenThroughView(from, to)) {
-        std::string held = box;
-        return boxForSpec(emitExpr(value), irCast<IrTypeNamed>(from).name, held);
-    }
-    if (!viewedInBranches(value, to)) {
-        return "(block (result " + wasmType(to) + ") (local.set " + box + " (i32.const 0)) " + coerceWasm(emitExpr(value), from, to) + ")";
-    }
-    const IrExprIfExpr& choice = cast<IrExprIfExpr>(value);
-    return cat({"(if (result ", wasmType(to), ") ", emitExpr(choice.condition), " (then ", emitBranchViews(choice.thenExpr, to, box),
-                ") (else ", emitBranchViews(choice.elseExpr, to, box), "))"});
 }
 
 std::optional<std::pair<const IrSpecTable*, const IrSpecMethod*>> WasmCodegen::specMember(const IrType& type,
@@ -744,7 +686,7 @@ std::string WasmCodegen::emitDispatch(const IrExpr& target, const std::string& n
         if (method->placeParams.contains((int32_t)i)) {
             value = coerceWasm(emitLent(args[i], i + 1, method->paramTypes[i], places), typeOf(args[i]), method->paramTypes[i]);
         } else if (i < method->paramTypes.size()) {
-            value = emitArgumentOf(args[i], method->paramTypes[i], specViews.memberLooksOnly(table->specName, name, (int32_t)i), lent);
+            value = coerceWasm(emitExpr(args[i]), typeOf(args[i]), method->paramTypes[i]);
         } else {
             value = emitExpr(args[i]);
         }

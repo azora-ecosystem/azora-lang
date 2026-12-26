@@ -1178,18 +1178,16 @@ Each lets a program be silently wrong. This list must be empty to ship.
   ==(rhs: List)` is given a `{ type, address }` box made at the call, which
   nothing freed. `SpecViews` (`src/ir/spec_views.h`) finds the spec parameters
   a callee only looks at - a function's, a member's called through a spec, a
-  closure's. Such a view is now a slot of the caller's frame, and on
-  WebAssembly a box freed after the call; the pack stays its owner's. A
+  closure's. Such a view is a slot of the caller's frame natively and
+  part of the pack on WebAssembly. The pack stays its owner's. A
   package interface records the same (`looks`). 1,000 calls: 1,000 boxes
   before, 0 now. `tests/runs/spec-views` (leak checker), `spec-views-heap`
   (WebAssembly's heap stays put) and `spec-views-kept` (a view something still
   holds is not taken back).
-- ⬜ **A view the callee may keep has no owner and leaks** (found 2026-12-16):
-  one it hands back (`pick(a, b): Shape&`) or stores, one given to a task, and
-  one a local names (`let s: Shape& = a`). In a package interface's own code
-  also one given to a closure or to a member called through a spec, whose
-  callee may be the program's; on WebAssembly also one whose call is given up
-  because a later argument fails (`f(a, g()?)`).
+- ✅ **A pack holds the spec view a callee may keep (#58).** Local names,
+  returned borrows, stored views and tasks share the pack's lifetime. On
+  WebAssembly a later argument can fail without leaving a box behind.
+  `tests/runs/spec-views-kept` and `tests/runs/spec-views-heap`.
 - ✅ *(2026-12-17)* **A `Copy` pack passed by value to a spec parameter that
   keeps or returns it was freed twice**: `func same(s: Shape): Shape {
   return s }` crashed on `same(b)` natively and trapped on WebAssembly, and

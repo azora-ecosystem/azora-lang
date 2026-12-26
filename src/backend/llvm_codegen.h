@@ -526,7 +526,6 @@ struct LlvmCodegen {
     std::string isolatedArrayCopy(const std::string& raw, const IrType& element, bool elements = true);
     std::string isolatedSlotsCopy(const std::string& raw, const IrType& element, bool elements);
     std::string emitOwnershipTake(const IrExpr& place);
-    void registerSpecDrop(const std::string& raw);
     std::vector<size_t> ownedFields(const IrTopLevelStruct& def, const IrTypeNamed& type, bool hasDtor);
     bool isOwnedBlock(const IrType& type);
     bool ownsNothing(const IrType& type);

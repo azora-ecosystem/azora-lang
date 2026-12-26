@@ -173,10 +173,10 @@ std::string LlvmCodegen::renderSpecDispatcher(const IrSpecTable& t, const IrSpec
     sb += "define " + ret + " @" + specDispatcherName(t.specName, m.name) + "(" + sigParams + ") {\n";
     sb += "entry:\n";
     sb += "  %tidp = bitcast i8* %box to i32*\n";
-    sb += "  %tid = load i32, i32* %tidp\n";
+    sb += "  %tid = load atomic i32, i32* %tidp unordered, align 4\n";
     sb += "  %datap = getelementptr i8, i8* %box, i64 8\n";
     sb += "  %datapp = bitcast i8* %datap to i8**\n";
-    sb += "  %data = load i8*, i8** %datapp\n";
+    sb += "  %data = load atomic i8*, i8** %datapp unordered, align 8\n";
     std::string switchCases;
     for (size_t i = 0; i < cases.size(); i++) {
         if (i > 0) switchCases += " ";

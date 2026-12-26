@@ -120,7 +120,6 @@ std::string WasmCodegen::generate(const IrProgram& source) {
     for (const IrSpecTable& table : program.specTables) specTables[table.specName] = &table;
     ownsTuples = program.ownsTuples;
     elementReads = ElementReads(funcs);
-    specViews = SpecViews(program);
     declaredTypeNames.clear();
     for (const IrTopLevel& item : program.items) {
         if (const IrTopLevelStruct* s = as<IrTopLevelStruct>(item)) declaredTypeNames.insert(s->name);

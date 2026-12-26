@@ -222,6 +222,13 @@ std::string LlvmCodegen::generate(const IrProgram& source) {
             if (!specTypeIds.contains(impl.typeName)) specTypeIds.set(impl.typeName, nextTypeId++);
         }
     }
+    // The program may implement another spec for any pack a package exports.
+    // Reserve its type id and view in the interface's layout as well.
+    if (open) {
+        for (const auto& [name, _] : structDefs) {
+            if (!specTypeIds.contains(name)) specTypeIds.set(name, nextTypeId++);
+        }
+    }
     std::vector<const IrFunction*> functions;
     for (const IrTopLevel& item : program.items) {
         if (const IrTopLevelFunc* f = as<IrTopLevelFunc>(item)) functions.push_back(&f->function);
@@ -306,6 +313,8 @@ std::string LlvmCodegen::generate(const IrProgram& source) {
                     fieldTypes += standsInPack(*s, s->fields[i]) ? removeSuffix(held, "*") : held;
                 }
             }
+            // A marker, followed by the type id and pack address of a retained spec view.
+            if (specTypeIds.contains(s->name)) fieldTypes += fieldTypes.empty() ? "[3 x i64]" : ", [3 x i64]";
             body += "%struct." + sanitizeName(s->name) + " = type { " + fieldTypes + " }\n";
         }
         body += "\n";

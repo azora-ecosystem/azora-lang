@@ -273,8 +273,7 @@ std::string WasmCodegen::emitCallValue(const IrExprCall& expr, bool cellResult) 
             if (handsBack(callable, (int32_t)i)) {
                 value = coerceWasm(emitLent(expr.args[i], i, declared[i], places), from, declared[i]);
             } else if (i < declared.size()) {
-                bool viewed = seenThroughView(from, declared[i]) || viewedInBranches(expr.args[i], declared[i]);
-                value = emitArgumentOf(expr.args[i], declared[i], viewed && specViews.closuresLookOnly((int32_t)i), lent);
+                value = coerceWasm(emitExpr(expr.args[i]), from, declared[i]);
             } else {
                 value = emitExpr(expr.args[i]);
             }
@@ -383,12 +382,8 @@ std::string WasmCodegen::emitCallValue(const IrExprCall& expr, bool cellResult) 
         const IrType* param = declared != nullptr && i < declared->size() ? &(*declared)[i] : nullptr;
         // A pack seen through a spec at an erased parameter is that spec's argument, then erased.
         const IrExprNumCast* view = param ? viewAtErased(arg, *param) : nullptr;
-        // An `if` choosing among packs makes the view of the one it chooses.
-        bool branchViews = param && !view && viewedInBranches(arg, *param) && specViews.looksOnly(expr.name, (int32_t)i);
         bool written = param && exclusive != placeParams.end() && exclusive->second.contains((int32_t)i);
-        std::string emitted = branchViews ? emitArgumentOf(arg, *param, true, lent)
-                              : written   ? emitLent(arg, i, *param, places)
-                                          : emitExpr(view ? view->value : arg);
+        std::string emitted = written ? emitLent(arg, i, *param, places) : emitExpr(view ? view->value : arg);
         if (isLentCell(arg, readOut)) {
             // An erased optional holds the cell's address beside its flag: none when it is absent.
             bool beside = isFlagged(typeOf(arg));
@@ -399,14 +394,13 @@ std::string WasmCodegen::emitCallValue(const IrExprCall& expr, bool cellResult) 
         }
         // Who only looks at a value puts nothing else in it, and frees nothing of it.
         auto looked = sharedParams.find(expr.name);
-        if (param && !branchViews && !externs.contains(expr.name) && !(looked != sharedParams.end() && looked->second.contains((int32_t)i))) {
+        if (param && !externs.contains(expr.name) && !(looked != sharedParams.end() && looked->second.contains((int32_t)i))) {
             emitted = knowingElements(emitted, typeOf(view ? view->value : arg));
         }
-        if (param && !branchViews) {
+        if (param) {
             emitted = asArgument(expr.name, (int32_t)i, [&] {
-                bool looksOnly = specViews.looksOnly(expr.name, (int32_t)i);
-                if (!view) return emitArgument(emitted, typeOf(arg), *param, looksOnly, lent);
-                return coerceWasm(emitArgument(emitted, typeOf(view->value), view->type, looksOnly, lent), view->type, *param);
+                if (!view) return coerceWasm(emitted, typeOf(arg), *param);
+                return coerceWasm(coerceWasm(emitted, typeOf(view->value), view->type), view->type, *param);
             });
         }
         if (i > 0) args += " ";
@@ -1184,7 +1178,7 @@ std::string WasmCodegen::renderOwnershipDrop(const std::string& name, const IrTy
             body += "      (if (i32.eq (i32.load (local.get $self)) (i32.const " + str(specTypeId(impl.typeName)) +
                     ")) (then (call $" + drop + " (i32.load offset=4 (local.get $self)))))\n";
         }
-        body += "      (call $__free (local.get $self))))\n  )\n";
+        body += "    ))\n  )\n";
         return body;
     }
     auto definitionEntry = structDefinitions.find(type.name);

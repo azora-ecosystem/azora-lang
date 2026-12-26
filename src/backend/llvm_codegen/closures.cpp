@@ -713,29 +713,6 @@ std::string LlvmCodegen::emitOwnershipTake(const IrExpr& place) {
     return cast;
 }
 
-void LlvmCodegen::registerSpecDrop(const std::string& raw) {
-    std::string name;
-    if (const std::string* existing = ownershipDrops.get("spec-box")) {
-        name = *existing;
-    } else {
-        std::string symbol = "__azora_drop_spec_" + str((int)ownershipDrops.size());
-        deferredFunctions.push_back(trimIndent(R"LL(
-define void @)LL" + symbol + R"LL((i8* %raw, i64 %count) {
-entry:
-  %slot.raw = getelementptr i8, i8* %raw, i64 8
-  %slot = bitcast i8* %slot.raw to i8**
-  %value = load i8*, i8** %slot
-  store i8* null, i8** %slot
-  call void @__azora_free(i8* %value)
-  ret void
-}
-)LL"));
-        ownershipDrops.set("spec-box", symbol);
-        name = symbol;
-    }
-    emit("  call void @__azora_set_drop(i8* " + raw + ", void (i8*, i64)* @" + name + ", i64 1)");
-}
-
 /** Whether a value of [type], not an optional, is a block of its own, which its owner frees. */
 bool LlvmCodegen::isOwnedBlock(const IrType& type) {
     if (irIs<IrTypeArray>(type) || isClosure(type) || irIs<IrTypeString>(type)) return true;

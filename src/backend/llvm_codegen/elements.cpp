@@ -83,7 +83,8 @@ std::pair<int32_t, int32_t> LlvmCodegen::inlineLayout(const IrType& type) {
     if (auto known = inlineLayouts.find(named->name); known != inlineLayouts.end()) return known->second;
     // A pack that holds one of its own type, somewhere inside, is not plain.
     inlineLayouts[named->name] = {0, 1};
-    if (!ownsNothing(type)) return {0, 1};
+    // A view points back to its pack, which must keep its address when an array grows.
+    if (specTypeIds.contains(named->name) || !ownsNothing(type)) return {0, 1};
     const IrTopLevelStruct& def = **structDefs.get(named->name);
     int32_t end = 0;
     int32_t alignment = 1;

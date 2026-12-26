@@ -102,14 +102,15 @@ const IrExprNumCast* LlvmCodegen::viewAtErased(const IrExpr& arg, const IrType& 
 void LlvmCodegen::storeSpecView(const std::string& view, const std::string& value, const IrType& from) {
     std::string tidPtr = nextTmp();
     emit("  " + tidPtr + " = bitcast i8* " + view + " to i32*");
-    emit("  store i32 " + str(*specTypeIds.get(irCast<IrTypeNamed>(from).name)) + ", i32* " + tidPtr);
+    // Tasks may form the same view concurrently. Each writes the same two words.
+    emit("  store atomic i32 " + str(*specTypeIds.get(irCast<IrTypeNamed>(from).name)) + ", i32* " + tidPtr + " unordered, align 4");
     std::string slotRaw = nextTmp();
     emit("  " + slotRaw + " = getelementptr i8, i8* " + view + ", i64 8");
     std::string slot = nextTmp();
     emit("  " + slot + " = bitcast i8* " + slotRaw + " to i8**");
     std::string dataI8 = nextTmp();
     emit("  " + dataI8 + " = bitcast " + mapType(from) + " " + value + " to i8*");
-    emit("  store i8* " + dataI8 + ", i8** " + slot);
+    emit("  store atomic i8* " + dataI8 + ", i8** " + slot + " unordered, align 8");
 }
 
 /** Whether a value of [type] is a spec's, a view whose type id says which pack it shows. */
@@ -127,7 +128,7 @@ std::string LlvmCodegen::emitSpecIsCheck(const IrExprCall& check) {
     std::string tidPtr = nextTmp();
     emit("  " + tidPtr + " = bitcast i8* " + view + " to i32*");
     std::string tid = nextTmp();
-    emit("  " + tid + " = load i32, i32* " + tidPtr);
+    emit("  " + tid + " = load atomic i32, i32* " + tidPtr + " unordered, align 4");
     std::string passes = "false";
     for (size_t i = 1; i < check.args.size(); i++) {
         const int32_t* id = specTypeIds.get(cast<IrExprStringLiteral>(check.args[i]).value);
@@ -149,7 +150,7 @@ std::string LlvmCodegen::emitSpecIsCheck(const IrExprCall& check) {
  * Coerces argument [value] to the parameter type [to]. A callee that
  * [looksOnly] is done with a spec's view when it returns, so the view is this
  * frame's and the pack it shows stays its owner's. Any other callee may keep
- * the view, which is then an allocation of its own.
+ * the view, which then lives in the pack itself.
  */
 std::string LlvmCodegen::emitArgument(const std::string& value, const IrType& from, const IrType& to, bool looksOnly) {
     if (!looksOnly || !seenThroughView(from, to)) return coerceNumeric(value, from, to);
@@ -229,9 +230,19 @@ std::string LlvmCodegen::coerceNumeric(const std::string& value, const IrType& f
     // Upcast a concrete `pack` to a spec it implements: box into a fat pointer
     // `{ i32 typeId, i8* data }`.
     if (seenThroughView(from, to)) {
-        std::string box = emitHeapAlloc("16");
+        // The view resides in the pack. Its marker lets an owning spec
+        // destroy the pack through the same address that a borrow uses.
+        const IrTopLevelStruct& def = **structDefs.get(irCast<IrTypeNamed>(from).name);
+        std::string st = removeSuffix(mapType(from), "*");
+        std::string marker = nextTmp();
+        emit("  " + marker + " = getelementptr " + st + ", " + st + "* " + value + ", i32 0, i32 " +
+             str(def.isUnion ? 1 : (int32_t)def.fields.size()) + ", i32 0");
+        emit("  store atomic i64 -1, i64* " + marker + " unordered, align 8");
+        std::string slot = nextTmp();
+        emit("  " + slot + " = getelementptr i64, i64* " + marker + ", i64 1");
+        std::string box = nextTmp();
+        emit("  " + box + " = bitcast i64* " + slot + " to i8*");
         storeSpecView(box, value, from);
-        registerSpecDrop(box);
         return box;
     }
     // What a view shows, once its type id was found to be that pack's (see typeAnswer).
@@ -241,7 +252,7 @@ std::string LlvmCodegen::coerceNumeric(const std::string& value, const IrType& f
         std::string typed = nextTmp();
         emit("  " + typed + " = bitcast i8* " + slot + " to " + mapType(to) + "*");
         std::string shown = nextTmp();
-        emit("  " + shown + " = load " + mapType(to) + ", " + mapType(to) + "* " + typed);
+        emit("  " + shown + " = load atomic " + mapType(to) + ", " + mapType(to) + "* " + typed + " unordered, align 8");
         return shown;
     }
     std::string ft = mapType(from);

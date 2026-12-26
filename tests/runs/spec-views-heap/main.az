@@ -1,9 +1,8 @@
 import std.io
 import std.container.list
 
-// The spec-views/ program's calls under WebAssembly: the view a call site makes
-// of a pack goes when a callee that only looked at it returns, so a hundred
-// thousand rounds later the heap is still the size it started at.
+// Looking at a view, handing it back and abandoning a call after its
+// first argument must all leave the heap the size it started at.
 
 bridge .C {
     func heapPages(): Int
@@ -29,7 +28,18 @@ func deeper(shape: Shape&, depth: Int): Int {
 func covers(first: Shape&, second: Square&): Bool = first.covers(second)
 func apply(measure: (Shape&) -> Int, square: Square&): Int = measure(square)
 
+error Bad { Missing }
+func missing(): Int ?! Bad { return .Missing }
+func pick(a: Shape&, b: Shape&): Shape& = if a.area() > b.area() then a else b
+
 func round(small: Square&, big: Square&): Int {
+    let named: Shape& = small
+    let larger = pick(small, big)
+    try {
+        return deeper(small, try missing())
+    } catch { e ->
+        if larger.area() < named.area() then return -1
+    }
     var n = lent(small) + deeper(big, 2)
     if covers(big, small) { n += 1 }
     return n

@@ -28,7 +28,6 @@
 #include "ir/deferred.h"
 #include "ir/element_reads.h"
 #include "ir/ir.h"
-#include "ir/spec_views.h"
 
 #include <cstdint>
 #include <functional>
@@ -324,9 +323,6 @@ struct WasmCodegen {
     std::unordered_set<std::string> declaredTypeNames;
     /** Set while an argument is converted for a parameter whose callee reads only its length. */
     bool lengthOnlyArgument = false;
-    /** Which callees are done with a spec view they are given when they return (see emitArgument). */
-    SpecViews specViews;
-
     // MEMBERS BEGIN
     // aggregates.cpp
     std::string emitStructCtor(const IrExprStructCtor& expr);
@@ -421,13 +417,9 @@ struct WasmCodegen {
     std::string erase(const std::string& value, const IrType& from);
     std::string realToInteger(const std::string& value, const IrType& from, const IrType& to);
     std::string unerase(const std::string& value, const IrType& to);
-    std::string boxForSpec(const std::string& value, const std::string& implementer, std::string& box);
+    std::string boxForSpec(const std::string& value, const std::string& implementer);
     bool isSpecValue(const IrType& type);
     std::string specIsCheck(const IrExprCall& check);
-    std::string emitArgument(const std::string& value, const IrType& from, const IrType& to, bool looksOnly, std::vector<std::string>& lent);
-    std::string emitArgumentOf(const IrExpr& argument, const IrType& to, bool looksOnly, std::vector<std::string>& lent);
-    bool viewedInBranches(const IrExpr& value, const IrType& to);
-    std::string emitBranchViews(const IrExpr& value, const IrType& to, const std::string& box);
     std::optional<std::pair<const IrSpecTable*, const IrSpecMethod*>> specMember(const IrType& type, const std::string& name);
     std::string emitMethodCall(const IrExprMethodCall& expr);
     std::string emitMethodCallValue(const IrExprMethodCall& expr);

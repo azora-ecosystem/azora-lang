@@ -79,7 +79,8 @@ const WasmCodegen::PackLayout& WasmCodegen::layoutOf(const std::string& pack) {
         end = std::max(end, offset + width);
         alignment = std::max(alignment, width);
     }
-    layout.size = alignTo(end, alignment);
+    // Every spec sees the same type id and address, held after the pack's fields.
+    layout.size = alignTo(end, alignment) + (specTypeIds.count(pack) ? 8 : 0);
     return layouts.emplace(pack, std::move(layout)).first->second;
 }
 
