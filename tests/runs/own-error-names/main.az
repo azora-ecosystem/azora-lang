@@ -1,0 +1,15 @@
+import std.io
+import std.decimal::{Decimal, decimalOf}
+
+// A program may name an error set as std names one of its own: each keeps its variants, and the functions that fail with it.
+
+error DecimalError { Mine }
+func own(n: Int): Int ?! DecimalError {
+    if n > 1 then return .Mine
+    return n
+}
+func main() {
+    fin a = decimalOf("1.5") catch Decimal(0)
+    fin b = decimalOf("x") catch Decimal(7)
+    println("${(try a.plus(b)).text()} ${own(1) catch -1} ${own(2) catch -1}")
+}

@@ -1929,9 +1929,15 @@ generation. Every form the parser accepts:
 - ⬜ **`Range<T>` as a real type** - unblocks `Iterator`, user-defined ranges,
   generalised slicing
 - ⬜ **Associated types** - `Out` is a type parameter with a conflict rule today
-- ⬜ **Error model unification** - `?!` and `Result` are two answers to one
-  question; pick one and say why
-- ⬜ **Fallible conversion** (`TryInto`) - needs the error model settled
+- ✅ *(2026-12-26)* **Error model unification** - `?!` is the one way a function
+  says that it can fail, and ERROR_HANDLING_DIP §7 says why. A signature now
+  tells the whole truth: `try` passes on only what the function declares, a
+  member fails only as its spec says, and `?!` takes only error sets. A failure
+  of a member called through a view is no longer lost natively and on
+  WebAssembly, and one that leaves a function that does not declare it ends the
+  program on every target
+- ✅ *(2026-12-26)* **Fallible conversion** - `TryInto<T, E>` and `TryFrom<T, E>`
+  in `std.core` (CAST_DIP §1.6)
 - ⬜ Operator precedence table published and frozen
 - ⬜ Reserved-word list frozen
 - ⬜ Trailing-closure / named-argument interaction rules

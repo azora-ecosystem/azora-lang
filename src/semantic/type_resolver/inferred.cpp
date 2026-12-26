@@ -658,9 +658,4 @@ std::optional<std::string> TypeResolver::failSetOf(const Expr& expr) {
     return std::nullopt;
 }
 
-std::string TypeResolver::declaredFailText() const {
-    const std::vector<std::string>& sets = *declaredFailSets;
-    return sets.size() == 1 ? "!" + sets[0] : "![" + join(sets, ", ") + "]";
-}
-
 }  // namespace azora

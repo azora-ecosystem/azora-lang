@@ -4,6 +4,7 @@ import std.io
 import std.container.array
 import std.container.list
 import std.container.map
+error ArithmeticError { DivisionByZero }
 pack Box { var parts: Array<Int> = [] }
 func boxes(n: Int): Array<Box> {
     var made: Array<Box> = []

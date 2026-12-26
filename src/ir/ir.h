@@ -607,6 +607,8 @@ struct IrSpecMethod {
     bool lendsResult = false;
     /** Written `!.name`: it may change the value it is called on. */
     bool changesValue = false;
+    /** Declared `T ?! E`: whoever calls it looks whether it failed. */
+    bool isFailable = false;
 };
 
 /** A concrete implementer of a spec: its type name and, per method, the impl function. */

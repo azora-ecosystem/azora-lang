@@ -259,6 +259,32 @@ spec Into<T> {
 }
 
 /**
+ * Converts `Self` into a `T`, or fails with an `E`.
+ *
+ * What [Into] is where every value converts. `E` is the error set the
+ * conversion fails with, and the caller handles it as any other failure:
+ *
+ * ```azora
+ * error LabelError { NotANumber }
+ *
+ * impl TryInto<Int, LabelError> for Label {
+ *     prop &.tryInto: Int ?! LabelError = if self.text == "one" then 1 else .NotANumber
+ * }
+ * fin number = label.tryToInt catch 0      // the inline property alias
+ * ```
+ *
+ * @generic T target type produced by the conversion.
+ * @generic E error set the conversion fails with.
+ */
+@Experimental(since: "0.1")
+spec TryInto<T, E> {
+    prop<T> &.tryInto: T ?! E
+
+    /** The conversion under a name that says what it converts *to*: `tryToInt` for `TryInto<Int, …>`. */
+    inline prop tryTo${T.typeName}: T ?! E = tryInto<T>
+}
+
+/**
  * Builds a `Self` from a `T` - the canonical direction.
  *
  * `From` is what `Into` cannot express: it *constructs* rather than
@@ -280,6 +306,29 @@ spec Into<T> {
 @Experimental(since: "0.1")
 spec From<T> {
     func from(value: T): Self
+}
+
+/**
+ * Builds a `Self` from a `T`, or fails with an `E`.
+ *
+ * What [From] is where every `T` makes a `Self`. The member is reached as
+ * `Type::tryFrom`.
+ *
+ * ```azora
+ * error PortError { TooLarge }
+ *
+ * impl TryFrom<Int, PortError> for Port {
+ *     func tryFrom(value: Int): Self ?! PortError = if value > 65535 then .TooLarge else Port(value)
+ * }
+ * fin port = Port::tryFrom(80) catch Port(0)
+ * ```
+ *
+ * @generic T source type the value is built from.
+ * @generic E error set the conversion fails with.
+ */
+@Experimental(since: "0.1")
+spec TryFrom<T, E> {
+    func tryFrom(value: T): Self ?! E
 }
 
 /**

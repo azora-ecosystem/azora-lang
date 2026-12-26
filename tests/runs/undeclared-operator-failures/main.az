@@ -1,0 +1,33 @@
+import std.io
+import std.traits::Index
+
+// An operator may fail for one type and not for others, which its spec does not say. Called on the type itself the
+// failure is handled as any other; through a view, whose callers look for none, it ends the program.
+
+error Range { Out }
+
+pack Row { var a: Int }
+impl Index<Int, Int> for Row {
+    oper[] &.(index: Int&): Int ?! Range {
+        if index > 0 then return .Out
+        return self.a
+    }
+    oper[]= !.(index: Int&, value: Int): Unit ?! Range {
+        if index > 0 then return .Out
+        self.a = value
+    }
+}
+pack Wide { var a: Int }
+impl Index<Int, Int> for Wide {
+    oper[] &.(index: Int&): Int = self.a + index
+    oper[]= !.(index: Int&, value: Int) { self.a = value - index }
+}
+
+func at(row: Index<Int, Int>&, i: Int): Int = row[i]
+
+func main() {
+    var row = Row(4)
+    row[0] = 5
+    println("${row[0]} ${row[1] catch -1} ${at(row, 0)} ${at(Wide(7), 2)}")
+    println("${at(row, 1) catch -2}")
+}

@@ -187,6 +187,18 @@ struct TypeResolver {
 
     /** Error sets declared by the function being resolved (none: not failable). */
     std::optional<std::vector<std::string>> declaredFailSets;
+    /** Where a failure passed on with `try` goes: to a `catch` around it or out of `main`, to who called the function, or - out of a
+     *  closure, whose type has no place for one - nowhere. */
+    enum class Failures : uint8_t { HANDLED, CALLER, LOST };
+    Failures failures = Failures::HANDLED;
+    /** Checks that [method] fails with nothing the spec [item] implements does not declare. */
+    void checkFailsAsPromised(const TopLevelImpl& item, const FuncDecl& method);
+    /** What the call or property [value] is declared to answer, where that is known. */
+    TypeRef failableResult(const Expr& value);
+    /** Checks that the function declares what [attempt] passes on. */
+    void checkPassesOn(const ExprTryPropagate& attempt);
+    /** Resolves code whose failures go to [where]. */
+    void withFailures(Failures where, const std::function<void()>& resolve);
     /** The borrow origins the current function's return type names. */
     std::optional<std::vector<std::string>> declaredOrigins;
     /** Names bound to a borrow by the current signature. */
@@ -725,6 +737,8 @@ struct TypeResolver {
     std::optional<std::string> failSetOf(const Expr& expr);
     /** The function's `?!` sets as a diagnostic writes them: `!E` or `![A, B]`. */
     std::string declaredFailText() const;
+    /** The name an error set was declared with, without the module that declares it. */
+    static std::string setName(const std::string& set);
     // lambdas.cpp
     IrType resolveLambda(const ExprLambda& expr);
     // literals.cpp

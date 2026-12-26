@@ -79,11 +79,13 @@ std::string LlvmCodegen::emitMemberValue(const IrExprMember& expr) {
             std::string box = emitExpr(expr.target);
             if (irIs<IrTypeUnit>(property->returnType) || irIs<IrTypeNothing>(property->returnType)) {
                 emit("  call void @" + specDispatcherName(named->name, expr.name) + "(i8* " + box + ")");
+                if (property->isFailable) emitErrorCheck();
                 if (irIs<IrTypeNothing>(property->returnType)) emitTerminator("  unreachable");
                 return "0";
             }
             std::string r = nextTmp();
             emit("  " + r + " = call " + mapType(property->returnType) + " @" + specDispatcherName(named->name, expr.name) + "(i8* " + box + ")");
+            if (property->isFailable) emitErrorCheck();
             return coerceNumeric(r, property->returnType, expr.type);
         }
     }
@@ -240,14 +242,25 @@ std::string LlvmCodegen::renderSpecDispatcher(const IrSpecTable& t, const IrSpec
                 });
             }
         }
+        // A failure the spec does not speak of is one no caller looks for: it ends the program.
+        auto endsWhenFailed = [&] {
+            if (m.isFailable || !target || !target->isFailable) return;
+            usesErrorSlot = usesAbort = true;
+            out += "  %raised_" + id + " = load i8*, i8** @__azora_err\n";
+            out += "  %failed_" + id + " = icmp ne i8* %raised_" + id + ", null\n";
+            out += "  br i1 %failed_" + id + ", label %lost_" + id + ", label %held_" + id + "\n";
+            out += "lost_" + id + ":\n  call void @__azora_abort()\n  unreachable\nheld_" + id + ":\n";
+        };
         if (irIs<IrTypeUnit>(m.returnType) || irIs<IrTypeNothing>(m.returnType)) {
             out += "  call void @" + c.fn + "(" + callArgs + ")\n";
+            endsWhenFailed();
             for (const auto& writeBack : writeBacks) writeBack();
             out += irIs<IrTypeNothing>(m.returnType) ? "  unreachable\n" : "  ret void\n";
         } else {
             IrType ownReturn = target ? target->returnType : m.returnType;
             std::string result = nextTmp();
             out += "  " + result + " = call " + abiReturnType(ownReturn) + " @" + c.fn + "(" + callArgs + ")\n";
+            endsWhenFailed();
             for (const auto& writeBack : writeBacks) writeBack();
             std::string back = converted(result, ownReturn, m.returnType);
             out += "  ret " + ret + " " + back + "\n";

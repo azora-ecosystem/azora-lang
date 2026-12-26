@@ -223,14 +223,20 @@ IrType TypeResolver::resolveExprInner(const Expr& expr) {
         }
         case ExprKind::CatchExpr: {
             const ExprCatchExpr& c = cast<ExprCatchExpr>(expr);
-            IrType t1 = resolveExpr(c.expr);
+            IrType t1;
+            withFailures(Failures::HANDLED, [&] { t1 = resolveExpr(c.expr); });
             if (!t1) return IrType{};
             if (!irEquals(t1, IrTypes::nothing())) seedExpectedValue(c.fallback, t1);
             IrType t2 = resolveExpr(c.fallback);
             if (!t2) return IrType{};
             return joinExpressionTypes(t1, t2, c.line, "catch");
         }
-        case ExprKind::TryPropagate: return resolveExpr(cast<ExprTryPropagate>(expr).expr);
+        case ExprKind::TryPropagate: {
+            const ExprTryPropagate& attempt = cast<ExprTryPropagate>(expr);
+            IrType type = resolveExpr(attempt.expr);
+            if (type) checkPassesOn(attempt);
+            return type;
+        }
         case ExprKind::Seal: {
             const ExprSeal& seal = cast<ExprSeal>(expr);
             // A seal is a rule about *applications* of a decorator, so it has

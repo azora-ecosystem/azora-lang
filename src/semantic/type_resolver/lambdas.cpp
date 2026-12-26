@@ -295,7 +295,10 @@ IrType TypeResolver::resolveLambda(const ExprLambda& expr) {
     bool endsBefore = std::exchange(pathEnds, false);
     // It may run any number of times, as the body of a loop does.
     held.uses.emplace_back();
-    EndedBorrows ended = endedIn([&] { unnarrowed([&] { resolveBody(resolvedBody, IrTypes::unit()); }); });
+    // A block given to an `inline` callable is the function's own code.
+    Failures passedOn = expectedFunction && expectedFunction->isInline ? failures : Failures::LOST;
+    EndedBorrows ended =
+        endedIn([&] { unnarrowed([&] { withFailures(passedOn, [&] { resolveBody(resolvedBody, IrTypes::unit()); }); }); });
     HeldUses uses = std::move(held.uses.back());
     held.uses.pop_back();
     checkNextTurn(ended, uses, captureFloor);

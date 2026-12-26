@@ -218,11 +218,15 @@ struct StdlibInjector {
         void scopeSymbol(const std::string& name, const std::optional<std::string>& qualifier, int32_t line,
                          const std::optional<std::string>& currentScope, const std::string& kind, const std::string& sigil);
         void appliedAnnotation(const Annotation& annotation, const std::optional<std::string>& currentScope);
+        /** Refuses [name] after `?!` where it is no error set, or one of a module that is not imported. */
+        void errorSet(const std::string& name, int32_t line);
         void type(const TypeRef& ref, int32_t line, const OrderedSet<std::string>& typeParams,
                   const std::optional<std::string>& currentScope);
         void annotation(const TypeAnnotation& value, int32_t line, const OrderedSet<std::string>& typeParams,
                         const std::optional<std::string>& currentScope);
-        void function(const FuncDecl& func, const std::optional<std::string>& currentScope);
+        /** [ownerTypeParams]: those of the spec or implementation [func] is a member of. */
+        void function(const FuncDecl& func, const std::optional<std::string>& currentScope,
+                      const std::vector<std::string>& ownerTypeParams = {});
         void expression(const Expr& expr, const OrderedSet<std::string>& typeParams,
                         const std::optional<std::string>& currentScope);
         void block(const std::vector<Stmt>& body, const OrderedSet<std::string>& typeParams,

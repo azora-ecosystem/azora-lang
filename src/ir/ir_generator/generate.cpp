@@ -1237,8 +1237,10 @@ std::vector<IrSpecTable> IrGenerator::buildSpecTables(const std::vector<IrTopLev
             if (ancestorName == Witnesses::CLONE && ancestorName != specName) continue;
             for (const auto& [methodName, sig] : ancestor->methodSigs) {
                 if (callableByName.contains(methodName) || propertyByName.contains(methodName)) continue;
+                bool failable = sig.returnTypeRef && is<TypeRefFailable>(sig.returnTypeRef);
                 if (sig.isProperty) {
-                    propertyByName.set(methodName, IrSpecMethod{methodName, {}, sig.returnType, {}, borrowedRef(sig.returnTypeRef)});
+                    propertyByName.set(methodName, IrSpecMethod{.name = methodName, .returnType = sig.returnType, .lendsResult = borrowedRef(sig.returnTypeRef),
+                                                                .isFailable = failable});
                 } else {
                     // Descriptors for the member's bounds on its spec's parameters follow the written arguments.
                     std::string owner = sig.owner.empty() ? ancestorName : sig.owner;
@@ -1248,7 +1250,7 @@ std::vector<IrSpecTable> IrGenerator::buildSpecTables(const std::vector<IrTopLev
                         for (size_t i = 0; i < it->second.size(); i++) paramTypes.push_back(IrTypes::intType());
                     }
                     callableByName.set(methodName, IrSpecMethod{methodName, paramTypes, sig.returnType, placesAmong(paramTypes, sig.exclusiveParams),
-                                                                borrowedRef(sig.returnTypeRef), sig.receiver == ParamModifier::EXCLUSIVE});
+                                                                borrowedRef(sig.returnTypeRef), sig.receiver == ParamModifier::EXCLUSIVE, failable});
                 }
             }
         }

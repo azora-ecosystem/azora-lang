@@ -1925,6 +1925,7 @@ void dumpValue(Dumper& d, const IrSpecMethod& v, int ind) {
     d.field("paramTypes", ind), dumpValue(d, v.paramTypes, in);
     d.field("returnType", ind), dumpValue(d, v.returnType, in);
     if (!v.placeParams.empty()) d.field("placeParams", ind), dumpValue(d, v.placeParams, in);
+    if (v.isFailable) d.field("isFailable", ind), dumpValue(d, v.isFailable, in);
     d.close(ind);
 }
 

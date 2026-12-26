@@ -290,7 +290,7 @@ void TypeResolver::resolveStmtInner(const Stmt& stmt, const IrType& returnType) 
             if (std::optional<std::string> returnedSet = failSetOf(s.value);
                 returnedSet && declaredFailSets && !contains(*declaredFailSets, *returnedSet)) {
                 errors.push_back("line " + str(s.line) + ": function declares '" + declaredFailText() +
-                                 "' but returns an error from '" + *returnedSet + "'");
+                                 "' but returns an error from '" + setName(*returnedSet) + "'");
                 break;
             }
             // `return .()` / `return .Name` - the function's declared return
@@ -511,7 +511,7 @@ void TypeResolver::resolveStmtInner(const Stmt& stmt, const IrType& returnType) 
             std::optional<std::string> thrownSet = failSetOf(s.value);
             if (thrownSet && declaredFailSets && !contains(*declaredFailSets, *thrownSet)) {
                 errors.push_back("line " + str(s.line) + ": function declares '" + declaredFailText() +
-                                 "' but throws error from '" + *thrownSet + "'");
+                                 "' but throws error from '" + setName(*thrownSet) + "'");
             }
             break;
         }
@@ -520,7 +520,7 @@ void TypeResolver::resolveStmtInner(const Stmt& stmt, const IrType& returnType) 
         case StmtKind::Try: {
             const StmtTry& s = cast<StmtTry>(stmt);
             table.pushScope();
-            resolveBody(s.body, returnType);
+            withFailures(Failures::HANDLED, [&] { resolveBody(s.body, returnType); });
             table.popScope();
             if (s.catchBody) {
                 table.pushScope();

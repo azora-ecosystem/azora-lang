@@ -19,7 +19,7 @@ The rule this document exists to state:
 
 ---
 
-## 1. The five spellings
+## 1. The spellings
 
 | spelling        | kind       | may allocate | may consume | fails how         |
 |-----------------|------------|--------------|-------------|-------------------|
@@ -28,9 +28,12 @@ The rule this document exists to state:
 | `value as* T`   | cast       | no           | no          | compile error     |
 | `value.into<T>` | conversion | yes          | yes         | it does not       |
 | `T::from(v)`    | conversion | yes          | yes         | it does not       |
+| `value.tryInto` | conversion | yes          | yes         | with its `?! E`   |
+| `T::tryFrom(v)` | conversion | yes          | yes         | with its `?! E`   |
 
 The first three are operators, governed by the `Cast` / `CheckedCast` /
-`BitCast` specs (§4). The last two are `std.convert`'s `Into` and `From`.
+`BitCast` specs (§4). The last four are `std.core`'s `Into`, `From`, `TryInto`
+and `TryFrom`.
 
 ### 1.1 `as` - static conversion
 
@@ -120,25 +123,24 @@ Ownership-aware and free to allocate. This is where a *domain* conversion goes:
 `Celsius` into `Fahrenheit`, `Path` into `String`, a builder into the thing it
 builds. It may consume the receiver.
 
-Declared by implementing `Into<T>` (`std/convert/convert.az`):
+Declared by implementing `Into<T>` (`std/core.az`):
 
 ```azora
 spec Into<T> {
-    prop &.into<T>: T
-    use into<T> as "to${T.typeName}"
+    prop<T> &.into: T
+    inline prop to${T.typeName}: T = into<T>
 }
 
 impl Into<String> for Label {
-    prop &.into: String { return "Label(" + self.value + ")" }
+    prop &.into: String = "Label(" + self.value + ")"
 }
 
-label.toString      // the `use as` alias
+label.toString      // the alias
 ```
 
-The member is a `prop`, so no parentheses. `use into<T> as "to${T.typeName}"`
-gives it the call-site name callers already write - `.toString` for
-`Into<String>`, `.toInt` for `Into<Int>` - while the member keeps its own
-canonical name.
+The member is a `prop`, so no parentheses. The `inline prop` gives it the
+call-site name callers already write - `.toString` for `Into<String>`, `.toInt`
+for `Into<Int>` - while the member keeps its own canonical name.
 
 ### 1.5 `T::from(v)` - canonical construction
 
@@ -159,9 +161,38 @@ impl From<String> for Username {
 fin username: Username = Username::from(take text)
 ```
 
-`From` carries no `use as`: `Type::from` is already the name callers write, so
-there is no alias to generate. The implementation member has no receiver;
+`From` carries no alias: `Type::from` is already the name callers write, so
+there is none to generate. The implementation member has no receiver;
 `::` belongs to the use site, not to the `impl` target.
+
+### 1.6 `v.tryInto` and `T::tryFrom(v)` - conversions that may fail
+
+`Into` and `From` always succeed. A parse, a narrowing or a lookup may not, and
+says with what it fails in the second argument (`std/core.az`):
+
+```azora
+spec TryInto<T, E> {
+    prop<T> &.tryInto: T ?! E
+    inline prop tryTo${T.typeName}: T ?! E = tryInto<T>
+}
+
+spec TryFrom<T, E> {
+    func tryFrom(value: T): Self ?! E
+}
+
+error LabelError { NotANumber }
+
+impl TryInto<Int, LabelError> for Label {
+    prop &.tryInto: Int ?! LabelError = if self.value == "one" then 1 else .NotANumber
+}
+
+fin number = label.tryToInt catch 0
+fin same = try label.tryInto         // the caller fails with LabelError
+```
+
+The failure is `?!`'s, handled like any other (ERROR_HANDLING_DIP §8): there is
+no `Result` to unwrap. Neither spec is derived from the other, nor from `Into`
+and `From`, for the reason §5 gives.
 
 ---
 
@@ -182,9 +213,10 @@ Accurate as of `0.0.5`, because the rest of this document is a delta against it.
   `as` / `as?` / `as*` - with no callers anywhere in the tree. `std/cast.az` and
   `rewriteCastIntrinsic` were deleted in `0.0.5`. The
   operators are not sugar for a function.
-- **`Into` and `From` are as §1.4 and §1.5 describe.** Both were rewritten in
-  `0.0.5`: `Into` to a generic `prop` with its alias on a `use … as` line,
-  `From` to a receiver-less (static) `func`.
+- **`Into`, `From`, `TryInto` and `TryFrom` are as §1.4 to §1.6 describe**: the
+  first of each pair a generic `prop` with an `inline prop` alias, the second a
+  receiver-less (static) `func`. One type implements each of them once: two
+  `From`s of different `T` on one type are refused as duplicate members today.
 
 ---
 
@@ -340,9 +372,6 @@ line 33: 'Username' has 'From<String>' but no 'Into<String>'
 
 ## 8. Not proposed
 
-- **A fallible semantic conversion.** `Into` and `From` are total. `TryInto`
-  needs the error model to settle first - `?!` and `Result` are two different
-  answers today.
 - **Blanket `Into` from `From`.** §5.
 - **Implicit conversions of any kind.** All five spellings are written at the
   site the conversion happens.

@@ -236,7 +236,10 @@ std::string LlvmCodegen::generate(const IrProgram& source) {
     dispatchedSignatures.clear();
     for (const IrFunction* f : functions) dispatchedSignatures[f->name] = f;
     for (const auto& [_, t] : specDispatch) {
-        for (const IrSpecMethod& m : t->methods) deferredFunctions.push_back(renderSpecDispatcher(*t, m));
+        for (const IrSpecMethod& m : t->methods) {
+            deferredFunctions.push_back(renderSpecDispatcher(*t, m));
+            if (m.isFailable) failableFunctions.insert(t->specName + "_" + m.name);
+        }
     }
     elementReads = ElementReads(functions, interfaceElementReads);
     specViews = SpecViews(program, interfaceViews, open);

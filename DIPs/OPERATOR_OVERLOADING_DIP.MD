@@ -1909,11 +1909,9 @@ Worth doing whether or not the rest lands:
    an expensive second comparison and a convenience for a cheap one. Rust ships
    both (`then`, `then_with`) and the lazy one is what people should reach for.
    Possibly ship only `thenBy`.
-7. **Should a fallible conversion exist?** `Into` and `From` are total, so a
-   conversion that can fail has nowhere to go - a parse, a narrowing, a lookup.
-   `TryInto` is the obvious answer and it needs the error model settled first:
-   `?!` and `Result` are two different answers today. `CAST_DIP.MD` §8 records
-   the same question.
+7. **Should a fallible conversion exist?** Answered 2026-12-26: yes. `TryInto<T, E>`
+   and `TryFrom<T, E>` fail with `?! E`, the language's one error model
+   (`CAST_DIP.MD` §1.6, `ERROR_HANDLING_DIP.MD` §7).
 8. **Should `Range<T>` become a real type?** Answered by RANGE_DIP
    (implemented 2026-11-17): yes. `Range<T>` is a std pack every ordered type
    forms, `..` is not overloadable, and `Step` says how a type walks (§12.8).

@@ -1,7 +1,7 @@
 module sample
 
 import std.io
-import std.error
+error MathError { DivisionByZero }
 func f(x: Int): Float ?! MathError {
     if x == 0 then return .DivisionByZero
     return 2.5

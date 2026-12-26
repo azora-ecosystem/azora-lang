@@ -1,6 +1,7 @@
 import std.io
-func safeDiv(a: Int, b: Int): Int {
-    if b == 0 { throw "div0" }
+error Division { ByZero }
+func safeDiv(a: Int, b: Int): Int ?! Division {
+    if b == 0 { throw Division.ByZero }
     return a / b
 }
 func main() {

@@ -623,7 +623,11 @@ void TypeResolver::resolveMethod(const TopLevelImpl& item, const FuncDecl& metho
     returnsBorrow = borrowedResult(method.returnType.ref);
     TypeRef savedReturnRef = std::exchange(returnRef, method.returnType.ref);
     pathEnds = false;
-    resolveBody(method.body, func->returnType);
+    std::optional<std::vector<std::string>> savedFailSets = std::exchange(declaredFailSets, std::nullopt);
+    if (const TypeRefFailable* failable = as<TypeRefFailable>(method.returnType.ref)) declaredFailSets = failable->errSets;
+    checkFailsAsPromised(item, method);
+    withFailures(Failures::CALLER, [&] { resolveBody(method.body, func->returnType); });
+    declaredFailSets = savedFailSets;
     returnsBorrow = savedReturnsBorrow;
     returnRef = savedReturnRef;
     nonNullGenericReturn = savedGenericReturn;
@@ -822,7 +826,8 @@ void TypeResolver::resolveFunction(const FuncDecl& func) {
     returnsBorrow = borrowedResult(func.returnType.ref);
     TypeRef savedReturnRef = std::exchange(returnRef, func.returnType.ref);
     pathEnds = false;
-    resolveBody(func.body, symbol->returnType);
+    // Nothing calls `main`: what it passes on ends the program.
+    withFailures(func.name == "main" ? Failures::HANDLED : Failures::CALLER, [&] { resolveBody(func.body, symbol->returnType); });
     returnsBorrow = savedReturnsBorrow;
     returnRef = savedReturnRef;
     nonNullGenericReturn = savedGenericReturn;

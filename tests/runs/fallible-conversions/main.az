@@ -1,0 +1,85 @@
+import std.io
+import std.core::{TryFrom, TryInto}
+
+// A conversion that may not succeed says with what it fails: `TryFrom` builds a value of a type, `TryInto` turns one into
+// another. A caller handles the failure or passes it on, and may ask for the conversion through a view.
+
+error PortError {
+    Negative
+    TooLarge
+}
+error TextError {
+    Empty
+    Unknown
+}
+
+pack Port { var number: Int }
+impl TryFrom<Int, PortError> for Port {
+    func tryFrom(value: Int): Self ?! PortError {
+        if value < 0 then return .Negative
+        if value > 65535 then return .TooLarge
+        return Port(value)
+    }
+}
+pack Service { var port: Port }
+impl TryFrom<String, TextError> for Service {
+    func tryFrom(value: String): Self ?! TextError = when value {
+        "" then .Empty
+        "http" then Service(Port(80))
+        else .Unknown
+    }
+}
+
+pack Label { var text: String }
+impl TryInto<Int, TextError> for Label {
+    prop &.tryInto: Int ?! TextError = when self.text {
+        "" then .Empty
+        "one" then 1
+        else .Unknown
+    }
+}
+// One that always succeeds is a conversion that may fail, and never does.
+pack Always { var n: Int }
+impl TryInto<Int, TextError> for Always {
+    prop &.tryInto: Int = self.n
+}
+
+spec Runs { func !.run(times: Int): Unit ?! PortError }
+pack Counter { var n: Int }
+impl Runs for Counter {
+    func !.run(times: Int): Unit ?! PortError {
+        if times < 0 then return .Negative
+        self.n += times
+    }
+}
+
+func number(port: Int): Int ?! PortError {
+    fin made = try Port::tryFrom(port)
+    return made.number
+}
+func through(value: TryInto<Int, TextError>&): Int = value.tryInto catch -1
+func passed(value: TryInto<Int, TextError>&): Int ?! TextError = 10 * try value.tryInto
+func runs(what: Runs!, times: Int): String {
+    try {
+        what.run(times)
+        what.run(times)
+    } catch { e ->
+        return "stopped by $e"
+    }
+    return "ran"
+}
+
+func main() {
+    println("${number(80) catch -1} ${number(-3) catch -1} ${number(70000) catch -1}")
+    fin other = Service(Port(21))
+    println("${(Service::tryFrom("http") catch other).port.number} ${(Service::tryFrom("ftp${1}") catch other).port.number}")
+    fin one = Label("one")
+    fin none = Label("")
+    fin two = Label("two${1}")
+    println("${one.tryToInt catch -1} ${none.tryToInt catch -1} ${two.tryInto catch -1}")
+    println("${through(one)} ${through(none)} ${through(two)} ${through(Always(7))}")
+    println("${passed(one) catch -2} ${passed(two) catch -2} ${passed(Always(7)) catch -2}")
+    try { println("${two.tryToInt}") } catch { println("not a number") }
+    var counter = Counter(1)
+    println("${runs(counter, 2)} ${runs(counter, -2)} ${counter.n}")
+}

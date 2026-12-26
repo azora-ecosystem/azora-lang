@@ -114,6 +114,8 @@ struct Callable {
     IrType returnType;
     const std::vector<IrStmt>& body;
     bool isReactive = false;
+    /** Whether its failures are its caller's to handle; one of a function that does not say it can fail ends the program. */
+    bool isFailable = true;
 };
 
 const std::vector<IrParam>& noParams() {
@@ -434,7 +436,8 @@ private:
     void runDeferred(const DeferredBlock& block);
     void letGoSince(size_t reached);
     Value executeFunction(const IrFunction& func, const std::vector<Value>& args) {
-        return executeFunction(Callable{func.name, func.params, func.returnType, func.body, func.isReactive}, args);
+        bool failable = func.isFailable || func.name == "main";
+        return executeFunction(Callable{func.name, func.params, func.returnType, func.body, func.isReactive, failable}, args);
     }
     Signal executeBody(const std::vector<IrStmt>& body);
     Signal executeStmt(const IrStmt& stmt);
@@ -1127,7 +1130,10 @@ Value Machine::executeFunction(const Callable& func, const std::vector<Value>& a
         }
         if (inner) std::rethrow_exception(inner);
         if (pending) std::rethrow_exception(pending);
-        if (toRethrow && !suppressed) throw *toRethrow;
+        if (toRethrow && !suppressed) {
+            if (!func.isFailable) toRethrow->message = toRethrow->messageOrName(), toRethrow->kind = Throwable::Panic;
+            throw *toRethrow;
+        }
         Value result;
         if (isType(func.returnType, IrTypes::unit())) {
             result = unitValue();
@@ -3513,7 +3519,7 @@ Value Machine::invokeClosure(const Closure& closure, const std::vector<Value>& a
         captured->references++;
     }
     try {
-        Value result = executeFunction(Callable{name, *closure.params, closure.returnType, *closure.body, false}, args);
+        Value result = executeFunction(Callable{name, *closure.params, closure.returnType, *closure.body, false, false}, args);
         st.scopes = std::move(saved);
         if (captured) releaseCaptures(*captured);
         return result;

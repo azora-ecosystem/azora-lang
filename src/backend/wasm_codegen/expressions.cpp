@@ -694,7 +694,8 @@ std::string WasmCodegen::emitDispatch(const IrExpr& target, const std::string& n
         operands += " " + value;
     }
     std::string call = takeBack("(call $" + dispatcher + " " + operands + ")", method->returnType, places);
-    return freeLent(wrapCallResult(type, callResult(call, method->returnType, type)), type, lent, returnable);
+    std::string value = freeLent(wrapCallResult(type, callResult(call, method->returnType, type)), type, lent, returnable);
+    return method->isFailable ? checkedCall(value, type) : value;
 }
 
 /**
@@ -732,6 +733,12 @@ std::string WasmCodegen::renderDispatcher(const std::string& name, const IrSpecT
         if (physical == functionResults.end()) failWith(FailureKind::NoSuchElement, "Key " + *function + " is missing in the map.");
         std::string body;
         std::string lent = passOnLent(method, *function, declared->second);
+        // A failure the spec does not speak of is one no caller looks for: it ends the program.
+        bool endsWhenFailed = !method.isFailable && failableFunctions.contains(*function);
+        if (endsWhenFailed) {
+            usesErrorSlot = true;
+            lent = " (if (global.get $__azora_failed) (then unreachable))" + lent;
+        }
         if (!lent.empty() && hasFunctionResult(method.returnType)) {
             body = "(local.set $result " + coerceWasm(call, physical->second, method.returnType) + ")" + lent + " (return (local.get $result))";
             held = true;

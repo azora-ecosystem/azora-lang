@@ -741,6 +741,7 @@ TypeRef DeclarationRenamer::typeRef(const TypeRef& ref, const Scope& scope) {
         case TypeRefKind::Failable: {
             TypeRefFailable c = cast<TypeRefFailable>(ref);
             c.ok = typeRef(c.ok, scope);
+            for (std::string& set : c.errSets) set = typeName(set, scope);
             if (c.condition) c.condition = expr(c.condition, scope);
             return make(arena, std::move(c));
         }

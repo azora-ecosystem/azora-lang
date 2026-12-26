@@ -104,7 +104,14 @@ struct Resolver {
             case TypeRefKind::Nullable: return edit<TypeRefNullable>(arena, type, [&](TypeRefNullable& c) { c.inner = resolve(c.inner); });
             case TypeRefKind::Failable: {
                 const TypeRefFailable& f = cast<TypeRefFailable>(type);
-                TypeRefFailable* resolved = makeFailable(arena, resolve(f.ok), f.errSets);
+                // `T ?! E`: what is given for `E` is an error set, which is known by its name.
+                std::vector<std::string> sets = f.errSets;
+                for (std::string& set : sets) {
+                    const std::vector<TypeRef>* given = substitutions.get(set);
+                    const TypeRefNamed* named = given && given->size() == 1 ? as<TypeRefNamed>(given->front()) : nullptr;
+                    if (named) set = named->name;
+                }
+                TypeRefFailable* resolved = makeFailable(arena, resolve(f.ok), sets);
                 resolved->condition = f.condition;
                 return resolved;
             }

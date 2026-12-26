@@ -459,11 +459,11 @@ TypeAccessValidation StdlibInjector::validateTypeAccess(const Program& program) 
                 for (const TypeRef& t : impl.traitArgs) check.type(t, impl.line, typeParams, currentScope);
                 for (const Expr& e : impl.decoratorArgs) check.expression(e, typeParams, currentScope);
                 for (const auto& [name, value] : impl.decoratorNamedArgs) check.expression(value, typeParams, currentScope);
-                for (const FuncDecl& m : impl.methods) check.function(m, currentScope);
+                for (const FuncDecl& m : impl.methods) check.function(m, currentScope, impl.typeParams);
                 break;
             }
             case TopLevelKind::Spec:
-                for (const FuncDecl& m : cast<TopLevelSpec>(item).methods) check.function(m, currentScope);
+                for (const FuncDecl& m : cast<TopLevelSpec>(item).methods) check.function(m, currentScope, cast<TopLevelSpec>(item).typeParams);
                 break;
             case TopLevelKind::Deco: {
                 const TopLevelDeco& deco = cast<TopLevelDeco>(item);
@@ -639,6 +639,32 @@ void StdlibInjector::TypeAccessCheck::appliedAnnotation(const Annotation& annota
     for (const auto& [name, value] : annotation.namedArgs) expression(value, none, currentScope);
 }
 
+void StdlibInjector::TypeAccessCheck::errorSet(const std::string& name, int32_t line) {
+    // One of a scope is written with the scope's name, and looked up there.
+    if (contains(name, "__")) return;
+    auto isSet = [](const TopLevel& item) {
+        const TopLevelSlot* carrying = as<TopLevelSlot>(item);
+        return is<TopLevelFail>(item) || (carrying && carrying->isError) || is<TopLevelTypeAlias>(item);
+    };
+    const TopLevel* declared = nullptr;
+    for (const TopLevel& item : program.items) {
+        if (injector.typeDeclarationName(item) == name) declared = &item;
+    }
+    if (!declared) {
+        const TopLevel* found = injector.index().items.get(name);
+        if (found && injector.typeDeclarationName(*found) == name) declared = found;
+        const std::string* module = declared ? injector.index().moduleOfName.get(name) : nullptr;
+        if (module && isSet(*declared) && !visible.count(nodeIdentity(*declared))) {
+            errors.add("line " + str(line) + ": undefined error set '" + name + "' - '" + name + "' is provided by '" + *module + "': add 'import " +
+                       *module + "'");
+            return;
+        }
+    }
+    if (!declared || !isSet(*declared)) {
+        errors.add("line " + str(line) + ": '" + name + "' is no error set: a function fails with one ('error Name { … }')");
+    }
+}
+
 void StdlibInjector::TypeAccessCheck::type(const TypeRef& ref, int32_t line, const OrderedSet<std::string>& typeParams,
                                            const std::optional<std::string>& currentScope) {
     switch (ref.kind()) {
@@ -716,7 +742,12 @@ void StdlibInjector::TypeAccessCheck::type(const TypeRef& ref, int32_t line, con
             for (const TypeRef& e : cast<TypeRefTuple>(ref).elements) type(e, line, typeParams, currentScope);
             return;
         case TypeRefKind::Nullable: type(cast<TypeRefNullable>(ref).inner, line, typeParams, currentScope); return;
-        case TypeRefKind::Failable: type(cast<TypeRefFailable>(ref).ok, line, typeParams, currentScope); return;
+        case TypeRefKind::Failable:
+            type(cast<TypeRefFailable>(ref).ok, line, typeParams, currentScope);
+            for (const std::string& set : cast<TypeRefFailable>(ref).errSets) {
+                if (!typeParams.contains(set)) errorSet(set, line);
+            }
+            return;
         case TypeRefKind::Pointer: type(cast<TypeRefPointer>(ref).inner, line, typeParams, currentScope); return;
         case TypeRefKind::Reference: type(cast<TypeRefReference>(ref).inner, line, typeParams, currentScope); return;
         case TypeRefKind::None:
@@ -731,9 +762,11 @@ void StdlibInjector::TypeAccessCheck::annotation(const TypeAnnotation& value, in
     if (value.isExplicit()) type(value.ref, line, typeParams, currentScope);
 }
 
-void StdlibInjector::TypeAccessCheck::function(const FuncDecl& func, const std::optional<std::string>& currentScope) {
+void StdlibInjector::TypeAccessCheck::function(const FuncDecl& func, const std::optional<std::string>& currentScope,
+                                               const std::vector<std::string>& ownerTypeParams) {
     for (const Annotation& a : func.annotations) appliedAnnotation(a, currentScope);
     OrderedSet<std::string> typeParams;
+    for (const std::string& t : ownerTypeParams) typeParams.add(t);
     for (const std::string& t : func.typeParams) typeParams.add(t);
     for (const Param& p : func.params) {
         type(p.type, func.line, typeParams, currentScope);

@@ -1,0 +1,16 @@
+import std.io
+
+// A failure nobody declared ends the program where it leaves the function: the `catch` further out never sees it.
+
+error Range { Out }
+
+func within(i: Int): Int ?! Range {
+    if i > 3 then return .Out
+    return i
+}
+func silent(i: Int): Int = within(i) + 1
+
+func main() {
+    println("${within(9) catch -1} ${silent(2) catch -2}")
+    println("${silent(9) catch -2}")
+}
