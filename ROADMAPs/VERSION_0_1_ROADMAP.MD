@@ -1096,9 +1096,12 @@ Each lets a program be silently wrong. This list must be empty to ship.
   path only destroys it on the other**, through its own hidden descriptor
   (`func<T> putIf(b: Box<T>!, x: T, yes: Bool)`; counted in the 3,000
   above, 0 now; `aGenericFunctionDestroysWhatItDoesNotKeep`).
-- ⬜ **A package interface does not say which members hand back an old
-  value**, so a program built over a precompiled package (the Engine) does
-  not destroy one its caller drops; that leaks too (found 2026-12-07).
+- ✅ *(2026-12-26)* **A package interface did not say which members hand back an
+  old value**, so generic code of a program built over a precompiled package
+  (the Engine) did not destroy one it dropped, which leaked (found
+  2026-12-07). The interface now names the functions whose erased result is
+  always the caller's. Unit test
+  `anOldValueAPrecompiledMemberHandsBackIsItsCallers`.
 - ✅ *(2026-12-24)* **A call's result dropped as a statement was never freed**,
   generic or not (`mkPt()`, `mk(Pt(3))`; found 2026-12-07).
 - ✅ *(2026-12-25)* **A generic closure's captures were never freed** - a

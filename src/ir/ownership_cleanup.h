@@ -37,6 +37,8 @@ struct Facts {
     OrderedSet<std::string> fresh;
     /** Functions whose every result is new or one of the parameters they hand back. */
     OrderedSet<std::string> passing;
+    /** Functions whose erased result, a `T` or a `T?`, is always its caller's. */
+    OrderedSet<std::string> handed;
 };
 
 /**

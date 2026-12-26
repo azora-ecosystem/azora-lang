@@ -701,13 +701,16 @@ struct Context {
 /**
  * Functions whose erased result (a `T` or a `T?`) the caller always owns: one
  * moved out of a place, built, cloned or handed on by another such call, or
- * none - never a parameter nor a place the function still holds.
+ * none - never a parameter nor a place the function still holds. A function
+ * without a body here is one where [given] says so.
  */
 OrderedSet<std::string> handedResults(const Functions& functions, const IndexSets& returned,
-                                      const std::function<bool(const std::string&)>& returnsBorrow, const OrderedSet<std::string>& fresh) {
+                                      const std::function<bool(const std::string&)>& returnsBorrow, const OrderedSet<std::string>& fresh,
+                                      const OrderedSet<std::string>& given) {
     std::vector<const IrFunction*> candidates;
     OrderedSet<std::string> handed;
     for (const auto& [name, f] : functions) {
+        if (f->body.empty() && given.contains(name)) handed.add(name);
         if (!erased(f->returnType) || f->body.empty() || returnsBorrow(name) || !orEmpty(returned, name).empty()) continue;
         candidates.push_back(f);
         handed.add(name);
@@ -3817,7 +3820,8 @@ IrProgram lower(Arena& arena, const IrProgram& source, SpecViews& views, const s
         const OrderedSet<int32_t>& back = orEmpty(returned, name);
         if (std::any_of(back.begin(), back.end(), [&](int32_t i) { return orEmpty(kept, name).contains(i); })) passing.remove(name);
     }
-    if (report) report(Facts{kept, returned, fresh, passing});
+    OrderedSet<std::string> handed = handedResults(functions, returned, returnsBorrow, fresh, given.handed);
+    if (report) report(Facts{kept, returned, fresh, passing, handed});
     Context context{functions,      retainedParameters(functions, kept, returned),
                     fields,         copied,
                     fresh,          returnsBorrow,
@@ -3841,7 +3845,7 @@ IrProgram lower(Arena& arena, const IrProgram& source, SpecViews& views, const s
     context.reachable = reachableClosures(program);
     // Without `__witness_drop` no code described a type to destroy: no drop field is positive.
     context.dropping = functions.contains("__witness_drop");
-    if (context.dropping) context.handed = handedResults(functions, returned, returnsBorrow, fresh);
+    if (context.dropping) context.handed = handed;
     for (const IrTopLevel& item : program.items) {
         const IrTopLevelStruct* s = as<IrTopLevelStruct>(item);
         if (!s || !context.dropping) continue;

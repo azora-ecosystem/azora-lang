@@ -668,6 +668,61 @@ func main() {
     EXPECT_EQ("true false true\ntrue false true", run(second.parts, memory, second.link));
 }
 
+TEST(anOldValueAPrecompiledMemberHandsBackIsItsCallers) {
+    // Nobody keeps what `put`, `swap` and `last` hand back, so the program destroys it, as it does in one build.
+    const LibrarySource slots{"pkg/slots.az", R"az(module pkg.slots
+
+pack Slot<T> { var item: T }
+
+func<T> filled(item: T): Slot<T> = Slot(take item)
+
+impl Slot<T> {
+    func !.swap(item: T): T {
+        fin old = take self.item
+        self.item = take item
+        return old
+    }
+    func !.put(item: T): T = self.swap(take item)
+}
+)az", true};
+    const std::string source = R"az(import std.io
+import std.container.list::*
+import pkg.slots
+
+pack File {
+    var id: Int
+    var bytes: Array<Int>
+}
+
+impl File {
+    dtor .() { println("close ${self.id}") }
+}
+
+func file(id: Int): File = File(id, [id])
+
+func<T> churn(slot: Slot<T>!, item: T) { slot.put(take item) }
+
+func main() {
+    var slot = filled(file(1))
+    slot.swap(file(2))
+    churn(slot.!, file(3))
+    let last = slot.put(file(4))
+    println("last ${last.id}")
+}
+)az";
+    Memory memory;
+    PackageBuild builder(memory.store(), "test", [](const LibrarySource& library) { return startsWith(library.path, "pkg/"); });
+    PackageBuild::Result made = builder.compile(source, {slots}, 2, {}, true);
+    for (const std::string& error : made.errors) unit::failed(__FILE__, __LINE__, error);
+    PackageBuild::Outcome first = made.outcome.value_or(PackageBuild::Outcome{});
+    EXPECT(noted(first, "package interface made"));
+    PackageBuild::Outcome second = builder.compile(source, {slots}, 2, {}, true).outcome.value_or(PackageBuild::Outcome{});
+    EXPECT(noted(second, "package interface used"));
+    const std::string expected = "close 1\nclose 2\nlast 3\nclose 3\nclose 4";
+    EXPECT_EQ(expected, run(first.parts, memory, first.link));
+    EXPECT_EQ(expected, run(second.parts, memory, second.link));
+}
+
 TEST(aLocalNamedAsALibraryFunctionAsksNothingOfIt) {
     // `min` is a number here: the package needs no `std.math::min` for every type there is.
     const LibrarySource spans{"pkg/spans.az", R"az(module pkg.spans
