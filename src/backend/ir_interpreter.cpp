@@ -330,7 +330,7 @@ public:
     explicit Machine(IrInterpreter& config) : config(config) { monotonicOrigin = std::chrono::steady_clock::now(); }
 
     std::string interpret(const IrProgram& program);
-    std::vector<TestResult> runTests(const IrProgram& program);
+    TestResult runTest(const IrProgram& program, const IrTopLevelTest& test);
 
 private:
     IrInterpreter& config;
@@ -377,7 +377,6 @@ private:
     void registerStructs(const IrProgram& program);
     void registerFunctions(const IrProgram& program);
     void runProgramBody(const IrProgram& program);
-    std::vector<TestResult> runTestBlocks(const IrProgram& program);
     void executeTest(const IrTopLevelTest& test);
     void executeGlobal(const IrStmt& stmt);
     /** Runs [body] as the run's main task on a thread with a large stack, then ends the run. */
@@ -638,38 +637,25 @@ std::string Machine::interpret(const IrProgram& program) {
     return trimEnd(output);
 }
 
-std::vector<TestResult> Machine::runTests(const IrProgram& program) {
+TestResult Machine::runTest(const IrProgram& program, const IrTopLevelTest& test) {
     ExecState mainState = resetFor();
     registerStructs(program);
-    std::vector<TestResult> results;
-    runMain(mainState, [&] { results = runTestBlocks(program); });
-    return results;
-}
-
-std::vector<TestResult> Machine::runTestBlocks(const IrProgram& program) {
-    std::vector<const IrTopLevelTest*> tests;
-    registerFunctions(program);
-    for (const IrTopLevel& item : program.items) {
-        switch (item.kind()) {
-            case IrTopLevelKind::Global: executeGlobal(cast<IrTopLevelGlobal>(item).stmt); break;
-            case IrTopLevelKind::Test: tests.push_back(&cast<IrTopLevelTest>(item)); break;
-            default: break;
-        }
+    try {
+        runMain(mainState, [&] {
+            registerFunctions(program);
+            for (const IrTopLevel& item : program.items) {
+                if (const IrTopLevelGlobal* global = as<IrTopLevelGlobal>(item)) executeGlobal(global->stmt);
+            }
+            executeTest(test);
+        });
+    } catch (InterpError& e) {
+        if (!e.isException()) throw;
+        return TestResult{test.name, false, e.messageOrName()};
+    } catch (CompileFailure& e) {
+        if (e.kind == FailureKind::StackOverflow) throw;
+        return TestResult{test.name, false, e.message};
     }
-    std::vector<TestResult> results;
-    for (const IrTopLevelTest* test : tests) {
-        try {
-            executeTest(*test);
-            results.push_back(TestResult{test->name, true, std::nullopt});
-        } catch (InterpError& e) {
-            if (!e.isException()) throw;
-            results.push_back(TestResult{test->name, false, e.messageOrName()});
-        } catch (CompileFailure& e) {
-            if (e.kind == FailureKind::StackOverflow) throw;
-            results.push_back(TestResult{test->name, false, e.message});
-        }
-    }
-    return results;
+    return TestResult{test.name, true, std::nullopt};
 }
 
 void Machine::runProgramBody(const IrProgram& program) {
@@ -3718,8 +3704,15 @@ std::string IrInterpreter::interpret(const IrProgram& program) {
 }
 
 std::vector<TestResult> IrInterpreter::runTests(const IrProgram& program) {
-    Machine machine(*this);
-    return machine.runTests(program);
+    std::vector<TestResult> results;
+    for (const IrTopLevel& item : program.items) {
+        const IrTopLevelTest* test = as<IrTopLevelTest>(item);
+        if (!test) continue;
+        // One of its own for each, as natively each is a process of its own.
+        Machine machine(*this);
+        results.push_back(machine.runTest(program, *test));
+    }
+    return results;
 }
 
 }  // namespace azora

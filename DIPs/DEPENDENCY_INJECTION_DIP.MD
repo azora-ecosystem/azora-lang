@@ -1,9 +1,9 @@
 # Azora Dependency Injection - DIP
 
-> Status: **partly implemented.** `solo`, `graph`, and `inject` work under the
-> interpreter. General local `lazy fin` and `lazy let` bindings are implemented
-> and can defer injection. Graph bindings, graph lifetime semantics, and
-> exactly-once DI resolution remain proposed. Every section marks which it is.
+> Status: **partly implemented.** `solo` and `factory` definitions, `binds`,
+> `includes` and `inject` work on every target, checked before the program runs.
+> `scoped` definitions, choosing one graph with `using` and destroying what a graph
+> owns remain proposed. Every section marks which it is.
 
 A **graph** holds **definitions**; a definition may **bind** to the specs it
 satisfies; a consumer **injects** by naming what it needs rather than how to

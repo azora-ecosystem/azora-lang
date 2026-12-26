@@ -58,9 +58,9 @@ struct IrInterpreter {
     std::string interpret(const IrProgram& program);
 
     /**
-     * Runs every `test` block of [program] on its own, with no `main` needed:
-     * a failure in one does not stop the others. One result per test, in
-     * source order.
+     * Runs every `test` block of [program] as a program of its own, with no
+     * `main` needed: none sees what another changed, and a failure in one does
+     * not stop the others. One result per test, in source order.
      */
     std::vector<TestResult> runTests(const IrProgram& program);
 };

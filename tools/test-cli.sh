@@ -74,17 +74,27 @@ expect_status 2 "$azora" fmt "$file" --width 0
 printf 'call(123456,234567,345678)\n' | "$azora" fmt --width 20 - >wrapped
 "$azora" fmt --check --width=20 - <wrapped
 grep -q '^    123456,$' wrapped
-if command -v "${AZORA_NODE:-node}" >/dev/null 2>&1; then
-    cat >isolated.az <<'AZ'
+# Each test is a program of its own: none sees what another changed, or ends with it.
+cat >isolated.az <<'AZ'
+solo pack Kept { var n: Int = 0 }
 threadlocal var counter: Int = 0
-test "initial" { counter = 42 }
+async func failing(): Int { panic "failed in a task" }
+test "initial" {
+    counter = 42
+    inject Kept.n = 42
+}
 test "trap" { assert false panic "intentional failure" }
-test "after trap" { assert counter == 0 panic "state leaked" }
+test "task" { assert await failing() == 1 panic "not reached" }
+test "after trap" { assert counter == 0 && inject Kept.n == 0 panic "state leaked" }
 AZ
-    expect_status 1 "$azora" test isolated.az --wasm --azon
+for backend in '' $backends; do
+    expect_status 1 "$azora" test isolated.az --azon $backend
     grep -q '^passed: 2$' out
-    grep -q '^failed: 1$' out
+    grep -q '^failed: 2$' out
     grep -q 'intentional failure' out
+    grep -q 'failed in a task' out
+done
+if command -v "${AZORA_NODE:-node}" >/dev/null 2>&1; then
     AZORA_NODE="$work/missing" expect_status 1 "$azora" test isolated.az --wasm --filter initial
 fi
 

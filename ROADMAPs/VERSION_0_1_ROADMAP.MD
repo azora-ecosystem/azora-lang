@@ -2670,12 +2670,13 @@ keeps this gate shut is CI on every platform (§9.2).
   `azora test`, `trace` and `panic`
 - ⬜ **`assert` reports its message, never the operand values.** `assert a == b`
   cannot say what `a` and `b` were, which is the largest gap in using the suite
-- ⬜ `azora test` has no `--wasm`, so the third backend is not covered this way
-  - part of why its degradations went unnoticed
+- ✅ *(re-checked 2026-12-26)* `azora test --wasm` runs them under node
 - ⬜ Tests compile with `release = false`, so a release-only miscompile cannot
   be caught by the suite at all
-- ⬜ Tests share one interpreter and one global scope in declaration order, so
-  they are not isolated from each other
+- ✅ *(2026-12-26)* Tests shared one interpreter: a `solo` or a thread-local one
+  changed was seen changed by the next, and a task that failed ended the whole run.
+  Each is a program of its own now, as it is natively and as WebAssembly
+  (`tools/test-cli.sh`)
 - ⬜ No test filtering, setup/teardown, parametrised tests, timing, skip markers
   or machine-readable output
 - ⬜ A failing `test .All` reports the first assertion message and nothing about
