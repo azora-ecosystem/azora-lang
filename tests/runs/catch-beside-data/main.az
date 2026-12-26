@@ -1,0 +1,38 @@
+import std.io::println
+
+// A `catch` compiles for WebAssembly in a program that also declares an error with data, which it does not raise there.
+error Refused {
+    Closed
+    Busy
+}
+variant error Broken {
+    Lost
+    At(Int)
+}
+
+func enter(n: Int): Int ?! Refused {
+    if n > 1 then return Refused.Busy
+    if n > 0 then return Refused.Closed
+    return n
+}
+
+func carry(n: Int): Int ?! Broken {
+    if n > 0 then return Broken.At(n)
+    return n
+}
+
+func said(n: Int): String {
+    try {
+        enter(n)
+    } catch {
+        e -> return if e == Refused.Busy then "busy" else "closed"
+    }
+    return "in"
+}
+
+func main() {
+    for i in 0..2 {
+        println(said(i))
+    }
+    println(enter(2) catch 7)
+}

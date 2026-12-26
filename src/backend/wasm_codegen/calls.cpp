@@ -793,6 +793,8 @@ std::string WasmCodegen::emitPurge(const IrExpr& value) {
         std::string drop = ownershipDropName(type);
         return "(call $" + drop + " " + emitOwnershipTake(value) + ")";
     }
+    // What is erased is a caught error, and one a program here can raise is the name of a case, a constant.
+    if (irIs<IrTypeAny>(type)) return "(nop)";
     const IrTypePointer* pointer = irAs<IrTypePointer>(type);
     if (pointer == nullptr) fail("purge of " + toString(type) + " is not supported by the WebAssembly target");
     const IrTypeNamed* pointee = irAs<IrTypeNamed>(pointer->inner);
