@@ -3,6 +3,7 @@
 #include "backend/llvm_codegen.h"
 
 #include "backend/llvm_utf8_runtime.h"
+#include "backend/quad_runtime.h"
 #include "base/text.h"
 
 namespace azora {
@@ -26,6 +27,13 @@ std::string LlvmCodegen::buildRuntimeHelpers() {
         usesIndexFail = true;
         usesPrintf = true;
         usesAbort = true;
+    }
+
+    if (usesQuad) {
+        sb += "; runtime: Quad arithmetic\n";
+        sb += QuadRuntime::llvm;
+        sb += "\n";
+        intrinsicDeclarations.add(QuadRuntime::llvmDeclaration);
     }
 
     if (usesTextKeep || usesTextReplace) usesAllocatorRuntime = true;

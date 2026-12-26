@@ -1337,8 +1337,7 @@ std::string LlvmCodegen::realText(const std::string& value, const IrType& type) 
     }
     std::string d = value;
     if (irIs<IrTypeQuad>(type)) {
-        d = nextTmp();
-        emit("  " + d + " = fptrunc fp128 " + value + " to double");
+        d = convertFromQuad(value, IrTypes::doubleType());
     } else if (irIs<IrTypeHalf>(type)) {
         d = nextTmp();
         emit("  " + d + " = fpext half " + value + " to double");

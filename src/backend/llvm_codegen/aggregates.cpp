@@ -320,12 +320,16 @@ std::string LlvmCodegen::coerceNumeric(const std::string& value, const IrType& f
         emit("  " + t + " = bitcast i" + str(width) + " " + bits + " to " + tt);
         return t;
     }
+    bool fromQuad = irIs<IrTypeQuad>(from);
+    bool toQuad = irIs<IrTypeQuad>(to);
+    if (toQuad && (fromInt || (fromFloat && !fromQuad))) return convertToQuad(value, from);
+    if (fromQuad && (toInt || (toFloat && !toQuad))) return convertFromQuad(value, to);
     std::string inst;
     if (fromInt && toFloat) {
         inst = isUnsigned(from) ? "uitofp" : "sitofp";
     } else if (fromFloat && toInt) {
         // Truncated and saturated to the integer's range, NaN being 0, as on every target.
-        static const std::map<std::string, std::string> suffixes = {{"half", "f16"}, {"float", "f32"}, {"double", "f64"}, {"fp128", "f128"}};
+        static const std::map<std::string, std::string> suffixes = {{"half", "f16"}, {"float", "f32"}, {"double", "f64"}};
         std::string sat = std::string(isUnsigned(to) ? "llvm.fptoui.sat." : "llvm.fptosi.sat.") + tt + "." + suffixes.at(ft);
         return callIntrinsic(tt, sat, {value}, {ft});
     } else if (fromInt && toInt) {
@@ -716,10 +720,10 @@ int32_t LlvmCodegen::byteWidth(const IrType& type) {
     if (isIntegerOf(type, 16, true) || isIntegerOf(type, 16, false)) return 2;
     if (isIntegerOf(type, 32, true) || isIntegerOf(type, 32, false) || irIs<IrTypeFloat>(type) || irIs<IrTypeChar>(type)) return 4;
     if (isIntegerOf(type, 64, true) || isIntegerOf(type, 64, false) || irIs<IrTypeISize>(type) || irIs<IrTypeUSize>(type) ||
-        irIs<IrTypeDouble>(type) || irIs<IrTypeQuad>(type)) {
+        irIs<IrTypeDouble>(type)) {
         return 8;
     }
-    if (isIntegerOf(type, 128, true) || isIntegerOf(type, 128, false)) return 16;
+    if (isIntegerOf(type, 128, true) || isIntegerOf(type, 128, false) || irIs<IrTypeQuad>(type)) return 16;
     // Everything else is passed as a pointer.
     return 8;
 }

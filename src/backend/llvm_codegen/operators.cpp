@@ -12,14 +12,13 @@ namespace azora {
 std::string LlvmCodegen::emitUnary(const IrExprUnary& expr) {
     if (irIs<IrTypeVector>(expr.type)) return emitVectorUnary(expr);
     std::string operand = emitExpr(expr.operand);
+    if (expr.op == IrUnaryOp::NEG && IrTypes::isFloat(expr.type)) return emitRealNegation(expr.type, operand);
     std::string tmp = nextTmp();
     switch (expr.op) {
     case IrUnaryOp::NEG: {
         std::string llvmType = mapType(expr.type);
         if (IrTypes::isInteger(expr.type)) {
             emit("  " + tmp + " = sub " + llvmType + " 0, " + operand);
-        } else if (IrTypes::isFloat(expr.type)) {
-            emit("  " + tmp + " = fneg " + llvmType + " " + operand);
         } else {
             fail("LLVM cannot negate an erased " + shown(expr.type) + " yet");
         }
@@ -40,9 +39,13 @@ std::string LlvmCodegen::emitIncDec(const IrExprIncDec& expr) {
     emit("  " + old + " = load " + slot.type + ", " + slot.type + "* " + slot.address);
     bool isFloat = IrTypes::isFloat(exprType);
     std::string amount = isFloat ? floatConst(1.0, exprType, std::nullopt) : "1";
-    std::string updated = nextTmp();
-    std::string op = isFloat ? (expr.delta > 0 ? "fadd" : "fsub") : (expr.delta > 0 ? "add" : "sub");
-    emit("  " + updated + " = " + op + " " + type + " " + old + ", " + amount);
+    std::string updated;
+    if (isFloat) {
+        updated = emitRealArithmetic(expr.delta > 0 ? IrBinaryOp::ADD : IrBinaryOp::SUB, exprType, old, amount);
+    } else {
+        updated = nextTmp();
+        emit("  " + updated + " = " + (expr.delta > 0 ? "add " : "sub ") + type + " " + old + ", " + amount);
+    }
     emit("  store " + type + " " + updated + ", " + type + "* " + slot.address);
     return expr.prefix ? updated : old;
 }
@@ -66,19 +69,25 @@ LlvmCodegen::EqualitySide LlvmCodegen::equalitySide(const std::string& value, co
 
 /** The `i1` of two sides being equal: neither holds a value, or both hold equal ones. */
 std::string LlvmCodegen::emitSidesEqual(const EqualitySide& left, const EqualitySide& right) {
-    std::string same = nextTmp();
+    std::string same;
     if (isNumericLike(left.type) && isNumericLike(right.type)) {
         IrType common = commonNumeric(left.type, right.type);
         std::string a = coerceNumeric(left.value, left.type, common);
         std::string b = coerceNumeric(right.value, right.type, common);
-        std::string compare = IrTypes::isFloat(common) ? "fcmp oeq" : "icmp eq";
-        emit("  " + same + " = " + compare + " " + mapType(common) + " " + a + ", " + b);
+        if (IrTypes::isFloat(common)) {
+            same = emitRealComparison(IrBinaryOp::EQ, common, a, b);
+        } else {
+            same = nextTmp();
+            emit("  " + same + " = icmp eq " + mapType(common) + " " + a + ", " + b);
+        }
     } else if (irIs<IrTypeBool>(left.type) && irIs<IrTypeBool>(right.type)) {
+        same = nextTmp();
         emit("  " + same + " = icmp eq i1 " + left.value + ", " + right.value);
     } else {
         // An erased value compares by its bits, as erased `==` does.
         std::string a = erasedBits(left.value, left.type);
         std::string b = erasedBits(right.value, right.type);
+        same = nextTmp();
         emit("  " + same + " = icmp eq i8* " + a + ", " + b);
     }
     std::string both = nextTmp();
@@ -269,23 +278,9 @@ std::string LlvmCodegen::emitBinaryValue(const IrExprBinary& expr) {
             emit("  " + tmp + " = " + inst + " " + left + ", " + divisor);
         }
     } else if (IrTypes::isFloat(opType)) {
-        std::string inst;
-        switch (expr.op) {
-        case IrBinaryOp::ADD: inst = "fadd " + llvmType; break;
-        case IrBinaryOp::SUB: inst = "fsub " + llvmType; break;
-        case IrBinaryOp::MUL: inst = "fmul " + llvmType; break;
-        case IrBinaryOp::DIV: inst = "fdiv " + llvmType; break;
-        case IrBinaryOp::MOD: inst = "frem " + llvmType; break;
-        case IrBinaryOp::EQ: inst = "fcmp oeq " + llvmType; break;
-        // IEEE: `!=` holds when either side is NaN (unordered).
-        case IrBinaryOp::NEQ: inst = "fcmp une " + llvmType; break;
-        case IrBinaryOp::LT: inst = "fcmp olt " + llvmType; break;
-        case IrBinaryOp::LTE: inst = "fcmp ole " + llvmType; break;
-        case IrBinaryOp::GT: inst = "fcmp ogt " + llvmType; break;
-        case IrBinaryOp::GTE: inst = "fcmp oge " + llvmType; break;
-        default: fail(std::string("Unsupported float op: ") + name(expr.op));
-        }
-        emit("  " + tmp + " = " + inst + " " + left + ", " + right);
+        bool compares = expr.op == IrBinaryOp::EQ || expr.op == IrBinaryOp::NEQ || expr.op == IrBinaryOp::LT || expr.op == IrBinaryOp::LTE ||
+                        expr.op == IrBinaryOp::GT || expr.op == IrBinaryOp::GTE;
+        return compares ? emitRealComparison(expr.op, opType, left, right) : emitRealArithmetic(expr.op, opType, left, right);
     } else if (irIs<IrTypeBool>(leftType)) {
         switch (expr.op) {
         case IrBinaryOp::EQ: emit("  " + tmp + " = icmp eq i1 " + left + ", " + right); break;

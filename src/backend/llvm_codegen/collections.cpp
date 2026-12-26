@@ -1454,12 +1454,9 @@ std::string LlvmCodegen::emitArrayElementEq(const IrType& type, const std::strin
         emit("  " + eq + " = icmp eq i32 " + cmp + ", 0");
         return eq;
     }
+    if (IrTypes::isFloat(type)) return emitRealComparison(IrBinaryOp::EQ, type, left, right);
     std::string eq = nextTmp();
-    if (IrTypes::isFloat(type)) {
-        emit("  " + eq + " = fcmp oeq " + llvmType + " " + left + ", " + right);
-    } else {
-        emit("  " + eq + " = icmp eq " + llvmType + " " + left + ", " + right);
-    }
+    emit("  " + eq + " = icmp eq " + llvmType + " " + left + ", " + right);
     return eq;
 }
 

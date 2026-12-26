@@ -809,8 +809,8 @@ Each lets a program be silently wrong. This list must be empty to ship.
   (a `Unit` or vector payload makes it so): a case built there is the binding's
   own now. That adds the `__purge` to the recorded IR of
   `semantic/BoundCheckTest/boundsThatHoldCompileAndRun`, not re-recorded because
-  another unrecorded change is in it too. A `Quad` payload compiles but links
-  nowhere here (see "`Quad` does not link natively").
+  another unrecorded change is in it too. A `Quad` payload links since
+  2026-12-26.
   `tests/runs/variant-wide-payloads`.
 - ✅ *(2026-12-19)* **`is Case` in a `when` over a variant enum gave invalid
   LLVM** (found 2026-12-16), and `azora run` answered true for any case:
@@ -1356,9 +1356,19 @@ Each lets a program be silently wrong. This list must be empty to ship.
   list and a map of 50 packs, and 100,000 calls given an array and a pack,
   leave the heap as it was (59 and 46 pages more before).
   `tests/runs/wasm-heap-stays`.
-- ⬜ **`Quad` does not link natively**: the soft-float helpers
-  (`___netf2`, `___trunctfdf2`) are not provided, and no third-party runtime
-  may supply them (found 2026-12-07).
+- ✅ *(2026-12-26)* **`Quad` did not link natively**: LLVM calls the soft-float
+  helpers of a runtime library (`___netf2`, `___trunctfdf2`) that macOS does not
+  have. A program that uses a `Quad` now carries binary128 arithmetic of our
+  own, in integer operations, correctly rounded: `+ - * / %`, comparisons, and
+  conversions with every integer and real type. `tests/runs/quad`;
+  `tools/quad-runtime-check.py` checks it against exact fractions. The
+  optimizer no longer folds a `Quad` sum in `Double`s, and `-0.1` keeps its
+  digits.
+- ⬜ **`azora run` and WebAssembly compute a `Quad` as a `Double`** (found
+  2026-12-26), so `9007199254740993.0 as Quad as Long` is one less there than
+  natively. `azora run` does not round a `Half` either (`65519.0 as Half` stays
+  65519.0, natively 65504.0), and a `Half` literal does not assemble on
+  WebAssembly.
 - ✅ *(2026-12-07)* **Generic code can put one `T` into two owners, and LLVM then frees it
   twice.** `func<T> twice(x: T): Pair<T> { return Pair<T>(x, x) }` and
   `dst.item = src.item` pass the checker; `twice(Pt(3))` crashes under

@@ -417,7 +417,8 @@ IrExpr IrOptimizer::tryFoldBinary(const IrExpr& left, IrBinaryOp op, const IrExp
     }
     const IrExprDoubleLiteral* ld = as<IrExprDoubleLiteral>(left);
     const IrExprDoubleLiteral* rd = as<IrExprDoubleLiteral>(right);
-    if (ld && rd) {
+    // A Quad holds more digits than what is in hand here, so its arithmetic is left to the program.
+    if (ld && rd && !irIs<IrTypeQuad>(ld->type) && !irIs<IrTypeQuad>(rd->type)) {
         double l = ld->value, r = rd->value;
         switch (op) {
             case IrBinaryOp::ADD: return doubleLit(l + r);
@@ -453,7 +454,11 @@ IrExpr IrOptimizer::tryFoldUnary(IrUnaryOp op, const IrExpr& operand, const IrTy
         if (const IrExprIntLiteral* i = as<IrExprIntLiteral>(operand)) {
             return make(a, IrExprIntLiteral{wrapInteger(resultType, (int64_t)(0 - (uint64_t)i->value)), resultType, std::nullopt});
         }
-        if (const IrExprDoubleLiteral* d = as<IrExprDoubleLiteral>(operand)) return make(a, IrExprDoubleLiteral{-d->value, resultType, std::nullopt});
+        if (const IrExprDoubleLiteral* d = as<IrExprDoubleLiteral>(operand)) {
+            std::optional<std::string> text;
+            if (d->text) text = startsWith(*d->text, "-") ? d->text->substr(1) : "-" + *d->text;
+            return make(a, IrExprDoubleLiteral{-d->value, resultType, std::move(text)});
+        }
     }
     if (op == IrUnaryOp::NOT) {
         if (const IrExprBoolLiteral* b = as<IrExprBoolLiteral>(operand)) return make(a, IrExprBoolLiteral{!b->value});

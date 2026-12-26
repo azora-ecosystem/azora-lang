@@ -959,7 +959,7 @@ std::string LlvmCodegen::emitWhenEq(const IrType& scrutIrType, const std::string
     }
     if (IrTypes::isFloat(scrutIrType)) {
         // icmp is invalid on floating-point operands.
-        emit("  " + cmp + " = fcmp oeq " + scrutType + " " + scrut + ", " + pv);
+        return emitRealComparison(IrBinaryOp::EQ, scrutIrType, scrut, pv);
     } else {
         // Pointer scrutinees compare against `null`, not the integer `0`.
         std::string p = endsWith(scrutType, "*") && pv == "0" ? "null" : pv;

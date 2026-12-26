@@ -1,0 +1,103 @@
+// Quad arithmetic in compiled code: IEEE binary128, by functions of the program's own runtime. What only a Quad can tell apart is
+// checked here; `azora run` and WebAssembly work with the nearest Double.
+import std.io::println
+import std.container.list::*
+
+pack Reading {
+    var value: Quad
+    var count: Int
+}
+
+variant enum Measure {
+    Exact(Quad)
+    Whole(Int)
+    Missing
+}
+
+func third(): Quad = (1.0 as Quad) / 3.0
+
+func<T> last(xs: Array<T>&, make: () -> T): T where T: Copy = if xs.size > 0 then xs[xs.size - 1] else make()
+
+/** The square root of [x], by Newton's steps, which double the digits that are right. */
+func root(x: Quad): Quad {
+    var guess: Quad = x
+    for i: Int in 0..<12 { guess = (guess + x / guess) / 2.0 }
+    return guess
+}
+
+func arithmetic() {
+    let t = third()
+    println("${t * 3.0 == 1.0} ${(t as Double) as Quad == t}")
+    // A Double cannot hold this one, nor its neighbour.
+    let big: Quad = 9007199254740993.0
+    println("${big as Long} ${(big + 1.0) as Long} ${(big - 0.5) as Long}")
+    // 34 digits are kept, and 39 are not.
+    let digits: Cent = 1234567890123456789012345678901234
+    println((digits as Quad) as Cent)
+    let most: Cent = 170141183460469231731687303715884105727
+    println("${(most as Quad) as Cent} ${(most as Quad) == 170141183460469231731687303715884105728.0} ${(-most as Quad) as Cent}")
+    let r = root(2.0)
+    println((r * r - 2.0) as Double)
+    println("${7.5 as Quad % 2.0} ${-7.5 as Quad % 2.0} ${1.0e300 as Quad % 1000.0}")
+    let tenth: Quad = 0.1
+    // How far the nearest Double is from a tenth.
+    println(tenth - (0.1 as Double) as Quad)
+    println("${-tenth} ${-(-tenth) == tenth}")
+}
+
+func variables() {
+    var q: Quad = 1.5
+    q++
+    q += 0.25
+    q *= 2
+    println("${q} ${q as Float} ${q as Int}")
+    q--
+    q /= 4
+    println(q)
+    println(q > 1.0 && q >= 1.125 && q <= 1.125 && !(q < 1.125) && q != 1.0)
+    println(when q { 1.0 then "one"
+        1.125 then "found"
+        else "neither" })
+}
+
+func limits() {
+    let zero: Quad = 0.0
+    let nan = zero / zero
+    let infinity = 1.0 / zero
+    println("${nan} ${infinity} ${-infinity} ${-zero}")
+    println("${nan == nan} ${nan != nan} ${nan < 1.0} ${nan >= 1.0} ${zero == -zero}")
+    println("${infinity > 1.0e4000} ${infinity - infinity == zero}")
+    println("${nan as Int} ${infinity as Int} ${-infinity as Byte} ${300.7 as Quad as UByte} ${-1.0 as Quad as UInt}")
+    println("${1.0e400 as Quad as Double} ${1.0e-400 as Quad as Double}")
+}
+
+func kept() {
+    let held: Quad? = 2.5
+    let none: Quad? = null
+    println("${held ?? 0.0} ${none ?? 0.5} ${held == 2.5} ${none == null} ${held == none}")
+    let xs: Array<Quad> = [0.5, third()]
+    let ys: Array<Quad> = [0.5, third()]
+    let zs: Array<Quad> = [0.5, third() as Double as Quad]
+    println("${xs == ys} ${xs == zs}")
+    println(last(xs, { 0.0 as Quad }) == third())
+    let list = ArrayList<Quad>()
+    for i: Int in 0..<20 { list.add(i as Quad / 8.0) }
+    println("${list[19]} ${list.size}")
+    let reading = Reading(third(), 3)
+    println(reading.value * reading.count == 1.0)
+    let measures = [Measure.Exact(third()), Measure.Whole(3), Measure.Missing]
+    println("${measures[0] == Measure.Exact(third())} ${measures[0] == Measure.Exact(third() as Double as Quad)} ${measures[1] == Measure.Missing}")
+}
+
+func halves() {
+    let h: Half = 0.5
+    println("${h as Quad} ${((h as Quad) * 3.0) as Half as Double} ${65519.0 as Quad as Half as Double} ${65520.0 as Quad as Half as Double}")
+}
+
+func main() {
+    arithmetic()
+    variables()
+    limits()
+    kept()
+    halves()
+}

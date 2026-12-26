@@ -253,6 +253,8 @@ struct LlvmCodegen {
     bool usesIntToStr = false;
     bool usesUintToStr = false;
     bool usesTrunc = false;
+    /** Quad arithmetic (QuadRuntime::llvm). */
+    bool usesQuad = false;
     /** The UTF-8 runtime (LlvmUtf8Runtime::core()): code-point strings and characters. */
     bool usesUtf8 = false;
     bool usesFree = false;
@@ -484,6 +486,12 @@ struct LlvmCodegen {
     void printChar(const std::string& value, const std::string& nl);
     void printText(const TextPiece& piece, bool newline);
     std::string realText(const std::string& value, const IrType& type);
+    std::string callQuad(const std::string& result, const std::string& name, const std::string& args);
+    std::string emitRealArithmetic(IrBinaryOp op, const IrType& type, const std::string& left, const std::string& right);
+    std::string emitRealComparison(IrBinaryOp op, const IrType& type, const std::string& left, const std::string& right);
+    std::string emitRealNegation(const IrType& type, const std::string& operand);
+    std::string convertToQuad(const std::string& value, const IrType& from);
+    std::string convertFromQuad(const std::string& value, const IrType& to);
     void printReal(const std::string& value, const IrType& type, const std::string& nl);
     void emitPrintHeld(const std::string& pointer, const IrType& inner, const std::string& nl, bool newline);
     void printfFmt(const std::string& fmt, const std::vector<std::string>& args);

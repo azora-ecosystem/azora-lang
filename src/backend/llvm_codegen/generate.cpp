@@ -155,6 +155,7 @@ std::string LlvmCodegen::generate(const IrProgram& source) {
     usesIntToStr = false;
     usesUintToStr = false;
     usesTrunc = false;
+    usesQuad = false;
     usesUtf8 = false;
     usesFree = false;
     usesAllocatorRuntime = false;
