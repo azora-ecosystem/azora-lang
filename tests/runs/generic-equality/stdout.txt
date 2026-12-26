@@ -1,3 +1,4 @@
+plain false true true
 string true false false true
 int true false
 double true true false

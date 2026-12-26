@@ -2463,6 +2463,13 @@ Value Machine::evalBinary(const IrExprBinary& expr) {
     // A generic body sees its type parameter erased; the values know their own type.
     if (std::optional<Value> dispatched = dispatchOperatorOnRuntimeType(expr.op, left, right)) return *dispatched;
 
+    // A pack's own equality has already been dispatched by its witness.
+    // The remaining erased comparison compares the two addresses.
+    if ((expr.op == IrBinaryOp::EQ || expr.op == IrBinaryOp::NEQ) &&
+        left.kind() == ValueKind::Map && right.kind() == ValueKind::Map && left.asMap()->containsString("__type")) {
+        return boolValue((left.asMap() == right.asMap()) == (expr.op == IrBinaryOp::EQ));
+    }
+
     bool bothLong = left.kind() == ValueKind::Long && right.kind() == ValueKind::Long;
     if (bothLong && isShift(expr.op)) {
         // Shifted at the left operand's width, whatever the count's is.

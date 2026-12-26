@@ -43,7 +43,10 @@ func list(i: Int): ArrayList<String> {
     l.add(name(i))
     return l
 }
+func<T> samePlace(a: T&, b: T&): Bool = a == b
 func main() {
+    fin plain = Plain(1)
+    println("plain ${eq(Plain(1), Plain(1))} ${ne(Plain(1), Plain(1))} ${samePlace(plain, plain)}")
     println("string ${eq(name(0), name(0))} ${eq(name(0), name(1))} ${ne(name(0), name(0))} ${ne(name(0), name(1))}")
     println("int ${eq(1, 1)} ${eq(1, 2)}")
     println("double ${eq(real(3), real(3))} ${eq(real(0), -real(0))} ${eq(real(0) / real(0), real(0) / real(0))}")

@@ -843,9 +843,9 @@ Each lets a program be silently wrong. This list must be empty to ship.
   type's equality. This also compares `SerialValue.Array` and `.Object`
   recursively, including each field's name and value.
   `tests/runs/{list-equality,serial-value-equality}`.
-- ⬜ **A pack with no `==` compared through a `T` answers two ways**: `azora
-  run` compares its fields, compiled code its address. Concrete code refuses
-  that `==`; whether generic code should too is undecided (found 2026-12-16).
+- ✅ **A pack with no `==` compared through a `T` compares by identity (#40).**
+  Two borrows of one pack compare equal on all three targets. Concrete code
+  still requires an equality operator. `tests/runs/generic-equality`.
 - ⬜ **A generic pack's member that overwrites a field holding a `T` inside a
   pack leaks the old one**: `self.items = .()` with `items: ArrayList<T>`. The
   list now knows its `T`, so it could be destroyed (found 2026-12-16).
