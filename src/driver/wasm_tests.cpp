@@ -8,6 +8,7 @@
 #include "base/process.h"
 #include "base/text.h"
 #include "ir/ir_optimizer.h"
+#include "packages/azon.h"
 
 #include <algorithm>
 #include <set>
@@ -22,9 +23,10 @@ const fs = require('node:fs')
 const vm = require('node:vm')
 const bytes = fs.readFileSync(__dirname + '/tests.wasm')
 let output = ''
+let instance
 function run() {
   const host = azoraHost(chunk => { output = (output + chunk).slice(-4096) }, {}, [])
-  const instance = new WebAssembly.Instance(new WebAssembly.Module(bytes), host.imports)
+  instance = new WebAssembly.Instance(new WebAssembly.Module(bytes), host.imports)
   host.attach(instance)
   const test = instance.exports[process.argv[2]]
   if (typeof test !== 'function') throw Error('missing test export')
@@ -34,6 +36,11 @@ try {
   vm.runInNewContext('run()', {run}, {timeout: 120000})
   process.stdout.write('AZORA_TEST_OK')
 } catch (error) {
+  const index = instance?.exports.__azora_test_child?.value
+  if (index) {
+    const children = JSON.parse(fs.readFileSync(__dirname + '/children.json', 'utf8'))
+    process.stderr.write('failed child: ' + children[index] + '\n')
+  }
   process.stderr.write((output ? output + '\n' : '') + String(error))
   process.exitCode = 1
 }
@@ -44,7 +51,13 @@ try {
 std::vector<TestResult> TestRun::runWasm(const IrProgram& program) const {
     // The production WASM backend ignores test blocks. Turn the selected
     // bodies into ordinary exported functions in a temporary IR view.
+    Arena arena;
     auto all = program.tests();
+    const std::string active = "__azora_test_child";
+    std::vector<std::string> children{"null"};
+    auto mark = [&](int64_t index) -> IrStmt {
+        return make(arena, IrStmtAssignment{active, make(arena, IrExprIntLiteral{index})});
+    };
     std::vector<std::string> names;
     std::vector<IrTopLevelFunc> wrappers;
     wrappers.reserve(all.size());
@@ -61,7 +74,17 @@ std::vector<TestResult> TestRun::runWasm(const IrProgram& program) const {
         auto& wrapper = wrappers.emplace_back();
         wrapper.function.name = symbol;
         wrapper.function.returnType = IrTypes::unit();
-        wrapper.function.body = test.body;
+        // A trap can come from deep inside a helper. Keep the current child
+        // in an exported global that survives the trap, outside captured output.
+        for (const IrStmt& stmt : test.body) {
+            const auto* scope = as<IrStmtScope>(stmt);
+            if (scope && scope->label) {
+                wrapper.function.body.push_back(mark((int64_t)children.size()));
+                children.push_back(Azon::quote(*scope->label));
+            }
+            wrapper.function.body.push_back(stmt);
+            if (scope && scope->label) wrapper.function.body.push_back(mark(0));
+        }
         module.items.emplace_back(&wrapper);
     }
     if (names.empty()) return {};
@@ -72,7 +95,10 @@ std::vector<TestResult> TestRun::runWasm(const IrProgram& program) const {
     };
     std::string stage = "WASM lowering";
     try {
-        Arena arena;
+        if (children.size() > 1) {
+            IrStmt slot = make(arena, IrStmtVarDecl{active, IrTypes::intType(), make(arena, IrExprIntLiteral{0})});
+            module.items.emplace_back(make(arena, IrTopLevelGlobal{slot, active}));
+        }
         OrderedSet<std::string> roots;
         for (const auto& wrapper : wrappers) roots.add(wrapper.function.name);
         module = IrOptimizer(&arena, std::move(roots)).unusedSymbolElimination(module);
@@ -87,6 +113,7 @@ std::vector<TestResult> TestRun::runWasm(const IrProgram& program) const {
             ~Cleanup() { removeAll(path); }
         } cleanup{*work};
         writeFile(*work + "/tests.wasm", binary);
+        if (children.size() > 1) writeFile(*work + "/children.json", "[" + join(children, ",") + "]");
         auto script = *work + "/run.cjs";
         writeFile(script, "const azoraHost = " + WasmHost::glueFor(wat) + ";\n" + DRIVER);
         stage = "WASM execution (requires Node.js or AZORA_NODE)";

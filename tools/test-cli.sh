@@ -112,6 +112,24 @@ for backend in '' $backends; do
     grep -Fq 'order (8 < 3)' out
     grep -q '^1 passed, 3 failed$' out
 done
+# Keep one aggregate result, attributing failures even inside a helper.
+cat >aggregate.az <<'AZ'
+func checkValue(n: Int) { assert n == 7 panic "unexpected value" }
+test "before" { checkValue(7) }
+test "bad row" { checkValue(8) }
+test "after" { panic "must stop" }
+test .All "table"
+AZ
+for backend in '' $backends; do
+    for mode in --debug --release; do
+        expect_status 1 "$azora" test aggregate.az "$mode" --filter table --azon $backend
+        grep -q '^failed: 1$' out
+        grep -q 'name: "table"' out
+        grep -q 'failed child: bad row' out
+        grep -q 'unexpected value (8 == 7)' out
+        if grep -Eq 'failed child: before|must stop' out; then exit 1; fi
+    done
+done
 # A test reads the values a program makes before its main starts.
 cat >constants.az <<'AZ'
 pack Pair {

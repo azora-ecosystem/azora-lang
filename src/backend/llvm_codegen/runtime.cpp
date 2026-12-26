@@ -918,6 +918,7 @@ ok:
         sb += "\n";
     }
 
+    if (hasTestChildren) sb += "@__azora_test_child = internal global i8* null\n";
     if (usesAbort) {
         // Every stop goes through here. `abort` does not flush stdio, so
         // without this a program whose output is a pipe or a file loses
@@ -925,6 +926,16 @@ ok:
         sb += "; runtime: stop the program, keeping what it printed\n";
         sb += "define void @__azora_abort() noreturn {\n";
         sb += "entry:\n";
+        if (hasTestChildren) {
+            sb += R"(  %child = load i8*, i8** @__azora_test_child
+  %active = icmp ne i8* %child, null
+  br i1 %active, label %report, label %stop
+report:
+  call i32 @puts(i8* %child)
+  br label %stop
+stop:
+)";
+        }
         sb += "  %flushed = call i32 @fflush(i8* null)\n";
         sb += "  call void @abort()\n";
         sb += "  unreachable\n";

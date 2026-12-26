@@ -368,6 +368,7 @@ private:
     std::shared_ptr<Job> rootJob;
     /** The first failure of a task, which ends the run. */
     std::optional<InterpError> rootFailure;
+    std::string testChild;
     std::map<ReactiveSlotKey, CellRef> rememberedValues;
     std::map<ReactiveSlotKey, bool> effectConditionEdges;
     std::map<ReactiveSlotKey, CellRef> retainedValues;
@@ -656,10 +657,10 @@ TestResult Machine::runTest(const IrProgram& program, const IrTopLevelTest& test
         });
     } catch (InterpError& e) {
         if (!e.isException()) throw;
-        return TestResult{test.name, false, e.messageOrName()};
+        return TestResult{test.name, false, testChild + e.messageOrName()};
     } catch (CompileFailure& e) {
         if (e.kind == FailureKind::StackOverflow) throw;
-        return TestResult{test.name, false, e.message};
+        return TestResult{test.name, false, testChild + e.message};
     }
     return TestResult{test.name, true, std::nullopt};
 }
@@ -1225,7 +1226,10 @@ Signal Machine::executeStmt(const IrStmt& stmt) {
             pushScope();
             Signal result;
             try {
-                result = executeBody(cast<IrStmtScope>(stmt).body);
+                const auto& scope = cast<IrStmtScope>(stmt);
+                if (scope.label) testChild = "failed child: " + *scope.label + "\n";
+                result = executeBody(scope.body);
+                if (scope.label) testChild.clear();
             } catch (...) {
                 popScope();
                 throw;

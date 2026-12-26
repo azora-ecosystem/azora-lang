@@ -211,6 +211,7 @@ struct LlvmCodegen {
     bool usesPuts = false;
     bool usesPrintf = false;
     bool usesAbort = false;
+    bool hasTestChildren = false;
     bool usesMalloc = false;
     bool usesStrlen = false;
     bool usesUsleep = false;

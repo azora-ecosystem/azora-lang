@@ -2761,8 +2761,7 @@ keeps this gate shut is CI on every platform (§9.2).
   (`tools/test-cli.sh`)
 - ⬜ No test filtering, setup/teardown, parametrised tests, timing, skip markers
   or machine-readable output
-- ⬜ A failing `test .All` reports the first assertion message and nothing about
-  which child failed
+- ✅ A failing `test .All` names the child that failed on every backend (#127).
 - ⬜ **`trace` cannot be disabled** - a release build prints every trace, with
   no level threshold and no sink
 - ⬜ CI on every push across all backends and platforms, using `--strict` (a

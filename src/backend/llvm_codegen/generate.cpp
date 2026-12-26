@@ -120,6 +120,7 @@ std::string LlvmCodegen::generate(const IrProgram& source) {
     usesPuts = false;
     usesPrintf = false;
     usesAbort = false;
+    hasTestChildren = false;
     usesMalloc = false;
     usesStrlen = false;
     usesUsleep = false;

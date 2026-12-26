@@ -454,7 +454,16 @@ std::string LlvmCodegen::emitCatchExpr(const IrExprCatchExpr& expr) {
     return result;
 }
 
-void LlvmCodegen::emitScope(const IrStmtScope& stmt) { emitStmts(stmt.body); }
+void LlvmCodegen::emitScope(const IrStmtScope& stmt) {
+    if (stmt.label) {
+        hasTestChildren = true;
+        usesPuts = true;
+        std::string name = addTextConstant("failed child: " + *stmt.label);
+        emit("  store i8* " + name + ", i8** @__azora_test_child");
+    }
+    emitStmts(stmt.body);
+    if (stmt.label && !terminated) emit("  store i8* null, i8** @__azora_test_child");
+}
 
 void LlvmCodegen::emitLocalDecl(const std::string& name, const IrType& type, const IrExpr& initializer, bool lazy /*= false*/) {
     if (irIs<IrTypeNothing>(type)) {

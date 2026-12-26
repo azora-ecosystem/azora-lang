@@ -48,12 +48,10 @@ nothing of its own to do. When one is present the individual tests **disappear
 from the run**: `IrGenerator` emits the aggregate and drops the `This` tests
 rather than emitting both, so a file with an `.All` reports one result.
 
-That is a real trade. A file with `.All` gets one line of output and one failure
-message; without it, one line per test. The aggregate exists so a module can be
-checked as a unit, and it costs the per-test reporting.
-
-- ⬜ Whether a failing aggregate should say *which* child failed is undecided.
-  It currently reports the first assertion message and nothing about where
+A failure stops the aggregate. Its result keeps the aggregate name and
+includes `failed child: <name>` alongside the failure message, even when a
+helper called by the child fails. An error in the aggregate's own body has
+no child label. Filtering and result counts use the aggregate name.
 
 ### 1.2 `test scope` - declarations only tests may use
 
