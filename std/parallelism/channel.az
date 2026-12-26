@@ -20,8 +20,8 @@
  * Owned, synchronized FIFO message channel.
  *
  * Provides an owned FIFO with send, receive, and close protected by a mutex.
- * Transfer the channel between tasks with take. receive requires a queued
- * item; this API does not implement blocking receives or backpressure.
+ * Transfer the channel between tasks with take. receive waits for a message;
+ * send never waits, so a channel holds as many messages as are sent.
  *
  * @since 0.1
  */
@@ -85,18 +85,27 @@ impl Channel<T> {
     }
 
     /**
-     * Receives and removes the next message from the channel.
+     * Receives and removes the next message, waiting for one while the channel
+     * is empty. What was sent before the channel closed is still received.
      *
      * @return The next message.
-     * @throws AssertionError if the channel is empty.
+     * @throws AssertionError if the channel is closed and has no message left.
      */
     @Experimental(since: "0.1")
     func !.receive(): T {
+        var attempts = 0
         self._mutex.lock()
+        while self._queue.isEmpty {
+            fin closed = self._closed
+            self._mutex.unlock()
+            assert !closed panic "Cannot receive from a closed channel with no message left"
+            // A message soon to come is met at once; a longer wait leaves the processor alone.
+            delay if attempts < 100 then 0 else 1
+            attempts += 1
+            self._mutex.lock()
+        }
         defer { self._mutex.unlock() }
-        assert self._queue.isNotEmpty panic "Channel is empty"
-        fin value = self._queue.dequeue()
-        return value
+        return self._queue.dequeue()
     }
 
     /**

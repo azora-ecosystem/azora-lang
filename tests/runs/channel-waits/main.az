@@ -1,0 +1,85 @@
+import std.io::println
+import std.parallelism.channel::*
+
+// A consumer may run ahead of its producer: `receive` waits for a message.
+
+pack Parcel {
+    var id: Int
+    var weights: Array<Int>
+}
+
+impl Parcel {
+    dtor .() { println("parcel ${self.id} ends") }
+}
+
+func ahead() {
+    var numbers = channel<Int>()
+    let consumer = async [numbers.!] { numbers.receive() }
+    delay 10
+    numbers.send(5)
+    println("received ${await consumer}")
+}
+
+// Each side waits for the other a thousand times.
+func inTurn() {
+    var there = channel<Int>()
+    var back = channel<Int>()
+    let echo = async [there.!, back.!] {
+        for n in 0..<1000 { back.send(there.receive() + 1) }
+    }
+    var sum = 0
+    for n in 0..<1000 {
+        there.send(n)
+        sum += back.receive()
+    }
+    await echo
+    println("sum ${sum}")
+}
+
+func shared() {
+    var numbers = channel<Int>()
+    let left = async [numbers.!] {
+        var sum = 0
+        for n in 0..<50 { sum += numbers.receive() }
+        sum
+    }
+    let right = async [numbers.!] {
+        var sum = 0
+        for n in 0..<50 { sum += numbers.receive() }
+        sum
+    }
+    for n in 0..<100 { numbers.send(n) }
+    println("shared ${await left + await right}")
+}
+
+func owned() {
+    var parcels = channel<Parcel>()
+    let sender = async [parcels.!] {
+        for id in 0..<2 {
+            delay 2
+            parcels.send(Parcel(id, [id, id + 1]))
+        }
+        parcels.send(Parcel(9, []))
+        parcels.close()
+    }
+    for n in 0..<2 {
+        fin parcel = parcels.receive()
+        println("parcel ${parcel.id} holds ${parcel.weights.size}")
+    }
+    await sender
+    println("closed ${parcels.isClosed}, ${parcels.length} left")
+}
+
+func main() {
+    ahead()
+    inTurn()
+    shared()
+    owned()
+
+    // What was sent is received after the channel closed; then there is nothing to wait for.
+    var last = channel<Int>()
+    last.send(1)
+    last.close()
+    println("last ${last.receive()}")
+    last.receive()
+}

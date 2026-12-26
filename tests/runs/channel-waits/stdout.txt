@@ -1,0 +1,10 @@
+received 5
+sum 500500
+shared 4950
+parcel 0 holds 2
+parcel 0 ends
+parcel 1 holds 2
+parcel 1 ends
+closed true, 1 left
+parcel 9 ends
+last 1

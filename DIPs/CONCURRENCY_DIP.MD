@@ -146,23 +146,21 @@ run while it is pending.
 ## 5. Channels
 
 ```azora
-fin c = channel()
+var c = channel<Int>()
 c.send(1)
 println(c.receive())
 c.close()
 ```
 
-A channel is an unbounded queue two tasks can hand values through. `send` and
-`receive` are suspension points: a `receive` on an empty channel waits for a
-`send`.
+A channel is an unbounded queue two tasks can hand values through. A `receive`
+on an empty channel waits for a `send`; one on a closed channel still answers
+what was sent before it closed, and fails when nothing is left. `send` never
+waits.
 
-`channel` is a **compiler builtin**, not a standard-library function - one of
-only two concurrency names that is not `__`-prefixed. It is meant to live in
-`std.concurrency` and is blocked there on `Mutex` and `Queue`, which the
-standard library does not define.
+`channel` and `Channel<T>` are in `std.parallelism.channel`, a `Queue` behind a
+`Mutex`.
 
-- ⬜ Move `Channel<T>` out of the compiler once `Mutex` exists
-- ⬜ Bounded channels, `trySend` / `tryReceive`, and select
+- ⬜ Bounded channels, `trySend`, and select
 
 ---
 

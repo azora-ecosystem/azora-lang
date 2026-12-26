@@ -45,7 +45,7 @@ Three modules. Importing any of them is fine, because injection is lazy;
 |---------------------------|---------------------------------------------|
 | `std.parallelism.thread`  | ✅ compiles                                  |
 | `std.parallelism.sync`    | ⬜ `undefined function 'Mutex'` / `'Atomic'` |
-| `std.parallelism.channel` | ⬜ `undefined function 'Mutex'`              |
+| `std.parallelism.channel` | ✅ `Channel<T>`, a `Queue` behind a `Mutex`  |
 
 ```azora
 import std.parallelism.sync
@@ -135,23 +135,9 @@ async func<T> joinAll(count: T) { delay count }
 
 ---
 
-## 5. Two channels
+## 5. Channels
 
-There are two unrelated things called a channel:
-
-|          | `channel()`        | `Channel<T>`         |
-|----------|--------------------|---------------------------|
-| where    | a compiler builtin | `std.parallelism.channel` |
-| state    | ✅ works            | ⬜ does not compile        |
-| blocking | suspends           | asserts and fails         |
-
-The builtin is the one that works. The library one is a `Queue` behind a
-`Mutex`, and `receive` on an empty channel **asserts** rather than waiting -
-which is not a channel, it is a queue with a lock.
-
-- ⬜ Decide which one survives. `CONCURRENCY_DIP.MD` §5 already says the builtin
-  should move into the standard library once `Mutex` exists; that would make it
-  the same object as this one
+`std.parallelism.channel` has the one channel there is: `CONCURRENCY_DIP.MD` §5.
 
 ---
 

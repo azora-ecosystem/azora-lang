@@ -1950,15 +1950,15 @@ generation. Every form the parser accepts:
   not by rule)
 - ⬜ `Send` / `Sync` capabilities
 - ⬜ Real OS threads, `JoinHandle`, scoped threads
-- ⬜ `Channel<T>` moved out of the compiler into std
+- ✅ *(re-checked 2026-12-26)* `Channel<T>` moved out of the compiler into std
 - ⬜ `std/parallelism/thread.az` is three functions and none is about threads:
   `sleep` is `delay` renamed, `spawnAsync` spawns then sleeps a caller-supplied
   duration, and `joinAll(count)` **joins nothing** - it sleeps for `count` ms.
   Delete the module or implement it
-- 🟨 **Two unrelated channels**. *(re-checked 2026-11-19: one is left, the
-  library `Channel<T>`. Its `receive` still asserts (`Channel is empty`)
-  rather than waiting, so a consumer that runs ahead of its producer stops
-  the program.)*
+- ✅ *(2026-12-26)* **Two unrelated channels**: one is left, the library
+  `Channel<T>`, and its `receive` waits for a message instead of asserting that
+  there is one. A closed channel gives what was sent before it closed, and
+  receiving after that is refused (`tests/runs/channel-waits`)
 - ⬜ A memory model - ordering, visibility, and what a data race *is* in Azora
   terms. Every atomic operation's meaning depends on it
 - ✅ Fix `module std.pareallelism.sync` (typo - unimportable under its own path)
