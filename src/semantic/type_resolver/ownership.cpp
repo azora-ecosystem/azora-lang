@@ -705,6 +705,12 @@ void TypeResolver::resolveBinding(const std::string& name, const TypeAnnotation&
     bool looks = borrowTyped || holdsLent || symbol.shownPlace || lentOrNone(typeAnn.ref) || (written && isBorrow(written->op));
     if (looks && written) source = written->value;
     BindingShows shows{looks ? passingIn(source, true) : Passing{}, passingIn(source, false)};
+    // A borrow written in an argument lasts through the call. Only a
+    // result that can hold it extends that lifetime to the binding.
+    if (!pendingBorrows.empty() && !looks && places.empty() && shows.held.locals.empty() &&
+        !irIs<IrTypeFunction>(symbol.type) && borrowsIn(symbol.type, symbol.declaredRef).empty()) {
+        pendingBorrows.clear();
+    }
     table.defineVariable(std::move(symbol));
     if (const VariableSymbol* variable = table.lookupVariable(name)) {
         if (!looks) shows.place.locals = {variable};

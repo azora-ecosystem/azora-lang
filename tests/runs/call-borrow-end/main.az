@@ -1,0 +1,20 @@
+import std.io::println
+
+pack Counter {
+    var n: Int
+}
+
+func next(c: Counter!): Int {
+    c.n += 1
+    return c.n
+}
+
+func main() {
+    var c = Counter(0)
+    fin got = next(c.!)
+    println(c.n)
+    println(got)
+    let again = next(c.!)
+    var more = next(c.!)
+    println("${again} ${more} ${c.n}")
+}

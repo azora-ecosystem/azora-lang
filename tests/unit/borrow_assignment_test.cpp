@@ -8,10 +8,10 @@ using namespace azora;
 
 namespace {
 
-std::string refusalOf(const std::string& body) {
+std::string refusalOf(const std::string& body, const std::string& declarations = "") {
     Arena arena;
     std::string source = "pack File { var id: Int }\nimpl File { dtor .() { fin closed = self.id } }\n"
-                         "func main() {\n    var a = File(1)\n    var b = File(2)\n" + body + "\n}\n";
+                         "func main() {\n    var a = File(1)\n    var b = File(2)\n" + body + "\n}\n" + declarations;
     CompileResult result = Compiler().compile(arena, source, false);
     std::string out;
     for (const std::string& error : result.errors) out += error + "\n";
@@ -36,4 +36,10 @@ TEST(aBorrowCannotBeRepointedIntoAShorterBlock) {
     EXPECT_IN("cannot assign a borrow of 'inner' to 'x'",
               refusalOf("var x = a.&\nif b.id == 2 {\nfin inner = File(5)\nfin alias = inner.&\nx = alias\n}\nfin id = x.id"));
     EXPECT_EQ("", refusalOf("var x = a.&\nif b.id == 2 {\nfin alias = b.&\nx = alias\n}\nfin id = x.id"));
+}
+
+TEST(aCallThatLendsItsArgumentKeepsTheBorrowActive) {
+    EXPECT_IN("cannot use 'a' while a mutable borrow",
+              refusalOf("let held = view(a.!)\nfin id = a.id", "func view(x: File!): File! = x"));
+    EXPECT_IN("cannot use 'a' while a mutable borrow", refusalOf("let held = a.!\nfin id = a.id"));
 }
