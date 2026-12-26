@@ -284,6 +284,25 @@ which an entry names just as the same module does as a library.
 interpreter, or natively with `--llvm`, each test in its own process, linked
 with the plan's link set.
 
+### 5.1 Rebuilding a locked project
+
+`std` and every module below it belong to the compiler's active standard
+library. The build rejects a project or dependency that declares one of
+these modules, even in an unused source or the entry file. Imports such as
+`import std.io` resolve against the active library. Package sources may
+use its compile-time lists. They cannot extend or replace its modules.
+
+Commit the manifest and lock, then build with `azora build --locked`.
+The lock pins Git revisions even when a branch moves. Keep project and path
+sources, native inputs, profile, features, compiler, active standard library
+(including any `AZORA_STDLIB` override), target and toolchain identical.
+The lock records the dependency graph only. It cannot freeze those inputs.
+
+`tools/test-cli.sh` builds a project twice in different directories with
+fresh caches on the same host, advancing a Git branch between builds.
+It compares the lock, LLVM text and executable byte for byte and runs the
+second executable to check which revision it used.
+
 ## 6. Commands
 
 A command works on the directory it runs in, or on the one `--project <dir>`

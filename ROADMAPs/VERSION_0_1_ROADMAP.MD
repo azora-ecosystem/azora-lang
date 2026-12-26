@@ -2666,10 +2666,10 @@ Several constructs degrade silently; each is a potential miscompile.
   and yanking until after 0.1 (PACKAGES_DIP §2.5).
 - ✅ Path and git dependencies
 - ✅ Build profiles and feature flags (#119, PACKAGES_DIP §2.7)
-- ⬜ Reproducible builds
+- ✅ Reproducible builds with fixed inputs (#120, PACKAGES_DIP §5.1)
 - ⬜ Vendoring / offline mode
 - ✅ Workspaces (one lockfile at the root; `azora build` checks every member)
-- ⬜ Interaction between package sources and stdlib injection
+- ✅ Package sources cannot shadow the active standard library (#120)
 
 ### 7.5 Editors
 
@@ -2942,7 +2942,7 @@ PACKAGES_DIP; a test that a lockfile reproduces a build byte for byte.
 **Decision (R-3).** Ship path and git dependencies only in 0.1.
 
 Exit: `new` → `add --git` → `build` → `test` on a clean machine, twice, with
-identical lockfiles.
+identical lockfiles, LLVM text and executables.
 
 **M6 - Tooling and documentation.** `azls` (the open items in §7.2, the
 decision whether to speak LSP first); debugger variable inspection and call

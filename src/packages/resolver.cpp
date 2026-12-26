@@ -2,8 +2,10 @@
 #include "packages/resolver.h"
 
 #include "base/chars.h"
+#include "base/failure.h"
 #include "base/fs.h"
 #include "base/text.h"
+#include "frontend/lexer.h"
 #include "packages/package_host.h"
 #include "packages/vendor.h"
 
@@ -324,10 +326,28 @@ namespace {
  * keep their place under its `src`.
  */
 OrderedMap<std::string, LibrarySource> sourcesUnder(const std::string& srcDir, const std::optional<std::string>& module) {
+    if (module && (*module == "std" || startsWith(*module, "std."))) {
+        throw PackageError{srcDir + ": module prefix '" + *module + "' is reserved for the standard library"};
+    }
     std::string prefix = module ? replaceAll(*module, ".", "/") + "/" : "";
     OrderedMap<std::string, LibrarySource> out;
     for (const std::string& file : PackageHost::azoraSources(srcDir)) {
-        out.set(file, LibrarySource{prefix + Paths::relative(srcDir, file), PackageHost::readText(file), true});
+        std::string source = PackageHost::readText(file);
+        // Check the entry and even unused libraries before injection. Lexing
+        // distinguishes a declaration from examples in comments and strings.
+        if (contains(source, "module") && contains(source, "std")) {
+            try {
+                auto tokens = Lexer(source).tokenize();
+                for (size_t i = 1; i < tokens.size(); i++) {
+                    if (tokens[i - 1].type == TokenType::MODULE && tokens[i].lexeme == "std") {
+                        throw PackageError{file + ": module 'std' and its children are reserved for the standard library"};
+                    }
+                }
+            } catch (const CompileFailure& failure) {
+                throw PackageError{file + ": " + failure.message};
+            }
+        }
+        out.set(file, LibrarySource{prefix + Paths::relative(srcDir, file), std::move(source), true});
     }
     return out;
 }

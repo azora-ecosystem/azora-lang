@@ -198,4 +198,40 @@ expect_status 1 "$azora" compile llvm erased.az -o erased.ll
 grep -q 'the LLVM target cannot write a value of type Any as text' err
 expect_status 1 "$azora" compile wasm erased.az -o erased.wasm
 grep -q 'the WebAssembly target cannot write a value of type Any as text' err
+# Rebuild from a lock in a new directory and empty cache after the branch moves.
+mkdir -p origin/src first/src second/src
+git init -q -b main origin
+echo 'package: { name: "helper" module: "lib.helper" }' >origin/package.azon
+commit_helper() {
+    printf 'module lib.helper\nfunc answer(): Int = %s\n' "$1" >origin/src/helper.az
+    git -C origin add .
+    git -C origin -c user.name=Test -c user.email=test@example.org -c commit.gpgsign=false commit -qm "Return $1"
+}
+commit_helper 42
+cat >first/azora.azon <<AZON
+project: { name: "repeat" }
+dependencies: { helper: { git: "$work/origin" branch: "main" } }
+AZON
+cat >first/src/main.az <<'AZ'
+// module std.io
+import std.io::println
+import lib.helper
+func main() { println(answer()) }
+AZ
+"$azora" build --project first
+commit_helper 99
+cp first/azora.azon first/azora.lock second/
+cp first/src/main.az second/src/
+AZORA_HOME="$work/empty" "$azora" build --project second --locked
+cmp first/azora.lock second/azora.lock
+cmp first/build/repeat.ll second/build/repeat.ll
+cmp first/build/repeat second/build/repeat
+test "$(second/build/repeat)" = 42
+printf 'exposed module /* reserved */ std.io\n' >second/src/shadow.az
+expect_status 1 "$azora" build --project second --locked
+grep -q 'reserved for the standard library' err
+echo 'package: { name: "helper" module: "std.io" }' >origin/package.azon
+expect_status 1 "$azora" build --project origin
+grep -q 'reserved for the standard library' err
+
 echo 'CLI checks passed'
