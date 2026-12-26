@@ -7,6 +7,7 @@
 // where the call site frees a temporary the callee does not keep.
 //
 // A `Copy` pack given by value is lent: the callee copies what it keeps of it.
+// An `async` function runs on after the call, so it owns a copy of its own.
 // A closure is lent one the same way. Its type does not say what its body
 // keeps, so the body copies what it keeps, and a call through a function value
 // frees a pack built or moved for the call afterwards. Of any other value a
@@ -687,6 +688,8 @@ struct Context {
         if (index < 0 || index >= (int32_t)function.params.size()) return false;
         const IrType& type = presentType(function.params[(size_t)index].second);
         const IrTypeNamed* named = irAs<IrTypeNamed>(type);
+        // A task reads what it was given after the call is over, so nothing the caller has can be lent to it.
+        if (function.isTask && lentByValue(type, copied)) return true;
         bool block = allocates(type, fields) || (named && ownedSlots.contains(named->name));
         return block && transferredByValue(type) && !leftToCaller(type);
     }
@@ -2697,7 +2700,7 @@ struct Body {
                     } else if (context.ownsParameter(*callee, at)) {
                         // The callee owns what it was given and destroys it.
                         if (!orEmpty(context.retained, c.name).contains(at) && !context.lends(*callee)) lookedAt(argument);
-                        args.push_back(argument);
+                        args.push_back(callee->isTask && lentByValue(parameter, context.copied) ? isolatedPlace(argument) : argument);
                     } else if (parameter && lentByValue(parameter, context.copied) && mayMake(argument)) {
                         args.push_back(call("__temporary", {isolatedPlace(argument)}, argumentType));
                     } else if (orEmpty(context.returnedOnly, c.name).contains(at) && c.name != "async" && c.name != "__launch" &&

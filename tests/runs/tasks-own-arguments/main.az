@@ -1,0 +1,78 @@
+import std.io::println
+
+// A task reads what it was given after the call is over: it has a copy of a
+// `Copy` pack, whatever becomes of the one its caller has.
+
+pack Box {
+    var n: Int
+}
+
+pack Label {
+    var box: Box
+    var text: String
+}
+
+async func later(box: Box): Int {
+    delay 5
+    return box.n
+}
+
+async func perhaps(box: Box?): Int {
+    delay 5
+    return if box != null then box.n else 0
+}
+
+async func inTuple(pair: (Box, Int)): Int {
+    delay 5
+    return pair.0.n + pair.1
+}
+
+async func written(label: Label): String {
+    delay 5
+    return "${label.box.n}${label.text}"
+}
+
+async func changed(box: Box): Int {
+    var own = box
+    own.n = 5
+    delay 2
+    return own.n + box.n
+}
+
+async func handedBack(box: Box): Box {
+    delay 2
+    return box
+}
+
+func main() {
+    fin made = later(Box(2))
+    println("made ${await made}")
+
+    var box = Box(3)
+    fin lent = later(box)
+    fin optional = perhaps(box)
+    fin none = perhaps(null)
+    box.n = 9
+    println("lent ${await lent} ${await optional} ${await none}, now ${box.n}")
+
+    var boxes = [Box(4), Box(5)]
+    fin element = later(boxes[1])
+    fin either = later(if boxes[0].n > 3 then Box(6) else boxes[0])
+    boxes[1].n = 100
+    println("element ${await element} ${await either}")
+
+    fin pair = inTuple((Box(7), 1))
+    fin label = written(Label(Box(8), "x${box.n}"))
+    fin own = changed(box)
+    println("parts ${await pair} ${await label} ${await own} ${box.n}")
+
+    fin same = handedBack(box)
+    box.n = 1
+    fin back = await same
+    println("back ${back.n}")
+
+    // Nobody waits for it.
+    later(Box(10))
+    fin last = later(take box)
+    println("last ${await last}")
+}

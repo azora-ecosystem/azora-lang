@@ -1261,8 +1261,20 @@ Each lets a program be silently wrong. This list must be empty to ship.
   not `Copy`. Both sides destroyed it (found 2026-12-17). Equality on std's
   maps and sets took the other side that way and now borrows it.
   `anOperatorAsksForTheOperandItTakes`, `tests/runs/operator-operands`.
-- ⬜ **A pack built for an `async` call is freed before the task reads it**
-  natively: `let t = later(Box(2))` (Guard Malloc; found 2026-12-17).
+- ✅ *(2026-12-26)* **A pack built for an `async` call was freed before the task
+  read it (#60)**, natively: `let t = later(Box(2))` (Guard Malloc; found
+  2026-12-17). The call lent it, as an ordinary call does, and the task read on
+  after the call was over. A task owns a copy of a `Copy` pack or tuple it is
+  given now; one it was lent also showed what its caller wrote there later, on
+  every target. `tests/runs/tasks-own-arguments`.
+- ⬜ **What a task answers has no owner until it is bound** natively: `(await
+  t).n`, `await mo()` alone and a task nobody awaits leak it, and awaiting one
+  task twice binds one value twice, which is then freed twice (found
+  2026-12-26). What a second `await` means is not decided
+  (`CONCURRENCY_DIP.MD` §9).
+- ⬜ **An `async` generic function or member is not awaited as a task**: `await
+  gen(3)` of `async func<T> gen(b: T): T` and `await s.ask(2)` are refused with
+  "await requires a task, got Int" (found 2026-12-26).
 - ✅ *(2026-12-22)* **`is` on a spec value was wrong everywhere**: for `s:
   Shape&`, `s is Box` was true for a `Dot` under `azora run`, false for a
   `Box` on WebAssembly, and crashed natively (found 2026-12-17). The test was
