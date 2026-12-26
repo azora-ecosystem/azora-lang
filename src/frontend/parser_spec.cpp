@@ -21,7 +21,7 @@ TopLevelSpec* Parser::parseSpec(bool isBridge /*= false*/, bool isDirect /*= fal
         consume(TokenType::R_PAREN, "Expected ')' after spec callback parameters");
     }
     const std::string removedUseRemedy =
-        "a spec's call-site name is declared inside the spec: 'spec Into<T> { prop<T> into[self: Self&]: T; inline prop "
+        "a spec's call-site name is declared inside the spec: 'spec Into<T> { prop<T> &.into: T; inline prop "
         "to${T.typeName}: T = into<T> }'";
     // `spec Into<T>[self: Self&]: T` - the compact callback form written with
     // the bracketed receiver.

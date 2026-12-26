@@ -2,6 +2,9 @@
 // positions its spans stand for.
 #include "unit.h"
 
+#include "base/arena.h"
+#include "driver/compiler.h"
+
 #include "diagnostics/diagnostics.h"
 #include "diagnostics/import_edit_planner.h"
 #include "diagnostics/source_model.h"
@@ -78,4 +81,63 @@ TEST(positionsRoundTripInEveryEncoding) {
     EXPECT_EQ(2, character(3, PositionEncoding::UTF32));
     EXPECT_EQ(1, index.position(5).line);
     EXPECT_EQ(0, index.position(5).character);
+}
+
+TEST(everyRegisteredDiagnosticHasAnExactMessage) {
+    using namespace Diagnostics;
+    std::set<std::string> exercised;
+    auto check = [&](const std::string& code, const AzoraDiagnostic& diagnostic, const std::string& message) {
+        EXPECT_EQ(code, diagnostic.code);
+        EXPECT_EQ(message, DiagnosticRenderer::summary(diagnostic));
+        exercised.insert(code);
+    };
+    check("AZ-LEX-0001", unexpectedCharacter("§", {}), "unexpected character '§'");
+    check("AZ-PAR-0003", unexpectedToken({TokenType::PLUS, {"a name", "a number"}, ""}, {}), "unexpected PLUS; expected a name or a number");
+    check("AZ-PAR-0004", missingToken(")", {}, {}), "expected ')'");
+    check("AZ-SYM-0001", undefinedSymbol({"x", SymbolNamespace::VALUE, {}, {}}, {}), "undefined value 'x'");
+    check("AZ-SYM-0001", undefinedSymbol({"Item", SymbolNamespace::TYPE, {}, {{"Box::Item", {}}}}, {}),
+          "undefined type 'Item'; 'Item' is part of scope 'Box', use 'Box::Item' instead");
+    check("AZ-TYP-0001", typeMismatch("Int", "String", {}), "expected Int, found String");
+    check("AZ-SEM-0001", unusedDeclaration("x", "Variable", {}), "Variable 'x' is never used");
+    check("AZ-SEM-0002", redundantVariantQualifier("Color", "Red", {}, {}),
+          "the expected type is already known; write '.Red' instead of 'Color.Red'");
+    check("AZ-OWN-0002", useAfterTake("file", {}, {}), "'file' is unavailable after ownership was transferred");
+    check("AZ-CMP-9000", legacyUnstructured("unhandled message", DiagnosticStage::COMPILER, DiagnosticSeverity::ERROR, {}), "unhandled message");
+    check("AZ-CMP-9999", internalCompilerFailure("123", "lowering", {}), "the compiler failed internally during lowering (crash 123)");
+    for (const auto& descriptor : DiagnosticRegistry::descriptors()) {
+        EXPECT_EQ(descriptor.code, exercised.count(descriptor.code) ? descriptor.code : "missing diagnostic test");
+    }
+    EXPECT_EQ(DiagnosticRegistry::descriptors().size(), exercised.size());
+}
+
+namespace {
+void refusesWith(const std::string& source, const std::string& message) {
+    Arena arena;
+    std::vector<std::string> errors;
+    auto stopped = unit::failureOf([&] { errors = Compiler().compile(arena, source + "\nfunc main() {}\n", false).errors; });
+    if (stopped) errors.push_back(*stopped);
+    EXPECT_EQ(std::vector<std::string>{message}, errors);
+}
+}  // namespace
+
+TEST(theSuggestedImportMakesTheSpecAvailable) {
+    std::string pack = "pack Label derives Clone { var n: Int }";
+    refusesWith(pack, "line 1: undefined spec or decorator 'Clone' - 'Clone' is provided by 'std.traits': add 'import std.traits::Clone'");
+    Arena arena;
+    EXPECT(Compiler().compile(arena, "import std.traits::Clone\n" + pack + "\nfunc main() {}\n", false).success);
+}
+
+TEST(receiverRemediesUseTheDottedDeclaration) {
+    refusesWith("impl as Int for Label { }",
+                "'impl as <Type> for <Type>' was removed at line 1; write 'impl Cast<To> for Source { prop &.castValue: To { … } }' (or CheckedCast for 'as?', BitCast for 'as*')");
+    refusesWith("impl Into<Int> for Counter { self& -> 3 }",
+                "an in-brace receiver is not a declaration at line 1; declare the receiver on the member, as in 'prop &.into: T { … }'");
+    refusesWith("pack Counter { var n: Int }\nimpl Counter { prop !.amount: Int = self.n }",
+                "a 'prop' only observes, so write 'prop &.amount' at line 2: declare a 'func' for one that writes through its receiver");
+    refusesWith("pack Counter { var _value: Int }\nfunc Counter!.bump() { self._value = 1 }",
+                "line 2: pack 'Counter' has no exposed fields, so extension 'bump' cannot take an exclusive receiver ('!.')");
+}
+
+TEST(aThreeWayComparisonNeedsOnePair) {
+    refusesWith("func f(): Int = 1 <=> 2 <=> 3", "'<=>' does not chain at line 1; compare one pair at a time, as in 'a <=> b'");
 }

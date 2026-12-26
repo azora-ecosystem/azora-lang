@@ -248,16 +248,11 @@ bool Parser::mentionsSelf(const TypeRef& t) {
     }
 }
 
-/**
- * A `prop` is observational, so `[self&]` is the only receiver it takes:
- * `[self!]` writes and `[self]` consumes, which is what a `func` is for.
- */
 void Parser::requireObservingReceiver(const PropReceiver& receiver, const std::string& name, int32_t line) {
     if (!receiver.declared) return;
     if (receiver.modifier == ParamModifier::SHARED && receiver.borrowWritten) return;
-    std::string written = receiver.modifier == ParamModifier::EXCLUSIVE ? "!" : "";
     std::string does = receiver.modifier == ParamModifier::EXCLUSIVE ? "writes through" : "consumes";
-    fail("a 'prop' only observes, so '" + name + "' takes '[self&]' rather than '[self" + written + "]' at line " +
+    fail("a 'prop' only observes, so write 'prop &." + name + "' at line " +
          str(line) + ": declare a 'func' for one that " + does + " its receiver");
 }
 

@@ -197,7 +197,7 @@ Expr Parser::parseSpaceship() {
     Token op = advance();
     Expr right = parseInfix();
     if (check(TokenType::SPACESHIP)) {
-        fail("'<=>' does not chain at line " + str(peek().line) + "; use '(a <=> b).thenBy { b <=> c }'");
+        fail("'<=>' does not chain at line " + str(peek().line) + "; compare one pair at a time, as in 'a <=> b'");
     }
     return make(arena, ExprBinary{left, op.type, right, left.line()});
 }

@@ -854,7 +854,7 @@ void TypeResolver::resolveMemberAssign(const StmtMemberAssign& stmt) {
     if (selfTarget && selfTarget->name == "self") {
         const VariableSymbol* self = table.lookupVariable("self");
         if (self && !self->mutable_) {
-            errors.push_back("line " + str(stmt.line) + ": cannot mutate '" + stmt.name + "' through an immutable 'self&' receiver (use 'self!')");
+            errors.push_back("line " + str(stmt.line) + ": cannot mutate '" + stmt.name + "' through a shared receiver ('&.'), declare an exclusive receiver ('!.')");
             return;
         }
     }

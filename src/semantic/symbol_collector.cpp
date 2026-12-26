@@ -734,7 +734,7 @@ struct Collector {
             });
             if (!exposed) {
                 errors.push_back("line " + str(method.line) + ": pack '" + item.typeName + "' has no exposed fields, so extension '" + method.name +
-                                 "' cannot use mut ref self");
+                                 "' cannot take an exclusive receiver ('!.')");
                 return;
             }
         }

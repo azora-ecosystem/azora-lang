@@ -58,7 +58,7 @@ TopLevelImpl* Parser::parseImpl(bool isBridge /*= false*/, const std::vector<Ann
     if (check(TokenType::AS)) {
         Token asStart = peek();
         fail("'impl as <Type> for <Type>' was removed at line " + str(asStart.line) +
-             "; write 'impl Cast<Type> for <Type> { prop castValue[self: Self&]: Type { … } }' (or CheckedCast for "
+             "; write 'impl Cast<To> for Source { prop &.castValue: To { … } }' (or CheckedCast for "
              "'as?', BitCast for 'as*')");
     }
     // `impl oper… for Type { … }` was removed.
@@ -233,7 +233,7 @@ TopLevelImpl* Parser::parseImpl(bool isBridge /*= false*/, const std::vector<Ann
     // The in-brace receiver the bracket redesign replaced is now an error.
     if (traitName && isSelfReceiverHeaderAhead()) {
         fail("an in-brace receiver is not a declaration at line " + str(start.line) +
-             "; declare the member with its receiver in brackets, as 'func into[self: Self&](): T { … }'");
+             "; declare the receiver on the member, as in 'prop &.into: T { … }'");
     }
     std::vector<FuncDecl> methods;
     // What `Self` names in this body, for a macro fragment that splices it.

@@ -2443,9 +2443,9 @@ unspellable, so the fixes reach every scope-scoped type in the language.
 - ⬜ **No internal exception ever reaches the user** - parser
   `IllegalStateException` is currently reachable
 - ⬜ "Did you mean…" suggestions
-- ⬜ Stale hint text audited - e.g. *"add 'use std.traits'"* when `use` is not
-  valid at top level
-- ⬜ A test per diagnostic, asserting the text
+- ✅ Import, receiver, cast and comparison hints use current syntax (#104).
+- ✅ Exact text for every registered diagnostic class, checked against the
+  registry in `tests/unit/diagnostics_test.cpp` (#104).
 
 ---
 
