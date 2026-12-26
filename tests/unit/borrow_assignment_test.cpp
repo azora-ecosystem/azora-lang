@@ -28,6 +28,14 @@ TEST(anOwnerCannotBeReboundToABorrow) {
     EXPECT_EQ("", refusalOf("var x = a.&\nx = b.&"));
 }
 
+TEST(anArrayParameterPreservesElementOwnership) {
+    const std::string fill = "func fill(xs: Array<File!?>!, f: File!) { xs[0] = f.! }";
+    EXPECT_IN("expected Array<File!?>, got Array<File?>", refusalOf("var xs: Array<File?> = [null]\nfill(xs.!, a.!)", fill));
+    EXPECT_IN("expected Array<File?>, got Array<File!?>",
+              refusalOf("var xs: Array<File!?> = [a.!]\nclear(xs.!)", "func clear(xs: Array<File?>!) { xs[0] = null }"));
+    EXPECT_EQ("", refusalOf("var xs: Array<File!?> = [null]\nfill(xs.!, a.!)", fill));
+}
+
 TEST(aBorrowCannotBeRepointedIntoAShorterBlock) {
     for (const char* start : {"var x = a.&", "var x: File& = a.&", "var x = a.!"}) {
         std::string body = std::string(start) + "\nif b.id == 2 {\nvar inner = File(5)\nx = ";

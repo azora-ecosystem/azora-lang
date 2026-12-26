@@ -174,7 +174,10 @@ bool TypeResolver::typeArgumentsConflict(const IrType& declared, const IrType& a
     if (declaredNullable && actualNullable) return typeArgumentsConflict(declaredNullable->inner, actualNullable->inner);
     if (declaredNullable) return typeArgumentsConflict(declaredNullable->inner, actual);
     if (irIs<IrTypeArray>(declared) && irIs<IrTypeArray>(actual)) {
-        return typeArgumentsConflict(irCast<IrTypeArray>(declared).element, irCast<IrTypeArray>(actual).element);
+        // A write through an array parameter must preserve who owns each element.
+        const IrTypeArray& d = irCast<IrTypeArray>(declared);
+        const IrTypeArray& a = irCast<IrTypeArray>(actual);
+        return d.lent != a.lent || typeArgumentsConflict(d.element, a.element);
     }
     if (irIs<IrTypePointer>(declared) && irIs<IrTypePointer>(actual)) {
         return typeArgumentsConflict(irCast<IrTypePointer>(declared).inner, irCast<IrTypePointer>(actual).inner);

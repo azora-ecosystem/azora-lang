@@ -513,7 +513,8 @@ bool irEquals(const IrType& a, const IrType& b) {
                    irEquals(irCast<IrTypeVector>(a).element, irCast<IrTypeVector>(b).element);
         case IrTypeKind::Array:
             return irEquals(irCast<IrTypeArray>(a).element, irCast<IrTypeArray>(b).element) &&
-                   irCast<IrTypeArray>(a).size == irCast<IrTypeArray>(b).size;
+                   irCast<IrTypeArray>(a).size == irCast<IrTypeArray>(b).size &&
+                   irCast<IrTypeArray>(a).lent == irCast<IrTypeArray>(b).lent;
         case IrTypeKind::Map:
             return irEquals(irCast<IrTypeMap>(a).key, irCast<IrTypeMap>(b).key) &&
                    irEquals(irCast<IrTypeMap>(a).value, irCast<IrTypeMap>(b).value);

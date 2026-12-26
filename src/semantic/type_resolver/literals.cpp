@@ -47,7 +47,7 @@ IrType TypeResolver::resolveArrayLiteral(ExprArrayLiteral& expr) {
         if (!element) {
             // Inner literal lengths describe values, not distinct element types.
             if (const IrTypeArray* array = irAs<IrTypeArray>(own)) {
-                element = make(arena, IrTypeArray{array->element, std::nullopt});
+                element = make(arena, IrTypeArray{array->element, std::nullopt, array->lent});
             } else {
                 element = own;
             }
