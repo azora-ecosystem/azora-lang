@@ -1,0 +1,69 @@
+import std.io
+
+// A part of a row that is a mutable borrow is held as one by `let` and by a loop's pattern, whether the row's type is
+// written `(Id, Spot!)` or `Tuple<Id, Spot!>` and whether or not a `Spot` is `Copy`. Any other name copies a `Copy` part.
+
+pack Id { var n: Int }
+pack Spot { var x: Int }
+pack Heavy { var x: Int
+    var parts: Array<Int> }
+
+func short(spot: Spot!): (Id, Spot!) = (Id(1), spot)
+func named(spot: Spot!): Tuple<Id, Spot!> = (Id(2), spot)
+func heavy(it: Heavy!): (Id, Heavy!) = (Id(3), it)
+
+func moveShort(spot: Spot!) {
+    let (id, box) = short(spot)
+    box.x += id.n
+}
+func moveNamed(spot: Spot!) {
+    let (id, box) = named(spot)
+    box.x += id.n
+}
+func moveHeavy(it: Heavy!) {
+    let (id, box) = heavy(it)
+    box.x += id.n
+}
+func moveRow(spot: Spot!) {
+    let row = short(spot)
+    let box = row.1
+    box.x += 10
+}
+func copyRow(spot: Spot!) {
+    let row = short(spot)
+    var box = row.1
+    box.x += 1000
+    println("a copy ${box.x}")
+}
+
+pack Walk { var at: Int = 0
+    var spots: Array<Spot> }
+impl Walk {
+    func !.reset() { self.at = 0 }
+    func &.hasNext(): Bool = self.at < self.spots.size
+    func !.next(): (Id, Spot!) { self.at += 1
+        return (Id(self.at), self.spots[self.at - 1].!) }
+}
+
+func main() {
+    let spot: Spot = .(0)
+    moveShort(spot.!)
+    moveNamed(spot.!)
+    moveRow(spot.!)
+    println("spot ${spot.x}")
+    copyRow(spot.!)
+    println("spot ${spot.x}")
+
+    let it: Heavy = .(0, [1])
+    moveHeavy(it.!)
+    println("heavy ${it.x}")
+
+    let walk: Walk = .(0, [Spot(1), Spot(2)])
+    while walk.hasNext() {
+        let (id, box) = walk.next()
+        box.x += id.n * 100
+    }
+    println("walked ${walk.spots[0].x} ${walk.spots[1].x}")
+    for (id, box) in walk then box.x += id.n
+    println("in a loop ${walk.spots[0].x} ${walk.spots[1].x}")
+}

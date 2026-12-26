@@ -110,7 +110,7 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
             IrExpr init = expecting(s.type.ref, [&] {
                 if (IrExpr number = numberLiteralAs(s.initializer, s.type.ref)) return number;
                 IrExpr literal = literalAtDeclaredType(s.initializer, typeAnnotationOrNull(s.type));
-                return withBindingCopy(s.type, s.initializer, literal ? literal : coerceToFloat(lowerExpr(s.initializer), typeAnnotationOrNull(s.type)), true);
+                return withBindingCopy(s.type, s.initializer, literal ? literal : coerceToFloat(lowerExpr(s.initializer), typeAnnotationOrNull(s.type)), true, s.synthesized);
             });
             declareRef(s.name, s.type, s.initializer);
             IrType type = resolveTypeAnnotation(s.type, init);
@@ -563,7 +563,9 @@ IrStmt IrGenerator::lowerFor(const StmtFor& stmt) {
             index = registerLocal(*stmt.indexName);
             table.defineVariable(variable(*stmt.indexName, IrTypes::intType(), false));
         }
-        IrStmt bind = make(arena, IrStmtVarDecl{row, iteratorElement, iteratorCall(iterable, "next", iteratorElement)});
+        // A row `next` makes is the turn's own; one it lends (`next(): Item!`) stays where it is.
+        IrExpr next = iteratorCall(iterable, "next", iteratorElement);
+        IrStmt bind = make(arena, IrStmtVarDecl{row, iteratorElement, next, std::nullopt, true, false, ownsBinding(TypeAnnotation{}, Expr{}, next)});
         std::vector<IrStmt> body = lowerBody(stmt.body);
         if (index) body = rewriteContinuesForIndex(body, *index, stmt.label);
         declareAs(stmt.name, savedRowRef);

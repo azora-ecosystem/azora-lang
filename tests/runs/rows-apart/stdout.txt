@@ -1,0 +1,6 @@
+spot 13
+a copy 1013
+spot 13
+heavy 3
+walked 101 202
+in a loop 102 204

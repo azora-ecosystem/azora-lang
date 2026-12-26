@@ -459,11 +459,21 @@ IrExpr IrGenerator::withBindingCopy(const TypeAnnotation& annotation, const Expr
     if (!lent && !annotation.isExplicit()) lent = lendsResult(source);
     // `let seen = found` names what a `found: Box&?` borrows.
     if (!lent && !annotation.isExplicit() && irIs<IrTypeNullable>(typeOf(lowered))) lent = lentRef(declaredRefOf(source));
+    // `let (id, box) = walk.next()` holds a part that is a mutable borrow. Read into any other name it is a copy.
+    if (!lent && !annotation.isExplicit() && holdsMutable && lendsPart(lowered)) return lowered;
     // One that may be missing (`T!?`) is looked at through a `fin` too.
     bool exclusive = lent && lent->kind == RefKind::MUTABLE && !irIs<IrTypeNullable>(typeOf(lowered));
     if (lent && (exclusive ? holdsMutable : holdsShared)) return lowered;
     if (choosesBorrow(source)) return lowered;
     return withImplicitCopy(source, lowered);
+}
+
+/** Whether [expr] reads a part of a tuple that is a mutable borrow. */
+bool IrGenerator::lendsPart(const IrExpr& expr) {
+    const IrExprTupleAccess* part = as<IrExprTupleAccess>(expr);
+    const IrTypeTuple* tuple = part ? irAs<IrTypeTuple>(typeOf(part->target)) : nullptr;
+    const RefKind* kind = tuple ? tuple->lent.get(part->index) : nullptr;
+    return kind && *kind == RefKind::MUTABLE;
 }
 
 bool IrGenerator::borrowsResult(const IrExpr& expr) {

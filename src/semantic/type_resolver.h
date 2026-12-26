@@ -483,6 +483,8 @@ struct TypeResolver {
     const TypeRefReference* lentBorrow(const Expr& value);
     /** The borrow a call or a computed property lends where that may also be absent or fail: `find(id)` of `func find(id: Int): Mesh&?`. */
     const TypeRefReference* lentIfThere(const Expr& value);
+    /** Whether [value] reads a part of a tuple: `row.1`. */
+    bool isTuplePart(const Expr& value);
     /** The place an optional [value] of [type] is seen in when a fixed name is bound to it, which leaves it there; none for a value of its own. */
     std::optional<std::string> shownBy(const Expr& value, const IrType& type);
     /** Why the name [name] has nothing to give away: it only shows what someone else owns. */

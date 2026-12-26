@@ -1,0 +1,18 @@
+item 2 is gone
+item 3 is gone
+kept 1
+there: true
+item 10 is gone
+there: false
+there: true
+item 30 is gone
+ids 3
+row 1: 201 100
+item 201 is gone
+row 2: 202 101
+item 202 is gone
+lent 301
+item 301 is gone
+item 101 is gone
+item 100 is gone
+item 1 is gone

@@ -619,6 +619,13 @@ void TypeResolver::resolveBinding(const std::string& name, const TypeAnnotation&
     const TypeRefReference* lent = synthesized ? nullptr : lentBorrow(initializer);
     bool letBinding = !mutable_ && valueMutable;
     bool holdsLent = lent && !typeAnn.isExplicit() && (lent->kind == RefKind::MUTABLE ? letBinding : !mutable_);
+    // `let (id, box) = walk.next()`: a part that is a mutable borrow is held as what a call lends is. A loop's row is
+    // taken apart so too, and what it lends may be changed, as the element of a loop without a pattern may.
+    const TypeRefReference* part = !typeAnn.isExplicit() && (letBinding || synthesized) && isTuplePart(initializer) ? lentIfThere(initializer) : nullptr;
+    if (part && part->kind == RefKind::MUTABLE) {
+        holdsLent = !synthesized;
+        valueMutable = true;
+    }
     if (lent && lent->kind == RefKind::MUTABLE && !typeAnn.isExplicit() && !letBinding) {
         Expr value = initializer;
         while (const ExprGrouping* grouping = as<ExprGrouping>(value)) value = grouping->expr;

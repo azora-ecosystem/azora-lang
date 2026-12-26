@@ -498,6 +498,13 @@ TypeRef TypeResolver::callResultRef(const Expr& value) {
     return TypeRef{};
 }
 
+bool TypeResolver::isTuplePart(const Expr& value) {
+    if (const ExprGrouping* grouping = as<ExprGrouping>(value)) return isTuplePart(grouping->expr);
+    // A pattern reads the parts of a loop's row as members: `row.0`.
+    const ExprMember* member = as<ExprMember>(value);
+    return is<ExprTupleAccess>(value) || (member && !member->name.empty() && std::isdigit(static_cast<unsigned char>(member->name[0])));
+}
+
 const TypeRefReference* TypeResolver::lentIfThere(const Expr& value) {
     if (const ExprGrouping* grouping = as<ExprGrouping>(value)) return lentIfThere(grouping->expr);
     if (const ExprTryPropagate* passedOn = as<ExprTryPropagate>(value)) return lentIfThere(passedOn->expr);

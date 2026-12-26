@@ -589,10 +589,17 @@ Each lets a program be silently wrong. This list must be empty to ship.
   and one allocated where `V` is erased did not know what its slots hold. The
   map does, and `purge self.values` now asks it.
   `tests/runs/containers-destroy`.
-- ⬜ **Taking a row apart depends on how its type is written** (found
-  2026-12-23): in `let (id, box) = walk.next()`, where `box` is a `Copy` pack,
-  changing `box` changes the element if the result is a `Tuple<Id, Box!>`, and
-  a copy of it if it is an `(Id, Box!)`.
+- ✅ *(2026-12-26)* **Taking a row apart does not depend on how its type is
+  written (#28).** In `let (id, box) = walk.next()`, `box` is the element
+  itself where the row's type says `Box!`, for a `Copy` pack too and written
+  `(Id, Box!)` or `Tuple<Id, Box!>`: `let` holds a part that is a mutable
+  borrow, as it holds what a call lends. `for (id, box) in walk` may change it,
+  as `for box in boxes` may; into a `var` or a `fin` it is copied.
+  `tests/runs/rows-apart`.
+- ✅ *(2026-12-26)* **A row an iterator makes is destroyed with its turn.**
+  `for item in maker`, with `func !.next(): Item`, never freed an item nor ran
+  its `dtor`, and a row that lends one part (`(Id, Item!)`) kept its others.
+  `tests/runs/iterator-rows`.
 - ⬜ **WebAssembly: `Cent? == Cent?`, `Cent? == null` and an `async func`
   returning `Int?` do not assemble** (found 2026-12-23).
 - ✅ *(2026-12-07)* **A `T` generic code lets go of is never destroyed**, for

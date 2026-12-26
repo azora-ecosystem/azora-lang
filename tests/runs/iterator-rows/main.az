@@ -1,0 +1,84 @@
+import std.io
+
+// What an iterator's `next` makes belongs to the turn of the loop, which destroys it unless its body gives it away. What
+// `next` lends stays where it is, and so does a borrow in a row that is otherwise the turn's own.
+
+pack Item { var n: Int
+    var parts: Array<Int> }
+impl Item { dtor .() { println("item ${self.n} is gone") } }
+pack Id { var n: Int }
+
+pack Maker { var at: Int = 0
+    var until: Int }
+impl Maker {
+    func !.reset() { self.at = 0 }
+    func &.hasNext(): Bool = self.at < self.until
+    func !.next(): Item { self.at += 1
+        return Item(self.at, [self.at]) }
+}
+
+pack Some { var at: Int = 0 }
+impl Some {
+    func !.reset() { self.at = 0 }
+    func &.hasNext(): Bool = self.at < 3
+    func !.next(): Item? { self.at += 1
+        return if self.at == 2 then null else Item(self.at * 10, []) }
+}
+
+pack Ids { var at: Int = 0
+    var all: Array<Id> }
+impl Ids {
+    func !.reset() { self.at = 0 }
+    func &.hasNext(): Bool = self.at < self.all.size
+    func !.next(): Id { self.at += 1
+        return self.all[self.at - 1] }
+}
+
+pack Shelf { var at: Int = 0
+    var items: Array<Item> }
+impl Shelf {
+    func !.reset() { self.at = 0 }
+    func &.hasNext(): Bool = self.at < self.items.size
+    func !.next(): (Id, Item, Item!) { self.at += 1
+        return (Id(self.at), Item(self.at + 200, []), self.items[self.at - 1].!) }
+}
+
+pack Lender { var at: Int = 0
+    var items: Array<Item> }
+impl Lender {
+    func !.reset() { self.at = 0 }
+    func &.hasNext(): Bool = self.at < self.items.size
+    func !.next(): Item! { self.at += 1
+        return self.items[self.at - 1].! }
+}
+
+func keepFirst(maker: Maker!): Item? {
+    var kept: Item? = null
+    for item in maker {
+        if item.n == 2 then continue
+        if item.n == 3 then break
+        kept = take item
+    }
+    return kept
+}
+
+func main() {
+    var maker: Maker = .(0, 4)
+    fin kept = keepFirst(maker.!)
+    println("kept ${kept.require().n}")
+
+    var some: Some = .()
+    for item in some then println("there: ${item != null}")
+
+    var ids: Ids = .(0, [Id(1), Id(2)])
+    var sum = 0
+    for id in ids then sum += id.n
+    println("ids ${sum}")
+
+    var shelf: Shelf = .(0, [Item(100, [1]), Item(101, [])])
+    for row in shelf then println("row ${row.0.n}: ${row.1.n} ${row.2.n}")
+
+    var lender: Lender = .(0, [Item(300, [])])
+    for item in lender then item.n += 1
+    println("lent ${lender.items[0].n}")
+}

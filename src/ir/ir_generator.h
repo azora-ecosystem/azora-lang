@@ -442,6 +442,8 @@ struct IrGenerator {
     IrExpr withBindingCopy(const TypeAnnotation& annotation, const Expr& source, const IrExpr& lowered, bool holdsShared = false,
                            bool holdsMutable = false);
     bool borrowsResult(const IrExpr& expr);
+    /** Whether [expr] reads a part of a tuple that is a mutable borrow. */
+    bool lendsPart(const IrExpr& expr);
     static const TypeRefReference* lentRef(const TypeRef& ref);
     static bool choosesBorrow(const Expr& source);
     TypeRef tuplePartRef(const TypeRef& ref, int32_t part);
