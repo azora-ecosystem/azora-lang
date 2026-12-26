@@ -2,7 +2,7 @@
 // test` and the REPL go through this.
 //
 // Variables live in a stack of scopes, so `scope { }` blocks introduce new
-// ones. Each task (`task`, `launch`, `async`) runs on a thread of its own with
+// ones. Each task (`task`, `async`) runs on a thread of its own with
 // its own execution state: its own scopes, deferred blocks and thread-local
 // variables. It also sees the scopes its body was written in, which it shares
 // with the code that started it: that code may go on declaring variables there,

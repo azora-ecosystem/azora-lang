@@ -1982,11 +1982,9 @@ generation. Every form the parser accepts:
   frees it** natively. Only functions compiled after the first use of a task
   got the scope that does: `func main() { fin worker = async { … } }` ended
   without the block having run. `tests/runs/async-unawaited`.
-- ⬜ **`launch { }` does not parse**. *(re-checked 2026-11-19: still so, and
-  the name now resolves to `std.gpu::launch`, so the error suggests importing
-  a GPU dispatch.)* The `__launch` intrinsic behind it is implemented in the
-  interpreter and LLVM but nothing produces it. Give it syntax or delete it;
-  a discarded `async { }` handle already covers the intent
+- ✅ *(2026-12-26)* **There is no `launch { }`** (#81): a discarded `async { }`
+  is the task nobody waits for, so the intrinsic that stood behind the form,
+  which no program could reach, is deleted (CONCURRENCY_DIP §2.1)
 - ✅ `channel()` with send/receive/close. *(re-checked 2026-11-19: it is no
   longer a compiler builtin but `std.parallelism.channel::channel<T>()`,
   returning the library `Channel<T>`; runs on the interpreter and LLVM.)*
@@ -2900,7 +2898,7 @@ under AddressSanitizer.
 `Mutex` that blocks, with a one-page memory model (sequentially consistent
 atomics; a data race is a program error). WebAssembly keeps refusing them. Out
 of 0.1: OS threads and `JoinHandle`, `Send`/`Sync`, structured cancellation.
-`launch` gets syntax or is deleted; `std/parallelism/thread.az`'s three
+`launch` is deleted *(done 2026-12-26)*; `std/parallelism/thread.az`'s three
 functions that only sleep are deleted or made real.
 
 Exit: what 0.1 promises is written in CONCURRENCY_DIP, and everything else is
@@ -2947,7 +2945,7 @@ weeks without a change to the stable surface.
 | R-1 | Float text notation (M1.4): keep today's interpreter form (`0.30000000000000004`, `1.0E19`, `Infinity`, `NaN`) or another | keep it; only the digits are fixed by the rule |
 | R-2 | Concurrency in 0.1 (M4) | as proposed under M4 |
 | R-3 | Registry in 0.1 (M5) | path and git only |
-| R-4 | `launch { }`: syntax or delete | delete; `async { }` covers it |
+| R-4 ✅ decided and done 2026-12-26 | `launch { }`: syntax or delete | deleted; `async { }` covers it |
 | R-5 | `azls`: speak LSP or keep the bespoke interface (§7.2) | LSP |
 | R-6 | Experimental features: opt-in to use, or only to report (§11) | report only for 0.1 |
 | R-7 | ABI stability in or out of 0.1 (§12.4) | out |

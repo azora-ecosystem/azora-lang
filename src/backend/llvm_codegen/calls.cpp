@@ -440,12 +440,6 @@ std::string LlvmCodegen::emitCallValue(const IrExprCall& expr) {
         emit("  " + status + " = call i32 @usleep(i32 " + micros + ")");
         return "void";
     }
-    if (expr.name == "__launch") {
-        const IrExprLambda* lambda = expr.args.size() == 1 ? as<IrExprLambda>(expr.args[0]) : nullptr;
-        if (!lambda) fail("LLVM launch lowering requires a task block");
-        emitLambdaTaskSpawn(*lambda, IrTypes::unit(), "launch");
-        return "void";
-    }
     if (expr.name == "__isolated") return emitIsolatedCopy(single(expr.args));
     // An array's own block, whose slots hold what the first's do.
     if (expr.name == "__blockCopy") {

@@ -254,7 +254,7 @@ std::string WasmCodegen::emitCallValue(const IrExprCall& expr, bool cellResult) 
                     storeVariable(place.name, place.type, coerceWasm(read, type, place.type)), " ", read, ")"});
     }
     if (expr.name == "__purge") return wrapCallResult(expr.type, emitPurge(single(expr.args)));
-    if ((expr.name == "async" || expr.name == "__launch") && expr.args.size() == 1 && is<IrExprLambda>(expr.args[0])) return emitTaskBlock(expr);
+    if (expr.name == "async" && expr.args.size() == 1 && is<IrExprLambda>(expr.args[0])) return emitTaskBlock(expr);
     if (expr.receiver) {
         IrType receiverType = typeOf(expr.receiver);
         if (!irIs<IrTypeFunction>(receiverType)) fail("indirect call receiver is not a callable type");

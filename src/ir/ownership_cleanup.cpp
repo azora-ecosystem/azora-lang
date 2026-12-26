@@ -2664,7 +2664,7 @@ struct Body {
                     int32_t at = (int32_t)i;
                     // A closure is lent its `Copy` values, and copies what it keeps.
                     bool kept = callee && !callee->refParams.contains(at) && orEmpty(context.retained, c.name).contains(at);
-                    IrExpr argument = expression(copyIfKept(c.args[i], kept), c.name == "async" || c.name == "__launch");
+                    IrExpr argument = expression(copyIfKept(c.args[i], kept), c.name == "async");
                     IrType parameter = callee && i < callee->params.size() ? callee->params[i].second : IrType{};
                     // A pack seen through a spec at an erased parameter (the call binds its type
                     // parameter to the spec) is given as to a parameter of that spec, then seen again.
@@ -2676,7 +2676,7 @@ struct Body {
                         argument = view->value;
                     }
                     IrType argumentType = typeOf(argument);
-                    if ((callee || closure) && holdsText(argument) && !(callee && callee->refParams.contains(at)) && c.name != "async" && c.name != "__launch") {
+                    if ((callee || closure) && holdsText(argument) && !(callee && callee->refParams.contains(at)) && c.name != "async") {
                         bool unknown = closure || (parameter && !isText(parameter));
                         bool keeps = closure ? context.anyOf(*closure, at, context.retained) : unknown && orEmpty(context.retained, c.name).contains(at);
                         bool handedBack = closure ? !context.anyOf(*closure, at, context.kept) : orEmpty(context.returnedOnly, c.name).contains(at) && !callee->isTask;
@@ -2712,7 +2712,7 @@ struct Body {
                         args.push_back(copyCallablePlace(argument));
                     } else if (callee->shownParams.contains(at) && freshArgument(argument) && context.lends(*callee)) {
                         args.push_back(hold(argument));
-                    } else if (parameter && crossesInCell(argumentType, parameter) && c.name != "async" && c.name != "__launch") {
+                    } else if (parameter && crossesInCell(argumentType, parameter) && c.name != "async") {
                         // A 16-byte value given to an erased parameter crosses in a cell of its own, and so does one given as an optional.
                         IrExpr cell = make(arena, IrExprNumCast{argument, parameter});
                         if (orEmpty(context.returnedOnly, c.name).contains(at)) {
@@ -2732,7 +2732,7 @@ struct Body {
                         args.push_back(callee->isTask && lentByValue(parameter, context.copied) ? isolatedPlace(argument) : argument);
                     } else if (parameter && lentByValue(parameter, context.copied) && mayMake(argument)) {
                         args.push_back(call("__temporary", {isolatedPlace(argument)}, argumentType));
-                    } else if (orEmpty(context.returnedOnly, c.name).contains(at) && c.name != "async" && c.name != "__launch" &&
+                    } else if (orEmpty(context.returnedOnly, c.name).contains(at) && c.name != "async" &&
                                (freshArgument(argument) || movedOut(argument, parameter))) {
                         args.push_back(call("__temporaryUnlessReturned", {argument}, argumentType));
                     } else if (parameter && (erased(parameter) || erasedTuple(parameter)) && orEmpty(context.retained, c.name).contains(at)) {
@@ -2744,11 +2744,11 @@ struct Body {
                                (callee->body.empty() || orEmpty(context.emptied, c.name).contains(at))) {
                         // Generic code may move the parts out of the tuple it is given: it is given one of its own.
                         args.push_back(call("__temporary", {isolatedPlace(argument)}, argumentType));
-                    } else if (!orEmpty(context.retained, c.name).contains(at) && c.name != "async" && c.name != "__launch" &&
+                    } else if (!orEmpty(context.retained, c.name).contains(at) && c.name != "async" &&
                                (freshArgument(argument) || movedOut(argument, parameter))) {
                         args.push_back(call("__temporary", {argument}, argumentType));
                     } else {
-                        bool looked = parameter && !isClosure(parameter) && !orEmpty(context.retained, c.name).contains(at) && c.name != "async" && c.name != "__launch";
+                        bool looked = parameter && !isClosure(parameter) && !orEmpty(context.retained, c.name).contains(at) && c.name != "async";
                         args.push_back(looked ? holdMade(argument) : argument);
                     }
                     if (seenAs && !irEquals(typeOf(args.back()), seenAs)) args.back() = make(arena, IrExprNumCast{args.back(), seenAs});
@@ -2785,7 +2785,7 @@ struct Body {
                 const IrTypeNullable* optional = callee && irIs<IrTypeNullable>(callee->returnType) ? irAs<IrTypeNullable>(c.type) : nullptr;
                 bool cellResult = callee && erased(callee->returnType) && IrTypes::crossesInCell(optional ? optional->inner : c.type) &&
                                   (!callee->body.empty() || callee->isPrecompiled) && !context.returnsBorrow(c.name) &&
-                                  c.name != "async" && c.name != "__launch";
+                                  c.name != "async";
                 IrType resultType = c.type;
                 IrExpr lowered = make(arena, std::move(c));
                 return cellResult ? call("__cellResult", {lowered}, resultType) : lowered;

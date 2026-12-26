@@ -360,7 +360,6 @@ private:
     std::map<std::string, Singleton> singletons;
     /** The thread-local variables declared so far, by the names the program has for them. */
     std::vector<std::pair<std::string_view, IrExpr>> threadLocalInits;
-    std::vector<std::shared_ptr<Job>> launchedTasks;
     /** Every task the run started, joined before it ends. */
     std::vector<std::shared_ptr<Job>> tasks;
     std::shared_ptr<Job> rootJob;
@@ -541,7 +540,6 @@ ExecState Machine::resetFor() {
     foreign.clear();
     structs.clear();
     variants.clear();
-    launchedTasks.clear();
     rememberedValues.clear();
     retainedValues.clear();
     preservedValues.clear();
@@ -685,13 +683,6 @@ void Machine::runProgramBody(const IrProgram& program) {
     executeFunction(*main, mainArgs);
 
     for (const IrTopLevelTest* test : tests) executeTest(*test);
-
-    std::vector<std::shared_ptr<Job>> toJoin;
-    {
-        std::lock_guard<std::recursive_mutex> hold(sync);
-        toJoin = launchedTasks;
-    }
-    for (const std::shared_ptr<Job>& task : toJoin) awaitJob(task);
 }
 
 void Machine::executeGlobal(const IrStmt& stmt) {
@@ -3318,16 +3309,6 @@ Value Machine::evalCallValue(const IrExprCall& expr) {
         if (v.kind() == ValueKind::Long) ms = v.asLong();
         else if (v.kind() == ValueKind::Double) ms = doubleToLong(v.asDouble());
         if (ms > 0) delayFor(ms);
-        return Value{};
-    }
-    if (name == "__launch") {
-        // `launch { … }`: a fire-and-forget task, waited for before the run ends.
-        Value thunk = arg(args, 0);
-        if (thunk.kind() != ValueKind::Closure) raiseState("launch expects a task body");
-        std::shared_ptr<Closure> closure = thunk.asClosure();
-        std::shared_ptr<Job> job = startTask(childState(), [this, closure] { return invokeClosure(*closure); });
-        std::lock_guard<std::recursive_mutex> hold(sync);
-        launchedTasks.push_back(job);
         return Value{};
     }
 

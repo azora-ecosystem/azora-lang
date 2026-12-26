@@ -56,18 +56,19 @@ A task begins running when it is created, not when it is awaited. A task whose
 handle is discarded still runs: it is a structured child of the program's root
 scope, and the program does not exit until it finishes.
 
-### 2.1 `launch { }` does not exist
+### 2.1 There is no `launch { }`
 
-- ⬜ **The README and the roadmap both claim a `launch { }` fire-and-forget
-  form. It does not parse.** `launch { … }` fails with
-  `undefined variable 'launch'`. The `__launch` intrinsic behind it is real -
-  registered in `SymbolCollector`, implemented in the interpreter and in LLVM,
-  and callable as `__launch({ … })` - but no surface syntax produces it.
-  A comment in `Parser.parsePrimary` describes the desugaring, sitting on the
-  branch that raises "Unexpected token".
+✅ *(decided 2026-12-26)* A task nobody waits for is an `async { }` whose
+handle is dropped:
 
-Either give it syntax or delete the intrinsic. Discarding an `async { }` handle
-already covers the same intent, which is an argument for deleting it.
+```azora
+async { report(progress) }
+```
+
+It runs, and the program does not end before it has. A second form for the same
+thing would only raise the question of which one to use, so `launch { }` has no
+syntax, and the intrinsic that stood behind it is gone. `launch` is an ordinary
+name; `std.gpu` has a function called that.
 
 ---
 
@@ -264,6 +265,6 @@ providing.
 
 - `PARALLELISM_DIP.MD` - threads, synchronisation and the `std.parallelism`
   surface (currently empty)
-- `COMPILER_INTRINSIC_DIP.MD` §3.3 - `__launch`, `__delay`, `channel`, `async`
+- `COMPILER_INTRINSIC_DIP.MD` §3.3 - `__delay`, `channel`, `async`
 - `LAMBDA_CONTEXT_CAPTURE_DIP.MD` - the closure environment a task captures
 - `ROADMAPs/VERSION_0_1_ROADMAP.MD` §3.3 - the release blockers above

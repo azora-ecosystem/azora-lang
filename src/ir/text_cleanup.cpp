@@ -402,7 +402,7 @@ struct Pass {
             }
             if (c.name == "__temporary" || c.name == "__temporaryUnlessReturned") return destroyed(typeOf(c.args[0]));
             if (c.name.compare(0, 10, "__witness_") == 0) return false;
-            for (const char* name : {"__replace", "__derefAssign", "__free", "__launch", "async", "__delay", "__inject"}) {
+            for (const char* name : {"__replace", "__derefAssign", "__free", "async", "__delay", "__inject"}) {
                 if (c.name == name) return false;
             }
             return !pass.builtin(c, Intrinsics::CANCEL);
@@ -790,7 +790,7 @@ struct Pass {
             return make(arena, std::move(c));
         }
         IrExprCall c = e;
-        if (operation(e) && (e.name == "async" || e.name == "__launch") && e.args.size() == 1 && is<IrExprLambda>(e.args[0])) {
+        if (operation(e) && e.name == "async" && e.args.size() == 1 && is<IrExprLambda>(e.args[0])) {
             c.args = {lambda(cast<IrExprLambda>(e.args[0]), true)};
             return make(arena, std::move(c));
         }

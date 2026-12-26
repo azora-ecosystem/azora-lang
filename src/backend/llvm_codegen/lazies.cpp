@@ -19,7 +19,7 @@ bool LlvmCodegen::startsTasks(const IrProgram& program) {
         const IrTopLevelFunc* f = as<IrTopLevelFunc>(item);
         if (!f) continue;
         for (const IrStmt& stmt : f->function.body) {
-            walker.forEachCall(stmt, [&](const IrExprCall& call) { starts = starts || call.name == "async" || call.name == "__launch"; });
+            walker.forEachCall(stmt, [&](const IrExprCall& call) { starts = starts || call.name == "async"; });
         }
         if (starts) break;
     }

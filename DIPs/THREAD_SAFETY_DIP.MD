@@ -19,13 +19,13 @@ Everything below exists to earn that sentence.
 
 Azora has two kinds of concurrency and they are not the same thing.
 
-| aspect        | tasks (`async func`, `await`, `delay`, `launch`) | threads (this DIP)  |
-|---------------|--------------------------------------------------|---------------------|
-| unit          | coroutine                                        | OS thread           |
-| suspends with | `await`, `delay`                                 | nothing - it blocks |
-| parallel?     | not necessarily                                  | yes                 |
-| owned by      | the scheduler                                    | `JoinHandle`        |
-| governed by   | §15 of the ownership DIP                         | `Send` / `Sync`     |
+| aspect        | tasks (`async`, `await`, `delay`) | threads (this DIP)  |
+|---------------|-----------------------------------|---------------------|
+| unit          | coroutine                         | OS thread           |
+| suspends with | `await`, `delay`                  | nothing - it blocks |
+| parallel?     | not necessarily                   | yes                 |
+| owned by      | the scheduler                     | `JoinHandle`        |
+| governed by   | §15 of the ownership DIP          | `Send` / `Sync`     |
 
 `async` is about *not blocking*. Threads are about *running at the same time*.
 A task that never leaves its thread can share whatever it likes with the tasks

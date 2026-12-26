@@ -301,8 +301,6 @@ struct Collector {
         defineBuiltin("__purge", "value", IrTypes::any(), IrTypes::unit());
         // `delay ms` suspends the current task for that many milliseconds.
         defineBuiltin("__delay", "ms", IrTypes::any(), IrTypes::unit());
-        // `launch { body }` desugars to __launch(thunk); fire-and-forget, joined at end.
-        defineBuiltin("__launch", "thunk", IrTypes::any(), IrTypes::unit());
         defineBuiltin("async", "thunk", IrTypes::any(), make(arena, IrTypeTask{IrTypes::any()}));
     }
 

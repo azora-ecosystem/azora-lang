@@ -194,13 +194,12 @@ duplication uses the same call.
 
 ### 3.3 Concurrency and services
 
-| name       | from          | meaning                                  |
-|------------|---------------|------------------------------------------|
-| `__launch` | `launch { }`  | fire-and-forget task, joined before exit |
-| `__delay`  | `delay ms`    | suspend the current task                 |
-| `__inject` | `inject Type` | resolve a DI singleton                   |
-| `channel`  | `channel()`   | a buffered channel                       |
-| `async`    | `async { }`   | spawn the thunk as a task                |
+| name       | from          | meaning                                                |
+|------------|---------------|--------------------------------------------------------|
+| `__delay`  | `delay ms`    | suspend the current task                               |
+| `__inject` | `inject Type` | resolve a DI singleton                                 |
+| `channel`  | `channel()`   | a buffered channel                                     |
+| `async`    | `async { }`   | spawn the thunk as a task; the program waits for it    |
 
 `channel` and `async` are the two that are **not** `__`-prefixed, because they
 are called by those names in source. `channel` is a stated exception: it is
