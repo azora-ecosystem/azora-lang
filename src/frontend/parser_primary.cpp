@@ -20,49 +20,35 @@ TypeRef anyType(Arena& arena) {
 
 }  // namespace
 
-/**
- * If-expression `if cond { a } else { b }` - each branch holds a single
- * expression; `else if` chains nest.
- */
+/** An `if` used as a value. A block runs its statements before giving its last expression. */
 Expr Parser::parseIfExpr() {
     Token start = consume(TokenType::IF, "Expected 'if'");
-    // The branch's `{` must not be mistaken for a trailing lambda.
     Expr condition = withoutTrailingLambda([&] { return parseExpr(); });
-    skipNewlines();
-    size_t mark = pendingPrelude.size();
-    Expr thenExpr;
-    if (match(TokenType::THEN)) {
+    auto branch = [&](bool first) -> WhenValue {
         skipNewlines();
-        thenExpr = parseExpr();
-    } else {
-        consume(TokenType::L_BRACE, "Expected '{' or 'then' after if-expression condition");
+        if (check(TokenType::L_BRACE)) return parseBranchValue("if");
+        if (first) consume(TokenType::THEN, "Expected '{' or 'then' after if-expression condition");
+        else match(TokenType::THEN);
         skipNewlines();
-        thenExpr = parseExpr();
-        skipNewlines();
-        consume(TokenType::R_BRACE, "Expected '}' after if-expression value");
-    }
-    std::vector<Stmt> inThen = takePreludeFrom(mark);
+        size_t mark = pendingPrelude.size();
+        Expr value = parseExpr();
+        return {takePreludeFrom(mark), value};
+    };
+    WhenValue yes = branch(true);
     skipNewlines();
     consumeValueElse("Expected 'else' - an if-expression needs both branches");
-    skipNewlines();
-    Expr elseExpr;
-    if (check(TokenType::IF)) {
-        elseExpr = parseIfExpr();
-    } else if (match(TokenType::THEN)) {
-        skipNewlines();
-        elseExpr = parseExpr();
-    } else if (check(TokenType::L_BRACE)) {
-        consume(TokenType::L_BRACE, "Expected '{' or 'then' after 'else'");
-        skipNewlines();
-        elseExpr = parseExpr();
-        skipNewlines();
-        consume(TokenType::R_BRACE, "Expected '}' after else-expression value");
-    } else {
-        elseExpr = parseExpr();
+    WhenValue no = branch(false);
+    ExprIfExpr choice{condition, yes.value, no.value, start.line, start.column};
+    if (yes.body.empty() && no.body.empty()) return make(arena, choice);
+    // A single expression can itself have a loop to run first.
+    if (yes.value && no.value && !yes.line && !no.line && whenValueRead(yes.value).empty() && whenValueRead(no.value).empty()) {
+        return branchesWithLoops(choice, yes.body, no.body);
     }
-    std::vector<Stmt> inElse = takePreludeFrom(mark);
-    ExprIfExpr choice{condition, thenExpr, elseExpr, start.line, start.column};
-    return inThen.empty() && inElse.empty() ? make(arena, choice) : branchesWithLoops(choice, inThen, inElse);
+    if (!yes.value && !no.value) fail("neither branch of the 'if' at line " + str(start.line) + " gives a value");
+    // Like a subjectless `when`, each arm has its own scope and only the
+    // selected one initializes the result. A returning arm gives no value.
+    WhenParts<WhenValue> parts{{{condition}}, {yes}, no};
+    return valueOfWhen(Expr{}, parts, start, true);
 }
 
 Expr Parser::parsePrimary() {

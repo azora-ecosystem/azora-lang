@@ -1,0 +1,22 @@
+import std.io::println
+
+func choose(k: Int) {
+    fin x = if k == 1 {
+        println("one")
+        2
+    } else if k == 2 {
+        fin twice = k * 2
+        println("two")
+        twice + 1
+    } else {
+        println("other")
+        3
+    }
+    println(x)
+}
+
+func main() {
+    choose(1)
+    choose(2)
+    choose(0)
+}

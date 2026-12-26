@@ -242,3 +242,8 @@ TEST(aWhenUsedAsAValueComparesOnlyWhatCompares) {
     }
     EXPECT_IN("cannot compare Array<Int> and Array<Int, 2>", refusalOf(rows + "n = when two() {\n[1, 2] then 1\n[2, 2] then 2\nelse 3\n}"));
 }
+
+TEST(anIfBlockGivesItsLastExpression) {
+    EXPECT_EQ("", refusalOf("fin x = if b {\nfin t = a + 1\nt\n} else {\nreturn a\n}\nn = x"));
+    EXPECT_IN("branch block must end in a value", refusalOf("n = if b {\nfin t = a\n} else 2"));
+}

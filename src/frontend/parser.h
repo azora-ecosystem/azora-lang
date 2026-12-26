@@ -618,11 +618,11 @@ struct Parser {
     std::optional<Stmt> parseBranchValueOrNull(const Token& at);
     Stmt parseReturnWhen(const Token& start);
     std::vector<Stmt> parseWhenReturnValue();
-    WhenValue parseWhenValueBlock();
+    WhenValue parseValueBlock(const std::string& construct);
     bool branchBodyYields(const Stmt& stmt);
     std::string branchTailName(const Stmt& stmt);
     bool opensValueBlock();
-    WhenValue parseWhenBranchValue();
+    WhenValue parseBranchValue(const std::string& construct);
     Expr parseSealableValue();
     bool startsExpression(const Token* token);
     Expr parseWhenExpr();

@@ -496,18 +496,18 @@ Stmt Parser::parseReturnWhen(const Token& start) {
 std::vector<Stmt> Parser::parseWhenReturnValue() {
     Token at = peek();
     if (!check(TokenType::L_BRACE)) return {parseReturnedValue(at)};
-    WhenValue branch = parseWhenValueBlock();
+    WhenValue branch = parseValueBlock("when");
     if (branch.value) branch.body.push_back(make(arena, StmtReturn{.value = branch.value, .line = branch.line, .column = branch.column}));
     return branch.body;
 }
 
-/** `{ statements }` in a `when` that is a value: the last one gives it, or leaves. */
-Parser::WhenValue Parser::parseWhenValueBlock() {
+/** `{ statements }` in an `if` or `when` that is a value: the last one gives it, or leaves. */
+Parser::WhenValue Parser::parseValueBlock(const std::string& construct) {
     Token at = consume(TokenType::L_BRACE, "Expected '{'");
     skipNewlines();
     std::vector<Stmt> body = parseBlock();
-    consume(TokenType::R_BRACE, "Expected '}' after when branch body");
-    if (body.empty()) fail("a `when` branch must produce a value (line " + str(at.line) + ")");
+    consume(TokenType::R_BRACE, "Expected '}' after " + construct + " branch body");
+    if (body.empty()) fail("a `" + construct + "` branch must produce a value (line " + str(at.line) + ")");
     Stmt lastStmt = body.back();
     if (const StmtExprStmt* tail = as<StmtExprStmt>(lastStmt)) {
         body.pop_back();
@@ -515,7 +515,7 @@ Parser::WhenValue Parser::parseWhenValueBlock() {
     }
     // A branch that already returns, throws or panics is complete.
     if (branchBodyYields(lastStmt)) return {body, Expr{}};
-    fail("a `when` branch block must end in a value at line " + str(lastStmt.line()) + " - assign the trailing '" + branchTailName(lastStmt) +
+    fail("a `" + construct + "` branch block must end in a value at line " + str(lastStmt.line()) + " - assign the trailing '" + branchTailName(lastStmt) +
          "' to a `fin` and end with that, or return from inside it");
 }
 
@@ -555,8 +555,8 @@ bool Parser::opensValueBlock() {
     return false;
 }
 
-/** One branch of a `when` used as a value: a value, `{ … }` ending in one, or what leaves instead of giving one. */
-Parser::WhenValue Parser::parseWhenBranchValue() {
+/** One branch of an `if` or `when` used as a value: a value, `{ … }` ending in one, or what leaves instead of giving one. */
+Parser::WhenValue Parser::parseBranchValue(const std::string& construct) {
     // What a value puts before the statement it stands in is this branch's own to do.
     std::vector<Stmt> around = std::exchange(pendingPrelude, {});
     Finally restore{[&] { pendingPrelude = around; }};
@@ -587,7 +587,7 @@ Parser::WhenValue Parser::parseWhenBranchValue() {
         allowTrailingLambda = true;
         pendingPrelude.clear();
     }
-    WhenValue branch = parseWhenValueBlock();
+    WhenValue branch = parseValueBlock(construct);
     // What the block made for its value goes on in it, as what a function returns does.
     if (branch.value && isOwnOf(branch.body, branch.value)) {
         branch.value = make(arena, ExprIsolated{.value = branch.value, .line = branch.value.line(), .column = branch.value.column(), .op = OwnershipOp::TAKE});
@@ -632,7 +632,7 @@ Expr Parser::parseWhenExpr() {
     WhenHead head = parseWhenHead();
     Expr scrutinee = head.scrutinee;
     bool guardForm = head.guard;
-    WhenParts<WhenValue> parts = parseWhenBranches<WhenValue>(scrutinee, [&] { return parseWhenBranchValue(); });
+    WhenParts<WhenValue> parts = parseWhenBranches<WhenValue>(scrutinee, [&] { return parseBranchValue("when"); });
     if (parts.bodies.empty() && !parts.elseBody) fail("a `when` expression needs at least one branch (line " + str(start.line) + ")");
     // Arbitrary Boolean guards do not establish exhaustiveness.
     if (guardForm && !parts.elseBody) {
