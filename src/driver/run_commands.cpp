@@ -240,6 +240,7 @@ OrderedMap<std::string, std::string> parseDefines(const std::vector<std::string>
             defines.set("autoImportMacros", "true");
         }
     }
+    traceDefines(args, defines);
     return defines;
 }
 
@@ -343,6 +344,14 @@ std::vector<TestResult> interpretTests(const IrProgram& ir) {
     }
 }
 
+void traceDefines(const std::vector<std::string>& args, OrderedMap<std::string, std::string>& defines) {
+    for (const auto& arg : args) {
+        if (arg == "--") break;
+        if (startsWith(arg, "--trace-level=")) defines.set("trace.level", substringAfter(arg, "="));
+        if (startsWith(arg, "--trace-sink=")) defines.set("trace.sink", substringAfter(arg, "="));
+    }
+}
+
 bool namesProject(const std::vector<std::string>& args) {
     if (std::find(args.begin(), args.end(), "--project") != args.end()) return true;
     std::optional<std::string> named;
@@ -366,7 +375,13 @@ int runFile(const std::vector<std::string>& args) {
     if (!pathExists(filePath)) exitWith(ExitStatus::USAGE, "File not found: " + filePath);
 
     SourceCompilation unit = resolveCompilation(filePath);
-    std::vector<std::string> programArgs(named + 1, args.end());
+    std::vector<std::string> programArgs;
+    bool forwarded = false;
+    for (auto it = named + 1; it != args.end(); ++it) {
+        if (!forwarded && (startsWith(*it, "--trace-level=") || startsWith(*it, "--trace-sink="))) continue;
+        if (*it == "--") forwarded = true;
+        programArgs.push_back(*it);
+    }
     Arena arena;
     Compiler compiler(unit.libraries);
     compiler.targets = {false, false};  // interpreted

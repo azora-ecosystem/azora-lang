@@ -237,6 +237,7 @@ struct WasmCodegen {
     /** The values given to the call being written for it to hand back (`__temporaryUnlessReturned`): the address of each, and what frees it. */
     std::vector<std::pair<std::string, std::string>> returnableValues;
     bool usesStrEq = false;
+    bool usesTraceSink = false;
     /** `__nullable_str_eq`, text equality where a side may be null, is referenced. */
     bool usesNullableStrEq = false;
     bool usesOptionalCell = false;

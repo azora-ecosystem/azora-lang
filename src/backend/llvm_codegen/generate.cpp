@@ -119,6 +119,7 @@ std::string LlvmCodegen::generate(const IrProgram& source) {
     lentTexts.clear();
     usesPuts = false;
     usesPrintf = false;
+    usesDprintf = false;
     usesAbort = false;
     hasTestChildren = false;
     usesMalloc = false;
@@ -581,6 +582,7 @@ std::string LlvmCodegen::generate(const IrProgram& source) {
     // library's own prototypes.
     auto declare = [&](const char* declaration) { line(runtimeDeclaration(declaration)); };
     if (usesPuts) declare("declare i32 @puts(i8*)");
+    if (usesDprintf) declare("declare i32 @dprintf(i32, i8*, ...)");
     if (usesPrintf) declare("declare i32 @printf(i8*, ...)");
     if (usesSnprintf) declare("declare i32 @snprintf(i8*, i64, i8*, ...)");
     if (usesTrunc) declare("declare double @trunc(double)");

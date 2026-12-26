@@ -25,6 +25,9 @@ inline constexpr int RUNTIME_FAILURE = 101;
  */
 bool namesProject(const std::vector<std::string>& args);
 
+/** Carry trace options alongside build flags, including across package interfaces. */
+void traceDefines(const std::vector<std::string>& args, OrderedMap<std::string, std::string>& defines);
+
 /** `azora run <file.az> [args…]`: compiles the file with its siblings and interprets it. Answers the exit status. */
 int runFile(const std::vector<std::string>& args);
 

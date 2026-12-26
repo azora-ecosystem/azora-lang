@@ -2762,8 +2762,8 @@ keeps this gate shut is CI on every platform (§9.2).
 - ⬜ No test filtering, setup/teardown, parametrised tests, timing, skip markers
   or machine-readable output
 - ✅ A failing `test .All` names the child that failed on every backend (#127).
-- ⬜ **`trace` cannot be disabled** - a release build prints every trace, with
-  no level threshold and no sink
+- ✅ `--trace-level` filters or disables runtime traces and `--trace-sink`
+  selects stdout or stderr (#128).
 - ⬜ CI on every push across all backends and platforms, using `--strict` (a
   compile error only fails the run under that flag)
 - ⬜ Coverage measured against an agreed target

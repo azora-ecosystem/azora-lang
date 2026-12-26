@@ -455,6 +455,7 @@ struct IrStmtTrace {
     bool showLevel = true;
     /** Defaults to `level`. */
     IrExpr displayLevel;
+    bool toStderr = false;
 };
 struct IrStmtWhile {
     IrExpr condition;

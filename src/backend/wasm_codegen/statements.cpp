@@ -457,6 +457,13 @@ void WasmCodegen::emitTrace(const IrStmtTrace& stmt) {
         displayLevel = cat({"(if (result i32) ", "(call $__str_eq (local.get ", level, ") (i32.const ", str(source), ")) ",
                             "(then (i32.const ", str(display), ")) (else ", displayLevel, "))"});
     }
+    if (stmt.toStderr) {
+        usesTraceSink = true;
+        TextPiece msg = heldText(textOf(stmt.message));
+        line("(call $trace_stderr " + displayLevel + " " + msg.text + ")");
+        if (!msg.built.empty()) line(freeText(msg.built));
+        return;
+    }
     line("(call $write_str (i32.const " + str(internString("[")) + "))");
     line("(call $write_str " + displayLevel + ")");
     line("(call $write_str (i32.const " + str(internString("] ")) + "))");

@@ -486,6 +486,8 @@ IrResult Compiler::lower(Arena& arena, const std::string& source, bool release, 
     IrGenerator generator(arena, *semantic.table, use ? use->witnesses : std::vector<std::pair<IrType, OrderedSet<std::string>>>{},
                           use ? use->witnessDispatchers : OrderedSet<std::string>{}, use ? use->ownership : OwnershipCleanup::Facts{},
                           use ? use->views : SpecViews::Facts{}, context && context->packages);
+    if (const auto* level = defines.get("trace.level")) generator.traceLevel = *level;
+    if (const auto* sink = defines.get("trace.sink")) generator.traceToStderr = *sink == "stderr";
     if (use) generator.interfaceCopiedSpecs = use->copiedSpecs();
     IrProgram generated;
     try {

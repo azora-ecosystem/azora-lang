@@ -453,7 +453,7 @@ bool irStmtEquals(const IrStmt& a, const IrStmt& b) {
         case IrStmtKind::Trace: {
             const IrStmtTrace &x = cast<IrStmtTrace>(a), &y = cast<IrStmtTrace>(b);
             return irExprEquals(x.level, y.level) && irExprEquals(x.message, y.message) && x.variants == y.variants && x.direct == y.direct &&
-                   x.showLevel == y.showLevel && irExprEquals(x.displayLevel, y.displayLevel);
+                   x.toStderr == y.toStderr && x.showLevel == y.showLevel && irExprEquals(x.displayLevel, y.displayLevel);
         }
         case IrStmtKind::While: {
             const IrStmtWhile &x = cast<IrStmtWhile>(a), &y = cast<IrStmtWhile>(b);
@@ -1790,6 +1790,7 @@ void dumpValue(Dumper& d, const IrStmt& v, int ind) {
             d.field("variants", ind), dumpValue(d, s.variants, in);
             d.field("direct", ind), dumpValue(d, s.direct, in);
             d.field("showLevel", ind), dumpValue(d, s.showLevel, in);
+            if (s.toStderr) d.field("toStderr", ind), dumpValue(d, s.toStderr, in);
             d.field("displayLevel", ind), dumpValue(d, s.displayLevel, in);
             break;
         }

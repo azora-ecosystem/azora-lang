@@ -326,16 +326,40 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
         }
         case StmtKind::Trace: {
             const StmtTrace& s = cast<StmtTrace>(stmt);
+            if (traceLevel == "off") return make(arena, IrStmtScope{});
             IrExpr level = lowerExpr(s.level ? s.level : defaultTraceLevel(s.line));
+            IrExpr original = level;
             IrExpr displayLevel = level;
             if (const IrExprVar* v = as<IrExprVar>(level)) {
                 if (IrExprEnumLiteral* const* known = knownEnumValues.get(v->name)) displayLevel = *known;
             }
-            IrExpr msg = lowerExpr(s.message);
-            const std::vector<std::string>* logLevels = table.lookupEnum("LogLevel");
+            const auto* logLevels = table.lookupEnum("LogLevel");
             std::vector<std::string> variants = logLevels ? *logLevels : std::vector<std::string>{};
-            if (s.liftBody) return liftTrace(level, displayLevel, msg, variants);
-            return make(arena, IrStmtTrace{level, msg, variants, true, s.explicitLevel, displayLevel});
+            auto first = std::find_if(variants.begin(), variants.end(), [&](const auto& v) { return lowercase(v) == traceLevel; });
+            IrExpr enabled;
+            std::vector<IrStmt> body;
+            if (traceLevel != "debug") {
+                if (const auto* literal = as<IrExprEnumLiteral>(level)) {
+                    if (std::find(first, variants.end(), literal->variant) == variants.end()) return make(arena, IrStmtScope{});
+                } else {
+                    // Evaluate a computed level once, including the receiver of a lifted body.
+                    std::string name = "__trace_" + std::to_string(mangledCounter++);
+                    body.push_back(make(arena, IrStmtFinDecl{name, typeOf(level), level}));
+                    level = var(name, typeOf(level));
+                    for (auto it = first; it != variants.end(); ++it) {
+                        IrExpr test = make(arena, IrExprBinary{level, IrBinaryOp::EQ, irEnumLiteral(arena, "LogLevel", *it), IrTypes::boolean()});
+                        enabled = enabled ? IrExpr(make(arena, IrExprBinary{enabled, IrBinaryOp::OR, test, IrTypes::boolean()})) : test;
+                    }
+                }
+            }
+            IrExpr msg = lowerExpr(s.message);
+            if (enabled && s.liftBody) msg = replaceExpr(msg, original, level);
+            IrStmt trace = s.liftBody ? liftTrace(level, displayLevel, msg, variants)
+                                     : IrStmt(make(arena, IrStmtTrace{level, msg, variants, true, s.explicitLevel, displayLevel}));
+            as<IrStmtTrace>(trace)->toStderr = traceToStderr;
+            if (!enabled) return trace;
+            body.push_back(make(arena, IrStmtIf{enabled, {trace}}));
+            return make(arena, IrStmtScope{std::move(body)});
         }
         case StmtKind::While: {
             const StmtWhile& s = cast<StmtWhile>(stmt);

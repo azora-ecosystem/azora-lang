@@ -120,6 +120,7 @@ const char* printing(std::string_view name) {
     if (name == "print_f64") return "(x) => write(float(x) + '\\n')";
     if (name == "print_f32") return "(x) => write(float(x) + '\\n')";
     if (name == "print_bool") return "(x) => write((x ? 'true' : 'false') + '\\n')";
+    if (name == "trace_stderr") return "(level, msg) => console.error('[' + text(level) + '] ' + text(msg))";
     if (name == "print_str") return "(p) => write(text(p) + '\\n')";
     if (name == "write_i32") return "(x) => write(String(x))";
     if (name == "write_i64") return "(x) => write(x.toString())";

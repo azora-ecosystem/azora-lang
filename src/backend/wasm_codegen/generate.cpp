@@ -53,6 +53,7 @@ std::string WasmCodegen::generate(const IrProgram& source) {
     lentValues.clear();
     returnableValues.clear();
     usesStrEq = false;
+    usesTraceSink = false;
     usesNullableStrEq = false;
     usesOptionalCell = false;
     usesWideOptionalCell = false;
@@ -218,6 +219,7 @@ std::string WasmCodegen::generate(const IrProgram& source) {
     sb += "  (import \"env\" \"write_f32\" (func $write_f32 (param f32)))\n";
     sb += "  (import \"env\" \"write_bool\" (func $write_bool (param i32)))\n";
     sb += "  (import \"env\" \"write_str\" (func $write_str (param i32)))\n";
+    if (usesTraceSink) sb += "  (import \"env\" \"trace_stderr\" (func $trace_stderr (param i32 i32)))\n";
     if (mainWithArguments) {
         sb += "  (import \"env\" \"arg_count\" (func $arg_count (result i32)))\n";
         sb += "  (import \"env\" \"arg_size\" (func $arg_size (param i32) (result i32)))\n";

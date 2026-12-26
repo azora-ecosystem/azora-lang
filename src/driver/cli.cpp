@@ -151,6 +151,7 @@ bool has(const std::vector<std::string>& args, const std::string& flag) { return
 
 OrderedMap<std::string, std::string> defines(const std::vector<std::string>& args) {
     OrderedMap<std::string, std::string> out;
+    traceDefines(args, out);
     if (has(args, "--debug")) {
         out.set("DEBUG", "true");
         out.set("RELEASE", "false");
@@ -547,6 +548,9 @@ Commands:
   test ... --wasm               Execute a fresh WASM instance per test in Node.js
   test ... --list               List matching blocks without executing them
   test ... --release            Run optimized IR (also -O2 with --llvm)
+  --trace-level <level>         Runtime traces for build, compile, run and test:
+                                debug, info, warn, error, critical, todo or off
+  --trace-sink <stream>         stdout (default) or stderr
   test ... --azon               Write an AZON report to stdout (files or projects)
   check [--experimental] <file.az>
                                 Type-check without running; warnings go to
@@ -687,7 +691,29 @@ int run(const std::vector<std::string>& args) {
 
 int runCli(const std::vector<std::string>& args) {
     try {
-        int status = run(args);
+        std::vector<std::string> normalized;
+        bool forwarded = false;
+        for (size_t i = 0; i < args.size(); i++) {
+            const auto& arg = args[i];
+            if (arg == "--") forwarded = true;
+            std::string key = substringBefore(arg, "=");
+            if (forwarded || (key != "--trace-level" && key != "--trace-sink")) {
+                normalized.push_back(arg);
+                continue;
+            }
+            if (key == arg && i + 1 == args.size()) {
+                printError(key + " needs a value");
+                return ExitStatus::USAGE;
+            }
+            std::string value = lowercase(key == arg ? args[++i] : substringAfter(arg, "="));
+            static const OrderedSet<std::string> levels{"debug", "info", "warn", "error", "critical", "todo", "off"};
+            if (key == "--trace-level" ? !levels.contains(value) : (value != "stdout" && value != "stderr")) {
+                printError("invalid " + key + " value '" + value + "'");
+                return ExitStatus::USAGE;
+            }
+            normalized.push_back(key + "=" + value);
+        }
+        int status = run(normalized);
         std::fflush(stdout);
         return status;
     } catch (const CompileFailure& failure) {

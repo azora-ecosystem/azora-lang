@@ -188,9 +188,9 @@ panic "unrecoverable"
 inline panic "unreachable at compile time"
 ```
 
-`trace` prints `[LEVEL] message`. The level is a `LogLevel` - `Debug`
-(the default), `Info`, `Warn`, `Error` - and `inline trace` emits at compile
-time, which is how a metaprogram reports what it is generating.
+`trace` prints `[LEVEL] message`. Use `--trace-level` to filter or disable
+runtime traces and `--trace-sink` to select the output stream
+(TESTING_TRACING_DIP §4). `inline trace` emits at compile time.
 
 `panic` is an unrecoverable abort, lowering to `__panic`.
 

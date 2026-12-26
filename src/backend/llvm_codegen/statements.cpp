@@ -1212,7 +1212,8 @@ void LlvmCodegen::emitAssert(const IrStmtAssert& stmt) {
 }
 
 void LlvmCodegen::emitTrace(const IrStmtTrace& stmt) {
-    usesPrintf = true;
+    if (stmt.toStderr) usesDprintf = true;
+    else usesPrintf = true;
     usesStrcmp = true;
     std::string rawLevel = emitExpr(stmt.level);
     std::string displayLevel = rawLevel;
@@ -1231,7 +1232,8 @@ void LlvmCodegen::emitTrace(const IrStmtTrace& stmt) {
     TextPiece msg = textOf(stmt.message);
     std::string fmtPtr = addTextConstant("[%s] %s\n");
     std::string unused = nextTmp();
-    emit("  " + unused + " = call i32 (i8*, ...) @printf(i8* " + fmtPtr + ", i8* " + displayLevel + ", i8* " + msg.text + ")");
+    std::string sink = stmt.toStderr ? "(i32, i8*, ...) @dprintf(i32 2, i8* " : "(i8*, ...) @printf(i8* ";
+    emit("  " + unused + " = call i32 " + sink + fmtPtr + ", i8* " + displayLevel + ", i8* " + msg.text + ")");
     freeBuilt(msg);
 }
 

@@ -19,6 +19,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <condition_variable>
 #include <limits>
 #include <map>
@@ -1498,7 +1499,9 @@ Signal Machine::executeStmt(const IrStmt& stmt) {
             const IrStmtTrace& s = cast<IrStmtTrace>(stmt);
             std::string level = uppercase(formatValue(evalExpr(s.level)));
             std::string msg = formatValue(evalExpr(s.message));
-            write("[" + level + "] " + msg + "\n", "[" + level + "] " + msg);
+            std::string line = "[" + level + "] " + msg;
+            if (s.toStderr) std::fprintf(stderr, "%s\n", line.c_str());
+            else write(line + "\n", line);
             break;
         }
         case IrStmtKind::None: break;

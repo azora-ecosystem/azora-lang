@@ -164,6 +164,7 @@ std::vector<BuildPlan> plansFor(const std::string& dir, const std::vector<std::s
             if (!selected) throw PackageError{manifest.file + ": unknown profile '" + name + "'"};
             BuildPlan plan = BuildPlan::of(resolution);
             plan.release = selected->release;
+            traceDefines(args, plan.defines);
             plan.defines.set("DEBUG", plan.release ? "false" : "true");
             plan.defines.set("RELEASE", plan.release ? "true" : "false");
             auto enabled = manifest.features;

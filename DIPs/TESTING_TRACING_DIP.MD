@@ -246,18 +246,25 @@ trace .Warn "falling back"           // [WARN] falling back
 trace { "computed: ${value}" }       // [DEBUG] computed: 42
 ```
 
-A diagnostic print carrying a level. The level is a `LogLevel` - `Debug`
-(the default), `Info`, `Warn`, `Error` - written as a leading `.Variant`.
+A diagnostic print carrying a `LogLevel`. Output defaults to
+`[LEVEL] message` on stdout. The block form binds the level as its receiver.
 
-Output is `[LEVEL] message`, always. There is no sink, no filter and no way to
-turn it off.
+```sh
+azora run main.az --trace-level warn --trace-sink stderr
+azora build --release --trace-level off
+```
 
-The block form exists so a message can be computed over several lines without
-parenthesising, and it binds the level as its receiver.
+`build`, `compile`, `run` and `test` accept both options. The minimum
+level follows declaration order, from `debug` (default) through `info`,
+`warn`, `error`, `critical` and `todo`. A trace without a level is Debug.
+`off` removes runtime traces, including evaluation of their levels.
+A threshold evaluates a computed level once and skips the message when
+the level is too low. Type checking still applies.
 
-- ⬜ **`trace` cannot be disabled.** A release build prints every trace in the
-  program. There is no level threshold, no compile-time removal, and no way to
-  route it anywhere but standard output
+The sink is `stdout` or `stderr` (the generated WebAssembly host uses
+`console.error` for stderr). It leaves ordinary output, assertion failures
+and compile-time `inline trace` diagnostics alone.
+
 - ⬜ **No structured output.** The message is a string; nothing carries fields,
   a timestamp, or the source location
 

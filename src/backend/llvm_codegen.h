@@ -210,6 +210,7 @@ struct LlvmCodegen {
     // Which libc declarations / runtime helpers are referenced.
     bool usesPuts = false;
     bool usesPrintf = false;
+    bool usesDprintf = false;
     bool usesAbort = false;
     bool hasTestChildren = false;
     bool usesMalloc = false;

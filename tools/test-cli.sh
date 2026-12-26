@@ -130,6 +130,54 @@ for backend in '' $backends; do
         if grep -Eq 'failed child: before|must stop' out; then exit 1; fi
     done
 done
+# Level filtering skips message evaluation and leaves ordinary output alone.
+mkdir -p traces/src
+echo 'project: { name: "traces" }' >traces/azora.azon
+cat >traces/src/main.az <<'AZ'
+import std.io::println
+func message(): String {
+    println("evaluated")
+    return "details"
+}
+func log(level: LogLevel) {
+    trace level { "runtime" }
+}
+func main() {
+    trace "debug"
+    trace .Info message()
+    trace .Warn "warning"
+    log(.Debug)
+    log(.Error)
+    println("done")
+}
+AZ
+printf 'done\n' >normal
+printf '[WARN] warning\n[ERROR] runtime\n' >diagnostics
+expect_status 0 "$azora" run traces/src/main.az --trace-level off
+cmp normal out
+test ! -s err
+expect_status 2 "$azora" run traces/src/main.az --trace-level=bogus
+expect_status 2 "$azora" build --project traces --trace-sink nowhere
+for target in traces/src/main.az '--project traces'; do
+    expect_status 0 "$azora" run $target --trace-level warn --trace-sink stderr
+    cmp normal out
+    cmp diagnostics err
+done
+"$azora" compile ir traces/src/main.az --trace-level off >disabled
+if grep -q 'trace ' disabled; then exit 1; fi
+if command -v "${AZORA_NODE:-node}" >/dev/null 2>&1; then
+    "$azora" compile wasm traces/src/main.az --trace-level=warn --trace-sink=stderr -o p.wasm
+    cat >host.cjs <<'JS'
+const fs = require('fs')
+const host = eval(fs.readFileSync('p.host.js', 'utf8'))(text => process.stdout.write(text), {}, [])
+const instance = new WebAssembly.Instance(new WebAssembly.Module(fs.readFileSync('p.wasm')), host.imports)
+host.attach(instance)
+instance.exports.main()
+JS
+    expect_status 0 "${AZORA_NODE:-node}" host.cjs
+    cmp normal out
+    cmp diagnostics err
+fi
 # A test reads the values a program makes before its main starts.
 cat >constants.az <<'AZ'
 pack Pair {

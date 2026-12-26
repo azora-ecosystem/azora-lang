@@ -71,6 +71,8 @@ struct IrGenerator {
     std::vector<IrFunction> generatedTraceFunctions;
     /** The display helpers rendered() wrote, by name. */
     OrderedMap<std::string, IrFunction> generatedRenderFunctions;
+    std::string traceLevel = "debug";
+    bool traceToStderr = false;
     OrderedMap<std::string, int32_t> traceLambdaIndices;
     OrderedMap<std::string, IrExprEnumLiteral*> knownEnumValues;
     /** The locals, by their IR names, that hold an error a `catch` caught: erased, and shown by its case's name. */
