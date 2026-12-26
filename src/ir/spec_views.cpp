@@ -239,7 +239,9 @@ struct SpecViews::Looker {
             if (spread) {
                 looksOnly = false;
             } else if (call.receiver) {
-                looksOnly = views.closuresLookOnly((int32_t)i);
+                // A closure is told whether it is given a spec's value or lent it, and one it is lent stays where it is.
+                const IrTypeFunction* closure = irAs<IrTypeFunction>(typeOf(call.receiver));
+                looksOnly = (closure && i < closure->params.size() && views.isSpec(closure->params[i])) || views.closuresLookOnly((int32_t)i);
             } else {
                 looksOnly = views.looksOnly(call.name, (int32_t)i) || (i == 0 && call.name == "__isCheck");
             }

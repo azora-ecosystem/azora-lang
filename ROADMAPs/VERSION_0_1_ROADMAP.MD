@@ -1190,14 +1190,18 @@ Each lets a program be silently wrong. This list must be empty to ship.
   captures and tasks, from a precompiled package too.
   `tests/runs/spec-views-given` (leak checker, WebAssembly),
   `aPackAPrecompiledFunctionKeepsIsItsOwn`.
-- ⬜ **A by-value spec parameter kept on some paths leaks on the others** (found
-  2026-12-17): `if keep { self.held = take s }`. *(2026-12-24: one its callee
-  only looks at, `look(take b)`, is destroyed after the call.)* The callee has to destroy what it does not keep, once closures,
-  operators and array and tuple literals stop passing values nobody took.
-  *(2026-12-22: a closure's spec parameter is judged by its position, over
-  every closure of the program, so where one closure may keep the view, one
-  that only looks at it there is given a pack of its own too and leaks it:
-  `{ s: Shape -> s.area() }` beside `{ s: Shape -> Frame(take s) }`.)*
+- ✅ *(2026-12-26)* **A by-value spec parameter kept on some paths is destroyed
+  on the others (#48).** After `if keep then self.held = take s` the function
+  that was given `s` destroys it where it did not take it, on an early return
+  too, and so does a member called through a spec. A closure is told with each
+  call whether it is given the value or lent it, as it is for a pack, so one
+  that only looks at a `Shape` beside one that keeps it leaks nothing.
+  `tests/runs/spec-kept-sometimes`.
+- ⬜ **A closure can take what it was only lent** (found 2026-12-26): `give(h)`
+  with `let give = { s: Shape -> self.held = take s }` is accepted without
+  `take h`, and `h` is freed twice. So is a pack that is not `Copy`. The call
+  has to ask for `take h` where the closure may keep it, which its type does
+  not say.
 - ✅ *(2026-12-22)* **A closure that keeps or returns a by-value `Copy` pack
   freed it twice**: `let hold = { b: Box -> Holder(take b) }` crashed on
   `hold(a)` natively and trapped on WebAssembly, and under `azora run` a

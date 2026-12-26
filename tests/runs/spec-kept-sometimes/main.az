@@ -1,0 +1,84 @@
+import std.io
+import std.container.list::*
+
+// A function that keeps a spec's value on some paths destroys it on the others: the caller gave it up, and cannot know
+// which path ran. So does a member called through a spec, and a closure, which may also be lent one.
+
+spec Shape { func &.area(): Int }
+pack Square { var side: Int
+    var marks: Array<Int> }
+impl Square { dtor .() { println("square ${self.side} is gone") } }
+impl Shape for Square { func &.area(): Int = self.side * self.side }
+pack Dot { var size: Int }
+impl Shape for Dot { func &.area(): Int = self.size }
+
+spec Taker { func !.give(shape: Shape, keep: Bool) }
+pack Shelf { var held: Shape? }
+impl Shelf {
+    func !.offer(shape: Shape, keep: Bool) { if keep then self.held = take shape }
+    func !.offerEarly(shape: Shape, keep: Bool) {
+        if !keep then return
+        println("keeps ${shape.area()}")
+        self.held = take shape
+    }
+    func !.offerMaybe(shape: Shape?, keep: Bool) { if keep then self.held = take shape }
+    func !.passOn(shape: Shape, n: Int) { if n > 0 then self.offer(take shape, n > 1) }
+}
+impl Taker for Shelf { func !.give(shape: Shape, keep: Bool) { if keep then self.held = take shape } }
+
+func fill(all: ArrayList<Shape>!, shape: Shape, keep: Bool) { if keep then all.add(take shape) }
+func back(shape: Shape, keep: Bool): Shape? {
+    if keep then return take shape
+    return null
+}
+func hand(taker: Taker!) {
+    taker.give(Square(20, []), false)
+    taker.give(Square(21, []), true)
+}
+
+func functions() {
+    let shelf: Shelf = .(null)
+    shelf.offer(Square(1, [1]), false)
+    println("offered")
+    shelf.offer(Square(2, [1]), true)
+    shelf.offerEarly(Square(3, []), false)
+    shelf.offerEarly(Square(4, []), true)
+    shelf.offerMaybe(Square(5, []), false)
+    shelf.offerMaybe(null, false)
+    for n: Int in 0..<3 then shelf.passOn(Square(6 + n, []), n)
+    let named: Shape = Square(9, [])
+    shelf.offer(take named, false)
+    let dot: Dot = .(1)
+    shelf.offer(dot, true)
+    dot.size = 2
+    println("a dot of ${dot.size}")
+}
+func others() {
+    let all: ArrayList<Shape> = .()
+    fill(all.!, Square(10, []), false)
+    fill(all.!, Square(11, []), true)
+    println("kept ${all.size}")
+    fin first = back(Square(12, []), true)
+    fin second = back(Square(13, []), false)
+    println("handed back ${first != null} ${second != null}")
+    let shelf: Shelf = .(null)
+    hand(shelf.!)
+}
+func closures() {
+    let shelf: Shelf = .(null)
+    let give: (Shape, Bool) -> Unit = [shelf.!]{ shape: Shape, keep: Bool -> if keep then shelf.held = take shape }
+    give(Square(30, [1]), false)
+    give(Square(31, [1]), true)
+    let area = { shape: Shape -> shape.area() }
+    println("made ${area(Square(5, []))}")
+    let lent: Shape = Square(6, [])
+    println("lent ${area(lent)}, still ${lent.area()}")
+}
+
+func main() {
+    functions()
+    println("--")
+    others()
+    println("--")
+    closures()
+}

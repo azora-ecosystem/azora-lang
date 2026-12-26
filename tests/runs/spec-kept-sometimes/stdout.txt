@@ -1,0 +1,28 @@
+square 1 is gone
+offered
+square 3 is gone
+keeps 16
+square 2 is gone
+square 5 is gone
+square 6 is gone
+square 7 is gone
+square 4 is gone
+square 9 is gone
+square 8 is gone
+a dot of 2
+--
+square 10 is gone
+kept 1
+square 13 is gone
+handed back true false
+square 20 is gone
+square 21 is gone
+square 12 is gone
+square 11 is gone
+--
+square 30 is gone
+square 5 is gone
+made 25
+lent 36, still 36
+square 6 is gone
+square 31 is gone

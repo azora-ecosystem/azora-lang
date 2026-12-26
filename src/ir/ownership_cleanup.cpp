@@ -1399,6 +1399,16 @@ bool onlyTaken(Arena& arena, const IrExpr& expr, const std::string& name, const 
             return onlyTaken(arena, cast<IrExprIndex>(expr).target, name, retained, true) &&
                    onlyTaken(arena, cast<IrExprIndex>(expr).index, name, retained, true);
         case IrExprKind::NumCast: return onlyTaken(arena, cast<IrExprNumCast>(expr).value, name, retained, read);
+        case IrExprKind::StringTemplate:
+            for (const IrTemplatePart& part : cast<IrExprStringTemplate>(expr).parts) {
+                if (!part.isLiteral && !onlyTaken(arena, part.expr, name, retained, true)) return false;
+            }
+            return true;
+        // What a value is built of, it keeps.
+        case IrExprKind::StructCtor: return readAll(cast<IrExprStructCtor>(expr).args, false);
+        case IrExprKind::ArrayLiteral: return readAll(cast<IrExprArrayLiteral>(expr).elements, false);
+        case IrExprKind::TupleLit: return readAll(cast<IrExprTupleLit>(expr).elements, false);
+        case IrExprKind::VariantLit: return readAll(cast<IrExprVariantLit>(expr).elements, false);
         case IrExprKind::IfExpr: {
             const IrExprIfExpr& e = cast<IrExprIfExpr>(expr);
             return onlyTaken(arena, e.condition, name, retained, true) && onlyTaken(arena, e.thenExpr, name, retained, read) &&
@@ -1413,7 +1423,7 @@ bool onlyTaken(Arena& arena, const IrExpr& expr, const std::string& name, const 
         case IrExprKind::CharLiteral:
             return true;
         default:
-            // Built into a value, captured, or anything else: only where it is not named at all.
+            // Captured, or anything else: only where it is not named at all.
             return !mentions(arena, expr, name);
     }
 }
@@ -1805,9 +1815,9 @@ struct Body {
     OrderedMap<std::string, IrExpr> conditionalOwners;
 
     bool ownershipFlag(const IrTypeFunction& type, int32_t at) const {
-        return !type.isForeign && at >= 0 && (size_t)at < type.params.size() &&
-               !type.shared.contains(at) && !type.exclusive.contains(at) &&
-               context.transferredByValue(type.params[(size_t)at]) && !leftToCaller(presentType(type.params[(size_t)at]));
+        if (type.isForeign || at < 0 || (size_t)at >= type.params.size() || type.shared.contains(at) || type.exclusive.contains(at)) return false;
+        const IrType& parameter = type.params[(size_t)at];
+        return context.sees(presentType(parameter)) || (context.transferredByValue(parameter) && !leftToCaller(presentType(parameter)));
     }
 
     IrType withOwnershipFlags(const IrTypeFunction& type, size_t count) {
@@ -3301,10 +3311,8 @@ struct Body {
 
     /**
      * [argument] for parameter [index] of a call through a function value of
-     * type [closure]. A `Copy` pack is lent, and so is a view no closure keeps
-     * at that position: a pack built or moved for the call is freed after it.
-     * A view some closure may keep there comes with a pack of its own, as for a
-     * named callee that keeps it, and a closure is given as one the callee owns.
+     * type [closure]. A `Copy` pack is lent: one built or moved for the call is
+     * freed after it. A closure is given as one the callee owns.
      * What a `T!` parameter is given stays the caller's place, whatever its type:
      * a value made for the call is held in one, since the closure may put another there.
      */
@@ -3315,13 +3323,12 @@ struct Body {
             bool chosen = mayMake(argument);
             return chosen || givenAway(argument) ? hold(chosen ? isolatedPlace(argument) : argument) : holdMade(argument);
         }
-        if (ownershipFlag(closure, index)) return argument;
+        // A view comes with a pack of its own, as for a named callee that may keep it.
+        if (ownershipFlag(closure, index)) return context.seenThroughView(argument, parameter) ? ownPack(argument) : argument;
         if (isClosure(presentType(parameter))) return copyCallablePlace(argument);
-        bool viewed = context.seenThroughView(argument, parameter);
-        if (lentByValue(parameter, context.copied) || (viewed && context.views->closuresLookOnly(index))) {
+        if (lentByValue(parameter, context.copied)) {
             return givenAway(argument) ? call("__temporary", {argument}, typeOf(argument)) : holdMade(argument);
         }
-        if (viewed) return ownPack(argument);
         // Any other value stays with the closure that keeps it; where none of them does, it was made for the call alone.
         if (!context.noneOf(closure, index, context.retained) && !context.noneOf(closure, index, context.kept)) return argument;
         if (holdsErased(presentType(typeOf(argument))) || !givenAway(argument)) return argument;
@@ -3849,11 +3856,13 @@ IrProgram lower(Arena& arena, const IrProgram& source, SpecViews& views, const s
                 const auto& [name, type] = function.params[i];
                 int32_t at = (int32_t)i;
                 if (function.refParams.contains(at)) continue;
-                // An array carries its own element cleanup. When a callee
-                // sometimes takes it, the caller cannot discharge that duty.
+                // An array carries its own element cleanup, and a spec's value says
+                // which pack it is. When a callee sometimes takes one, the caller
+                // cannot discharge that duty.
                 const IrTypeArray* array = irAs<IrTypeArray>(type);
+                bool known = (array && erased(array->element)) || context.sees(presentType(type));
                 bool conditional = false;
-                if (array && erased(array->element) && orEmpty(kept, function.name).contains(at) &&
+                if (known && orEmpty(kept, function.name).contains(at) &&
                     onlyTaken(arena, function.body, name, context.retained)) {
                     bool taken = false;
                     conditional = leavesUntaken(arena, function.body, name, taken) || !taken;
