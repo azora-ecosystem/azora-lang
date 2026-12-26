@@ -966,6 +966,14 @@ void TypeResolver::resolveWhenStmt(const StmtWhen& stmt, const IrType& returnTyp
 
 /** Whether what a `when` looks at, a value of type [subject], can be `==` to [pattern], which is resolved; refused where it cannot. */
 bool TypeResolver::comparesWith(const IrType& subject, const Expr& pattern) {
+    // A plain enum case can stand for its name wherever a String is expected.
+    if (irIs<IrTypeString>(subject) && isExplicitVariantReference(pattern)) {
+        IrType type = resolveExpr(pattern);
+        if (!type) return false;
+        const IrTypeNamed* named = irAs<IrTypeNamed>(type);
+        if (named && table.lookupEnum(named->name)) return true;
+        return (bool)resolveBinaryType(TokenType::EQUAL_EQUAL, subject, type, pattern.line(), pattern);
+    }
     // It is worked out already, so it is compared by a name of its own.
     VariableSymbol known;
     known.name = "__when_subject";

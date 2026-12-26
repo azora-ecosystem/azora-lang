@@ -97,7 +97,16 @@ func body(a: Int): String = when a {
 func inside(a: Int): String = "<${when a { 1 then "one" else "many" }}>"
 func lined(a: Int): Int = when a { 1 then 10 2 then 20 else 30 }
 
+func named(mode: String) {
+    when mode {
+        Mode.Slow { println("slow by name") }
+        Mode.Fast { println("fast by name") }
+        else { println("other name") }
+    }
+}
+
 func main() {
+    named(Mode.Fast)
     println("${sign(1)} ${sign(-1)}")
     println(sign(0))
     println("${value(.Off)} ${value(.Slow)} ${value(.Fast)}")
