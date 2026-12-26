@@ -860,7 +860,7 @@ std::string WasmCodegen::renderIsolatedCopy(const std::string& name, const IrTyp
         body += "    (local.set $size (i32.add (i32.const 4) (i32.mul (i32.load (local.get $self)) (i32.const " + stride + "))))\n";
         body += "    (local.set $copy (call $__alloc (local.get $size)))\n";
         body += "    (memory.copy (local.get $copy) (local.get $self) (local.get $size))\n";
-        if (!blockOnly && copiesInIsolation(element)) {
+        if (!blockOnly && !array.lent && copiesInIsolation(element)) {
             std::string copyElement = isolatedCopyName(element);
             body += "    (local.set $i (i32.load (local.get $copy)))\n";
             body += "    (block $end (loop $items (br_if $end (i32.eqz (local.get $i)))\n";
@@ -1141,7 +1141,7 @@ std::string WasmCodegen::renderOwnershipDrop(const std::string& name, const IrTy
         IrType child = nullable ? nullable->inner : array->element;
         std::string body = "  (func $" + name + " (param $self i32) (local $i i32)\n";
         body += "    (if (local.get $self) (then\n";
-        if (isOwnedBlock(child)) {
+        if (!array->lent && isOwnedBlock(child)) {
             std::string drop = ownershipDropName(child);
             body += "      (local.set $i (i32.load (local.get $self)))\n";
             body += "      (block $end (loop $items (br_if $end (i32.eqz (local.get $i)))\n";

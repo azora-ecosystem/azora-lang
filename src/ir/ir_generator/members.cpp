@@ -253,9 +253,11 @@ IrExpr IrGenerator::lowerArrayLiteral(const ExprArrayLiteral& expr) {
     TypeRef built = stripRef(builtRef);
     if (const TypeRefNullable* optional = as<TypeRefNullable>(built)) built = optional->inner;
     TypeRef held = elementRefOf(built);
+    std::optional<RefKind> lent = target ? target->lent : std::nullopt;
+    if (const TypeRefReference* declared = IrTypes::borrowOf(held)) lent = declared->kind;
     std::vector<IrExpr> elems;
     for (const Expr& value : expr.elements) {
-        IrExpr lowered = expecting(held, [&] { return lowerKept(value); });
+        IrExpr lowered = expecting(held, [&] { return lent ? lowerExpr(value) : lowerKept(value); });
         elems.push_back(target ? coerceToFloat(lowered, target->element) : lowered);
     }
     IrType elemType = target ? target->element : elems.empty() ? IrTypes::any() : typeOf(elems.front());
@@ -267,7 +269,7 @@ IrExpr IrGenerator::lowerArrayLiteral(const ExprArrayLiteral& expr) {
     }
     // A literal carries its compile-time element count as the array's size.
     int64_t size = (int64_t)elems.size();
-    return make(arena, IrExprArrayLiteral{std::move(elems), make(arena, IrTypeArray{elemType, size})});
+    return make(arena, IrExprArrayLiteral{std::move(elems), make(arena, IrTypeArray{elemType, size, lent})});
 }
 
 IrExpr IrGenerator::lowerMapLit(const ExprMapLit& expr) {

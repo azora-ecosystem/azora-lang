@@ -748,6 +748,7 @@ void TypeResolver::resolveIndexAssign(const StmtIndexAssign& stmt) {
     IrType valueType = resolveElement(stmt.value, array->element, "assign", "to array", stmt.line);
     if (!valueType) return;
     checkLentTarget(stmt.target, targetType, changesBefore, stmt.line);
+    if (array->lent) return;
     // The array owns its elements: storing one gives it away.
     std::optional<std::string> place = ownedPlaceSpelling(stmt.target);
     checkByValueTransfer(stmt.value, valueType, stmt.line, false, (place ? *place : std::string("the array")) + "[…]");

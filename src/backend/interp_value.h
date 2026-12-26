@@ -131,7 +131,7 @@ Value vectorValue(const IrType& type, std::vector<Value> lanes);
 struct ValueList {
     std::vector<Value> items;
     int64_t modCount = 0;
-    /** For a tuple, the parts it owns, a bit for each (IrExprTupleLit::owned); an array owns every element. */
+    /** For a tuple, the parts it owns (IrExprTupleLit::owned). An array owns every element unless this is zero. */
     std::optional<uint64_t> owned;
 
     int32_t size() const { return (int32_t)items.size(); }

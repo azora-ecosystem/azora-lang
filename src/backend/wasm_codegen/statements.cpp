@@ -72,7 +72,7 @@ void WasmCodegen::emitStmt(const IrStmt& stmt) {
         }
         const IrTypeNullable* optional = irAs<IrTypeNullable>(element);
         const IrType& held = optional ? optional->inner : element;
-        if (irIs<IrTypeArray>(typeOf(s.target)) && isOwnedBlock(held)) {
+        if (const IrTypeArray* array = irAs<IrTypeArray>(typeOf(s.target)); array && !array->lent && isOwnedBlock(held)) {
             // What was there goes, unless it is put back in its own place.
             std::string at = newTemp("i32");
             std::string next = newTemp("i32");

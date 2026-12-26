@@ -97,6 +97,8 @@ struct IrTypeArray {
     IrType element;
     /** The compile-time element count when known. */
     std::optional<int64_t> size;
+    /** A borrowed element stays its original owner's, even when optional. */
+    std::optional<RefKind> lent;
 };
 struct IrTypeMap {
     IrType key;

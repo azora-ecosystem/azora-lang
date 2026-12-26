@@ -478,7 +478,7 @@ std::string LlvmCodegen::emitStructCtor(const IrExprStructCtor& expr) {
         std::string value = coerceToField(rawVal, argType, concrete, field.type);
         IrType owningType = ownershipFieldType(def, fi, referringNamed);
         if (field.ownsValue) {
-            if (const IrTypeArray* a = irAs<IrTypeArray>(owningType)) registerArrayDrop(value, a->element);
+            if (const IrTypeArray* a = irAs<IrTypeArray>(owningType); a && !a->lent) registerArrayDrop(value, a->element);
         }
         std::string fp = nextTmp();
         emit("  " + fp + " = getelementptr " + st + ", " + st + "* " + ptr + ", i32 0, i32 " + str(fi));

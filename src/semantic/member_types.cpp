@@ -195,8 +195,14 @@ TypeRef typeRefOf(Arena& arena, const IrType& type) {
         case IrTypeKind::Any: return namedRef(arena, "Any", {}, true);
         case IrTypeKind::Array: {
             const IrTypeArray& a = irCast<IrTypeArray>(type);
-            if (a.size) return namedRef(arena, "Array", {typeRefOf(arena, a.element), constRef(arena, *a.size)});
-            return make(arena, TypeRefArray{typeRefOf(arena, a.element)});
+            TypeRef element = typeRefOf(arena, a.element);
+            if (a.lent) {
+                TypeRefNullable* optional = as<TypeRefNullable>(element);
+                TypeRef& inner = optional ? optional->inner : element;
+                inner = make(arena, TypeRefReference{*a.lent, inner});
+            }
+            if (a.size) return namedRef(arena, "Array", {element, constRef(arena, *a.size)});
+            return make(arena, TypeRefArray{element});
         }
         case IrTypeKind::Map: {
             const IrTypeMap& m = irCast<IrTypeMap>(type);

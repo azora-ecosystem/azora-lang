@@ -1077,7 +1077,7 @@ IrType LlvmCodegen::ownershipFieldType(const IrTopLevelStruct& def, int32_t inde
         }
         case IrTypeKind::Array: {
             const IrTypeArray& a = irCast<IrTypeArray>(type);
-            return make(arena, IrTypeArray{substitute(a.element), a.size});
+            return make(arena, IrTypeArray{substitute(a.element), a.size, a.lent});
         }
         case IrTypeKind::Nullable: return make(arena, IrTypeNullable{substitute(irCast<IrTypeNullable>(type).inner)});
         case IrTypeKind::Tuple: {
@@ -1101,7 +1101,7 @@ IrType LlvmCodegen::ownershipFieldType(const IrTopLevelStruct& def, int32_t inde
 void LlvmCodegen::qualifyConcreteOwnership(const std::string& value, const IrType& type, int32_t depth /*= 0*/) {
     if (depth > 8) return;
     if (const IrTypeArray* array = irAs<IrTypeArray>(type)) {
-        registerArrayDrop(value, array->element);
+        if (!array->lent) registerArrayDrop(value, array->element);
         return;
     }
     const IrTypeNamed* named = irAs<IrTypeNamed>(type);
@@ -1150,7 +1150,7 @@ void LlvmCodegen::qualifyConcreteOwnership(const std::string& value, const IrTyp
             emit("  " + childRaw + " = bitcast " + stored + " " + child + " to i8*");
         }
         if (const IrTypeArray* a = irAs<IrTypeArray>(concrete)) {
-            registerArrayDrop(childRaw, a->element, cellSlots(a->element, field.type));
+            if (!a->lent) registerArrayDrop(childRaw, a->element, cellSlots(a->element, field.type));
         } else if (const IrTypePointer* p = irAs<IrTypePointer>(concrete)) {
             if (contains(named->name, "Weak")) {
                 emitTerminator("  br label %" + visited);

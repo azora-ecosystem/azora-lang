@@ -434,7 +434,7 @@ std::string LlvmCodegen::emitArrayLiteral(const IrExprArrayLiteral& expr, bool s
     }
 
     std::string raw = emitHeapAlloc(str(total));
-    registerArrayDrop(raw, elemType);
+    if (!arrayType || !arrayType->lent) registerArrayDrop(raw, elemType);
     std::string lenPtr = nextTmp();
     emit("  " + lenPtr + " = bitcast i8* " + raw + " to i64*");
     emit("  store i64 " + str((int)expr.elements.size()) + ", i64* " + lenPtr);
@@ -1299,7 +1299,7 @@ void LlvmCodegen::emitArrayAdd(const IrExpr& target, const IrExpr& valueExpr, co
     }
     std::string grown = nextTmp();
     emit("  " + grown + " = call i8* @__azora_array_grow(i8* " + raw + ", i64 " + str(sizeOfScalar(elemType)) + ")");
-    registerArrayDrop(grown, elemType);
+    if (!irCast<IrTypeArray>(typeOf(target)).lent) registerArrayDrop(grown, elemType);
     std::string dataRaw = nextTmp();
     emit("  " + dataRaw + " = getelementptr i8, i8* " + grown + ", i64 8");
     std::string data = nextTmp();
@@ -1349,7 +1349,7 @@ void LlvmCodegen::emitArrayInsert(const IrExpr& target, const IrExpr& indexExpr,
     }
     std::string grown = nextTmp();
     emit("  " + grown + " = call i8* @__azora_array_grow(i8* " + raw + ", i64 " + str(sizeOfScalar(elemType)) + ")");
-    registerArrayDrop(grown, elemType);
+    if (!irCast<IrTypeArray>(typeOf(target)).lent) registerArrayDrop(grown, elemType);
     std::string dataRaw = nextTmp();
     emit("  " + dataRaw + " = getelementptr i8, i8* " + grown + ", i64 8");
     std::string data = nextTmp();

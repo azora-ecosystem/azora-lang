@@ -558,8 +558,9 @@ Each lets a program be silently wrong. This list must be empty to ship.
 - ⬜ **What a store through a pointer replaces is not destroyed** (found
   2026-12-26): `q.^ = Item(2)` leaks the item that was there, natively and in
   the interpreter; `q[0] = Item(2)` frees it natively only.
-- ⬜ **An element of an `Array<Dot!?>` is a copy** (found 2026-12-24), so what
-  is written through it is lost.
+- ✅ **An `Array<Dot!?>` holds borrows (#54).** Writes through an element
+  reach the original pack. Replacing an element or destroying the array
+  leaves the pack with its owner. `tests/runs/array-optional-borrows`.
 - ✅ *(2026-12-25)* **A `when` inside a branch of another may name its payload
   the same (#55)**, and a payload may hide a local: `when a { .Loaded(m) then
   when b { .Loaded(m) { … } } }`. The pattern binds the name the body reads.

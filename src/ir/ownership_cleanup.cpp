@@ -2571,7 +2571,8 @@ struct Body {
                 c.index = expression(c.index);
                 IrExpr value = expression(c.value);
                 IrType targetType = typeOf(c.target);
-                c.value = irIs<IrTypeArray>(targetType) || irIs<IrTypeMap>(targetType) ? isolatedPlace(value) : value;
+                const IrTypeArray* array = irAs<IrTypeArray>(targetType);
+                c.value = (array && !array->lent) || irIs<IrTypeMap>(targetType) ? isolatedPlace(value) : value;
                 return make(arena, std::move(c));
             }
             case IrStmtKind::Throw: {
@@ -2820,7 +2821,8 @@ struct Body {
             }
             case IrExprKind::ArrayLiteral: {
                 IrExprArrayLiteral c = cast<IrExprArrayLiteral>(expr);
-                for (IrExpr& e : c.elements) e = isolatedPlace(expression(e));
+                bool lent = irCast<IrTypeArray>(c.type).lent.has_value();
+                for (IrExpr& e : c.elements) e = lent ? expression(e) : isolatedPlace(expression(e));
                 return make(arena, std::move(c));
             }
             // A tuple of borrow parameters is a view of them, a part declared a borrow is seen where it is,

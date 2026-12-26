@@ -256,6 +256,11 @@ IrType resolve(Arena& arena, const TypeRef& ref, const OrderedSet<std::string>& 
         for (const TypeRef& r : refs) out.push_back(resolve(arena, r, typeParams));
         return out;
     };
+    auto arrayOf = [&](const TypeRef& element, std::optional<int64_t> size) -> IrType {
+        IrTypeArray array{resolve(arena, element, typeParams), size};
+        if (const TypeRefReference* lent = borrowOf(element)) array.lent = lent->kind;
+        return make(arena, std::move(array));
+    };
     auto tupleOf = [&](const std::vector<TypeRef>& parts) -> IrType {
         IrTypeTuple out{each(parts), {}};
         for (size_t i = 0; i < parts.size(); i++) {
@@ -282,17 +287,17 @@ IrType resolve(Arena& arena, const TypeRef& ref, const OrderedSet<std::string>& 
             }
             if (named.name == "Array") {
                 if (named.args.size() == 2 && is<TypeRefConst>(named.args[1])) {
-                    return make(arena, IrTypeArray{resolve(arena, named.args[0], typeParams), cast<TypeRefConst>(named.args[1]).value});
+                    return arrayOf(named.args[0], cast<TypeRefConst>(named.args[1]).value);
                 }
                 TypeRefNamed* second = named.args.size() == 2 ? as<TypeRefNamed>(named.args[1]) : nullptr;
                 if (second && (second->name == "*" || typeParams.contains(second->name))) {
-                    return make(arena, IrTypeArray{resolve(arena, named.args[0], typeParams), std::nullopt});
+                    return arrayOf(named.args[0], std::nullopt);
                 }
                 if (named.args.size() != 1) {
                     fail("Array expects one type argument (Array<T>) or a const size (Array<T, N>), got " +
                          str((int64_t)named.args.size()));
                 }
-                return make(arena, IrTypeArray{resolve(arena, named.args[0], typeParams), std::nullopt});
+                return arrayOf(named.args[0], std::nullopt);
             }
             if (named.name == "Var" && named.args.size() >= 2) return make(arena, IrTypeVariant{each(named.args)});
             // `Tuple<A, B>` is `(A, B)`; a variadic `Tuple<...T>` names the whole family.
@@ -326,7 +331,7 @@ IrType resolve(Arena& arena, const TypeRef& ref, const OrderedSet<std::string>& 
             return make(arena, std::move(out));
         }
         case TypeRefKind::Array:
-            return make(arena, IrTypeArray{resolve(arena, cast<TypeRefArray>(ref).element, typeParams), std::nullopt});
+            return arrayOf(cast<TypeRefArray>(ref).element, std::nullopt);
         case TypeRefKind::Map:
             return make(arena, IrTypeMap{resolve(arena, cast<TypeRefMap>(ref).key, typeParams),
                                          resolve(arena, cast<TypeRefMap>(ref).value, typeParams)});
@@ -403,8 +408,12 @@ std::string render(const IrType& type, const std::function<std::string(const IrT
         case IrTypeKind::Vector: return irCast<IrTypeVector>(type).name;
         case IrTypeKind::Array: {
             const IrTypeArray& a = irCast<IrTypeArray>(type);
-            if (a.size) return "Array<" + show(a.element) + ", " + str(*a.size) + ">";
-            return "Array<" + show(a.element) + ">";
+            const IrTypeNullable* optional = a.lent ? irAs<IrTypeNullable>(a.element) : nullptr;
+            std::string element = show(optional ? optional->inner : a.element);
+            if (a.lent) element += *a.lent == RefKind::MUTABLE ? "!" : "&";
+            if (optional) element += "?";
+            if (a.size) return "Array<" + element + ", " + str(*a.size) + ">";
+            return "Array<" + element + ">";
         }
         case IrTypeKind::Map: return "map[" + show(irCast<IrTypeMap>(type).key) + ", " + show(irCast<IrTypeMap>(type).value) + "]";
         case IrTypeKind::Set: return "set[" + show(irCast<IrTypeSet>(type).element) + "]";
@@ -557,7 +566,8 @@ std::string irKey(const IrType& type) {
         case IrTypeKind::Integer: return "I" + str(irCast<IrTypeInteger>(type).bits) + (irCast<IrTypeInteger>(type).isSigned ? "s" : "u");
         case IrTypeKind::Array: {
             const IrTypeArray& a = irCast<IrTypeArray>(type);
-            return "A(" + irKey(a.element) + "," + (a.size ? str(*a.size) : std::string("-")) + ")";
+            std::string mode = !a.lent ? "" : *a.lent == RefKind::MUTABLE ? "!" : "&";
+            return "A(" + mode + irKey(a.element) + "," + (a.size ? str(*a.size) : std::string("-")) + ")";
         }
         case IrTypeKind::Map: return "M(" + irKey(irCast<IrTypeMap>(type).key) + "," + irKey(irCast<IrTypeMap>(type).value) + ")";
         case IrTypeKind::Set: return "S(" + irKey(irCast<IrTypeSet>(type).element) + ")";

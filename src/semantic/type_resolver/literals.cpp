@@ -64,7 +64,7 @@ IrType TypeResolver::resolveArrayLiteral(ExprArrayLiteral& expr) {
             return IrType{};
         }
     }
-    IrType resolved = make(arena, IrTypeArray{element, (int64_t)expr.elements.size()});
+    IrType resolved = make(arena, IrTypeArray{element, (int64_t)expr.elements.size(), target ? target->lent : std::nullopt});
     expr.contextualType = typeRefOf(arena, resolved);
     return resolved;
 }

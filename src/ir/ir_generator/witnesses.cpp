@@ -466,7 +466,7 @@ TypeRef IrGenerator::elementRefOf(const TypeRef& ref) {
     if (const TypeRefPointer* p = as<TypeRefPointer>(r)) return p->inner;
     if (const TypeRefArray* a = as<TypeRefArray>(r)) return a->element;
     if (const TypeRefNamed* n = as<TypeRefNamed>(r)) {
-        if (n->args.size() == 1 && n->name == Intrinsics::ARRAY) return n->args[0];
+        if (!n->args.empty() && n->name == Intrinsics::ARRAY) return n->args[0];
     }
     return TypeRef{};
 }

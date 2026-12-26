@@ -68,6 +68,7 @@ void TypeResolver::checkByValueTransfer(const Expr& arg, const IrType& argType, 
     }
     // An array literal owns its elements, and a tuple has one owner as an array has.
     if (const ExprArrayLiteral* literal = as<ExprArrayLiteral>(value); literal && irIs<IrTypeArray>(argType)) {
+        if (irCast<IrTypeArray>(argType).lent) return;
         const IrType& element = irCast<IrTypeArray>(argType).element;
         const IrTypeNullable* optional = irAs<IrTypeNullable>(element);
         const IrType& held = optional ? optional->inner : element;

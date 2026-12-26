@@ -1384,7 +1384,7 @@ Signal Machine::executeStmt(const IrStmt& stmt) {
                     int32_t index = slot(key, list->size());
                     Value previous = list->get(index);
                     list->set(index, std::move(value));
-                    destroyOwned(previous);
+                    if (!list->owned) destroyOwned(previous);
                     break;
                 }
                 case ValueKind::Pointer: {
@@ -1846,6 +1846,7 @@ Value Machine::evalExpr(const IrExpr& expr) {
                 }
             }
             value = listValue(std::move(values));
+            if (irCast<IrTypeArray>(typeOf(expr)).lent) value.asList()->owned = 0;
             break;
         }
         case IrExprKind::SetLit: {
@@ -2199,7 +2200,7 @@ Value Machine::evalMethodCall(const IrExprMethodCall& expr, bool& direct) {
                 int32_t index = (int32_t)expectLong(arg(args, 0));
                 Value previous = list->get(index);
                 list->set(index, arg(args, 1));
-                destroyOwned(previous);
+                if (!list->owned) destroyOwned(previous);
                 return Value{};
             }
             if (name == "removeAt") return list->removeAt((int32_t)expectLong(arg(args, 0)));
@@ -2225,7 +2226,10 @@ Value Machine::evalMethodCall(const IrExprMethodCall& expr, bool& direct) {
             // An index outside the array removes nothing, as the native lowering skips it.
             if (name == "remove") {
                 int32_t at = (int32_t)expectLong(arg(args, 0));
-                if (at >= 0 && at < list->size()) destroyOwned(list->removeAt(at));
+                if (at >= 0 && at < list->size()) {
+                    Value removed = list->removeAt(at);
+                    if (!list->owned) destroyOwned(removed);
+                }
                 return Value{};
             }
             if (name == "contains") return boolValue(list->contains(arg(args, 0)));

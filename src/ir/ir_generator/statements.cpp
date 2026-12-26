@@ -224,7 +224,8 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
             else if (const IrTypeMap* m = irAs<IrTypeMap>(tt)) element = m->value;
             // Storing a place of a `Copy` type stores a copy of it, as binding one does.
             TypeRef held = elementRefOf(declaredRefOf(s.target));
-            IrExpr value = withImplicitCopy(s.value, coerceToFloat(expecting(held, [&] { return lowerExpr(s.value); }), element));
+            IrExpr value = coerceToFloat(expecting(held, [&] { return lowerExpr(s.value); }), element);
+            if (!irIs<IrTypeArray>(tt) || !irCast<IrTypeArray>(tt).lent) value = withImplicitCopy(s.value, value);
             return make(arena, IrStmtIndexAssign{target, index, value});
         }
         case StmtKind::DerefAssign: {

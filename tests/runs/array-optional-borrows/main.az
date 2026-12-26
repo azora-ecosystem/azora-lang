@@ -1,0 +1,42 @@
+import std.io
+
+pack Dot { var x: Int }
+impl Dot {
+    dtor .() { println("drop ${self.x}") }
+}
+
+func grow(d: Dot!?) {
+    let a = d
+    if a != null then a.x += 10
+}
+
+func edit(d: Dot!, e: Dot!) {
+    var refs: Array<Dot!?> = [d.!, null]
+    grow(refs[0])
+    grow(refs[1])
+    refs[0] = null
+    refs[1] = e.!
+    let named = refs[1]
+    if named != null then named.x += 20
+}
+
+pack Point { var x: Int }
+func main() {
+    var p = Point(3)
+    if p.x == 3 {
+        var points: Array<Point!?> = [p.!]
+        let first = points[0]
+        if first != null then first.x += 4
+    }
+    println(p.x)
+    var d = Dot(1)
+    var e = Dot(2)
+    if d.x == 1 {
+        var local: Array<Dot!?> = [d.!, null]
+        grow(local[0])
+        local[1] = e.!
+        grow(local[1])
+    }
+    edit(d, e)
+    println("${d.x} ${e.x}")
+}

@@ -67,7 +67,7 @@ struct Copier {
             }
             case IrTypeKind::Array: {
                 const IrTypeArray& array = irCast<IrTypeArray>(type);
-                return make(arena, IrTypeArray{substituted(array.element, params, args), array.size});
+                return make(arena, IrTypeArray{substituted(array.element, params, args), array.size, array.lent});
             }
             case IrTypeKind::Nullable: return make(arena, IrTypeNullable{substituted(irCast<IrTypeNullable>(type).inner, params, args)});
             case IrTypeKind::Tuple: {
