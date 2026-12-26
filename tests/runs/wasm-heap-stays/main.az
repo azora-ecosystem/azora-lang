@@ -1,0 +1,73 @@
+// On WebAssembly a program's memory never shrinks, so what a round makes has to be there for the next one: a list and a map
+// destroy the elements in their buffers, whatever these own, and a call frees what was made to be lent to it.
+import std.io::println
+import std.traits::*
+import std.container.list::*
+import std.container.map::*
+
+bridge .C { func heapPages(): Int }
+
+pack Plain { var x: Int
+var y: Int }
+
+pack Owner { var x: Int
+var kept: Array<Int> }
+
+pack Closed { var x: Int
+var kept: Array<Int> }
+impl Closed { dtor .() { self.kept.size } }
+
+func owner(n: Int): Owner = Owner(n, [n, n + 1])
+
+func lists(n: Int): Int {
+    let plain = ArrayList<Plain>()
+    let owners = ArrayList<Owner>()
+    let closed = ArrayList<Closed>()
+    let rows = ArrayList<Array<Int>>()
+    let texts = ArrayList<String>()
+    for i: Int in 0..<40 {
+        plain.add(Plain(i, n))
+        owners.add(owner(i))
+        closed.add(Closed(i, [n]))
+        rows.add([i, n])
+        texts.add("text ${i}")
+    }
+    return plain.size + owners[3].kept[1] + closed.size + rows[2][0] + texts.size
+}
+
+func maps(n: Int): Int {
+    let plain = HashMap<Int, Plain>()
+    let owners = HashMap<Int, Owner>()
+    let named = HashMap<String, Owner>()
+    for i: Int in 0..<40 {
+        plain[i] = Plain(i, n)
+        owners[i] = owner(i)
+        // One given for a key that is there replaces the one before.
+        owners[i] = owner(i + 1)
+        named["key ${i}"] = owner(i)
+    }
+    return plain.size + owners.size + named.size
+}
+
+func sum(xs: Array<Int>&): Int = xs[0] + xs.size
+func look(o: Owner&): Int = o.x + o.kept.size
+func plainly(p: Plain): Int = p.x + p.y
+func seen(o: Owner?): Int = if o == null then 0 else 1
+func lengthOf(s: String): Int = s.length
+
+func lent(n: Int): Int =
+    sum([n, 2, 3]) + look(owner(n)) + look(Owner(n, [n])) + plainly(Plain(n, 1)) + seen(owner(n)) + lengthOf("n is ${n}")
+
+func grown(rounds: Int, round: (Int) -> Int): Int {
+    // The first ones make the heap as large as a round needs it.
+    for i: Int in 0..<20 { round(i) }
+    let before = heapPages()
+    for i: Int in 0..<rounds { round(i) }
+    return heapPages() - before
+}
+
+func main() {
+    println("lists ${grown(1500, { n: Int -> lists(n) })}")
+    println("maps ${grown(1500, { n: Int -> maps(n) })}")
+    println("lent ${grown(100000, { n: Int -> lent(n) })}")
+}

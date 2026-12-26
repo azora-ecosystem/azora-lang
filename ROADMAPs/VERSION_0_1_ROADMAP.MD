@@ -1352,6 +1352,7 @@ Each lets a program be silently wrong. This list must be empty to ship.
   header says what it holds, and freeing it destroys that: 3,000 rounds of a
   list and a map of 50 packs, and 100,000 calls given an array and a pack,
   leave the heap as it was (59 and 46 pages more before).
+  `tests/runs/wasm-heap-stays`.
 - ⬜ **`Quad` does not link natively**: the soft-float helpers
   (`___netf2`, `___trunctfdf2`) are not provided, and no third-party runtime
   may supply them (found 2026-12-07).
@@ -2503,7 +2504,8 @@ Several constructs degrade silently; each is a potential miscompile.
   a `variant enum` does not run on WebAssembly at all - including std's
   `Option<T>`
 - ⬜ `?.` and `Set`/`Map` literals are target errors (explicit; to implement)
-- ⬜ Call temporaries (packs and arrays lent to a call) are never freed (§1.1)
+- ✅ *(2026-12-24)* Call temporaries (packs and arrays lent to a call) were
+  never freed (§1.1). `tests/runs/wasm-heap-stays`
 - ⬜ Synchronization (`Atomic`, `Mutex`, `Channel<T>`) is a target error -
   needs the threads proposal's shared memory, or a single-threaded meaning
   stated (§3.3)
