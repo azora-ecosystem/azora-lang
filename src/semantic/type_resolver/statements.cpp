@@ -944,7 +944,7 @@ void TypeResolver::resolveWhenStmt(const StmtWhen& stmt, const IrType& returnTyp
             // the scrutinee is the type statement, so a branch never has to
             // repeat it.
             seedExpectedValue(pattern, scrutineeType);
-            if (stmt.givesValue && !is<ExprIsCheck>(pattern) ? !comparesWith(scrutineeType, pattern) : !resolveExpr(pattern)) return;
+            if (is<ExprIsCheck>(pattern) ? !resolveExpr(pattern) : !comparesWith(scrutineeType, pattern)) return;
         }
         table.pushScope();
         ways.push_back(inBranch([&] { resolveBody(branch.body, returnType); }));

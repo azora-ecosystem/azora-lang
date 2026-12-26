@@ -234,12 +234,14 @@ TEST(whatAWhenAsksACallForIsAskedOnce) {
               refusalOf(rows + "while when size(xs) {\n1 then true\n2 then true\nelse false\n} { n += 1 }"));
 }
 
-TEST(aWhenUsedAsAValueComparesOnlyWhatCompares) {
+TEST(aWhenComparesOnlyWhatCompares) {
     const std::string rows = "return n\n}\nfunc name(): String = \"a\"\nfunc two(): Array<Int> = [1, 2]\nfunc other(): Int {\nvar n = 0\n";
     for (const std::string& subject : {"name()", "\"a\""}) {
+        EXPECT_IN("cannot compare String and Int", refusalOf(rows + "when " + subject + " {\n1 { n = 1 }\nelse { n = 0 }\n}"));
         EXPECT_IN("cannot compare String and Int", refusalOf(rows + "n = when " + subject + " {\n1 then 1\n2 then 2\nelse 3\n}"));
         EXPECT_IN("cannot compare String and Int", refusalOf(rows + "n = when " + subject + " {\n1 {\n    n = 4\n    1\n}\nelse 3\n}"));
     }
+    EXPECT_IN("cannot compare Array<Int> and Array<Int, 2>", refusalOf(rows + "when two() {\n[1, 2] { n = 1 }\nelse { n = 0 }\n}"));
     EXPECT_IN("cannot compare Array<Int> and Array<Int, 2>", refusalOf(rows + "n = when two() {\n[1, 2] then 1\n[2, 2] then 2\nelse 3\n}"));
 }
 
