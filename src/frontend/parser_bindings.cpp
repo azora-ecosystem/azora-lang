@@ -694,9 +694,24 @@ Expr Parser::whenExprCondition(const Expr& scrutinee, const Expr& pattern, const
 Stmt Parser::parseExprStmt() {
     Token start = peek();
     Expr expr = parseExpr();
+    // The read and the write of an update share one computed index. Save
+    // it before parsing the right operand, which can add statements too.
+    auto readOnce = [&](const Expr& place) {
+        ExprIndex* at = as<ExprIndex>(place);
+        if (!at || is<ExprIdentifier>(at->index) || is<ExprIntLiteral>(at->index)) return;
+        StmtFinDecl index;
+        index.name = "__index_" + str(start.line) + "_" + str(start.column);
+        index.initializer = at->index;
+        index.line = at->index.line();
+        index.column = at->index.column();
+        index.synthesized = true;
+        pendingPrelude.push_back(make(arena, index));
+        at->index = make(arena, ExprIdentifier{index.name, index.line, index.column, u16len(index.name)});
+    };
     // `arr[i]++` and `self.count--` as statements keep the assignment desugaring.
     if (ExprIncDec* incDec = as<ExprIncDec>(expr); incDec && !is<ExprIdentifier>(incDec->target)) {
         consumeNewline();
+        readOnce(incDec->target);
         TokenType op = incDec->op == TokenType::PLUS_PLUS ? TokenType::PLUS : TokenType::MINUS;
         Expr one = make(arena, ExprIntLiteral{.value = 1, .line = start.line, .column = start.column});
         Expr rhs = make(arena, ExprBinary{incDec->target, op, one, start.line, start.column});
@@ -741,6 +756,7 @@ Stmt Parser::parseExprStmt() {
                 case TokenType::SHIFT_RIGHT_UNSIGNED_EQUAL: op = TokenType::SHIFT_RIGHT_UNSIGNED; break;
                 default: fail("unreachable compound assignment");
             }
+            readOnce(expr);
             Expr value = parseExpr();
             consumeNewline();
             // Desugar `target op= value` into `target = target op value`.
@@ -750,6 +766,7 @@ Stmt Parser::parseExprStmt() {
         // Null-conditional coalescing assignment: `target ?= value` → `target = target ?? value`.
         case TokenType::QMARK_EQUAL: {
             advance();
+            readOnce(expr);
             size_t mark = pendingPrelude.size();
             Expr value = parseExpr();
             refuseLoopsSince(mark, "what follows a '?=', which may not be reached,");
@@ -770,6 +787,7 @@ Stmt Parser::parseExprStmt() {
                 case TokenType::QMARK_PERCENT_EQUAL: op = TokenType::PERCENT; break;
                 default: fail("unreachable nullable compound assignment");
             }
+            readOnce(expr);
             Expr value = parseExpr();
             consumeNewline();
             return nullConditionalCompound(expr, op, value, start);
@@ -778,6 +796,7 @@ Stmt Parser::parseExprStmt() {
         case TokenType::PLUS_PLUS:
         case TokenType::MINUS_MINUS: {
             advance();
+            readOnce(expr);
             consumeNewline();
             TokenType op = opTok.type == TokenType::PLUS_PLUS ? TokenType::PLUS : TokenType::MINUS;
             Expr one = make(arena, ExprIntLiteral{.value = 1, .line = start.line, .column = start.column});
@@ -786,10 +805,12 @@ Stmt Parser::parseExprStmt() {
         }
         case TokenType::QMARK_PLUS_PLUS:
             advance();
+            readOnce(expr);
             consumeNewline();
             return nullConditionalIncDec(expr, TokenType::PLUS, start);
         case TokenType::QMARK_MINUS_MINUS:
             advance();
+            readOnce(expr);
             consumeNewline();
             return nullConditionalIncDec(expr, TokenType::MINUS, start);
         default:
