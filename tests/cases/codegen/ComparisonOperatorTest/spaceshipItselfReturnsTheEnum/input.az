@@ -4,12 +4,15 @@ pack Version {
     var major: Int
     var minor: Int
 }
-oper<=> Version&.(rhs: Version&): Compare {
-    if self.major < rhs.major { return Compare.Less }
-    if self.major > rhs.major { return Compare.Greater }
-    if self.minor < rhs.minor { return Compare.Less }
-    if self.minor > rhs.minor { return Compare.Greater }
-    return Compare.Equal
+derive Equal for Version
+impl Order for Version {
+    oper<=> &.(rhs: Version&): Compare {
+        if self.major < rhs.major { return Compare.Less }
+        if self.major > rhs.major { return Compare.Greater }
+        if self.minor < rhs.minor { return Compare.Less }
+        if self.minor > rhs.minor { return Compare.Greater }
+        return Compare.Equal
+    }
 }
             func main() {
                 println("${Version(1, 0) <=> Version(2, 0)}")

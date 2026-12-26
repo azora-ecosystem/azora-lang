@@ -1,10 +1,11 @@
 import std.io
+import std.traits::Arithmetic
 pack Vec2 {
     var x: Double
     var y: Double
 }
-impl Vec2 {
-    func &.plus(o: Vec2): Vec2 {
+impl Arithmetic for Vec2 {
+    oper+ &.(o: Vec2): Vec2 {
         return Vec2(self.x + o.x, self.y + o.y)
     }
 }

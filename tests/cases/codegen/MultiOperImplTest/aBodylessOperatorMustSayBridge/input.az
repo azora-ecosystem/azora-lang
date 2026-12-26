@@ -1,1 +1,2 @@
-oper+ Int&.(rhs: Int&): Int
+import std.traits::Arithmetic
+impl Arithmetic for Int { oper+ &.(rhs: Int&): Int }

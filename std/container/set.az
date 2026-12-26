@@ -41,7 +41,7 @@ module std.container.set
 
 import std.format::Display
 import std.serializer::Serializable
-import std.traits::Clone
+import std.traits::{Clone, Index, PartialEqual}
 
 /**
  * Read-only behavior shared by every set implementation.
@@ -532,9 +532,11 @@ impl MutableSet<T> for HashSet<T> {
 }
 
 @Experimental(since: "0.1")
-oper[] HashSet<T>&.(index: Int): T&|self| {
-    assert index >= 0 && index < self.size panic "Set index out of bounds"
-    return self.data[index].&
+impl Index<Int, T> for HashSet<T> {
+    oper[] &.(index: Int): T&|self| {
+        assert index >= 0 && index < self.size panic "Set index out of bounds"
+        return self.data[index].&
+    }
 }
 
 @Experimental(since: "0.1")
@@ -550,17 +552,14 @@ impl Into<String> for HashSet<T: Display> {
 }
 
 @Experimental(since: "0.1")
-oper== HashSet<T>&.(rhs: Set<T>&): Bool {
-    if self.size != rhs.size { return false }
-    for i in 0..<self.size {
-        if !rhs.contains(self.data[i]) { return false }
+impl PartialEqual<Set<T>> for HashSet<T> {
+    oper== &.(rhs: Set<T>&): Bool {
+        if self.size != rhs.size { return false }
+        for i in 0..<self.size {
+            if !rhs.contains(self.data[i]) { return false }
+        }
+        return true
     }
-    return true
-}
-
-@Experimental(since: "0.1")
-oper!= HashSet<T>&.(rhs: Set<T>&): Bool {
-    return !(self == rhs)
 }
 
 // A HashSet has no `hash` until an element's `Hash` can be required and called
@@ -728,9 +727,11 @@ impl MutableSet<T> for TreeSet<T> {
 }
 
 @Experimental(since: "0.1")
-oper[] TreeSet<T>&.(index: Int): T&|self| {
-    assert index >= 0 && index < self.size panic "Set index out of bounds"
-    return self.data[index].&
+impl Index<Int, T> for TreeSet<T> {
+    oper[] &.(index: Int): T&|self| {
+        assert index >= 0 && index < self.size panic "Set index out of bounds"
+        return self.data[index].&
+    }
 }
 
 @Experimental(since: "0.1")
@@ -746,17 +747,14 @@ impl Into<String> for TreeSet<T: Display> {
 }
 
 @Experimental(since: "0.1")
-oper== TreeSet<T>&.(rhs: Set<T>&): Bool {
-    if self.size != rhs.size { return false }
-    for i in 0..<self.size {
-        if !rhs.contains(self.data[i]) { return false }
+impl PartialEqual<Set<T>> for TreeSet<T> {
+    oper== &.(rhs: Set<T>&): Bool {
+        if self.size != rhs.size { return false }
+        for i in 0..<self.size {
+            if !rhs.contains(self.data[i]) { return false }
+        }
+        return true
     }
-    return true
-}
-
-@Experimental(since: "0.1")
-oper!= TreeSet<T>&.(rhs: Set<T>&): Bool {
-    return !(self == rhs)
 }
 
 // A TreeSet has no `hash` until an element's `Hash` can be required and called
@@ -767,9 +765,11 @@ oper!= TreeSet<T>&.(rhs: Set<T>&): Bool {
 // ---------------------------------------------------------------------
 
 @Experimental(since: "0.1")
-oper[] LinkedHashSet<T>&.(index: Int): T&|self| {
-    assert index >= 0 && index < self.size panic "Set index out of bounds"
-    return self.data[index].&
+impl Index<Int, T> for LinkedHashSet<T> {
+    oper[] &.(index: Int): T&|self| {
+        assert index >= 0 && index < self.size panic "Set index out of bounds"
+        return self.data[index].&
+    }
 }
 
 @Experimental(since: "0.1")
@@ -785,17 +785,14 @@ impl Into<String> for LinkedHashSet<T: Display> {
 }
 
 @Experimental(since: "0.1")
-oper== LinkedHashSet<T>&.(rhs: Set<T>&): Bool {
-    if self.size != rhs.size { return false }
-    for i in 0..<self.size {
-        if !rhs.contains(self.data[i]) { return false }
+impl PartialEqual<Set<T>> for LinkedHashSet<T> {
+    oper== &.(rhs: Set<T>&): Bool {
+        if self.size != rhs.size { return false }
+        for i in 0..<self.size {
+            if !rhs.contains(self.data[i]) { return false }
+        }
+        return true
     }
-    return true
-}
-
-@Experimental(since: "0.1")
-oper!= LinkedHashSet<T>&.(rhs: Set<T>&): Bool {
-    return !(self == rhs)
 }
 
 // A LinkedHashSet has no `hash` until an element's `Hash` can be required and called

@@ -1,5 +1,6 @@
+import std.traits::UnaryNeg
 pack Index { var value: Int }
-oper- Index&.(): Int { return self.value }
+impl UnaryNeg<Int> for Index { oper- &.(): Int { return self.value } }
 func main() { var values = Array(1, 2)
 var i = Index(0)
 values[-i] <> values[1] }

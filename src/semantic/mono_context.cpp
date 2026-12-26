@@ -8,6 +8,7 @@
 #include "base/text.h"
 #include "frontend/ast_util.h"
 #include "frontend/lexer.h"
+#include "frontend/operators.h"
 #include "frontend/parser.h"
 #include "semantic/constraints.h"
 #include "semantic/decorator_metadata.h"
@@ -451,9 +452,26 @@ TopLevel MonoContext::takeConstGenericMembers(const TopLevel& item) {
     std::vector<FuncDecl> taken;
     for (const FuncDecl& method : impl->methods) (constGenericApplication(method) ? taken : kept).push_back(method);
     if (taken.empty()) return item;
-    constGenericImpls.push_back(edit<TopLevelImpl>(arena, item, [&](TopLevelImpl& c) { c.methods = std::move(taken); }));
-    if (kept.empty() && !impl->traitName) return TopLevel{};
+    bool open = opensTraitApplication(*impl, taken[0]);
+    constGenericImpls.push_back(edit<TopLevelImpl>(arena, item, [&](TopLevelImpl& c) {
+        c.methods = std::move(taken);
+        c.continues = c.traitName && !open;
+    }));
+    if (kept.empty() && (!impl->traitName || open)) return TopLevel{};
     return edit<TopLevelImpl>(arena, item, [&](TopLevelImpl& c) { c.methods = std::move(kept); });
+}
+
+/** Whether the spec's arguments name a parameter of [member]: `impl Arithmetic<Vec<Int, N>> for Int { oper*<N: Int> … }`. */
+bool MonoContext::opensTraitApplication(const TopLevelImpl& impl, const FuncDecl& member) {
+    for (const TypeRef& arg : impl.traitArgs) {
+        const TypeRefNamed* application = as<TypeRefNamed>(arg);
+        if (!application) continue;
+        for (const TypeRef& given : application->args) {
+            const TypeRefNamed* n = as<TypeRefNamed>(given);
+            if (n && n->args.empty() && member.constParams.contains(n->name)) return true;
+        }
+    }
+    return false;
 }
 
 std::optional<std::string> MonoContext::closedTraitApplication(const TopLevelImpl& impl) {
@@ -505,7 +523,10 @@ std::vector<TopLevelImpl*> MonoContext::expandConstGenericMembers() {
     Specializations pending = unseenSpecializations(constGenericMembersOf);
     if (pending.empty()) return out;
     for (const TopLevelImpl* impl : constGenericImpls) {
-        std::vector<FuncDecl> methods;
+        // `impl Arithmetic<Vec<Int, N>> for Int` is one implementation for each `N`; any other has one, and its members follow it.
+        bool open = opensTraitApplication(*impl, impl->methods[0]);
+        OrderedMap<std::string, size_t> writtenFor;
+        std::vector<TopLevelImpl> made;
         for (const FuncDecl& method : impl->methods) {
             const TypeRefNamed& application = *constGenericApplication(method);
             const TopLevelPack& tpl = **packTemplates.get(application.name);
@@ -514,13 +535,19 @@ std::vector<TopLevelImpl*> MonoContext::expandConstGenericMembers() {
                 std::optional<TypeMap> bound = matchApplication(method, application, tpl, concrete);
                 if (!bound) continue;
                 bound->set(application.name, named(arena, mangled));
-                methods.push_back(specializeConstGenericMember(method, *bound, mangled));
+                std::string key = open ? mangled : "";
+                if (!writtenFor.contains(key)) {
+                    writtenFor.set(key, made.size());
+                    made.push_back(*impl);
+                    made.back().methods.clear();
+                    if (open) {
+                        for (TypeRef& arg : made.back().traitArgs) arg = rewriteType(substituteParams(arg, *bound));
+                    }
+                }
+                made[*writtenFor.get(key)].methods.push_back(specializeConstGenericMember(method, *bound, mangled));
             }
         }
-        if (methods.empty()) continue;
-        TopLevelImpl copy = *impl;
-        copy.methods = std::move(methods);
-        out.push_back(make(arena, std::move(copy)));
+        for (TopLevelImpl& written : made) out.push_back(make(arena, std::move(written)));
     }
     return out;
 }
@@ -615,7 +642,7 @@ FuncDecl MonoContext::specializeConstGenericMember(const FuncDecl& method, const
 }
 
 FuncDecl MonoContext::rekeyOperator(const FuncDecl& method) {
-    if (!startsWith(method.name, "oper") || !contains(method.name, '@')) return method;
+    if (!Operators::isMember(method.name) || !contains(method.name, '@')) return method;
     if (method.params.size() != 1) return method;
     std::optional<std::string> key = operandKey(method.params[0].type);
     if (!key) return method;
@@ -628,7 +655,7 @@ void MonoContext::rekeyCast(TopLevelImpl& impl) {
     std::optional<std::string> key = impl.traitArgs.empty() ? std::nullopt : operandKey(impl.traitArgs[0]);
     if (!key) return;
     for (FuncDecl& method : impl.methods) {
-        if (startsWith(method.name, "operas") && contains(method.name, '@')) method.name = substringBefore(method.name, "@") + "@" + *key;
+        if (startsWith(method.name, "oper as") && contains(method.name, '@')) method.name = substringBefore(method.name, "@") + "@" + *key;
     }
 }
 
@@ -871,7 +898,9 @@ std::vector<TopLevelImpl*> MonoContext::specializeImpls(const std::string& templ
         std::vector<FuncDecl> methods;
         for (const FuncDecl* method : kept) {
             // `oper*<K: Int>` on the pack itself is written once per specialization that gives `K` a value.
-            if (packTemplate && constGenericApplication(*method)) {
+            bool open = packTemplate && constGenericApplication(*method);
+            for (const std::string& p : method->constParams) open = open && !argumentBindings.contains(p);
+            if (open) {
                 openMembers.push_back({tpl, method, packTemplate, mangled, selfType, fields, arguments, argumentBindings, {}});
                 continue;
             }
@@ -966,6 +995,7 @@ std::vector<TopLevelImpl*> MonoContext::expandOpenMembers() {
         copy.methods = std::move(methods);
         copy.typeParams = {};
         copy.variadicParam = std::nullopt;
+        copy.continues = copy.traitName.has_value();
         out.push_back(make(arena, std::move(copy)));
     }
     return out;

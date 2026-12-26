@@ -3,7 +3,7 @@ spec Bitwise<Rhs, Out> {
     oper&= !.(rhs: Rhs&)
 }
 pack Bits { var value: Int }
-impl Bits {
+impl Bitwise for Bits {
     oper& &.(rhs: Bits&): Bits { return self }
     oper&= !.(rhs: Bits&) { self.value = self.value & rhs.value }
 }

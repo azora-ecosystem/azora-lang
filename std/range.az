@@ -27,7 +27,7 @@
 @Supress(.Unused)
 exposed module std.range
 
-import std.traits::{PartialOrder}
+import std.traits::{PartialEqual, PartialOrder}
 
 /**
  * The values between two bounds of an ordered type, walked in a direction.
@@ -184,10 +184,12 @@ impl Range<T> {
  * are compared by their order, so two NaN-bounded ranges are not equal.
  */
 @Since("0.1")
-oper== Range<T>&.(rhs: Range<T>&): Bool {
-    return self.lower <= rhs.lower && rhs.lower <= self.lower &&
-        self.upper <= rhs.upper && rhs.upper <= self.upper &&
-        self.upperIncluded == rhs.upperIncluded && self.descending == rhs.descending
+impl PartialEqual for Range<T> {
+    oper== &.(rhs: Range<T>&): Bool {
+        return self.lower <= rhs.lower && rhs.lower <= self.lower &&
+            self.upper <= rhs.upper && rhs.upper <= self.upper &&
+            self.upperIncluded == rhs.upperIncluded && self.descending == rhs.descending
+    }
 }
 
 /**

@@ -1,8 +1,9 @@
 import std.io
 import std.math
+import std.traits::Arithmetic
 error MathError { DivisionByZero }
 pack Box<T> where T is Number { var value: T }
-impl Box<T> {
+impl Arithmetic<T> for Box<T> {
     oper/ &.(rhs: T&): Self
     inline if T is Integer { inline "?! MathError" } {
         inline if T is Integer {

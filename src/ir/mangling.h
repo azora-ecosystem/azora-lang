@@ -82,11 +82,20 @@ std::string ctorFactorySymbol(const std::string& typeName, int arity, bool repea
 /** The function that runs a receiver-only `ctor .()` on a value just built and hands it back. */
 std::string ctorRunSymbol(const std::string& typeName);
 
+/** The function that calls [member] of [spec] on whichever type a boxed value has. */
+std::string specDispatcherSymbol(const std::string& spec, const std::string& member);
+
+/** What a program panics with when a value given as a spec has no [member], an operator its type leaves out. */
+std::string lacksOperator(const std::string& type, const std::string& member);
+
 /** The member name a binary operator is declared under (`oper+` for `+`), or none. */
 std::optional<std::string> binaryOperatorSymbol(IrBinaryOp op);
 
 /** The function an `impl` (or `solo`) member [method] of [typeName] is lowered to. */
 std::string memberSymbol(const std::string& typeName, const FuncDecl& method, bool overloadedCtors);
+
+/** The same for any [member] but a constructor. */
+std::string memberSymbol(const std::string& typeName, const std::string& member);
 
 /** How many of [names] are `ctor`. */
 int ctorCount(const std::vector<std::string>& names);

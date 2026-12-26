@@ -4,6 +4,7 @@
 #include "base/collections.h"
 #include "base/ordered.h"
 #include "base/text.h"
+#include "frontend/operators.h"
 
 #include <functional>
 #include <memory>
@@ -78,8 +79,7 @@ std::vector<Site> collectSites(const Program& program) {
             case TopLevelKind::Impl: {
                 const TopLevelImpl& impl = cast<TopLevelImpl>(item);
                 for (const FuncDecl& method : impl.methods) {
-                    bool isOperator = startsWith(method.name, "oper") || method.name == "slice" || method.name == "index" ||
-                                      method.name == "indexSet";
+                    bool isOperator = Operators::isMember(method.name);
                     if (isOperator) addFunction(impl.typeName, method, true, impl.annotations);
                     else addFunction(impl.typeName, method, false, {});
                 }

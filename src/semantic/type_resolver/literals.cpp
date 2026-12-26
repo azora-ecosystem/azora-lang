@@ -376,7 +376,7 @@ TypeRef TypeResolver::declaredRefOf(const Expr& expr) {
             if (const TypeRefArray* a = as<TypeRefArray>(array)) return a->element;
             if (const TypeRefNamed* named = as<TypeRefNamed>(array)) {
                 if (!named->args.empty() && named->name == Intrinsics::ARRAY) return named->args.front();
-                return memberReturnRef(index.target, "index", {index.index});
+                return memberReturnRef(index.target, "oper[]", {index.index});
             }
             return TypeRef{};
         }
@@ -412,7 +412,7 @@ TypeRef TypeResolver::declaredRefOf(const Expr& expr) {
         case ExprKind::Deref: {
             const Expr& target = cast<ExprDeref>(expr).target;
             const TypeRefPointer* pointer = as<TypeRefPointer>(unborrowed(declaredRefOf(target)));
-            return pointer ? pointer->inner : memberReturnRef(target, "operDeref", {});
+            return pointer ? pointer->inner : memberReturnRef(target, "oper.*", {});
         }
         // `maybe ?? fallback` where `maybe: U?` and `fallback: U`.
         case ExprKind::NullCoalesce: {

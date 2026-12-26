@@ -1789,6 +1789,8 @@ struct TopLevelImpl {
      * writes three, numbered from 0.
      */
     int32_t application = 0;
+    /** More members of an implementation that stands elsewhere, written as the values they are for appear. */
+    bool continues = false;
 };
 
 struct TopLevelSpec {
@@ -1818,6 +1820,8 @@ struct TopLevelTypeAlias {
     Expr whereClause;
     /** The parameter standing for every remaining argument: the `T` of `typealias Query<...T> = …`. */
     std::optional<std::string> variadicParam;
+    /** Whether [type] lists specs, for bounds to name together: `typealias FullCast<To> = [Cast<To>, BitCast<To>]`. */
+    bool listsSpecs = false;
 };
 
 struct TopLevelSlot {

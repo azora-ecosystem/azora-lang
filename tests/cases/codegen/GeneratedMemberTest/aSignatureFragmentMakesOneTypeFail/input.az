@@ -1,6 +1,7 @@
 module sample
 import std.io
 import std.reflection
+import std.traits::Arithmetic
 error MathError {
     DivisionByZero
 }
@@ -9,7 +10,7 @@ pack Two<T, N: Int> where T is Number && N in 2..3 {
     var y: T = 0
     var z: T = 0 where N == 3
 }
-impl Two<T, N> {
+impl Arithmetic for Two<T, N> {
     oper/ &.(rhs: Self&): Self
     inline if T is Integer { inline "?! MathError" } {
         inline if T is Integer {

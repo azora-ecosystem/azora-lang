@@ -38,6 +38,8 @@
 @Supress(.Unused)
 module std.decimal
 
+import std.traits::{Arithmetic, UnaryNeg}
+
 /** What exact arithmetic refuses to do rather than answer approximately. */
 @Experimental(since: "0.1")
 error DecimalError {
@@ -366,53 +368,53 @@ impl Decimal {
 
 // ── Operators ───────────────────────────────────────────────────────
 
-/** The sum. See [Decimal.plus]. */
 @Experimental(since: "0.1")
-oper+ Decimal&.(rhs: Decimal&): Decimal ?! DecimalError {
-    return try self.plus(rhs)
-}
-
-/** The difference. See [Decimal.minus]. */
-@Experimental(since: "0.1")
-oper- Decimal&.(rhs: Decimal&): Decimal ?! DecimalError {
-    return try self.minus(rhs)
-}
-
-/** The product. See [Decimal.times]. */
-@Experimental(since: "0.1")
-oper* Decimal&.(rhs: Decimal&): Decimal ?! DecimalError {
-    return try self.times(rhs)
-}
-
-/**
- * The quotient, half to even.
- *
- * Taken to the wider of the two scales, or to [Decimal.divisionScale] when
- * that is wider still - so `1 / 3` answers sixteen digits rather than none.
- * A division that needs to say where to stop uses [Decimal.dividedBy].
- */
-@Experimental(since: "0.1")
-oper/ Decimal&.(rhs: Decimal&): Decimal ?! DecimalError {
-    var scale = Decimal.divisionScale
-    if self.scale > scale {
-        scale = self.scale
+impl Arithmetic for Decimal {
+    /** The sum. See [Decimal.plus]. */
+    oper+ &.(rhs: Decimal&): Decimal ?! DecimalError {
+        return try self.plus(rhs)
     }
-    if rhs.scale > scale {
-        scale = rhs.scale
-    }
-    return try self.dividedBy(rhs, scale, Rounding.HalfEven)
-}
 
-/** The remainder. See [Decimal.remainder]. */
-@Experimental(since: "0.1")
-oper% Decimal&.(rhs: Decimal&): Decimal ?! DecimalError {
-    return try self.remainder(rhs)
+    /** The difference. See [Decimal.minus]. */
+    oper- &.(rhs: Decimal&): Decimal ?! DecimalError {
+        return try self.minus(rhs)
+    }
+
+    /** The product. See [Decimal.times]. */
+    oper* &.(rhs: Decimal&): Decimal ?! DecimalError {
+        return try self.times(rhs)
+    }
+
+    /**
+     * The quotient, half to even.
+     *
+     * Taken to the wider of the two scales, or to [Decimal.divisionScale] when
+     * that is wider still - so `1 / 3` answers sixteen digits rather than none.
+     * A division that needs to say where to stop uses [Decimal.dividedBy].
+     */
+    oper/ &.(rhs: Decimal&): Decimal ?! DecimalError {
+        var scale = Decimal.divisionScale
+        if self.scale > scale {
+            scale = self.scale
+        }
+        if rhs.scale > scale {
+            scale = rhs.scale
+        }
+        return try self.dividedBy(rhs, scale, Rounding.HalfEven)
+    }
+
+    /** The remainder. See [Decimal.remainder]. */
+    oper% &.(rhs: Decimal&): Decimal ?! DecimalError {
+        return try self.remainder(rhs)
+    }
 }
 
 /** The same magnitude with the other sign. */
 @Experimental(since: "0.1")
-oper- Decimal&.(): Decimal {
-    return self.negated()
+impl UnaryNeg for Decimal {
+    oper- &.(): Decimal {
+        return self.negated()
+    }
 }
 
 // ── Internals ───────────────────────────────────────────────────────

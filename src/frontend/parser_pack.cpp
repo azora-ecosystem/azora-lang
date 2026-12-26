@@ -912,7 +912,7 @@ TypeRef Parser::parseTypeNameForFragment() { return parseTypeName(); }
 std::string Parser::operatorOverloadSuffix(const std::string& opName, ParamModifier receiver,
                                            const std::vector<Param>& operands) {
     // `+=` and `[]=` mutate by definition; their receiver says nothing extra.
-    bool mutationImplied = opName == "indexSet" ||
+    bool mutationImplied = opName == "[]=" ||
                            (endsWith(opName, "=") && opName != "==" && opName != "!=" && opName != "<=" && opName != ">=");
     std::string exclusive = !mutationImplied && writable(receiver) ? "!" : "";
     std::string operand = operands.size() == 1 ? "@" + operandTypeKey(operands[0].type) : "";

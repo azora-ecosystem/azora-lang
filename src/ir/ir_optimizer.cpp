@@ -1432,7 +1432,7 @@ void IrOptimizer::collectReferencedNamesFromStmt(const IrStmt& stmt, OrderedSet<
         }
         case IrStmtKind::IndexAssign: {
             const IrStmtIndexAssign& s = cast<IrStmtIndexAssign>(stmt);
-            noteMember(typeOf(s.target), "indexSet");
+            noteMember(typeOf(s.target), "oper[]=");
             ex(s.target);
             ex(s.index);
             ex(s.value);
@@ -1510,7 +1510,7 @@ void IrOptimizer::collectReferencedNamesFromExpr(const IrExpr& expr, OrderedSet<
         case IrExprKind::SetLit: all(cast<IrExprSetLit>(expr).elements); break;
         case IrExprKind::Index: {
             const IrExprIndex& e = cast<IrExprIndex>(expr);
-            noteMember(typeOf(e.target), "index");
+            noteMember(typeOf(e.target), "oper[]");
             ex(e.target);
             ex(e.index);
             break;

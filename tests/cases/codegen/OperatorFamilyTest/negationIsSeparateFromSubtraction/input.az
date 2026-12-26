@@ -3,7 +3,7 @@ import std.traits
 pack N {
     var v: Int
 }
-impl Neg for N {
+impl UnaryNeg for N {
     oper- &.(): N { return N(0 - self.v) }
 }
 impl Arithmetic for N {

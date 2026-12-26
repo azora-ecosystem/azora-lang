@@ -1,9 +1,12 @@
 import std.io
+import std.traits::LogicNeg
 pack Flag {
     var on: Bool
 }
-oper! Flag&.(): Flag {
-    return Flag(!self.on)
+impl LogicNeg for Flag {
+    oper! &.(): Flag {
+        return Flag(!self.on)
+    }
 }
 func main() {
     println((!Flag(false)).on)

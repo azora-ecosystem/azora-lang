@@ -196,6 +196,16 @@ spec UnaryNeg<Out = Self> {
 }
 
 /**
+ * The unary `+`, which answers the value as it is.
+ *
+ * Apart from [Arithmetic] for the reason [UnaryNeg] is: it takes no operand.
+ */
+@Since("0.1")
+spec UnaryPlus<Out = Self> {
+    oper+ &.(): Out
+}
+
+/**
  * Bitwise operations.
  *
  * `Shift` is its own parameter because a shift count is not a value of the

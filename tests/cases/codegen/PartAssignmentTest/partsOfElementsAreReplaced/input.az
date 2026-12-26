@@ -2,9 +2,9 @@ module sample
 
 import std.io
 import std.container.array
-import std.traits::{Clone, Copy}
+import std.traits::{Arithmetic, Clone, Copy}
 pack Three derives Copy { var x: Double = 0.0, var y: Double = 0.0 }
-impl Three {
+impl Arithmetic for Three {
     oper- &.(other: Three&): Three = .(self.x - other.x, self.y - other.y)
 }
 pack Body derives Clone { var at: Three, var moved: Three = .(), var parts: Array<Int> = [], var next: Three? = null }

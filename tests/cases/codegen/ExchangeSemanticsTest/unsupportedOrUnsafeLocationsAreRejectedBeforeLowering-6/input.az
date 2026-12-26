@@ -1,5 +1,6 @@
+import std.traits::Arithmetic
 pack Index { var value: Int }
-oper+ Index&.(other: Index&): Int { return self.value }
+impl Arithmetic<Index, Int> for Index { oper+ &.(other: Index&): Int { return self.value } }
 func main() { var values = Array(1, 2)
 var i = Index(0)
 values[i + i] <> values[1] }

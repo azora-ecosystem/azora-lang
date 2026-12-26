@@ -257,7 +257,9 @@ std::optional<std::pair<std::string, std::string>> SymbolTable::lookupLiteralRec
     std::string member = operName + "@" + operandKey;
     std::vector<std::string> owners;
     for (const auto& [owner, table] : methods) {
-        if (table.contains(member) && IrTypes::isPrimitiveName(owner) && IrTypes::isNumeric(IrTypes::fromName(owner))) {
+        // A `bridge` operator registers its name and no function: built-in arithmetic answers it.
+        const std::string* function = table.get(member);
+        if (function && lookupFunction(*function) && IrTypes::isPrimitiveName(owner) && IrTypes::isNumeric(IrTypes::fromName(owner))) {
             owners.push_back(owner);
         }
     }

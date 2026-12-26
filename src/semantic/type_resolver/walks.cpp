@@ -315,18 +315,6 @@ std::optional<std::string> TypeResolver::hashRefusal(const IrType& type) {
     return substringAfter(outcome.text, ": ");
 }
 
-std::optional<std::string> TypeResolver::operatorMethodName(TokenType op) {
-    switch (op) {
-        case TokenType::PLUS: return "plus";
-        case TokenType::MINUS: return "minus";
-        case TokenType::STAR: return "times";
-        case TokenType::SLASH: return "div";
-        case TokenType::PERCENT: return "mod";
-        case TokenType::EQUAL_EQUAL: return "equals";
-        default: return std::nullopt;
-    }
-}
-
 std::optional<std::string> TypeResolver::operOverloadName(TokenType op) {
     switch (op) {
         case TokenType::PLUS: return "oper+";

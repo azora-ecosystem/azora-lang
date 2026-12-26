@@ -5,7 +5,7 @@ pack Loose {
     var b: Int
 }
 derive Equal for Loose
-impl Equal for Loose {
+impl PartialEqual for Loose {
     oper== &.(rhs: Self&): Bool {
         return self.a == rhs.a
     }

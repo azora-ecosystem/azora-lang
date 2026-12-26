@@ -5,6 +5,7 @@
 #include "base/collections.h"
 #include "base/failure.h"
 #include "base/text.h"
+#include "ir/mangling.h"
 
 namespace azora {
 
@@ -131,7 +132,7 @@ void LlvmCodegen::emitMemberAssign(const IrStmtMemberAssign& stmt) {
 
 /** The LLVM symbol name of a spec method's dynamic-dispatch stub. */
 std::string LlvmCodegen::specDispatcherName(const std::string& spec, const std::string& method) {
-    return "__dyn_" + sanitizeName(spec) + "_" + sanitizeName(method);
+    return sanitizeName(specDispatcherSymbol(spec, method));
 }
 
 /**
@@ -155,8 +156,7 @@ std::string LlvmCodegen::renderSpecDispatcher(const IrSpecTable& t, const IrSpec
         const int32_t* id = specTypeIds.get(impl.typeName);
         if (!id) continue;
         const std::string* fn = impl.methodFuncs.get(m.name);
-        if (!fn) continue;
-        cases.push_back(Case{*id, impl.typeName, *fn});
+        cases.push_back(Case{*id, impl.typeName, fn ? *fn : ""});
     }
     // The spec's operands are erased where the implementer's are concrete.
     auto converted = [&](const std::string& value, const IrType& from, const IrType& to) -> std::string {
@@ -187,6 +187,15 @@ std::string LlvmCodegen::renderSpecDispatcher(const IrSpecTable& t, const IrSpec
         std::string id = str(c.id);
         std::string st = "%struct." + sanitizeName(c.typeName) + "*";
         sb += "case_" + id + ":\n";
+        if (c.fn.empty()) {
+            std::string saved = std::move(out);
+            out = std::string();
+            IrExpr message = make(arena, IrExprStringLiteral{lacksOperator(c.typeName, m.name)});
+            emitExpr(make(arena, IrExprCall{"__panic", {message}, IrTypes::nothing()}));
+            sb += out + "  unreachable\n";
+            out = std::move(saved);
+            continue;
+        }
         sb += "  %self_" + id + " = bitcast i8* %data to " + st + "\n";
         auto targetIt = dispatchedSignatures.find(c.fn);
         const IrFunction* target = targetIt == dispatchedSignatures.end() ? nullptr : targetIt->second;

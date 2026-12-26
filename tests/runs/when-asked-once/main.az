@@ -1,5 +1,5 @@
 import std.io
-import std.traits::Copy
+import std.traits::{Copy, PartialEqual}
 
 // What a `when` is asked about is worked out once, however many branches it is compared with, and goes when the value is chosen.
 
@@ -33,7 +33,7 @@ impl File {
 }
 impl Copy for Point {}
 pack Point { var x: Int  var y: Int }
-oper== Point&.(other: Point&): Bool = self.x == other.x && self.y == other.y
+impl PartialEqual for Point { oper== &.(other: Point&): Bool = self.x == other.x && self.y == other.y }
 func point(c: Counter!): Point = Point(c.next(), 1)
 
 func asked(c: Counter!) {
@@ -148,7 +148,7 @@ func covered(side: Side, flag: Bool, some: Side?): String {
 // What a statement asks about goes too, compared by `==` as it is.
 pack Label { var text: String }
 impl Label { dtor .() { println("  gone ${self.text}") } }
-oper== Label&.(other: Label&): Bool = self.text == other.text
+impl PartialEqual for Label { oper== &.(other: Label&): Bool = self.text == other.text }
 func label(k: Int): Label = Label("l${k}")
 func compared(k: Int): Int {
     when label(k) {

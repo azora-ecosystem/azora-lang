@@ -9,7 +9,7 @@
 namespace azora {
 
 const IrTypeNamed* TypeResolver::userDerefType(const IrTypeNamed& type) {
-    std::optional<std::string> method = table.lookupMethod(type.name, "operDeref");
+    std::optional<std::string> method = table.lookupMethod(type.name, "oper.*");
     if (!method) return nullptr;
     const FunctionSymbol* function = table.lookupFunction(*method);
     const IrTypeNamed* result = function ? irAs<IrTypeNamed>(function->returnType) : nullptr;

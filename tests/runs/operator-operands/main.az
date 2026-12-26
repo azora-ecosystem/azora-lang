@@ -10,17 +10,21 @@ pack Bag {
     var kept: Array<Name> = []
 }
 
-impl Bag {
+impl Arithmetic<Name, Int> for Bag {
     oper+ &.(name: Name): Int = self.n + name.letters.size
     oper- &.(name: Name&): Int = self.n - name.letters.size
     oper+= !.(name: Name) { self.kept.add(take name) }
-    oper[] &.(name: Name): Int = self.n * name.letters.size
-    oper< &.(name: Name): Bool = self.n < name.letters.size
 }
+
+impl Index<Name, Int> for Bag { oper[] &.(name: Name): Int = self.n * name.letters.size }
+
+impl PartialEqual<Name> for Bag { oper== &.(name: Name): Bool = self.n == name.letters.size }
+
+impl PartialOrder<Name> for Bag { oper<=> &.(name: Name): PartialCompare = (self.n as Double) <=> (name.letters.size as Double) }
 
 pack Pair { var a: Int, var b: Int }
 
-impl Pair { oper+ &.(other: Pair): Pair = Pair(self.a + other.a, self.b + other.b) }
+impl Arithmetic for Pair { oper+ &.(other: Pair): Pair = Pair(self.a + other.a, self.b + other.b) }
 
 func main() {
     var bag = Bag(10)

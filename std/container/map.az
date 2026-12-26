@@ -43,7 +43,7 @@
 module std.container.map
 
 import std.container::{array::*, list::*}
-import std.traits::Clone
+import std.traits::{Arithmetic, Clone, Index, PartialEqual}
 
 /**
  * One immutable key-value association.
@@ -490,6 +490,13 @@ impl Map<K, V> for HashMap<K, V> {
             }
         }
     }
+
+    @Experimental(since: "0.1")
+    oper[] &.(key: K): V&|self| {
+        fin index = self._findIndex(key)
+        assert index >= 0 panic "key not found in map"
+        return self.values[index].&
+    }
 }
 
 impl MutableMap<K, V> for HashMap<K, V> {
@@ -522,6 +529,11 @@ impl MutableMap<K, V> for HashMap<K, V> {
         }
         self._putValue(key.clone(), defaultValue())
         return self.values[self._findIndex(key)].&
+    }
+
+    @Experimental(since: "0.1")
+    oper[]= !.(key: K, value: V) {
+        self.put(take key, take value)
     }
 }
 
@@ -696,6 +708,13 @@ impl Map<K, V> for LinkedHashMap<K, V> {
 
     func &.forEach(action: (K&, V&) -> Unit)
     scope for i in 0..<self._size then action(self.keys[i], self.values[i])
+
+    @Experimental(since: "0.1")
+    oper[] &.(key: K): V&|self| {
+        fin index = self._findIndex(key)
+        assert index >= 0 panic "key not found in map"
+        return self.values[index].&
+    }
 }
 
 impl MutableMap<K, V> for LinkedHashMap<K, V> {
@@ -718,6 +737,11 @@ impl MutableMap<K, V> for LinkedHashMap<K, V> {
         if index >= 0 then return self.values[index].&
         self._putValue(key.clone(), defaultValue())
         return self.values[self._findIndex(key)].&
+    }
+
+    @Experimental(since: "0.1")
+    oper[]= !.(key: K, value: V) {
+        self.put(take key, take value)
     }
 }
 
@@ -1074,6 +1098,13 @@ impl Map<K, V> for TreeMap<K, V> {
             action(self.keys[nodes[i]], self.values[nodes[i]])
         }
     }
+
+    @Experimental(since: "0.1")
+    oper[] &.(key: K): V&|self| {
+        fin node = self._findNode(key)
+        assert node >= 0 panic "key not found in map"
+        return self.values[node].&
+    }
 }
 
 impl MutableMap<K, V> for TreeMap<K, V> {
@@ -1104,6 +1135,11 @@ impl MutableMap<K, V> for TreeMap<K, V> {
         }
         self._putValue(key.clone(), defaultValue())
         return self.values[self._findNode(key)].&
+    }
+
+    @Experimental(since: "0.1")
+    oper[]= !.(key: K, value: V) {
+        self.put(take key, take value)
     }
 }
 
@@ -1350,152 +1386,131 @@ func<K, V> mutableMapOf(...entries: MapEntry<K, V>): MutableMap<K, V> where K: H
 // Operators
 // ---------------------------------------------------------------------
 
-@Experimental(since: "0.1")
-oper[] HashMap<K, V>&.(key: K): V&|self| {
-    fin index = self._findIndex(key)
-    assert index >= 0 panic "key not found in map"
-    return self.values[index].&
-}
-
-@Experimental(since: "0.1")
-oper[]= HashMap<K, V>!.(key: K, value: V) {
-    self.put(take key, take value)
-}
-
-@Experimental(since: "0.1")
-oper[] LinkedHashMap<K, V>&.(key: K): V&|self| {
-    fin index = self._findIndex(key)
-    assert index >= 0 panic "key not found in map"
-    return self.values[index].&
-}
-
-@Experimental(since: "0.1")
-oper[]= LinkedHashMap<K, V>!.(key: K, value: V) {
-    self.put(take key, take value)
-}
-
-@Experimental(since: "0.1")
-oper[] TreeMap<K, V>&.(key: K): V&|self| {
-    fin node = self._findNode(key)
-    assert node >= 0 panic "key not found in map"
-    return self.values[node].&
-}
-
-@Experimental(since: "0.1")
-oper[]= TreeMap<K, V>!.(key: K, value: V) {
-    self.put(take key, take value)
-}
-
 /** Slicing is over current iteration order and returns an ordered snapshot. */
 @Experimental(since: "0.1")
-oper[:] HashMap<K, V>&.(slice: MapSlice): Map<K, V> where K: Clone, V: Clone {
-    assert slice.step != 0 panic "Map slice step cannot be zero"
-    fin all = self.entries()
-    var result: LinkedHashMap<K, V> = .()
-    var i = slice.start
-    while (slice.step > 0 && i < slice.end) || (slice.step < 0 && i > slice.end) {
-        if i >= 0 && i < all.size {
-            result.put(take all[i].key, take all[i].value)
+impl Index<Int, V> for HashMap<K: Clone, V: Clone> {
+    oper[:] &.(slice: MapSlice): Map<K, V> {
+        assert slice.step != 0 panic "Map slice step cannot be zero"
+        fin all = self.entries()
+        var result: LinkedHashMap<K, V> = .()
+        var i = slice.start
+        while (slice.step > 0 && i < slice.end) || (slice.step < 0 && i > slice.end) {
+            if i >= 0 && i < all.size {
+                result.put(take all[i].key, take all[i].value)
+            }
+            i += slice.step
         }
-        i += slice.step
+        return result
     }
-    return result
 }
 
 @Experimental(since: "0.1")
-oper[:] LinkedHashMap<K, V>&.(slice: MapSlice): Map<K, V> where K: Clone, V: Clone {
-    assert slice.step != 0 panic "Map slice step cannot be zero"
-    var result: LinkedHashMap<K, V> = .()
-    var i = slice.start
-    while (slice.step > 0 && i < slice.end) || (slice.step < 0 && i > slice.end) {
-        if i >= 0 && i < self._size {
-            result.put(self.keys[i].clone(), self.values[i].clone())
+impl Index<Int, V> for LinkedHashMap<K: Clone, V: Clone> {
+    oper[:] &.(slice: MapSlice): Map<K, V> {
+        assert slice.step != 0 panic "Map slice step cannot be zero"
+        var result: LinkedHashMap<K, V> = .()
+        var i = slice.start
+        while (slice.step > 0 && i < slice.end) || (slice.step < 0 && i > slice.end) {
+            if i >= 0 && i < self._size {
+                result.put(self.keys[i].clone(), self.values[i].clone())
+            }
+            i += slice.step
         }
-        i += slice.step
+        return result
     }
-    return result
 }
 
 @Experimental(since: "0.1")
-oper[:] TreeMap<K, V>&.(slice: MapSlice): Map<K, V> where K: Clone, V: Clone {
-    assert slice.step != 0 panic "Map slice step cannot be zero"
-    fin all = self.entries()
-    // A sorted map's slice is sorted too, and needs `K` ordered rather than hashed.
-    var result: TreeMap<K, V> = .()
-    var i = slice.start
-    while (slice.step > 0 && i < slice.end) || (slice.step < 0 && i > slice.end) {
-        if i >= 0 && i < all.size {
-            result.put(take all[i].key, take all[i].value)
+impl Index<Int, V> for TreeMap<K: Clone, V: Clone> {
+    oper[:] &.(slice: MapSlice): Map<K, V> {
+        assert slice.step != 0 panic "Map slice step cannot be zero"
+        fin all = self.entries()
+        // A sorted map's slice is sorted too, and needs `K` ordered rather than hashed.
+        var result: TreeMap<K, V> = .()
+        var i = slice.start
+        while (slice.step > 0 && i < slice.end) || (slice.step < 0 && i > slice.end) {
+            if i >= 0 && i < all.size {
+                result.put(take all[i].key, take all[i].value)
+            }
+            i += slice.step
         }
-        i += slice.step
+        return result
     }
-    return result
 }
 
 @Experimental(since: "0.1")
-oper+ HashMap<K, V>&.(entry: MapEntry<K, V>): Map<K, V> where K: Clone, V: Clone {
-    var result = hashMapOf<K, V>()
-    result.putAll(self)
-    result.put(take entry.key, take entry.value)
-    return result
-}
-
-@Experimental(since: "0.1")
-oper- HashMap<K, V>&.(key: K): Map<K, V> where K: Clone, V: Clone {
-    var result = hashMapOf<K, V>()
-    result.putAll(self)
-    result.remove(key)
-    return result
-}
-
-@Experimental(since: "0.1")
-oper+ LinkedHashMap<K, V>&.(entry: MapEntry<K, V>): Map<K, V> where K: Clone, V: Clone {
-    var result = linkedHashMapOf<K, V>()
-    result.putAll(self)
-    result.put(take entry.key, take entry.value)
-    return result
-}
-
-@Experimental(since: "0.1")
-oper- LinkedHashMap<K, V>&.(key: K): Map<K, V> where K: Clone, V: Clone {
-    var result = linkedHashMapOf<K, V>()
-    result.putAll(self)
-    result.remove(key)
-    return result
-}
-
-@Experimental(since: "0.1")
-oper+ TreeMap<K, V>&.(entry: MapEntry<K, V>): Map<K, V> where K: Clone, V: Clone {
-    var result = treeMapOf<K, V>()
-    result.putAll(self)
-    result.put(take entry.key, take entry.value)
-    return result
-}
-
-@Experimental(since: "0.1")
-oper- TreeMap<K, V>&.(key: K): Map<K, V> where K: Clone, V: Clone {
-    var result = treeMapOf<K, V>()
-    result.putAll(self)
-    result.remove(key)
-    return result
-}
-
-@Experimental(since: "0.1")
-oper== HashMap<K, V>&.(rhs: Map<K, V>&): Bool {
-    if self._size != rhs.size {
-        return false
+impl Arithmetic<MapEntry<K, V>, Map<K, V>> for HashMap<K: Clone, V: Clone> {
+    oper+ &.(entry: MapEntry<K, V>): Map<K, V> {
+        var result = hashMapOf<K, V>()
+        result.putAll(self)
+        result.put(take entry.key, take entry.value)
+        return result
     }
-    for i in 0..<self.capacity {
-        if self.occupied[i] && (!rhs.containsKey(self.keys[i]) || rhs.get(self.keys[i]) != self.values[i]) {
+}
+
+@Experimental(since: "0.1")
+impl Arithmetic<K, Map<K, V>> for HashMap<K: Clone, V: Clone> {
+    oper- &.(key: K): Map<K, V> {
+        var result = hashMapOf<K, V>()
+        result.putAll(self)
+        result.remove(key)
+        return result
+    }
+}
+
+@Experimental(since: "0.1")
+impl Arithmetic<MapEntry<K, V>, Map<K, V>> for LinkedHashMap<K: Clone, V: Clone> {
+    oper+ &.(entry: MapEntry<K, V>): Map<K, V> {
+        var result = linkedHashMapOf<K, V>()
+        result.putAll(self)
+        result.put(take entry.key, take entry.value)
+        return result
+    }
+}
+
+@Experimental(since: "0.1")
+impl Arithmetic<K, Map<K, V>> for LinkedHashMap<K: Clone, V: Clone> {
+    oper- &.(key: K): Map<K, V> {
+        var result = linkedHashMapOf<K, V>()
+        result.putAll(self)
+        result.remove(key)
+        return result
+    }
+}
+
+@Experimental(since: "0.1")
+impl Arithmetic<MapEntry<K, V>, Map<K, V>> for TreeMap<K: Clone, V: Clone> {
+    oper+ &.(entry: MapEntry<K, V>): Map<K, V> {
+        var result = treeMapOf<K, V>()
+        result.putAll(self)
+        result.put(take entry.key, take entry.value)
+        return result
+    }
+}
+
+@Experimental(since: "0.1")
+impl Arithmetic<K, Map<K, V>> for TreeMap<K: Clone, V: Clone> {
+    oper- &.(key: K): Map<K, V> {
+        var result = treeMapOf<K, V>()
+        result.putAll(self)
+        result.remove(key)
+        return result
+    }
+}
+
+@Experimental(since: "0.1")
+impl PartialEqual<Map<K, V>> for HashMap<K, V> {
+    oper== &.(rhs: Map<K, V>&): Bool {
+        if self._size != rhs.size {
             return false
         }
+        for i in 0..<self.capacity {
+            if self.occupied[i] && (!rhs.containsKey(self.keys[i]) || rhs.get(self.keys[i]) != self.values[i]) {
+                return false
+            }
+        }
+        return true
     }
-    return true
-}
-
-@Experimental(since: "0.1")
-oper!= HashMap<K, V>&.(rhs: Map<K, V>&): Bool {
-    return !(self == rhs)
 }
 
 @Experimental(since: "0.1")
@@ -1512,21 +1527,18 @@ impl HashMap<K, V> {
 }
 
 @Experimental(since: "0.1")
-oper== LinkedHashMap<K, V>&.(rhs: Map<K, V>&): Bool {
-    if self._size != rhs.size {
-        return false
-    }
-    for i in 0..<self._size {
-        if !rhs.containsKey(self.keys[i]) || rhs.get(self.keys[i]) != self.values[i] {
+impl PartialEqual<Map<K, V>> for LinkedHashMap<K, V> {
+    oper== &.(rhs: Map<K, V>&): Bool {
+        if self._size != rhs.size {
             return false
         }
+        for i in 0..<self._size {
+            if !rhs.containsKey(self.keys[i]) || rhs.get(self.keys[i]) != self.values[i] {
+                return false
+            }
+        }
+        return true
     }
-    return true
-}
-
-@Experimental(since: "0.1")
-oper!= LinkedHashMap<K, V>&.(rhs: Map<K, V>&): Bool {
-    return !(self == rhs)
 }
 
 @Experimental(since: "0.1")
@@ -1541,23 +1553,20 @@ impl LinkedHashMap<K, V> {
 }
 
 @Experimental(since: "0.1")
-oper== TreeMap<K, V>&.(rhs: Map<K, V>&): Bool {
-    if self._size != rhs.size {
-        return false
-    }
-    fin nodes = self._orderedNodes()
-    for i in 0..<nodes.size {
-        fin node = nodes[i]
-        if !rhs.containsKey(self.keys[node]) || rhs.get(self.keys[node]) != self.values[node] {
+impl PartialEqual<Map<K, V>> for TreeMap<K, V> {
+    oper== &.(rhs: Map<K, V>&): Bool {
+        if self._size != rhs.size {
             return false
         }
+        fin nodes = self._orderedNodes()
+        for i in 0..<nodes.size {
+            fin node = nodes[i]
+            if !rhs.containsKey(self.keys[node]) || rhs.get(self.keys[node]) != self.values[node] {
+                return false
+            }
+        }
+        return true
     }
-    return true
-}
-
-@Experimental(since: "0.1")
-oper!= TreeMap<K, V>&.(rhs: Map<K, V>&): Bool {
-    return !(self == rhs)
 }
 
 @Experimental(since: "0.1")

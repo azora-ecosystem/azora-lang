@@ -3,11 +3,14 @@ import std.traits
 pack Counted {
     var v: Int
 }
-oper<=> Counted&.(rhs: Counted&): PartialCompare {
-    println("cmp")
-    if self.v < rhs.v { return PartialCompare.Less }
-    if self.v > rhs.v { return PartialCompare.Greater }
-    return PartialCompare.Equal
+derive Equal for Counted
+impl PartialOrder for Counted {
+    oper<=> &.(rhs: Counted&): PartialCompare {
+        println("cmp")
+        if self.v < rhs.v { return PartialCompare.Less }
+        if self.v > rhs.v { return PartialCompare.Greater }
+        return PartialCompare.Equal
+    }
 }
 func main() {
     println(Counted(1) <= Counted(2))

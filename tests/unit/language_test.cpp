@@ -175,10 +175,10 @@ TEST(aTupleLiteralAndADefaultAskForWhatTheyOwn) {
 // An operator owns what it takes by value, so it asks for it as a call does.
 TEST(anOperatorAsksForTheOperandItTakes) {
     std::string start = "import std.traits\npack Name { var letters: Array<Int> }\npack Bag { var n: Int }\n"
-                        "impl Bag {\n    oper+ &.(o: Name): Int = o.letters.size\n    oper- &.(o: Name&): Int = o.letters.size\n"
-                        "    oper+= !.(o: Name) { self.n += o.letters.size }\n    oper[] &.(o: Name): Int = o.letters.size\n"
-                        "    oper< &.(o: Name): Bool = self.n < o.letters.size\n}\nfunc main() {\n    var b = Bag(1)\n    fin n = Name([1])\n    ";
-    for (const char* use : {"fin y = b + n", "b += n", "fin y = b[n]", "fin y = b < n"}) {
+                        "impl Arithmetic<Name, Int> for Bag {\n    oper+ &.(o: Name): Int = o.letters.size\n    oper- &.(o: Name&): Int = o.letters.size\n"
+                        "    oper+= !.(o: Name) { self.n += o.letters.size }\n}\nimpl Index<Name, Int> for Bag { oper[] &.(o: Name): Int = o.letters.size }\n"
+                        "impl PartialEqual<Name> for Bag { oper== &.(o: Name): Bool = self.n == o.letters.size }\nfunc main() {\n    var b = Bag(1)\n    fin n = Name([1])\n    ";
+    for (const char* use : {"fin y = b + n", "b += n", "fin y = b[n]", "fin y = b == n"}) {
         EXPECT_IN("cannot pass 'n' by ownership", refusalOfProgram(start + use + "\n}\n"));
     }
     for (const char* use : {"fin y = b - n", "fin y = b + take n", "fin y = b + n.clone()", "fin y = b + Name([1])"}) {

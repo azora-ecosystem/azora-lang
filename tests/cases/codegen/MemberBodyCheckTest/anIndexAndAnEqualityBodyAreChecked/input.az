@@ -1,8 +1,11 @@
 module sample
 import std.io
+import std.traits::{Index, PartialEqual}
 pack P { var x: Int = 0 }
-impl P {
+impl Index<Int, Int> for P {
     oper[] &.(i: Int): Int = undefinedThing()
+}
+impl PartialEqual for P {
     oper== &.(rhs: Self&): Bool = 3
 }
 func main() {

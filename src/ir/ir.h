@@ -610,6 +610,7 @@ struct IrSpecMethod {
 /** A concrete implementer of a spec: its type name and, per method, the impl function. */
 struct IrSpecImpl {
     std::string typeName;
+    /** What each member calls. An operator [typeName] does not have is missing. */
     OrderedMap<std::string, std::string> methodFuncs;
 };
 

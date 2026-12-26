@@ -319,7 +319,8 @@ FrontendResult Compiler::frontend(Arena& arena, const SourceUnit& unit, bool deb
 
     // 2b. Standard library: append the declarations the program references.
     Program initiallyInjected = ScopeQualifiedImplTargets::resolve(
-        arena, SpecDefaults::apply(arena, CallbackImplNormalizer::normalize(arena, libraries->inject(parsed, exports, rootDeclarations))));
+        arena, SpecDefaults::apply(arena, CallbackImplNormalizer::normalize(
+                                              arena, SpecAliases::expand(arena, libraries->inject(parsed, exports, rootDeclarations)))));
     // Uses written by name are read now, while every call is still the call that was written.
     StabilityIndex writtenIndex = StabilityIndex::of(initiallyInjected);
     std::vector<StabilityUse> writtenUses = WrittenUses::collect(initiallyInjected, *userCode, writtenIndex);

@@ -181,30 +181,26 @@ x as* T      // reinterpret (bit) cast
 
 - `x as String` stringifies; numeric `as` converts.
 - `x as? T` yields the value if it is a `T`, otherwise `null`.
-- These desugar to `cast<T>(x)` / `dyncast<T>(x)` / `bitcast<T>(x)`.
 
-A type says how it converts by declaring the matching operator:
-
-```azora
-oper as     // converting / static conversion
-oper as?    // checked runtime conversion
-oper as*    // bit reinterpretation
-```
+A type says how it converts by implementing the spec of the cast
+(`CAST_DIP.MD`):
 
 ```azora
-impl Celsius {
-    oper as<U> &. = Fahrenheit(self.degrees * 1.8 + 32.0)
-    oper as?<U> &. = if self.valid { Fahrenheit(…) } else { null }
-    oper as*<U> &. = Fahrenheit(self.degrees)
+impl Cast<Fahrenheit> for Celsius {          // c as Fahrenheit
+    prop &.castValue: Fahrenheit = .(self.degrees * 1.8 + 32.0)
+}
+impl CheckedCast<Fahrenheit> for Celsius {   // c as? Fahrenheit
+    prop &.castValue: Fahrenheit? = if self.valid then self as Fahrenheit else null
+}
+impl BitCast<Fahrenheit> for Celsius {       // c as* Fahrenheit
+    prop &.castValue: Fahrenheit = .(self.degrees)
 }
 ```
 
-Each form is its own member, so a type may define any subset and the others keep
-the built-in behaviour. Because the surface syntax and the `` intrinsics are
-the same expression, an overload answers both spellings: with `oper as?` declared,
-`c as? Fahrenheit` and `dyncast<Fahrenheit>(c)` both call it. A checked cast
-with no overload still falls back to the runtime type test, yielding `null` when
-the value is not a `T`.
+A type implements any of the three, for as many targets as it likes, and the
+others keep the built-in behaviour: a checked cast with no implementation is the
+runtime type test, `null` when the value is not a `T`. `where T: FullCast<Int>`
+bounds a type by all three.
 
 ## 10. Type checks
 

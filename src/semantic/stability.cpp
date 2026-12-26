@@ -155,7 +155,7 @@ StabilityIndex StabilityIndex::of(const Program& program) {
                     int arity = (int)method.params.size() - method.contextualParams;
                     putMarks("member:" + ctorFactorySymbol(impl.typeName, arity, method.isRepeated), found);
                 } else {
-                    putMarks("member:" + mangleMethodSymbol(impl.typeName + "_" + method.name), found);
+                    putMarks("member:" + memberSymbol(impl.typeName, method.name), found);
                 }
             }
             break;

@@ -293,7 +293,7 @@ IrType TypeResolver::resolveExprInner(const Expr& expr) {
             if (!target) return IrType{};
             if (const IrTypePointer* pointer = irAs<IrTypePointer>(target)) return pointer->inner;
             if (const IrTypeNamed* named = irAs<IrTypeNamed>(target)) {
-                std::optional<std::string> mangled = table.lookupMethod(named->name, "operDeref");
+                std::optional<std::string> mangled = table.lookupMethod(named->name, "oper.*");
                 const FunctionSymbol* function = table.lookupFunction(mangled ? *mangled : "");
                 if (!function) return IrTypes::any();
                 if (lentOrNone(function->returnTypeRef)) lentResults[nodeId(expr)] = function->returnTypeRef;
@@ -644,13 +644,15 @@ IrType TypeResolver::resolveUnary(const ExprUnary& expr) {
             }
             return operandType;
         case TokenType::BANG:
+            // An erased `T: LogicNeg` answers with its own operator's result.
+            if (irIs<IrTypeAny>(operandType)) return operandType;
             if (!irEquals(operandType, IrTypes::boolean())) {
                 errors.push_back("line " + str(expr.line) + ": '!' requires Bool, got " + toString(operandType));
                 return IrType{};
             }
             return IrTypes::boolean();
         case TokenType::TILDE:
-            if (!IrTypes::isInteger(operandType)) {
+            if (!IrTypes::isInteger(operandType) && !irIs<IrTypeAny>(operandType)) {
                 errors.push_back("line " + str(expr.line) + ": '~' requires integer, got " + toString(operandType));
                 return IrType{};
             }

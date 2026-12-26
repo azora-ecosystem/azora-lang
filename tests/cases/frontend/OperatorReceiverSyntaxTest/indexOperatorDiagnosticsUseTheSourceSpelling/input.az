@@ -1,4 +1,4 @@
 pack Box { var value: Int }
-impl Box {
+impl Index<Int, Int> for Box {
     oper[](index: Int): Int { return self.value }
 }

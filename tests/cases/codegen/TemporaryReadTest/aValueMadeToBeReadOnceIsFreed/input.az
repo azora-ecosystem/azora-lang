@@ -1,7 +1,7 @@
 module sample
 
 import std.io
-import std.traits::{Copy, Clone}
+import std.traits::{Clone, Copy, Index}
 
 pack Id derives (Copy, Clone) {
     var id: Int
@@ -10,7 +10,7 @@ pack Id derives (Copy, Clone) {
 pack Ids {
     var ids: Array<Int>
 }
-impl Ids {
+impl Index<Int, Id> for Ids {
     oper[] &.(index: Int): Id = Id(self.ids[index], 0)
 }
 func made(i: Int): Id = Id(i, 1)

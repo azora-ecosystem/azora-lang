@@ -2,13 +2,15 @@ module sample
 
 import std.io
 import std.container.array
-import std.traits::{Copy, Clone}
+import std.traits::{Clone, Copy, UnaryNeg, UnaryPlus}
 
 // OPERATORS, CASTS
 pack Meters derives (Copy, Clone) { var value: Double = 0 }
 pack Feet derives (Copy, Clone) { var value: Double = 0 }
-impl Meters {
+impl UnaryPlus for Meters {
     oper +&.(): Meters = self
+}
+impl UnaryNeg for Meters {
     oper -&.(): Meters = .(-self.value)
 }
 impl Cast<Feet> for Meters { func&.cast(): Feet = .(self.value * 3.28084) }

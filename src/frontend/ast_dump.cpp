@@ -2229,6 +2229,10 @@ static void dumpTopLevelImpl(Dumper& d, const TopLevelImpl& v, int ind) {
         d.field("whereClause", ind);
         dumpValue(d, v.whereClause, ind + 2);
     }
+    if (v.continues) {
+        d.field("continues", ind);
+        dumpValue(d, v.continues, ind + 2);
+    }
     d.close(ind);
 }
 static void dumpTopLevelSpec(Dumper& d, const TopLevelSpec& v, int ind) {
@@ -2282,6 +2286,10 @@ static void dumpTopLevelTypeAlias(Dumper& d, const TopLevelTypeAlias& v, int ind
     if (v.variadicParam) {
         d.field("variadicParam", ind);
         dumpValue(d, v.variadicParam, ind + 2);
+    }
+    if (v.listsSpecs) {
+        d.field("listsSpecs", ind);
+        dumpValue(d, v.listsSpecs, ind + 2);
     }
     d.close(ind);
 }

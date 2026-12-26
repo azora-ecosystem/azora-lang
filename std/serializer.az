@@ -45,6 +45,7 @@ import std::{
     container.list::*
     char::*
     string::*
+    traits::PartialEqual
 }
 
 /** Failures reported by text decoders and typed serializers. */
@@ -160,8 +161,10 @@ pack SerialField {
 }
 
 @Experimental(since: "0.1")
-oper== SerialField&.(rhs: SerialField&): Bool {
-    return self.name == rhs.name && self.value == rhs.value
+impl PartialEqual for SerialField {
+    oper== &.(rhs: SerialField&): Bool {
+        return self.name == rhs.name && self.value == rhs.value
+    }
 }
 
 /**

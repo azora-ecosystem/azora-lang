@@ -324,6 +324,14 @@ bridge spec BitCast<TO> {
     prop<TO> &.castValue: TO
 }
 
+/**
+ * Every cast to `To`, as one bound: `where T: FullCast<Int>`.
+ *
+ * It claims nothing of its own. A type satisfies it by implementing the three.
+ */
+@Since("0.1")
+typealias FullCast<To> = [Cast<To>, CheckedCast<To>, BitCast<To>]
+
 @Experimental(since: "0.1")
 bridge enum LogLevel {
     /** Detailed diagnostic information. The default level for `trace`. */

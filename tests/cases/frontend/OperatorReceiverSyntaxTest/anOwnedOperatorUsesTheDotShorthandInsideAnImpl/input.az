@@ -1,4 +1,5 @@
+import std.traits::UnaryNeg
 pack Token { var value: Int }
-impl Token {
+impl UnaryNeg for Token {
     oper- .(): Token { return self }
 }

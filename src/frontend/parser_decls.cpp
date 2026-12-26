@@ -110,7 +110,7 @@ TopLevel Parser::parseTopLevelItem() {
     }
     if (check(TokenType::BRIDGE) && peekNextIs(TokenType::OPER)) {
         advance();
-        return parseFreeOperator(annotations, visibility, true);
+        refuseFreeOperator(true);
     }
     // `bridge fin size: Int` - a compiler-provided constant.
     if (check(TokenType::BRIDGE) && peekNextIs(TokenType::FIN)) {
@@ -148,8 +148,7 @@ TopLevel Parser::parseTopLevelItem() {
         advance();
         return parsePropAsFin(annotations, visibility, false, true);
     }
-    // `oper+ Model&.(rhs: Model): Model { … }` - an operator declared beside the type.
-    if (check(TokenType::OPER)) return parseFreeOperator(annotations, visibility);
+    if (check(TokenType::OPER)) refuseFreeOperator(false);
     if (check(TokenType::IMPORT)) return parseUse();
     // `exposed import …` - the import travels on to whoever imports this module.
     if (check(TokenType::EXPOSED) && peekNextIs(TokenType::IMPORT)) {

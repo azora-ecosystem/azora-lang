@@ -158,7 +158,7 @@ TopLevelSpec* Parser::parseSpec(bool isBridge /*= false*/, bool isDirect /*= fal
             Token operStart = advance();
             std::string opName = parseOperatorName();
             TypeParams operTypeParams = parseTypeParams();
-            PropReceiver orecv = parseOperatorReceiver(opName, true);
+            PropReceiver orecv = parseOperatorReceiver(opName);
             std::vector<Param> ooperands = parseOperatorOperands(opName);
             TypeAnnotation oret;
             if (match(TokenType::COLON)) {
@@ -168,7 +168,7 @@ TopLevelSpec* Parser::parseSpec(bool isBridge /*= false*/, bool isDirect /*= fal
             refuseOperatorStep();
             consumeNewline();
             FuncDecl decl;
-            decl.name = operatorMemberName(opName);
+            decl.name = "oper" + opName;
             decl.params = ooperands;
             decl.returnType = oret;
             decl.isInline = false;

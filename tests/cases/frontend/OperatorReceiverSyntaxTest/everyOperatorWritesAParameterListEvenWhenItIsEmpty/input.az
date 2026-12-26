@@ -1,1 +1,1 @@
-bridge oper- Int&.: Int
+bridge impl UnaryNeg for Int { oper- &.: Int }

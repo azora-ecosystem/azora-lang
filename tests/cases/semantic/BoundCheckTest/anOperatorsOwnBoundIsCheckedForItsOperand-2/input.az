@@ -1,11 +1,12 @@
 import std.io
+import std.traits::Arithmetic
 spec Shape { func &.area(): Int }
 pack Sq { var s: Int }
 impl Shape for Sq { func &.area(): Int = self.s * self.s }
 pack NoShape { var s: Int }
 pack Box<T: Shape> { var item: T }
 pack Free<T> { var item: T }
-impl Free<T> {
+impl Arithmetic<U, Int> for Free<T> {
     oper+ <U> &.(x: U&): Int where U: Shape = x.area()
 }
 func main() {

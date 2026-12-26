@@ -7,6 +7,7 @@
 #include "base/text.h"
 #include "frontend/callback_impl_normalizer.h"
 #include "frontend/lexer.h"
+#include "frontend/operators.h"
 #include "frontend/scope_access_rewriter.h"
 #include "frontend/source_symbol_validator.h"
 
@@ -508,13 +509,13 @@ std::string Parser::parseOperatorName() {
     if (check(TokenType::L_BRACKET) && peekNextIs(TokenType::R_BRACKET)) {
         advance();  // '['
         advance();  // ']'
-        return match(TokenType::EQUAL) ? "indexSet" : "index";
+        return match(TokenType::EQUAL) ? "[]=" : "[]";
     }
     if (check(TokenType::L_BRACKET) && peekNextIs(TokenType::COLON) && typeIs(current + 2, TokenType::R_BRACKET)) {
         advance();  // '['
         advance();  // ':'
         advance();  // ']'
-        return "slice";
+        return "[:]";
     }
     // A range is not an operator a type declares: every ordered type forms
     // one, and `Step` says how it walks (RANGE_DIP §4).
@@ -554,35 +555,24 @@ std::string Parser::parseOperatorName() {
     if (match(TokenType::TILDE)) return "~";
     // `oper!` - logical negation.
     if (match(TokenType::BANG)) return "!";
-    // `oper$` - what `"$value"` calls.
-    if (check(TokenType::IDENTIFIER) && peek().lexeme == "$") {
-        advance();
-        return "$";
-    }
     // `oper.*` / `oper.^` - what `p.*` and `p.^` call.
     if (check(TokenType::DOT) && peekNextIs(TokenType::STAR)) {
         advance();
         advance();
-        return "Deref";
+        return ".*";
     }
     if (check(TokenType::DOT) && peekNextIs(TokenType::CARET)) {
         advance();
         advance();
-        return "DerefMut";
+        return ".^";
     }
-    // `oper as<U>` - what `value as U` calls; `as?` and `as*` are the checked
-    // and reinterpreting forms.
-    if (check(TokenType::AS) && peekNextIs(TokenType::QMARK)) {
-        advance();
-        advance();
-        return "as?";
+    // A cast names its target in the implementation, so it is no operator of its own.
+    if (check(TokenType::AS)) {
+        bool checked = peekNextIs(TokenType::QMARK);
+        bool bits = peekNextIs(TokenType::STAR);
+        fail(std::string("there is no 'oper as") + (checked ? "?" : bits ? "*" : "") + "'; write 'impl " +
+             (checked ? "CheckedCast" : bits ? "BitCast" : "Cast") + "<…> for …' and its 'prop &.castValue', at line " + str(peek().line));
     }
-    if (check(TokenType::AS) && peekNextIs(TokenType::STAR)) {
-        advance();
-        advance();
-        return "as*";
-    }
-    if (match(TokenType::AS)) return "as";
     // Compound assignment: `oper +=` and friends.
     if (match(TokenType::PLUS_EQUAL)) return "+=";
     if (match(TokenType::MINUS_EQUAL)) return "-=";
@@ -593,31 +583,12 @@ std::string Parser::parseOperatorName() {
 }
 
 /**
- * The member name an operator is registered under: the index operators by
- * their bare names, every other operator through its `oper<symbol>` symbol.
- */
-std::string Parser::operatorMemberName(const std::string& opName) {
-    if (opName == "index" || opName == "indexSet" || opName == "slice") return opName;
-    return "oper" + opName;
-}
-
-/** The spelling authors write, as opposed to the internal index/deref member name. */
-std::string Parser::operatorSourceName(const std::string& opName) {
-    if (opName == "index") return "[]";
-    if (opName == "indexSet") return "[]=";
-    if (opName == "slice") return "[:]";
-    if (opName == "Deref") return ".*";
-    if (opName == "DerefMut") return ".^";
-    return opName;
-}
-
-/**
  * Reads the ordinary operands after an operator receiver. The parentheses
  * are never optional.
  */
 std::vector<Param> Parser::parseOperatorOperands(const std::string& opName) {
     if (!match(TokenType::L_PAREN)) {
-        fail("operator 'oper" + operatorSourceName(opName) +
+        fail("operator 'oper" + opName +
              "' requires an explicit parameter list after its receiver; write '()' when it has no operands, at line " +
              str(peek().line));
     }
@@ -643,9 +614,9 @@ std::vector<Stmt> Parser::parseOperatorBody(const std::string& opName) {
     return parseMemberBody("operator", "oper" + opName + " &.(…) { … }");
 }
 
-/** Operators the compiler looks up by their bare member name. */
+/** Operators a type has one of, whatever its operands: their member name carries none. */
 bool Parser::isBareLookupOperator(const std::string& opName) {
-    return opName == "index" || opName == "indexSet" || opName == "slice";
+    return opName == "[]" || opName == "[]=" || opName == "[:]";
 }
 
 /**
@@ -659,100 +630,20 @@ void Parser::refuseOperatorStep() {
     }
 }
 
-/**
- * `oper<OP> Type&.(operands): Ret { body }` at top level. The receiver names
- * the type the operator belongs to.
- */
-TopLevel Parser::parseFreeOperator(const std::vector<Annotation>& annotations, const Visibility& visibility,
-                                   bool isBridge /*= false*/) {
+/** Refuses `oper<OP> Type&.(operands) …` beside its type: an operator is a member of its spec's implementation. */
+void Parser::refuseFreeOperator(bool isBridge) {
     Token start = peek();
     consume(TokenType::OPER, "Expected 'oper'");
     std::string opName = parseOperatorName();
-    // `oper as<U> Vec2&.(): U` - an operator may take its own type parameters.
-    TypeParams operatorTypeParams = parseTypeParams();
-    PropReceiver recv = parseOperatorReceiver(opName, false);
-    TypeRefNamed* recvNamed = as<TypeRefNamed>(recv.type);
-    if (recvNamed == nullptr) {
-        fail("An operator's receiver must name a type, as in 'oper+ Model&.', at line " + str(start.line));
-    }
-    std::string typeName = recvNamed->name;
-    std::vector<Param> operands = parseOperatorOperands(opName);
-    TypeAnnotation ret;
-    if (match(TokenType::COLON)) {
-        skipNewlines();
-        ret = explicitType(parseTypeName());
-    }
-    // `inline if cond { inline "?! E" }` - a fragment spliced into the signature.
-    TypeAnnotation operRet = ret;
-    if (std::optional<SignatureFragment> fragment = parseSignatureFragment()) {
-        operRet = applySignatureFragment(operRet, *fragment, start);
-    }
-    // An operator may carry its own constraint.
-    Expr operatorWhere = withInlineBounds(operatorTypeParams.boundClause, parseWhereClause(), start.line);
-    refuseOperatorStep();
-    // The same overload suffix an operator inside an `impl` gets.
-    std::string memberName = operatorMemberName(opName) +
-                             (isBareLookupOperator(opName) ? std::string()
-                                                           : operatorOverloadSuffix(opName, recv.modifier, operands));
-    // The body may start on the line below the signature. A bridge has none, so what is below it is the next declaration.
-    if (!isBridge) skipNewlines();
-    // A declaration with no body is provided by the backend, and says so.
-    if (!isOperatorBodyAhead()) {
-        if (!isBridge) {
-            fail("operator '" + opName + "' has no body, so it is compiler-provided - declare it 'bridge oper" + opName +
-                 "' at line " + str(start.line));
-        }
-        consumeNewline();
-        fragmentFailSets.clear();
-        FuncDecl decl;
-        decl.name = memberName;
-        decl.params = operands;
-        decl.returnType = operRet;
-        decl.isInline = false;
-        decl.typeParams = operatorTypeParams.names;
-        decl.line = start.line;
-        decl.column = start.column;
-        decl.annotations = annotations;
-        decl.visibility = visibility;
-        decl.receiverModifier = recv.modifier;
-        decl.receiverName = recv.name;
-        decl.whereClause = operatorWhere;
-        TopLevelImpl impl;
-        impl.typeName = typeName;
-        impl.methods = {decl};
-        impl.line = start.line;
-        impl.column = start.column;
-        impl.isBridge = true;
-        return makeImpl(impl);
-    }
-    std::vector<std::string> savedFailSets = currentFailSets;
-    currentFailSets = fragmentFailSets;
-    if (TypeRefFailable* failable = as<TypeRefFailable>(operRet.ref)) currentFailSets = failable->errSets;
-    std::vector<Stmt> body = parseOperatorBody(opName);
-    currentFailSets = savedFailSets;
-    fragmentFailSets.clear();
-    FuncDecl method;
-    method.name = memberName;
-    method.params = operands;
-    method.returnType = operRet;
-    method.body = body;
-    method.isInline = false;
-    method.typeParams = operatorTypeParams.names;
-    method.line = start.line;
-    method.column = start.column;
-    method.annotations = annotations;
-    method.visibility = visibility;
-    method.receiverModifier = recv.modifier;
-    method.receiverName = recv.name;
-    // `oper * <N: Int>` is generic over a value, and the member has to say so.
-    method.constParams = operatorTypeParams.constParams;
-    method.whereClause = operatorWhere;
-    TopLevelImpl impl;
-    impl.typeName = typeName;
-    impl.methods = {method};
-    impl.line = start.line;
-    impl.column = start.column;
-    return makeImpl(impl);
+    parseTypeParams();
+    // `oper+ &.(…)` names no type.
+    bool named = !check(TokenType::AMP) && !check(TokenType::BANG) && !check(TokenType::DOT);
+    std::optional<PropReceiver> receiver = named ? operatorTypeReceiver() : parseImplicitMemberReceiver();
+    pendingMemberContextReceivers.clear();
+    // One operand or none tells `a - b` from `-a`.
+    bool operands = !(check(TokenType::L_PAREN) && peekNextIs(TokenType::R_PAREN));
+    std::string type = named && receiver ? toString(receiver->type) : "Type";
+    fail(Operators::misplaced("oper" + opName + (operands ? "@" : ""), type, isBridge) + ", at line " + str(start.line));
 }
 
 /**

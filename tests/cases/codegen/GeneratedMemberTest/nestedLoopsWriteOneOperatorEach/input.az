@@ -1,15 +1,18 @@
 module sample
 
 import std.io
+import std.traits::Arithmetic
 
 pack Pair<T> where T is Number {
     var x: T = 0
     var y: T = 0
 }
 
-inline for op in ["+", "-", "*"] {
-    inline for Ty in [Int, Double] {
-        oper$op Ty&.(rhs: Pair<Ty>&): Pair<Ty> = .(self $op rhs.x, self $op rhs.y)
+inline for Ty in [Int, Double] {
+    impl Arithmetic<Pair<Ty>, Pair<Ty>> for Ty {
+        inline for op in ["+", "-", "*"] {
+            oper$op &.(rhs: Pair<Ty>&): Pair<Ty> = .(self $op rhs.x, self $op rhs.y)
+        }
     }
 }
 

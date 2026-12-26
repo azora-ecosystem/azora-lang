@@ -582,12 +582,12 @@ TEST(eachInstanceOfAGenericPackKeepsItsOwnDescriptorInPrecompiledCode) {
     // with the descriptor of its own type argument.
     const LibrarySource tags{"pkg/tags.az", R"az(module pkg.tags
 
-import std.traits::Equal
+import std.traits
 
 pack Tag<T> { var item: T }
 
-oper== Tag<T>&.(rhs: Tag<T>&): Bool where T: Equal {
-    return self.item == rhs.item
+impl PartialEqual for Tag<T: Equal> {
+    oper== &.(rhs: Self&): Bool = self.item == rhs.item
 }
 
 pack Mark<T> { var item: T }
@@ -600,11 +600,11 @@ func<T> same(a: T, b: T): Bool = a == b
 func inside(): String = "${same(tagNumber(3), tagNumber(3))} ${same(tagText(1), tagText(1))} ${same(markNumber(3), markNumber(3))} ${same(markText(1), markText(1))}"
 )az", true};
     const std::string source = R"az(import std.io
-import std.traits::Equal
+import std.traits
 import pkg.tags
 
-oper== Mark<T>&.(rhs: Mark<T>&): Bool where T: Equal {
-    return self.item == rhs.item
+impl PartialEqual for Mark<T: Equal> {
+    oper== &.(rhs: Self&): Bool = self.item == rhs.item
 }
 
 func main() {
@@ -642,14 +642,14 @@ func marks(): String = "${same(mark(3), mark(3))} ${same(mark(3), mark(4))} ${sa
 func plains(): String = "${same(Plain(1, 2), Plain(1, 3))} ${same(Plain(1, 2), Plain(2, 2))} ${same([Plain(1, 2)], [Plain(1, 5)])}"
 )az", true};
     const std::string source = R"az(import std.io
-import std.traits::Equal
+import std.traits
 import pkg.marks
 
-oper== Mark<T>&.(rhs: Mark<T>&): Bool where T: Equal {
-    return self.item == rhs.item
+impl PartialEqual for Mark<T: Equal> {
+    oper== &.(rhs: Self&): Bool = self.item == rhs.item
 }
 
-oper== Plain&.(rhs: Plain&): Bool { return self.id == rhs.id }
+impl PartialEqual for Plain { oper== &.(rhs: Self&): Bool = self.id == rhs.id }
 
 func main() {
     println(marks())

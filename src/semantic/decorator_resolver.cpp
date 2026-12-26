@@ -4,6 +4,7 @@
 #include "base/collections.h"
 #include "base/text.h"
 #include "frontend/ast_util.h"
+#include "frontend/operators.h"
 #include "semantic/decorator_metadata.h"
 
 #include <algorithm>
@@ -425,7 +426,7 @@ struct Resolver {
                     const TopLevelImpl& impl = cast<TopLevelImpl>(item);
                     // An oper-impl block is itself an `.Oper` site with its own identity.
                     bool isOperBlock = std::any_of(impl.methods.begin(), impl.methods.end(), [](const FuncDecl& m) {
-                        return startsWith(m.name, "oper") || m.name == "slice" || m.name == "index" || m.name == "indexSet";
+                        return Operators::isMember(m.name);
                     });
                     if (isOperBlock) {
                         std::string identity = impl.typeName + "#imploper@" + str(impl.line) + ":" + str(impl.column);

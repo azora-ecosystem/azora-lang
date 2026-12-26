@@ -1,13 +1,13 @@
 module sample
 import std.io
 import std.math
-import std.traits::{Copy, Equal}
+import std.traits::{Arithmetic, Copy, Equal, Order}
 
 derive Copy for Money
 derive Equal for Money
 pack Money { var cents: Int }
-oper+ Money&.(rhs: Money&): Money = .(self.cents + rhs.cents)
-oper<=> Money&.(rhs: Money&): Compare = self.cents <=> rhs.cents
+impl Arithmetic for Money { oper+ &.(rhs: Money&): Money = .(self.cents + rhs.cents) }
+impl Order for Money { oper<=> &.(rhs: Money&): Compare = self.cents <=> rhs.cents }
 
 func<T> largest(first: T, second: T, third: T): T where T: Copy = pickLarger(pickLarger(first, second), third)
 func<T> pickLarger(a: T, b: T): T where T: Copy = if a > b then a else b

@@ -34,6 +34,8 @@ std::string operatorToken(char16_t c) {
         case u'|': return "_pipe";
         case u'?': return "_q";
         case u':': return "_colon";
+        // `oper as?`, what a cast calls.
+        case u' ': return "_";
         // The operand-type discriminator an overloaded operator carries in its member name.
         case u'@': return "_at";
         default: return "_u" + str((int)c);
@@ -96,6 +98,12 @@ std::string ctorFactorySymbol(const std::string& typeName, int arity, bool repea
 
 std::string ctorRunSymbol(const std::string& typeName) { return "__ctor_" + typeName + "_run"; }
 
+std::string specDispatcherSymbol(const std::string& spec, const std::string& member) { return "__dyn_" + memberSymbol(spec, member); }
+
+std::string lacksOperator(const std::string& type, const std::string& member) {
+    return "'" + sourceSymbol(type) + "' has no '" + substringBefore(member, "@") + "'";
+}
+
 std::optional<std::string> binaryOperatorSymbol(IrBinaryOp op) {
     switch (op) {
         case IrBinaryOp::ADD: return std::string("oper+");
@@ -117,8 +125,10 @@ std::string memberSymbol(const std::string& typeName, const FuncDecl& method, bo
     if (method.name == "ctor") {
         return ctorSymbol(typeName, (int)method.params.size() - method.contextualParams, method.isRepeated, overloadedCtors);
     }
-    return mangleMethodSymbol(typeName + "_" + method.name);
+    return memberSymbol(typeName, method.name);
 }
+
+std::string memberSymbol(const std::string& typeName, const std::string& member) { return typeName + "_" + mangleMethodSymbol(member); }
 
 int ctorCount(const std::vector<std::string>& names) { return (int)std::count(names.begin(), names.end(), "ctor"); }
 

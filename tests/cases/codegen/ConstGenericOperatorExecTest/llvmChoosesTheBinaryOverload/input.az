@@ -1,5 +1,6 @@
 import std.io
 import std.reflection
+import std.traits::{Arithmetic, UnaryNeg, UnaryPlus}
 
 pack Vec<T, N: Int> where T is Number && N in 2..4 {
     var x: T = 0
@@ -8,28 +9,36 @@ pack Vec<T, N: Int> where T is Number && N in 2..4 {
     var w: T = 0 where N == 4
 }
 
-impl Vec<T, N> {
+impl Arithmetic for Vec<T, N> {
     oper+ &.(rhs: Self&): Self = Self(inline for f in reflect<Self>.fields { self.${f.name} + rhs.${f.name} })
-    oper+ &.(rhs: T&): Self = Self(inline for f in reflect<Self>.fields { self.${f.name} + rhs })
     oper- &.(rhs: Self&): Self = Self(inline for f in reflect<Self>.fields { self.${f.name} - rhs.${f.name} })
-    oper- &.(rhs: T&): Self = Self(inline for f in reflect<Self>.fields { self.${f.name} - rhs })
     oper* &.(rhs: Self&): Self = Self(inline for f in reflect<Self>.fields { self.${f.name} * rhs.${f.name} })
-    oper* &.(rhs: T&): Self = Self(inline for f in reflect<Self>.fields { self.${f.name} * rhs })
     oper/ &.(rhs: Self&): Self = Self(inline for f in reflect<Self>.fields { self.${f.name} / rhs.${f.name} })
-    oper/ &.(rhs: T&): Self = Self(inline for f in reflect<Self>.fields { self.${f.name} / rhs })
     oper+= !.(rhs: Self&): Unit {
         inline for f in reflect<Self>.fields { self.${f.name} += rhs.${f.name} }
     }
+}
+impl Arithmetic<T> for Vec<T, N> {
+    oper+ &.(rhs: T&): Self = Self(inline for f in reflect<Self>.fields { self.${f.name} + rhs })
+    oper- &.(rhs: T&): Self = Self(inline for f in reflect<Self>.fields { self.${f.name} - rhs })
+    oper* &.(rhs: T&): Self = Self(inline for f in reflect<Self>.fields { self.${f.name} * rhs })
+    oper/ &.(rhs: T&): Self = Self(inline for f in reflect<Self>.fields { self.${f.name} / rhs })
     oper+= !.(rhs: T&): Unit {
         inline for f in reflect<Self>.fields { self.${f.name} += rhs }
     }
+}
+impl UnaryPlus for Vec<T, N> {
     oper+ &.(): Self = self
+}
+impl UnaryNeg for Vec<T, N> {
     oper- &.(): Self where T is SignedNumber = Self(inline for f in reflect<Self>.fields { -self.${f.name} })
 }
 
 inline for Ty in [Int, Double] {
-    oper*<N: Int> Ty&.(rhs: Vec<Ty, N>&): Vec<Ty, N> where N in 2..4 {
-        return Vec<Ty, N>(inline for f in reflect<Vec<Ty, N>>.fields { self * rhs.${f.name} })
+    impl Arithmetic<Vec<Ty, N>, Vec<Ty, N>> for Ty {
+        oper*<N: Int> &.(rhs: Vec<Ty, N>&): Vec<Ty, N> where N in 2..4 {
+            return Vec<Ty, N>(inline for f in reflect<Vec<Ty, N>>.fields { self * rhs.${f.name} })
+        }
     }
 }
 

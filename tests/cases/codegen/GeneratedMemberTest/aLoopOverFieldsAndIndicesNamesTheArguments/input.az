@@ -1,6 +1,7 @@
 module sample
 import std.io
 import std.reflection
+import std.traits::Arithmetic
 
 enum MatrixOrder { RowMajor
  ColumnMajor }
@@ -22,17 +23,19 @@ impl M<T, R, C, O> {
     prop &.transposed: M<T, C, R, O> =
         .(inline for r in 0..<R then inline for c in 0..<C then m$c$r: self.m$r$c)
 
+    prop &.diagonalSum: T where R == C {
+        var total: T = 0
+        inline for i in 0..<R then total += self.m$i$i
+        return total
+    }
+}
+
+impl Arithmetic for M<T, R, C, O> {
     inline for op in ["+", "-"] {
         inline fin assignOp = "${op}="
         oper$op &.(rhs: Self&): Self = .(inline for f in reflect<Self>.fields then self.${f.name} $op rhs.${f.name})
         oper$assignOp !.(rhs: Self&): Unit
         scope inline for f in reflect<Self>.fields then self.${f.name} $assignOp rhs.${f.name}
-    }
-
-    prop &.diagonalSum: T where R == C {
-        var total: T = 0
-        inline for i in 0..<R then total += self.m$i$i
-        return total
     }
 }
 

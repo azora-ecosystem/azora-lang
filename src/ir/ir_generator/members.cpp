@@ -40,7 +40,9 @@ IrExpr IrGenerator::lowerExpr(const Expr& expr) {
         }
     } saved{*this, expectedRef, builtRef};
     builtRef = std::exchange(expectedRef, TypeRef{});
-    return lowerExprInner(expr);
+    IrExpr lowered = lowerExprInner(expr);
+    if (notesViews) specsIn(typeOf(lowered), viewedSpecs);
+    return lowered;
 }
 
 IrExpr IrGenerator::lowerExprInner(const Expr& expr) {
@@ -115,7 +117,7 @@ IrExpr IrGenerator::lowerExprInner(const Expr& expr) {
             IrExpr target = lowerExpr(cast<ExprDeref>(expr).target);
             IrType targetType = typeOf(target);
             if (const IrTypeNamed* n = irAs<IrTypeNamed>(targetType)) {
-                if (std::optional<std::string> mangled = table.lookupMethod(n->name, "operDeref")) {
+                if (std::optional<std::string> mangled = table.lookupMethod(n->name, "oper.*")) {
                     const FunctionSymbol* f = table.lookupFunction(*mangled);
                     if (!f) failWith(FailureKind::NullPointer, "");
                     return call(*mangled, {target}, instantiateMember(arena, table, *n, *f).returnType);
@@ -239,7 +241,7 @@ IrExpr IrGenerator::lowerExprInner(const Expr& expr) {
             IrExpr start = e.start ? lowerExpr(e.start) : IrExpr(make(arena, IrExprIntLiteral{0}));
             IrExpr stop = e.stop ? lowerExpr(e.stop) : IrExpr(make(arena, IrExprIntLiteral{-1}));
             IrExpr step = e.step ? lowerExpr(e.step) : IrExpr(make(arena, IrExprIntLiteral{1}));
-            return make(arena, IrExprMethodCall{target, "slice", {start, stop, step}, IrTypes::any()});
+            return make(arena, IrExprMethodCall{target, "oper[:]", {start, stop, step}, IrTypes::any()});
         }
         // Macros are expanded before IR generation; a MetaInvoke here is a bug.
         case ExprKind::MetaInvoke: fail("MetaInvoke reached IR generation at line " + std::to_string(cast<ExprMetaInvoke>(expr).line));
@@ -412,7 +414,7 @@ IrExpr IrGenerator::lowerIndex(const ExprIndex& expr) {
     if (irIs<IrTypeVector>(tt)) return vectorLane(target, lowerExpr(expr.index));
     // User-defined index operator (`oper[]`) on a struct -> Type_index(self, i).
     if (const IrTypeNamed* n = irAs<IrTypeNamed>(tt)) {
-        if (std::optional<std::string> mangled = table.lookupMethod(n->name, "index")) {
+        if (std::optional<std::string> mangled = table.lookupMethod(n->name, "oper[]")) {
             mangled = typedOperator(*n, *mangled);
             const FunctionSymbol* f = table.lookupFunction(*mangled);
             if (!f) failWith(FailureKind::NullPointer, "");
@@ -427,10 +429,10 @@ IrExpr IrGenerator::lowerIndex(const ExprIndex& expr) {
             return call(*mangled, std::move(args), func.returnType);
         }
         // A spec's own `oper[]` is one of its members, dispatched on the value like any other.
-        if (const SpecMethodSig* sig = table.lookupSpecMethod(n->name, "index")) {
+        if (const SpecMethodSig* sig = table.lookupSpecMethod(n->name, "oper[]")) {
             SpecMethodSig required = instantiateSpecMember(arena, table, *n, *sig);
             IrExpr index = givenToSpec(expr.index, *sig, required, 0);
-            return make(arena, IrExprMethodCall{target, "index", {index}, required.returnType});
+            return make(arena, IrExprMethodCall{target, "oper[]", {index}, required.returnType});
         }
     }
     IrExpr index = lowerExpr(expr.index);

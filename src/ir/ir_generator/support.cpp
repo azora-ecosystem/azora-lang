@@ -81,7 +81,7 @@ IrExpr IrGenerator::autoDerefMemberTarget(const IrExpr& target, const std::strin
         return field != nullptr || (bool)table.lookupMethod(owner, name);
     };
     if (has(wrapper->name)) return target;
-    std::optional<std::string> derefName = table.lookupMethod(wrapper->name, "operDeref");
+    std::optional<std::string> derefName = table.lookupMethod(wrapper->name, "oper.*");
     if (!derefName) return target;
     const FunctionSymbol* deref = table.lookupFunction(*derefName);
     if (!deref) return target;
@@ -133,19 +133,7 @@ std::optional<std::string> IrGenerator::operandKeyOf(const IrType& type) {
     return toString(type);
 }
 
-std::optional<std::string> IrGenerator::operatorMethodName(TokenType op) {
-    switch (op) {
-        case TokenType::PLUS: return std::string("plus");
-        case TokenType::MINUS: return std::string("minus");
-        case TokenType::STAR: return std::string("times");
-        case TokenType::SLASH: return std::string("div");
-        case TokenType::PERCENT: return std::string("mod");
-        case TokenType::EQUAL_EQUAL: return std::string("equals");
-        default: return std::nullopt;
-    }
-}
-
-/** The `impl oper<OP> for Type` method name for [op] (e.g. PLUS -> "oper+"). */
+/** The member an operator is registered under (PLUS -> "oper+"). */
 std::optional<std::string> IrGenerator::operOverloadName(TokenType op) {
     switch (op) {
         case TokenType::PLUS: return std::string("oper+");

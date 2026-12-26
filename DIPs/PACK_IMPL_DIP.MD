@@ -15,7 +15,7 @@ impl NAME <...GENERICS>? { METHODS }                     // inherent methods
 impl pack NAME { METHODS }                               // same-file pack; declares an empty one when absent
 impl SPEC <ARGS>? for NAME { METHODS }                   // spec conformance
 impl DECO(args)? for NAME { … }                          // decorator application
-impl oper SYMBOL [by SPEC] for NAME { self&, rhs -> … }  // operator overload
+impl SPEC<…> for NAME { oper SYMBOL &.(rhs: …): … }      // operator, in the impl of its spec
 
 spec NAME <...GENERICS> [: PARENT<ARGS>] {
     func GENERICS? RECEIVER_HEAD? NAME(...PARAMS): RET    // required function (no body)

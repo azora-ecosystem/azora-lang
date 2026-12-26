@@ -22,8 +22,10 @@ pack Tag<T> {
     var item: T
 }
 
-oper== Tag<T>&.(rhs: Tag<T>&): Bool where T: Equal {
-    return self.item == rhs.item
+impl PartialEqual for Tag<T: Equal> {
+    oper== &.(rhs: Tag<T>&): Bool {
+        return self.item == rhs.item
+    }
 }
 
 func p(n: Int, seen: Int): P? = P("n${n}", seen)

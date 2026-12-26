@@ -511,7 +511,7 @@ void TypeResolver::rememberCheckedCast(const Expr& expr, const IrType& source, c
     const IrType& wanted = maybe ? maybe->inner : target;
     const IrTypeNamed* from = irAs<IrTypeNamed>(source);
     const IrTypeNamed* to = irAs<IrTypeNamed>(wanted);
-    if (table.castMethod(from ? from->name : toString(source), "operas?", to ? to->name : toString(wanted))) return;
+    if (table.castMethod(from ? from->name : toString(source), "oper as?", to ? to->name : toString(wanted))) return;
     if (!table.castLends(wanted)) return;
     TypeRef shown = make(arena, TypeRefReference{RefKind::BORROWED, optional ? optional->inner : c.targetType});
     lentResults[nodeId(expr)] = make(arena, TypeRefNullable{shown});

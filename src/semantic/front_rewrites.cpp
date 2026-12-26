@@ -1,9 +1,13 @@
 // Rewrites before analysis: scope-qualified impl targets, spec defaults, derived casts and displays.
 #include "semantic/front_rewrites.h"
 
+#include "base/collections.h"
+#include "base/failure.h"
 #include "base/ordered.h"
 #include "base/text.h"
 #include "frontend/ast_rewriter.h"
+#include "frontend/ast_util.h"
+#include "semantic/constraints.h"
 
 #include <unordered_map>
 
@@ -405,6 +409,122 @@ Program apply(Arena& arena, const Program& program) { return provideMembers(aren
 }  // namespace SpecDefaults
 
 // ---------------------------------------------------------------------------
+// SpecAliases
+// ---------------------------------------------------------------------------
+
+namespace SpecAliases {
+
+namespace {
+
+struct Expander {
+    Arena& arena;
+    OrderedMap<std::string, const TopLevelTypeAlias*> aliases;
+    /** The aliases being written out, for one that lists itself. */
+    std::vector<std::string> open;
+
+    /** The bounds [check] asks for, when it names an alias of them. */
+    Expr bounds(const ExprIsCheck& check) {
+        const TopLevelTypeAlias* const* found = aliases.get(check.typeName);
+        if (!found) return Expr{};
+        const TopLevelTypeAlias& alias = **found;
+        if (check.typeArgs.size() != alias.typeParams.size()) {
+            fail("'" + check.typeName + "' takes " + str(alias.typeParams.size()) + " type arguments, got " + str(check.typeArgs.size()) + ", at line " +
+                 str(check.line));
+        }
+        if (contains(open, alias.name)) fail("'" + alias.name + "' lists itself, at line " + str(alias.line));
+        open.push_back(alias.name);
+        OrderedMap<std::string, TypeRef> bindings;
+        for (size_t i = 0; i < alias.typeParams.size(); i++) bindings.set(alias.typeParams[i], check.typeArgs[i]);
+        Expr all;
+        for (const TypeRef& listed : cast<TypeRefTuple>(alias.type).elements) {
+            const TypeRefNamed* spec = as<TypeRefNamed>(listed);
+            if (!spec) fail("'" + alias.name + "' lists '" + toString(listed) + "', which is no spec, at line " + str(alias.line));
+            ExprIsCheck one = check;
+            one.typeName = spec->name;
+            one.typeArgs.clear();
+            for (const TypeRef& argument : spec->args) one.typeArgs.push_back(substituteMemberType(arena, argument, bindings));
+            Expr bound = bounds(one);
+            if (!bound) bound = make(arena, one);
+            all = all ? make(arena, ExprBinary{.left = all, .op = TokenType::AND_AND, .right = bound, .line = check.line}) : bound;
+        }
+        open.pop_back();
+        return all;
+    }
+
+    Expr clause(const Expr& written) {
+        if (!written) return written;
+        AstRewriter rewriter(arena);
+        rewriter.onExpr = [&](AstRewriter& r, const Expr& e) {
+            const ExprIsCheck* check = as<ExprIsCheck>(e);
+            Expr listed = check ? bounds(*check) : Expr{};
+            return listed ? listed : r.baseExpr(e);
+        };
+        return rewriter.expr(written);
+    }
+
+    void function(FuncDecl& decl) { decl.whereClause = clause(decl.whereClause); }
+
+    TopLevel item(const TopLevel& written) {
+        switch (written.kind()) {
+            case TopLevelKind::Func: {
+                TopLevelFunc c = cast<TopLevelFunc>(written);
+                function(c.decl);
+                return make(arena, std::move(c));
+            }
+            case TopLevelKind::Pack: {
+                TopLevelPack c = cast<TopLevelPack>(written);
+                c.whereClause = clause(c.whereClause);
+                return make(arena, std::move(c));
+            }
+            case TopLevelKind::Slot: {
+                TopLevelSlot c = cast<TopLevelSlot>(written);
+                c.whereClause = clause(c.whereClause);
+                return make(arena, std::move(c));
+            }
+            case TopLevelKind::TypeAlias: {
+                TopLevelTypeAlias c = cast<TopLevelTypeAlias>(written);
+                c.whereClause = clause(c.whereClause);
+                return make(arena, std::move(c));
+            }
+            case TopLevelKind::Impl: {
+                TopLevelImpl c = cast<TopLevelImpl>(written);
+                c.whereClause = clause(c.whereClause);
+                for (FuncDecl& m : c.methods) function(m);
+                return make(arena, std::move(c));
+            }
+            case TopLevelKind::Spec: {
+                TopLevelSpec c = cast<TopLevelSpec>(written);
+                c.whereClause = clause(c.whereClause);
+                for (FuncDecl& m : c.methods) function(m);
+                return make(arena, std::move(c));
+            }
+            default: return written;
+        }
+    }
+};
+
+}  // namespace
+
+Program expand(Arena& arena, const Program& program) {
+    Expander expander{arena, {}, {}};
+    for (const TopLevel& item : program.items) {
+        const TopLevelTypeAlias* alias = as<TopLevelTypeAlias>(item);
+        if (alias && alias->listsSpecs) expander.aliases.set(alias->name, alias);
+    }
+    if (expander.aliases.empty()) return program;
+    Program out = program;
+    out.items.clear();
+    for (const TopLevel& item : program.items) {
+        const TopLevelTypeAlias* alias = as<TopLevelTypeAlias>(item);
+        if (alias && alias->listsSpecs) continue;
+        out.items.push_back(expander.item(item));
+    }
+    return out;
+}
+
+}  // namespace SpecAliases
+
+// ---------------------------------------------------------------------------
 // CastDeriver
 // ---------------------------------------------------------------------------
 
@@ -414,9 +534,9 @@ namespace {
 
 const char* castOperator(const std::optional<std::string>& trait) {
     if (!trait) return nullptr;
-    if (*trait == "Cast") return "operas";
-    if (*trait == "CheckedCast") return "operas?";
-    if (*trait == "BitCast") return "operas*";
+    if (*trait == "Cast") return "oper as";
+    if (*trait == "CheckedCast") return "oper as?";
+    if (*trait == "BitCast") return "oper as*";
     return nullptr;
 }
 

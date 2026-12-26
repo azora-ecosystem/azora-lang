@@ -1,5 +1,7 @@
 module engine.ecs
 
+import std.traits::Deref
+
 
 pack Resource<T> { fin value: T }
 pack MutResource<T> { var value: T }
@@ -14,7 +16,7 @@ pack Single<...T> where (...T).size >= 1 {
         value: Ty
     }
 }
-impl Single<...T> {
+impl Deref<T> for Single<...T> {
     oper.* &.() {
         return self.value
     }

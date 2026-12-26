@@ -1,5 +1,8 @@
+import std.traits::Arithmetic
 pack P { var n: Int }
-oper+ P&.(rhs: P&): P by 2 {
-    return P(self.n + rhs.n)
+impl Arithmetic for P {
+    oper+ &.(rhs: P&): P by 2 {
+        return P(self.n + rhs.n)
+    }
 }
 func main() {}

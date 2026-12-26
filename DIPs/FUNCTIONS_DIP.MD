@@ -674,17 +674,16 @@ prop (model: Model&, theme: Theme&).label: String
   and `func .name()` (or `func Self.name()`) for consumption; the call
   parentheses make that effect visible.
 
-Operators retain their dedicated declaration grammar:
+Operators have the same receiver head without a name, and are written in the
+implementation of their spec, which gives the receiver its type
+(OPERATOR_OVERLOADING_DIP §12):
 
 ```azora
-impl oper[] for ArrayList<T> { self&, index ->
-    return self.data[index]
+impl Index<Int, T> for Shelf<T> {
+    oper[] &.(index: Int): T&|self| = self.items[index]
+    oper[]= !.(index: Int, value: T) { self.items[index] = take value }
 }
-impl oper+ by List<T> for ArrayList { self&, rhs: List<T> -> … }
 ```
-
-This receiver-head decision is normative for `func`, `async func`, and `prop`.
-It does not change `oper` receiver syntax.
 
 ---
 

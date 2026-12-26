@@ -64,7 +64,7 @@ TopLevelImpl* Parser::parseImpl(bool isBridge /*= false*/, const std::vector<Ann
     // `impl oper… for Type { … }` was removed.
     if (check(TokenType::OPER)) {
         fail("'impl oper… for Type' was removed at line " + str(peek().line) +
-             "; declare the operator beside its type, as 'oper[] Type&.(index: Int): T { … }'");
+             "; declare the operator in its spec's implementation, as 'impl Index<Int, T> for Type { oper[] &.(index: Int): T { … } }'");
     }
     // `impl (Byte, UByte) { … }` - one body, given to each type named.
     if (isImplTargetListAhead()) {
@@ -564,19 +564,11 @@ TopLevelImpl* Parser::parseImpl(bool isBridge /*= false*/, const std::vector<Ann
             methods.push_back(decl);
         } else if (check(TokenType::OPER)) {
             Token operStart = advance();
-            // `oper[] &.(i: Int): T` / `oper[]= !.` - the index operators.
-            std::string opName;
-            if (check(TokenType::L_BRACKET) && peekNextIs(TokenType::R_BRACKET)) {
-                advance();
-                advance();
-                opName = match(TokenType::EQUAL) ? "indexSet" : "index";
-            } else {
-                opName = parseOperatorName();
-            }
-            // `oper as<U> &.` - an operator may take type parameters.
+            std::string opName = parseOperatorName();
+            // `oper*<K: Int> &.` - an operator may take type parameters.
             TypeParams operTypeParams = parseTypeParams();
             std::string operSuffix;
-            PropReceiver recv = parseOperatorReceiver(opName, true);
+            PropReceiver recv = parseOperatorReceiver(opName);
             std::vector<Param> operands = parseOperatorOperands(opName);
             // `Self` in an operand is the implementing type, and the overload key
             // has to say so.
@@ -604,7 +596,7 @@ TopLevelImpl* Parser::parseImpl(bool isBridge /*= false*/, const std::vector<Ann
             refuseOperatorStep();
             skipNewlines();
             FuncDecl decl;
-            decl.name = operatorMemberName(opName) + operSuffix;
+            decl.name = "oper" + opName + operSuffix;
             decl.params = operands;
             decl.returnType = ret;
             decl.isInline = false;

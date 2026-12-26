@@ -336,8 +336,8 @@ spell, and a type implements the part it wants:
 |---|---|
 | `Arithmetic` | `+ - * / %` and their `=` forms |
 | `Bitwise` | `& \| ^ << >> >>>` and their `=` forms, `~` |
-| `Neg` / `Logical` | unary `-` / unary `!` |
-| `Indexable` | `[]` `[]=` `[:]` |
+| `UnaryNeg` / `UnaryPlus` / `LogicNeg` | unary `-` / unary `+` / unary `!` |
+| `Index` | `[]` `[]=` `[:]` |
 | `Deref` / `DerefMut` | `.*` / `.^` |
 | `PartialEqual` / `Equal` | `==` |
 | `PartialOrder` / `Order` | `<=>` |
@@ -352,6 +352,11 @@ impl Arithmetic for Matrix {
     }
 }
 ```
+
+An operator is written in the implementation of its spec and nowhere else, so
+`where T: Arithmetic` says exactly what a generic function may write. A type may
+implement one spec for several operands (`impl Arithmetic<Float> for Matrix`),
+and a `typealias` lists specs as one bound: `where T: FullCast<Int>`.
 
 `m + n` is then built from `+=` and a clone; `m % n` is an error naming the
 member, not a `%` nobody meant.

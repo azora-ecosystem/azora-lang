@@ -1,6 +1,7 @@
 import std.io
+import std.traits::Deref
 pack Box { var value: Int }
-impl Box {
+impl Deref<Int> for Box {
     oper.* &.() {
         return self.value
     }

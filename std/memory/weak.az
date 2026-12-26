@@ -16,7 +16,7 @@
 @Supress(.Unused)
 module std.memory.weak
 
-import std.traits::Clone
+import std.traits::{Clone, Deref}
 
 @Since("0.1")
 pack Weak<T> {
@@ -24,9 +24,11 @@ pack Weak<T> {
 }
 
 @Experimental(since: "0.1")
-oper.* Weak<T>&.(): T& { // here we need to implement mandatory deref...
-    assert self._raw != null panic "Weak pointer is null"
-    return self._raw.*
+impl Deref<T> for Weak<T> {
+    oper.* &.(): T& { // here we need to implement mandatory deref...
+        assert self._raw != null panic "Weak pointer is null"
+        return self._raw.*
+    }
 }
 
 /**

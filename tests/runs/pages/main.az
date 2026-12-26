@@ -1,6 +1,6 @@
 import std.io
 import std.container.array
-import std.traits::Clone
+import std.traits::{Clone, Index}
 
 pack Point derives Clone {
     var x: Double = 0
@@ -16,13 +16,15 @@ impl Pages<T> {
     func !.reachInFront() scope self.pages.insert(0, .() * 8)
     func !.startOver() scope self.pages = [.() * 8, .() * 8]
     func !.renew(page: Int) scope self.pages[page] = .() * 8
-    oper[] &.(cell: Int): T& = self.pages[cell >> 3][cell & 7]
-    oper[]= !.(cell: Int, value: T) scope self.pages[cell >> 3][cell & 7] = take value
     /** Destroys what is in [cell], if anything is. */
     func !.clear(cell: Int) scope take self.pages[cell >> 3][cell & 7]
     func !.takeFrom(cell: Int): T = take self.pages[cell >> 3][cell & 7]
     /** What it answers is thrown away. */
     func !.throwAway(cell: Int) scope self.takeFrom(cell)
+}
+impl Index<Int, T> for Pages<T> {
+    oper[] &.(cell: Int): T& = self.pages[cell >> 3][cell & 7]
+    oper[]= !.(cell: Int, value: T) scope self.pages[cell >> 3][cell & 7] = take value
 }
 
 /** One of any type, by code that knows none. */

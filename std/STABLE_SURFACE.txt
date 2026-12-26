@@ -119,6 +119,7 @@ std.core  (core.az)
     prop<TO> &.castValue: TO?
   bridge spec BitCast<TO>  @Since("0.1")
     prop<TO> &.castValue: TO
+  typealias FullCast<To> = (Cast<To>, CheckedCast<To>, BitCast<To>)  @Since("0.1")
   enum SupressKind { Unused, Deprecated, Experimental }  @Since("0.1")
 
 std.error  (error.az)
@@ -333,8 +334,8 @@ std.range  (range.az)
     func &.contains(value: T&): Bool
     prop &.reversed: Range<T> where …
     prop &.size: Int where …
-  impl Range
-    func &.oper==@Range(rhs: Range<T>&): Bool  @Since("0.1")
+  impl PartialEqual for Range<T>  @Since("0.1")
+    func &.oper==@Range(rhs: Range<T>&): Bool
   impl Step<Byte> for Byte  @Since("0.1")
     prop &.unit: Byte
     func &.offset(step: Byte&, count: Long): Byte?
@@ -452,6 +453,8 @@ std.traits  (traits/traits.az)
     func !.oper%=(rhs: Rhs&)
   spec UnaryNeg<Out>  @Since("0.1")
     func &.oper-(): Out
+  spec UnaryPlus<Out>  @Since("0.1")
+    func &.oper+(): Out
   spec Bitwise<Rhs, Shift, Out>  @Since("0.1")
     func &.oper&(rhs: Rhs&): Out
     func &.oper|(rhs: Rhs&): Out
@@ -469,10 +472,10 @@ std.traits  (traits/traits.az)
   spec LogicNeg<Out>  @Since("0.1")
     func &.oper!(): Out
   spec Index<Idx, Out>  @Since("0.1")
-    func &.index(index: Idx&): Out
-    func !.indexSet(index: Idx&, value: Out)
-    func &.slice(from: Idx&, to: Idx&): Self
+    func &.oper[](index: Idx&): Out
+    func !.oper[]=(index: Idx&, value: Out)
+    func &.oper[:](from: Idx&, to: Idx&): Self
   spec Deref<To>  @Since("0.1")
-    func &.operDeref(): To
+    func &.oper.*(): To
   spec DerefMut<To> : Deref  @Since("0.1")
-    func !.operDerefMut(): To
+    func !.oper.^(): To

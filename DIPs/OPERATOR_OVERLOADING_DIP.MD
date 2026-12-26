@@ -1,7 +1,7 @@
 # Azora Operator Overloading - DIP
 
-> Status: **the comparison family is implemented** in `0.0.5`; the rest of §12
-> is proposed.
+> Status: **implemented**. The comparison family landed in `0.0.5`, the rest of
+> §12 and the closing of the free form in `0.1`.
 >
 > | part | state |
 > |------|-------|
@@ -19,7 +19,9 @@
 > | `Display`, and `"${v}"` routed through it (§12.7) | **shipped** |
 > | the cast specs, and `impl as T for Type` retired (§12.9) | **shipped** |
 > | `Iterator` (§12.8) | **withdrawn** - ranges are std's `Range<T>` and `Step` (RANGE_DIP) |
-> | closing the free-operator form language-wide (§14, phase 11) | proposed |
+> | closing the free-operator form language-wide (§14, phase 11) | **shipped** (2026-12-26) |
+> | a `typealias` over specs, and `FullCast<To>` (§11.5) | **shipped** (2026-12-26) |
+> | member-selecting bounds `T: Arithmetic[+, /]` (§12.3) | proposed |
 >
 > Naming note: the specs shipped as `Order` / `PartialOrder`, not `Ordering` /
 > `PartialOrdering`. `Hash`'s member is `prop hash`, not `oper#` - the `#`
@@ -682,11 +684,12 @@ That leaves **one** axis, and it is the body:
 `impl Spec for Type { ... }` supplies a body checked against that spec. Each
 spec and target has its own declaration.
 
-### 6.5 A comparison operator outside a spec impl is an error
+### 6.5 An operator outside a spec impl is an error
 
 ```
-line 12: 'oper==' must be declared inside the impl of the spec that governs it
-  write:  impl PartialEqual for Vec2 { oper== &.(rhs: Self&) { … } }
+operator 'oper==' belongs in the implementation of its spec: write 'impl PartialEqual for Vec2 { oper== &.(…) … }', at line 12
+operator 'oper<' comes from 'oper<=>': write 'impl PartialOrder for Vec2 { oper<=> &.(…) … }', at line 13
+line 14: 'Index' has no 'oper+': it belongs in 'impl Arithmetic<…> for Vec2'
 ```
 
 The six comparison operators and `<=>` are covered by
@@ -700,9 +703,10 @@ one place to be written. The rule buys three things:
   they are rewrites (§5.4, §5.5), not members - so the rule is what makes
   "do not hand-write these" enforceable rather than advisory.
 
-Operators with no spec behind them yet - `oper+`, `oper[]`, `oper as`
-- keep the free form they have today. This DIP does not touch them; §15 says
-why extending the rule to every operator is a separate proposal.
+The same holds for every other operator: beside its type, in an `impl` without a
+spec, or in the `impl` of a spec that does not declare it, an operator is
+refused, and the message names the spec it belongs to. A spec of the program's
+own may declare operators like any of std's.
 
 ---
 
@@ -1238,7 +1242,9 @@ The difference from the rejected form is not cosmetic:
 | cannot take arguments                   | `FullCast<To>` passes `To` through        |
 | duplicates what `spec` does             | composes what `spec` already declares     |
 
-A member-selector may appear inside one, so the two mechanisms compose:
+An alias may list another, and may not list itself. Written as a bound with the
+wrong number of arguments, it says how many it takes. Once §12.3's
+member-selectors exist, one may appear inside an alias:
 
 ```azora
 typealias Addable = [Arithmetic[+], Clone]
@@ -1264,13 +1270,16 @@ Every operator signature has an explicit parenthesized operand list immediately
 after its receiver. Parentheses are mandatory even when the list is empty:
 
 ```azora
-bridge oper- Int&.(): Int
-spec Logical { oper! &.(): Bool }
+bridge impl UnaryNeg for Int { oper- &.(): Int }
 
-impl Logical for Flag {
+impl LogicNeg<Bool> for Flag {
     oper! &.(): Bool { return !self.enabled }
 }
 ```
+
+A type implements one spec once per argument it is applied to: `impl Arithmetic
+for Vec2` and `impl Arithmetic<Float> for Vec2` are two implementations, and
+`where T: Arithmetic<Float>` asks for the second.
 
 The receiver dot is not the end of an operator head. `oper! &.: Bool`,
 `oper- Number&.: Number`, and `oper.* &. { ... }` are invalid; each must write
@@ -1288,14 +1297,15 @@ would open ten `impl` blocks to say it. The families are:
 
 | spec                                            | operators                                                      | §    |
 |-------------------------------------------------|----------------------------------------------------------------|------|
-| `Arithmetic<Rhs = Self, Out = Self>`            | `+` `-` `*` `/` `%`, `+=` `-=` `*=` `/=` `%=`, unary `-`       | 12.4 |
+| `Arithmetic<Rhs = Self, Out = Self>`            | `+` `-` `*` `/` `%`, `+=` `-=` `*=` `/=` `%=`                  | 12.4 |
+| `UnaryPlus<Out = Self>`, `UnaryNeg<Out = Self>`  | unary `+`, unary `-`                                           | 12.5 |
 | `Bitwise<Rhs = Self, Shift = UInt, Out = Self>` | `&` `\|` `^` `<<` `>>` `>>>`, `&=` `\|=` `^=` `<<=` `>>=` `>>>=`, unary `~` | 12.4 |
-| `Logical`                                       | unary `!`                                                      | 12.5 |
+| `LogicNeg<Out = Self>`                          | unary `!`                                                      | 12.5 |
 | `PartialEqual<Rhs = Self>`                      | `==`                                                           | 6.1  |
 | `Equal`                                         | - marker, `requires PartialEqual<Self>`                        | 6.2  |
 | `PartialOrder<Rhs = Self>`                      | `<=>` → `PartialCompare`                                       | 6.1  |
 | `Order`                                         | `<=>` → `Compare`, `requires Equal`                            | 6.2  |
-| `Indexable<Idx = Int, Out>`                     | `[]` `[]=` `[:]`                                               | 12.1 |
+| `Index<Idx = Int, Out>`                         | `[]` `[]=` `[:]`                                               | 12.1 |
 | `Deref<To>`                                     | `.*`                                                           | 12.1 |
 | `DerefMut<To>`                                  | `.^`, `requires Deref`                                         | 12.1 |
 | (none - `..` `>..` are not operators; RANGE_DIP) | `..` `..<` `>..`                                         | 12.8 |
@@ -1312,9 +1322,8 @@ which looks inconsistent until the next paragraph gives the rule. `FullCast<To>`
 (§11.5) is the alias for all three; it is not a sixteenth spec.
 
 `Bitwise` carries a separate `Shift` parameter because a shift count is not a
-value of the shifted type - `primitive.az:547` already declares
-`bridge oper$op Ty&.(rhs: UInt): Ty` for exactly that reason, while `&`
-takes a `Self`. One `Rhs` could not express both.
+value of the shifted type: an integer shifts by a `UInt`, while `&` takes a
+`Self`. One `Rhs` could not express both.
 
 **The rule that decides how coarse a family is:**
 
@@ -1425,10 +1434,8 @@ A type declares `-`, `+`, `!` and `~` as it declares any operator, without an
 operand:
 
 ```azora
-impl Meters {
-    oper+ &.(): Meters = self
-    oper- &.(): Meters = .(-self.value)
-}
+impl UnaryPlus for Meters { oper+ &.(): Self = self }
+impl UnaryNeg for Meters { oper- &.(): Self = .(-self.value) }
 ```
 
 `+x` of a number is the number; of a pack it is the pack's own `oper+`, and an
@@ -1580,7 +1587,7 @@ impl Cast<Fahrenheit> for Celsius {
 
 `c as Fahrenheit` works; `c as* Fahrenheit` is an error naming the missing
 impl. A type writes only the ones it has, and the bound for all three is the
-alias from §11.5:
+alias from §11.5, `FullCast` of `std.core`:
 
 ```azora
 typealias FullCast<To> = [Cast<To>, CheckedCast<To>, BitCast<To>]
@@ -1592,7 +1599,7 @@ func<T> reinterpretable(v: T) where T: FullCast<ULong> { … }
 a parameter of the operator, so one declaration serves every target:
 
 ```azora
-oper as<U> &. = Fahrenheit(self.degrees * 1.8 + 32.0)   // today
+oper as<U> &. = Fahrenheit(self.degrees * 1.8 + 32.0)   // refused since 0.1
 ```
 
 That body has to be correct for every `U` while naming exactly one of them,
@@ -1785,8 +1792,8 @@ case has in both the resolver and the lowerer, and stop rejecting a non-numeric 
 lookup runs. Independently valuable - `-v` on a `Vec2` is a compile error today
 whatever the type says.
 
-**Phase 10 - the remaining families.** `Arithmetic`, `Bitwise`, `Logical`,
-`Indexable`, `Deref`, `Hash`, `Display`, `Cast`, `CheckedCast`
+**Phase 10 - the remaining families.** `Arithmetic`, `Bitwise`, `LogicNeg`,
+`Index`, `Deref`, `Hash`, `Display`, `Cast`, `CheckedCast`
 and `BitCast` in `traits.az`
 (§12.1), plus the three mechanisms they need: optional members on an operator
 family (§12.2), member-selecting bounds `T: Arithmetic[+, /]` (§12.3), and the
@@ -1799,10 +1806,9 @@ subset instead.
 remove the file and `rewriteCastIntrinsic` with its call
 site. No callers exist, so this can land first if convenient.
 
-**Phase 11 - close the free form.** Once every operator has a spec and `std/`
-has moved, a free `oper<SYM>` declaration becomes an error everywhere rather
-than only for the comparison family. This is the phase that makes §12's opening
-sentence true, and it must be last.
+**Phase 11 - close the free form.** *(done 2026-12-26)* Every operator has a
+spec and `std/` has moved, so an `oper<SYM>` declared anywhere else is an error
+(§6.5). This is the phase that makes §12's opening sentence true.
 
 Phases 1–4 are the comparison language; 5–6 the model; 7–8 the payoff; 9–11 the
 generalisation. Each is independently landable and each leaves the tree
@@ -1817,11 +1823,9 @@ Worth doing whether or not the rest lands:
 - unify the operator dispatch duplicated between the resolver
   and the lowerer - two copies of the same lookup table and the
   same resolution order, in two files, is the bug that has not happened yet;
-- delete the legacy named-method operator path (`operatorMethodName` → `plus`,
-  `minus`, `times`, `div`, `mod`, `equals`, in both the resolver and
-  the lowerer). It is a second way to overload arithmetic that
-  predates `oper`, applies only when both operand types are identical, and is
-  not documented in any DIP. Nothing in `std/` uses it;
+- ✅ delete the legacy named-method operator path, which answered `a + b` with a
+  method called `plus` (and `minus`, `times`, `div`, `mod`, `equals`) when both
+  operands had one type;
 - fix `sortBy`'s key type (`algorithm.az:94`), which is `(T) -> T` and cannot
   express a key of another type;
 - give `binarySearch` (`search.az`) the `Order` bound it silently assumes;
@@ -1852,7 +1856,7 @@ Worth doing whether or not the rest lands:
   associated type. Two impls of one family differing only in `Out` are a
   conflict, reported at the second - which recovers the associated-type
   guarantee with what `SymbolTable` already records. Real associated types would
-  tidy `Arithmetic`, `Indexable` and `Deref`, but they are a type-system feature
+  tidy `Arithmetic`, `Index` and `Deref`, but they are a type-system feature
   of their own and should not arrive as a side effect of operators.
 - **Optional members on ordinary specs.** §12.2 applies to operator families
   only. `Clone`, `Send`, `Order` and the rest keep the all-members rule; a
@@ -1865,7 +1869,7 @@ Worth doing whether or not the rest lands:
   where `<|>` can be introduced needs precedence declarations, and this DIP does
   not open that door.
 - **`oper[]` returning a place.** `a[i] += 1` needs an lvalue-producing index or
-  a read-modify-write rewrite; `Indexable` gives `[]` and `[]=` as separate
+  a read-modify-write rewrite; `Index` gives `[]` and `[]=` as separate
   members (§12.2) and leaves the compound case to whoever implements §12.4
   against them.
 
@@ -1918,8 +1922,8 @@ Worth doing whether or not the rest lands:
    eventually grows this (`{:>8.2}`), and retrofitting it means either a second
    member on `Display` or a companion spec. Worth deciding the shape before
    `Display` ships, even if the feature does not.
-10. **Should `Neg` and `Not` really be separate specs from their binary
-    namesakes?** `oper-` unary and `oper-` binary are told apart by operand count
-    (§12.5), so `Neg` and `Sub` are different specs owning the same symbol. That
+10. **Should `UnaryNeg` really be a separate spec from its binary
+    namesake?** `oper-` unary and `oper-` binary are told apart by operand count
+    (§12.5), so `UnaryNeg` and `Arithmetic` are different specs owning the same symbol. That
     is correct but it is the one place in §12.1 where the symbol→spec mapping is
     not one-to-one, and it will surprise someone reading a diagnostic.

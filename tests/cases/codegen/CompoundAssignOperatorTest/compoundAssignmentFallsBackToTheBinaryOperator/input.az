@@ -1,9 +1,12 @@
 import std.io
+import std.traits::Arithmetic
 pack Money {
     var cents: Int
 }
-oper+ Money&.(rhs: Money&): Money {
-    return Money(self.cents + rhs.cents)
+impl Arithmetic for Money {
+    oper+ &.(rhs: Money&): Money {
+        return Money(self.cents + rhs.cents)
+    }
 }
 func main() {
     var total = Money(3)

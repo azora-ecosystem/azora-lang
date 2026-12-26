@@ -244,6 +244,7 @@ struct MonoContext {
     TopLevel expandPlainImplReflection(const TopLevel& item, const std::unordered_map<std::string, TopLevelPack*>& firstPacks);
     TopLevel takeConstGenericMembers(const TopLevel& item);
     TypeRefNamed* constGenericApplication(const FuncDecl& method);
+    static bool opensTraitApplication(const TopLevelImpl& impl, const FuncDecl& member);
     std::optional<std::string> closedTraitApplication(const TopLevelImpl& impl);
     static std::string conformanceKey(const TopLevelImpl& impl, const std::string& specialization);
     std::vector<TopLevelImpl*> expandAwaitingImpls();

@@ -1,7 +1,8 @@
 module sample
 import std.io
+import std.traits::Arithmetic
 pack P { var x: Int = 0 }
-impl P {
+impl Arithmetic for P {
     oper+ &.(rhs: Self&): Self { return P(undefinedThing()) }
 }
 func main() {

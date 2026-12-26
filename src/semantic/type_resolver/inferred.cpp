@@ -7,6 +7,7 @@
 #include "base/failure.h"
 #include "base/text.h"
 #include "frontend/ast_util.h"
+#include "frontend/operators.h"
 #include "ir/mangling.h"
 #include "semantic/member_types.h"
 
@@ -403,7 +404,7 @@ void TypeResolver::reportInaccessible(int32_t line, const std::string& kind, con
 }
 
 std::optional<std::string> TypeResolver::undeclaredReturnName(const FuncDecl& decl) {
-    if (!decl.returnTypeDeclared && !startsWith(decl.name, "oper")) return decl.name;
+    if (!decl.returnTypeDeclared && !Operators::isMember(decl.name)) return decl.name;
     return std::nullopt;
 }
 

@@ -11,6 +11,7 @@
 #include "base/stack_guard.h"
 #include "base/text.h"
 #include "ir/ir_optimizer.h"
+#include "frontend/operators.h"
 #include "ir/mangling.h"
 
 #include <pthread.h>
@@ -1873,9 +1874,9 @@ Value Machine::evalExpr(const IrExpr& expr) {
             Value key = evalExpr(e.index);
             switch (target.kind()) {
                 case ValueKind::Map: {
-                    // A pack instance indexes through its `oper[]` (`Type_index`), not its field map.
+                    // A pack instance indexes through its `oper[]`, not its field map.
                     std::optional<std::string> structType = target.asMap()->typeName();
-                    const IrFunction* indexFn = structType ? function(*structType + "_index") : nullptr;
+                    const IrFunction* indexFn = structType ? function(memberSymbol(*structType, "oper[]")) : nullptr;
                     if (indexFn) {
                         value = executeFunction(*indexFn, {target, key});
                     } else {
@@ -2112,7 +2113,7 @@ Value Machine::evalMethodCall(const IrExprMethodCall& expr, bool& direct) {
         // A pack instance carries its concrete type in `__type`: a spec-typed call
         // reaches the concrete implementation rather than a builtin.
         if (std::optional<std::string> structType = receiver.asMap()->typeName()) {
-            if (const IrFunction* func = function(*structType + "_" + expr.name)) {
+            if (const IrFunction* func = function(memberSymbol(*structType, expr.name))) {
                 std::vector<Value> callArgs{receiver};
                 callArgs.insert(callArgs.end(), args.begin(), args.end());
                 std::vector<IrExpr> places{IrExpr{}};
@@ -2160,6 +2161,7 @@ Value Machine::evalMethodCall(const IrExprMethodCall& expr, bool& direct) {
             }
             if (name == "isEmpty") return boolValue(map.isEmpty());
             if (name == "isNotEmpty") return boolValue(!map.isEmpty());
+            if (std::optional<std::string> type = map.typeName(); type && Operators::isMember(name)) raiseState(lacksOperator(*type, name));
             raiseState("no method '" + name + "' on map");
         }
         case ValueKind::List: {
@@ -2333,8 +2335,8 @@ std::optional<Value> Machine::dispatchOperatorOnRuntimeType(IrBinaryOp op, const
     std::optional<std::string> operandType;
     if (right.kind() == ValueKind::Map) operandType = right.asMap()->typeName();
     std::vector<std::string> candidates;
-    if (operandType) candidates.push_back(*typeName + "_" + mangleMethodSymbol(*symbol + "@" + *operandType));
-    candidates.push_back(*typeName + "_" + mangleMethodSymbol(*symbol));
+    if (operandType) candidates.push_back(memberSymbol(*typeName, *symbol + "@" + *operandType));
+    candidates.push_back(memberSymbol(*typeName, *symbol));
     for (const std::string& candidate : candidates) {
         if (const IrFunction* target = function(candidate)) return executeFunction(*target, {left, right});
     }

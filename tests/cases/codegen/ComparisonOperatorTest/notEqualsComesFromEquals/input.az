@@ -4,8 +4,10 @@ pack Point {
     var x: Int
     var y: Int
 }
-oper== Point&.(rhs: Point&): Bool {
-    return self.x == rhs.x && self.y == rhs.y
+impl PartialEqual for Point {
+    oper== &.(rhs: Point&): Bool {
+        return self.x == rhs.x && self.y == rhs.y
+    }
 }
 func main() {
     println(Point(1, 2) == Point(1, 2))

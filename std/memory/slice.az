@@ -15,6 +15,8 @@
 @Supress(.Unused)
 module std.memory.slice
 
+import std.traits::Index
+
 @Since("0.1")
 pack Slice<T> {
     var _raw: T^
@@ -22,15 +24,16 @@ pack Slice<T> {
 }
 
 @Experimental(since: "0.1")
-oper[] Slice<T>&.(index: Int): T&|self| {
-    assert index >= 0 && index < self.count panic "Slice index out of bounds"
-    return self._raw[index].&
-}
+impl Index<Int, T> for Slice<T> {
+    oper[] &.(index: Int): T&|self| {
+        assert index >= 0 && index < self.count panic "Slice index out of bounds"
+        return self._raw[index].&
+    }
 
-@Experimental(since: "0.1")
-oper[]= Slice<T>!.(index: Int, value: T) {
-    assert index >= 0 && index < self.count panic "Slice index out of bounds"
-    self._raw[index] = value
+    oper[]= !.(index: Int, value: T) {
+        assert index >= 0 && index < self.count panic "Slice index out of bounds"
+        self._raw[index] = value
+    }
 }
 
 impl Slice<T> {

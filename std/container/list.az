@@ -38,7 +38,7 @@
 module std.container.list
 
 import std.format::Display
-import std.traits::Clone
+import std.traits::{Clone, PartialEqual}
 
 /**
  * Read-only behavior shared by every list implementation.
@@ -384,6 +384,12 @@ impl List<T> for ArrayList<T> {
         }
         return result
     }
+
+    @Experimental(since: "0.1")
+    oper[] &.(index: Int): T&|self| {
+        assert index >= 0 && index < self._size panic "List index out of bounds"
+        return self._data[index].&
+    }
 }
 
 impl MutableList<T> for ArrayList<T> {
@@ -456,6 +462,12 @@ impl MutableList<T> for ArrayList<T> {
         self._capacity = 8
         purge oldData
     }
+
+    @Experimental(since: "0.1")
+    oper[]= !.(index: Int, element: T) {
+        assert index >= 0 && index < self._size panic "List index out of bounds"
+        self._data[index] = element
+    }
 }
 
 // ---------------------------------------------------------------------
@@ -503,18 +515,6 @@ func<T> arrayListOf(...elements: T): ArrayList<T> {
 // ---------------------------------------------------------------------
 
 @Experimental(since: "0.1")
-oper[] ArrayList<T>&.(index: Int): T&|self| {
-    assert index >= 0 && index < self._size panic "List index out of bounds"
-    return self._data[index].&
-}
-
-@Experimental(since: "0.1")
-oper[]= ArrayList<T>!.(index: Int, element: T) {
-    assert index >= 0 && index < self._size panic "List index out of bounds"
-    self._data[index] = element
-}
-
-@Experimental(since: "0.1")
 impl Into<String> for ArrayList<T: Display> {
     prop &.into: String {
         var s = "["
@@ -528,17 +528,18 @@ impl Into<String> for ArrayList<T: Display> {
 
 /** Lists are equal when they have the same elements in the same order. */
 @Experimental(since: "0.1")
-oper== List<T>&.(rhs: List<T>&): Bool = self.elementsEqual(rhs)
+impl PartialEqual<List<T>> for List<T> {
+    oper== &.(rhs: List<T>&): Bool = self.elementsEqual(rhs)
+}
 
 @Experimental(since: "0.1")
-oper== MutableList<T>&.(rhs: List<T>&): Bool = self.elementsEqual(rhs)
+impl PartialEqual<List<T>> for MutableList<T> {
+    oper== &.(rhs: List<T>&): Bool = self.elementsEqual(rhs)
+}
 
 @Experimental(since: "0.1")
-oper== ArrayList<T>&.(rhs: List<T>&): Bool = self.elementsEqual(rhs)
-
-@Experimental(since: "0.1")
-oper!= ArrayList<T>&.(rhs: List<T>&): Bool {
-    return !(self == rhs)
+impl PartialEqual<List<T>> for ArrayList<T> {
+    oper== &.(rhs: List<T>&): Bool = self.elementsEqual(rhs)
 }
 
 // A list has no `hash` until an element's `Hash` can be required and called

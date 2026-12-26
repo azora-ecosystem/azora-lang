@@ -1,11 +1,11 @@
 module sample
 
 import std.io
-import std.traits::{Copy, Clone}
+import std.traits::{Bitwise, Clone, Copy}
 
 pack Bits derives (Copy, Clone) { var bits: Int }
 
-impl Bits {
+impl Bitwise<Bits, Int> for Bits {
     oper>>> &.(count: Int): Bits = .(self.bits >>> count)
     oper>>>= !.(count: Int) scope self.bits = self.bits >>> count
 }

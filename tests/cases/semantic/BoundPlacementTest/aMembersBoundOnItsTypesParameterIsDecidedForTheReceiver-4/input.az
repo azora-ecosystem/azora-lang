@@ -1,4 +1,5 @@
 import std.io
+import std.traits::Index
 spec Shape { func &.area(): Int }
 pack Sq { var s: Int }
 impl Shape for Sq { func &.area(): Int = self.s * self.s }
@@ -9,7 +10,7 @@ impl Conv<String> for Text { func &.conv(): String = "t${self.v}" }
 pack Num { var v: Int }
 impl Conv<Int> for Num { func &.conv(): Int = self.v * 10 }
 pack Box<T> { var item: T }
-oper[] Box<T>&.(index: Int): Int where T: Shape { return self.item.area() }
+impl Index<Int, Int> for Box<T: Shape> { oper[] &.(index: Int): Int { return self.item.area() } }
 func main() {
     fin n = Box(NoShape(2))[0]
 }

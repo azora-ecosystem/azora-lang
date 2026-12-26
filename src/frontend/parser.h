@@ -356,15 +356,13 @@ struct Parser {
     TopLevel withImplTypeParams(const TopLevel& item, const std::vector<std::string>& implTypeParams);
     TopLevel mangleTopLevel(const TopLevel& item, const std::string& prefix);
     std::string parseOperatorName();
-    std::string operatorMemberName(const std::string& opName);
-    std::string operatorSourceName(const std::string& opName);
     std::vector<Param> parseOperatorOperands(const std::string& opName);
     bool isBareLookupOperator(const std::string& opName);
     /** Whether what follows an operator's signature is its body. */
     bool isOperatorBodyAhead();
     std::vector<Stmt> parseOperatorBody(const std::string& opName);
     void refuseOperatorStep();
-    TopLevel parseFreeOperator(const std::vector<Annotation>& annotations, const Visibility& visibility, bool isBridge = false);
+    [[noreturn]] void refuseFreeOperator(bool isBridge);
     bool isSpecStaticImplAhead();
     bool isStaticImplAhead();
     std::tuple<ParamModifier, std::vector<Param>, std::vector<Stmt>> parseReceiverAndBody();
@@ -472,7 +470,6 @@ struct Parser {
     // parser_impl.cpp
     TopLevelImpl* parseImpl(bool isBridge = false, const std::vector<Annotation>& annotations = {});
     // parser_bridge.cpp
-    FuncDecl parseOperMethod(const Token& start, const Visibility& visibility = Visibility{});
     TopLevel funcOrExtension(const FuncDecl& decl);
     std::string namedTypeName(const TypeRef& t);
     ParamModifier parseImplReceiverModifier();
@@ -783,10 +780,13 @@ struct Parser {
     std::optional<Parser::PropReceiver> parseImplicitMemberReceiver();
     std::optional<Parser::PropReceiver> parseExplicitMemberReceiver();
     std::optional<Parser::PropReceiver> parseTypedMemberReceiver(bool operatorHead = false);
-    Parser::PropReceiver parseOperatorReceiver(const std::string& opName, bool allowImplicit);
+    Parser::PropReceiver parseOperatorReceiver(const std::string& opName);
+    std::optional<Parser::PropReceiver> operatorTypeReceiver();
     std::optional<Parser::PropReceiver> parseOwnedOperatorTypeReceiver();
     TopLevel parsePropAsFin(const std::vector<Annotation>& annotations, const Visibility& visibility, bool isReactive = false, bool isTask = false);
     TopLevelTypeAlias* parseTypeAlias(const std::vector<Annotation>& annotations = {});
+    bool isSpecListAhead();
+    TypeRef parseSpecList();
     bool isTypePropAhead();
     int32_t indexAfterAnnotations(int32_t from);
     int32_t indexAfterBalanced(int32_t from, TokenType open, TokenType close);

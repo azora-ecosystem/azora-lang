@@ -24,7 +24,7 @@
 @Supress(.Unused)
 module std.memory.syncshared
 
-import std.traits::Clone
+import std.traits::{Clone, Deref}
 import std.parallelism.sync
 
 @Experimental(since: "0.1")
@@ -34,9 +34,11 @@ pack SyncShared<T> {
     var _references: Int = 1
 }
 
-oper.* SyncShared<T>&.(): T& {
-    assert self._references > 0 panic "Shared owner was released"
-    return self.raw.*
+impl Deref<T> for SyncShared<T> {
+    oper.* &.(): T& {
+        assert self._references > 0 panic "Shared owner was released"
+        return self.raw.*
+    }
 }
 
 impl Clone for SyncShared<T> {

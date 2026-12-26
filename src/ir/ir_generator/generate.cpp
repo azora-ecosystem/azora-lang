@@ -5,6 +5,7 @@
 #include "base/failure.h"
 #include "base/text.h"
 #include "frontend/ast_util.h"
+#include "frontend/operators.h"
 #include "ir/ir_symbol_canonicalizer.h"
 #include "ir/mangling.h"
 #include "ir/tuple_locals.h"
@@ -17,7 +18,9 @@ namespace azora {
 
 IrType IrGenerator::resolveType(const TypeRef& ref, const OrderedSet<std::string>& typeParams /*= {}*/) {
     std::unordered_set<std::string> unresolved(typeParams.begin(), typeParams.end());
-    return IrTypes::resolve(arena, TypeFunctionEvaluator::resolve(arena, selfToImplType(ref), typeFunctions, {}, unresolved), typeParams);
+    IrType type = IrTypes::resolve(arena, TypeFunctionEvaluator::resolve(arena, selfToImplType(ref), typeFunctions, {}, unresolved), typeParams);
+    if (notesViews) specsIn(type, viewedSpecs);
+    return type;
 }
 
 /** `Self` written inside an impl, replaced by the type that impl is on. */
@@ -690,6 +693,8 @@ IrProgram IrGenerator::generate(const Program& program) {
             }
         }
     }
+    notesViews = std::any_of(asked.begin(), asked.end(), [&](const std::string& symbol) { return table.copiedFunctions.contains(symbol); });
+    viewedSpecs = {};
     for (const TopLevel& item : program.items) {
         const TopLevelImpl* impl = as<TopLevelImpl>(item);
         if (!impl || impl->isBridge || impl->traitName) continue;
@@ -1173,6 +1178,21 @@ void IrGenerator::specsIn(const IrType& type, OrderedSet<std::string>& found) {
         specsIn(optional->inner, found);
     } else if (const IrTypeArray* array = irAs<IrTypeArray>(type)) {
         specsIn(array->element, found);
+    } else if (const IrTypePointer* pointer = irAs<IrTypePointer>(type)) {
+        specsIn(pointer->inner, found);
+    } else if (const IrTypeSet* set = irAs<IrTypeSet>(type)) {
+        specsIn(set->element, found);
+    } else if (const IrTypeMap* map = irAs<IrTypeMap>(type)) {
+        specsIn(map->key, found);
+        specsIn(map->value, found);
+    } else if (const IrTypeTask* task = irAs<IrTypeTask>(type)) {
+        specsIn(task->result, found);
+    } else if (const IrTypeTuple* tuple = irAs<IrTypeTuple>(type)) {
+        for (const IrType& element : tuple->elements) specsIn(element, found);
+    } else if (const IrTypeFunction* function = irAs<IrTypeFunction>(type)) {
+        for (const IrType& param : function->params) specsIn(param, found);
+        for (const IrType& receiver : function->receivers) specsIn(receiver, found);
+        specsIn(function->ret, found);
     }
 }
 
@@ -1181,6 +1201,10 @@ void IrGenerator::specsIn(const IrType& type, OrderedSet<std::string>& found) {
  * implementer whose `impl` methods all resolve to real functions, and for every
  * one a function takes or answers or a pack holds in [items], though nothing here
  * implements it yet: a package is compiled before the program that does.
+ *
+ * A generic pack whose member computes with its `T` has a copy of it for every
+ * type it is called at. The one body for all of them is only for a view of the
+ * pack as the spec, so without such a view the pack is left out.
  */
 std::vector<IrSpecTable> IrGenerator::buildSpecTables(const std::vector<IrTopLevel>& items) {
     OrderedMap<std::string, std::vector<const TraitConformance*>> bySpec;
@@ -1197,6 +1221,9 @@ std::vector<IrSpecTable> IrGenerator::buildSpecTables(const std::vector<IrTopLev
         }
     }
     for (const std::string& name : mentioned) bySpec.getOrPut(name, {});
+    auto unviewed = [&](const std::string& spec, const std::string& function) {
+        return table.copiedFunctions.contains(function) && !mentioned.contains(spec) && !viewedSpecs.contains(spec);
+    };
     std::vector<IrSpecTable> tables;
     for (const auto& [specName, confs] : bySpec) {
         if (!table.lookupSpec(specName)) continue;
@@ -1243,16 +1270,19 @@ std::vector<IrSpecTable> IrGenerator::buildSpecTables(const std::vector<IrTopLev
             bool complete = true;
             for (const IrSpecMethod& m : callable) {
                 std::optional<std::string> fn = table.lookupMethod(typeName, m.name);
-                if (!fn) {
+                if (fn) {
+                    methodFuncs.set(m.name, *fn);
+                } else if (!Operators::isMember(m.name)) {
+                    // A type writes the operators it has; a spec's other members, all of them.
                     complete = false;
                     break;
                 }
-                methodFuncs.set(m.name, *fn);
             }
             if (!complete) continue;
             for (const IrSpecMethod& p : properties) {
                 if (std::optional<std::string> fn = table.lookupMethod(typeName, p.name)) methodFuncs.set(p.name, *fn);
             }
+            if (std::any_of(methodFuncs.begin(), methodFuncs.end(), [&](const auto& entry) { return unviewed(specName, entry.second); })) continue;
             impls.push_back(IrSpecImpl{typeName, methodFuncs});
         }
         if (!impls.empty() || mentioned.contains(specName)) tables.push_back(IrSpecTable{specName, methods, impls});

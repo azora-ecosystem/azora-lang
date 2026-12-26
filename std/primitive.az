@@ -272,100 +272,52 @@ inline for Ty in Numbers with index {
     }
 }
 
-inline for op in ["==", "!=", "&", "|", "^"] {
-    /**
-     * Boolean operator $op over Bool operands.
-     *
-     * @receiver self& The left Bool operand.
-     * @receiver rhs The right Bool operand.
-     * @return Bool
-     */
+inline for Ty in Numbers {
+    /** `+value`, the value itself. */
     @Experimental(since: "0.1")
-    bridge oper$op Bool&.(rhs: Bool): Bool
+    bridge impl UnaryPlus for Ty {
+        oper+ &.(): Ty
+    }
 }
 
-inline for op in ["+", "-"] {
-    inline for Ty in SignedIntegers {
-        /**
-         * Unary arithmetic operator $op on a signed integer type.
-         *
-         * @receiver self& The operand; the result has the same type.
-         * @return the operand type
-         */
+inline for Ty in SignedIntegers + FloatingPoints {
+    /** `-value`, of the operand's own type. */
+    @Experimental(since: "0.1")
+    bridge impl UnaryNeg for Ty {
+        oper- &.(): Ty
+    }
+}
+
+inline for LhsTy in Numbers {
+    inline for RhsTy in Numbers {
+        /** Arithmetic over a pair of numeric types, answering in the wider of the two. */
         @Experimental(since: "0.1")
-        bridge oper$op Ty&.(): Ty
+        bridge impl Arithmetic<RhsTy, promote<LhsTy, RhsTy>> for LhsTy {
+            inline for op in ["+", "-", "*", "/", "%"] {
+                /** Arithmetic operator $op, computed in the wider of the two operand types. */
+                oper$op &.(rhs: RhsTy&): promote<LhsTy, RhsTy>
+            }
+        }
     }
 }
 
 inline for Ty in Integers {
     /**
-     * Bitwise complement (~) on an integer type (signed or unsigned).
+     * Bitwise operations on an integer type; a shift is counted in a `UInt`.
      *
-     * @receiver self& The operand; the result has the same type.
-     * @return the operand type
+     * Two integers of different types meet in the wider of them, as in arithmetic.
      */
     @Experimental(since: "0.1")
-    bridge oper~ Ty&.(): Ty
-}
-
-inline for op in ["+", "-", "*", "/", "%"] {
-    inline for LhsTy in Numbers {
-        inline for RhsTy in Numbers {
-            /**
-             * Arithmetic operator $op over a pair of numeric operand types.
-             *
-             * @receiver self& The left operand.
-             * @receiver rhs The right operand (any numeric type).
-             * @return promote<LhsTy, RhsTy> - the wider of the two operand types
-             */
-            @Experimental(since: "0.1")
-            bridge oper$op LhsTy&.(rhs: RhsTy): promote<LhsTy, RhsTy>
+    bridge impl Bitwise for Ty {
+        inline for op in ["&", "|", "^"] {
+            /** Bitwise operator $op. */
+            oper$op &.(rhs: Ty&): Ty
         }
-    }
-}
-
-inline for op in ["&", "|", "^"] {
-    inline for LhsTy in Integers {
-        inline for RhsTy in Integers {
-            /**
-             * Bitwise operator $op over a pair of integer operand types.
-             *
-             * @receiver self& The left operand.
-             * @receiver rhs The right operand (any integer type).
-             * @return promote<LhsTy, RhsTy> - the wider of the two operand types
-             */
-            @Experimental(since: "0.1")
-            bridge oper$op LhsTy&.(rhs: RhsTy): promote<LhsTy, RhsTy>
+        inline for op in ["<<", ">>", ">>>"] {
+            /** Shift operator $op: the result has the type of the value shifted. */
+            oper$op &.(rhs: UInt&): Ty
         }
-    }
-}
-
-inline for op in ["<<", ">>", ">>>"] {
-    inline for Ty in Integers {
-        /**
-         * Shift operator $op on an integer type; the shift count is a UInt.
-         *
-         * @receiver self& The value being shifted; the result has its type.
-         * @receiver rhs The shift count.
-         * @return the operand type
-         */
-        @Experimental(since: "0.1")
-        bridge oper$op Ty&.(rhs: UInt): Ty
-    }
-}
-
-inline for op in ["<", ">", "<=", ">=", "==", "!="] {
-    inline for LhsTy in Numbers {
-        inline for RhsTy in Numbers {
-            /**
-             * Comparison operator $op over every pair of numeric operand types.
-             *
-             * @receiver self& The left operand.
-             * @receiver rhs The right operand (any numeric type).
-             * @return Bool
-             */
-            @Experimental(since: "0.1")
-            bridge oper$op LhsTy&.(rhs: RhsTy): Bool
-        }
+        /** Bitwise complement. */
+        oper~ &.(): Ty
     }
 }

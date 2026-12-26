@@ -1796,7 +1796,7 @@ lines).
 - ✅ `PartialEqual` / `Equal` / `PartialOrder` / `Order` / `Hash`
 - ✅ Derivation from a bodyless `derive Equal; derive Order; derive Hash`
 - ✅ `==` without a conformance is a compile error
-- ✅ Operator families: `Arithmetic` `Neg` `Bitwise` `Logical` `Indexable`
+- ✅ Operator families: `Arithmetic` `UnaryNeg` `UnaryPlus` `Bitwise` `LogicNeg` `Index`
   `Deref` / `DerefMut`, each implementable in part
 - ✅ A spec declaring only operators registers its conformance, so another spec
   can `require` it. The guard for `impl oper== by Map for HashMap` - where the
@@ -1813,10 +1813,19 @@ lines).
 - ✅ Index and slice overloading
 - ⬜ Member-selecting bounds - `where T: Arithmetic[+, /]`
 - ⬜ `Iterator` spec - **blocked on `Range<T>`** (§2.7)
-- ⬜ Retire `oper as<U>`
-- ⬜ Close the free-operator form: every operator inside its spec's `impl`
-- ⬜ Delete the legacy named-method operator path (`plus`, `minus`, `times`,
-  `div`, `mod`, `equals`) - a second, undocumented way to overload arithmetic
+- ✅ *(2026-12-26)* Every operator is written inside the `impl` of its spec:
+  beside its type, in a plain `impl` or in another spec's it is refused, with
+  the implementation to write. `oper as<U>` is gone, `!=` and `<` say what they
+  come from, and a method called `plus` or `equals` no longer answers an
+  operator. std's own moved, numbers implement `Arithmetic`, `Bitwise`,
+  `UnaryNeg` and `UnaryPlus` for every operand they take, so generic code may ask
+  for them, and a type may implement one spec for several operands
+  (OPERATOR_OVERLOADING_DIP §6.5)
+- ✅ *(2026-12-26)* A subscript through a spec (`xs: Index<Int, T>&`) runs the
+  type's own `oper[]` on LLVM and WebAssembly, for a type that leaves out some of
+  its spec's operators as well; asking for one it leaves out stops the program
+- ⬜ A type has one `oper[]`: a second `Index` implementation, for another index
+  type, is refused as a duplicate function
 
 ### 2.5 Conversion and display
 
@@ -1829,7 +1838,9 @@ lines).
   is written (CAST_DIP §1.1, §1.3)
 - ✅ `Display` + `Formatter`, with `"${v}"` routed through it
 - ✅ String interpolation, raw strings
-- ⬜ `FullCast` and spec-list `typealias`
+- ✅ *(2026-12-26)* `typealias Name<T> = [SpecA<T>, SpecB]` lists specs, as one
+  bound: `where T: FullCast<Int>` is a cast of every kind
+  (OPERATOR_OVERLOADING_DIP §11.5)
 - ⬜ Number and date formatting
 - ⬜ **`Display` allocates a `Formatter` per interpolated value** - `"${a} ${b}"`
   builds two buffers; the top-level site should share one
@@ -2751,9 +2762,9 @@ keeps this gate shut is CI on every platform (§9.2).
 
 - ✅ **All 34 DIPs are written.** Every shipped feature now has one
 - ⬜ Stale DIPs corrected:
-  - ⬜ `TYPE_DIP.MD` §9 documents deleted intrinsics and `oper as<U>`
-  - ⬜ `FUNCTIONS_DIP.MD` and `PACK_IMPL_DIP.MD` document
-    `impl oper[] for X { self&, index -> }`, a form that now errors
+  - ✅ `TYPE_DIP.MD` §9 documented deleted intrinsics and `oper as<U>`
+  - ✅ `FUNCTIONS_DIP.MD` and `PACK_IMPL_DIP.MD` documented
+    `impl oper[] for X { self&, index -> }`, a form that errors
   - ⬜ `SYNTAX.MD` shows `where T: oper<` and operator-list typealiases, both
     rejected
 - ⬜ A single normative language reference assembled from the DIPs

@@ -22,7 +22,8 @@ int rankNamed(const std::string& name) {
         {"Long", 7},  {"Size", 7},   {"ULong", 8},  {"USize", 8}, {"Cent", 9},    {"UCent", 10}, {"Half", 11},
         {"Float", 12}, {"Double", 13}, {"Quad", 14}, {"String", 15},
     };
-    auto found = ranks.find(name);
+    // `std__primitive__Half` is std's, in a program with a `Half` of its own.
+    auto found = ranks.find(removePrefix(name, "std__primitive__"));
     return found == ranks.end() ? -1 : found->second;
 }
 

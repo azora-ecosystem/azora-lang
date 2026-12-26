@@ -656,7 +656,7 @@ void TypeResolver::resolveIndexAssign(const StmtIndexAssign& stmt) {
     }
     // A pack's own `oper[]=`, or the one a spec declares.
     if (const IrTypeNamed* named = irAs<IrTypeNamed>(targetType)) {
-        std::optional<std::string> mangled = table.lookupMethod(named->name, "indexSet");
+        std::optional<std::string> mangled = table.lookupMethod(named->name, "oper[]=");
         std::optional<std::vector<IrType>> params;
         // Which of the two the operator only borrows, by their places in [params].
         OrderedSet<int32_t> lent;
@@ -673,15 +673,15 @@ void TypeResolver::resolveIndexAssign(const StmtIndexAssign& stmt) {
                 }
             }
             params = std::move(last);
-        } else if (const SpecMethodSig* sig = table.lookupSpecMethod(named->name, "indexSet")) {
+        } else if (const SpecMethodSig* sig = table.lookupSpecMethod(named->name, "oper[]=")) {
             params = instantiateSpecMember(arena, table, *named, *sig).paramTypes;
             for (size_t i = 0; i < sig->paramTypeRefs.size(); i++) {
                 if (is<TypeRefReference>(sig->paramTypeRefs[i])) lent.add((int32_t)i);
             }
         }
         if (!params) {
-            errors.push_back("line " + str(stmt.line) + ": '" + shown(targetType) + "' cannot be assigned by index - it declares no 'oper[]= " +
-                             named->name + "!.(index: …, value: …)'");
+            errors.push_back("line " + str(stmt.line) + ": '" + shown(targetType) + "' cannot be assigned by index - it has no 'oper[]='; write 'impl Index<…> for " +
+                             named->name + " { oper[]= !.(index: …, value: …) … }'");
             return;
         }
         IrType indexParam = params->size() > 0 ? (*params)[0] : IrType{};
@@ -1146,7 +1146,7 @@ bool TypeResolver::isIndexableType(const IrType& type) {
         case IrTypeKind::Set:
         case IrTypeKind::Pointer:
         case IrTypeKind::String: return true;
-        case IrTypeKind::Named: return table.lookupMethod(irCast<IrTypeNamed>(type).name, "index").has_value();
+        case IrTypeKind::Named: return table.lookupMethod(irCast<IrTypeNamed>(type).name, "oper[]").has_value();
         default: return false;
     }
 }

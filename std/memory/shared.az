@@ -24,7 +24,7 @@
 @Supress(.Unused)
 module std.memory.shared
 
-import std.traits::Clone
+import std.traits::{Clone, Deref}
 
 @Experimental(since: "0.1")
 pack Shared<T> {
@@ -33,9 +33,11 @@ pack Shared<T> {
     var _references: Int = 1
 }
 
-oper.* Shared<T>&.(): T& {
-    assert self._references > 0 panic "Shared owner was released"
-    return self.raw.*
+impl Deref<T> for Shared<T> {
+    oper.* &.(): T& {
+        assert self._references > 0 panic "Shared owner was released"
+        return self.raw.*
+    }
 }
 
 // Interior counter mutation is confined to the control-block operation.

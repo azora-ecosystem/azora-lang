@@ -64,9 +64,12 @@ struct Builder {
         return p;
     }
 
-    TopLevel implOf(const TopLevelPack& pack, FuncDecl method) {
+    /** The generated [method], in the implementation of [trait]; it [continues] the one the request stands for. */
+    TopLevel implOf(const TopLevelPack& pack, const std::optional<std::string>& trait, bool continues, FuncDecl method) {
         TopLevelImpl impl;
         impl.typeName = pack.name;
+        impl.traitName = trait;
+        impl.continues = continues;
         impl.methods = {std::move(method)};
         impl.line = pack.line;
         impl.column = 0;
@@ -91,7 +94,7 @@ struct Builder {
     }
 
     /** `oper== P&.(rhs: P&): Bool { return self.a == rhs.a && … }` */
-    TopLevel equalsImpl(const TopLevelPack& pack) {
+    TopLevel equalsImpl(const TopLevelPack& pack, bool stated) {
         int32_t line = pack.line;
         Expr comparison;
         for (const PackField& f : pack.fields) {
@@ -99,7 +102,7 @@ struct Builder {
             comparison = comparison ? binary(comparison, TokenType::AND_AND, next, line) : next;
         }
         std::vector<Stmt> body{make(arena, StmtReturn{comparison, line, 0})};
-        return implOf(pack, member("oper==", {rhsParam(pack)}, "Bool", std::move(body), line));
+        return implOf(pack, PARTIAL_EQUAL, stated, member("oper==", {rhsParam(pack)}, "Bool", std::move(body), line));
     }
 
     Stmt ifReturn(const Expr& condition, const Expr& value, int32_t line) {
@@ -121,7 +124,7 @@ struct Builder {
             body.push_back(ifReturn(binary(theirs, TokenType::LESS, mine, line), compareVariant("Greater", line), line));
         }
         body.push_back(make(arena, StmtReturn{compareVariant("Equal", line), line, 0}));
-        return implOf(pack, member("oper<=>", {rhsParam(pack)}, "Compare", std::move(body), line));
+        return implOf(pack, ORDER, true, member("oper<=>", {rhsParam(pack)}, "Compare", std::move(body), line));
     }
 
     /** `prop hash[self: P&]: ULong` - the field-wise hash, mixed so that field order matters. */
@@ -135,7 +138,7 @@ struct Builder {
         std::vector<Stmt> body{make(arena, StmtReturn{acc, line, 0})};
         FuncDecl decl = member("hash", {}, "ULong", std::move(body), line);
         decl.memberCallStyle = MemberCallStyle::PROPERTY;
-        return implOf(pack, std::move(decl));
+        return implOf(pack, std::nullopt, false, std::move(decl));
     }
 };
 
@@ -244,8 +247,9 @@ Result derive(Arena& arena, const Program& program) {
         TopLevelImpl* impl = as<TopLevelImpl>(item);
         if (impl == nullptr || !impl->traitName) continue;
         const std::string& capability = *impl->traitName;
-        if (capability != EQUAL && capability != ORDER && capability != HASH) continue;
         if (!packs.count(impl->typeName)) continue;
+        if (capability == PARTIAL_EQUAL && !impl->isDerived) written.getOrPut(impl->typeName, {}).add(capability);
+        if (capability != EQUAL && capability != ORDER && capability != HASH) continue;
         if (impl->isDerived) requested.getOrPut(impl->typeName, {}).add(capability);
         else written.getOrPut(impl->typeName, {}).add(capability);
     }
@@ -307,16 +311,18 @@ Result derive(Arena& arena, const Program& program) {
         }
         std::vector<std::string> sorted = caps.items;
         std::sort(sorted.begin(), sorted.end());
+        const Caps* statedCaps = stated.get(typeName);
+        const Caps& statedHere = statedCaps ? *statedCaps : none;
+        // The generated `oper==` is `PartialEqual`'s, which the request for the specs above it brings with it.
+        bool comparesItself = written.get(typeName) && written.get(typeName)->contains(PARTIAL_EQUAL);
+        bool generatesEqual = caps.contains(EQUAL) && !(writtenCaps && writtenCaps->contains(EQUAL)) && !comparesItself;
         for (const std::string& capability : sorted) {
             if (writtenCaps && writtenCaps->contains(capability)) continue;
-            if (capability == EQUAL) generated.push_back(builder.equalsImpl(pack));
+            if (capability == EQUAL && generatesEqual) generated.push_back(builder.equalsImpl(pack, statedHere.contains(PARTIAL_EQUAL)));
             else if (capability == ORDER) generated.push_back(builder.orderImpl(pack));
             else if (capability == HASH) generated.push_back(builder.hashImpl(pack));
         }
-        // The generated `oper==` is `PartialEqual`, so the request satisfies the chain it sits on.
-        const Caps* statedCaps = stated.get(typeName);
-        const Caps& statedHere = statedCaps ? *statedCaps : none;
-        if (!statedHere.contains(PARTIAL_EQUAL)) generated.push_back(builder.conformance(pack, typeName, PARTIAL_EQUAL));
+        if (!generatesEqual && !statedHere.contains(PARTIAL_EQUAL)) generated.push_back(builder.conformance(pack, typeName, PARTIAL_EQUAL));
         for (const char* implied : {EQUAL, HASH}) {
             if (caps.contains(implied) && !statedHere.contains(implied)) {
                 generated.push_back(builder.conformance(pack, typeName, implied));

@@ -1,12 +1,15 @@
 import std.io
+import std.traits::Index
 pack IntBag {
     var data: Array<Int>
 }
-oper[] IntBag&.(i: Int): Int {
-    return self.data[i]
-}
-oper[]= IntBag!.(i: Int, v: Int) {
-    self.data[i] = v
+impl Index<Int, Int> for IntBag {
+    oper[] &.(i: Int): Int {
+        return self.data[i]
+    }
+    oper[]= !.(i: Int, v: Int) {
+        self.data[i] = v
+    }
 }
 func main() {
     var b = IntBag([10, 20, 30])

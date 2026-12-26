@@ -1,7 +1,10 @@
+import std.traits::Index
 pack Point { var x: Int }
 pack Bag { var data: Array<Int> }
-oper[] Bag&.(i: Int): Int { return self.data[i] }
-oper[]= Bag!.(i: Int, v: Int) { self.data[i] = v }
+impl Index<Int, Int> for Bag {
+    oper[] &.(i: Int): Int { return self.data[i] }
+    oper[]= !.(i: Int, v: Int) { self.data[i] = v }
+}
 func main() {
     fin p = Point(1)
     fin a = p[0]

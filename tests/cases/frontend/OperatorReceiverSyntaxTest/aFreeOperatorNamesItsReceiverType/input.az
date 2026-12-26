@@ -1,2 +1,3 @@
+import std.traits::Bitwise
 pack Bits { var value: Int }
-oper& Bits&.(rhs: Bits&): Bits { return self }
+impl Bitwise for Bits { oper& &.(rhs: Bits&): Bits { return self } }

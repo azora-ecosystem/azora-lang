@@ -30,42 +30,6 @@ bool isBridgeTargetMember(const std::string& name) {
 }  // namespace
 
 /**
- * `oper[] (i: T): R { … }` or `oper[]= (i: T, v: R) { … }` - index-operator
- * overloads inside an impl, registered as `index` / `indexSet`.
- */
-FuncDecl Parser::parseOperMethod(const Token& start, const Visibility& visibility /*= Visibility{}*/) {
-    consume(TokenType::OPER, "Expected 'oper'");
-    consume(TokenType::L_BRACKET, "Expected '[' after 'oper'");
-    consume(TokenType::R_BRACKET, "Expected ']' after 'oper['");
-    std::string name = match(TokenType::EQUAL) ? "indexSet" : "index";
-    consume(TokenType::L_PAREN, "Expected '(' after oper signature");
-    std::vector<Param> params = parseParams();
-    consume(TokenType::R_PAREN, "Expected ')' after oper parameters");
-    TypeAnnotation returnType;
-    if (match(TokenType::COLON)) returnType = explicitType(parseTypeName());
-    consume(TokenType::L_BRACE, "Expected '{' before oper body");
-    skipNewlines();
-    std::vector<Stmt> body;
-    while (!check(TokenType::R_BRACE) && !isAtEnd()) {
-        std::vector<Stmt> stmts = parseStmts();
-        body.insert(body.end(), stmts.begin(), stmts.end());
-        skipNewlines();
-    }
-    consume(TokenType::R_BRACE, "Expected '}' after oper body");
-    consumeNewline();
-    FuncDecl decl;
-    decl.name = name;
-    decl.params = params;
-    decl.returnType = returnType;
-    decl.body = body;
-    decl.isInline = false;
-    decl.line = start.line;
-    decl.column = start.column;
-    decl.visibility = visibility;
-    return decl;
-}
-
-/**
  * Wraps a parsed function as either a plain TopLevel.Func or, when it declares
  * a receiver, an extension TopLevel.Impl on the receiver's type.
  */

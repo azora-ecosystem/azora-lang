@@ -614,8 +614,7 @@ IrType TypeResolver::resolveBinaryType(TokenType op, const IrType& leftIn, const
                 if (std::optional<LiteralOperand> literal = literalOperandOf(receiverExpr)) {
                     if (auto found = table.lookupLiteralReceiverOperator(*operName, *key, *literal)) {
                         checkOperatorUse(*operName, found->second, rightIn, line, operand);
-                        const FunctionSymbol* function = table.lookupFunction(found->second);
-                        return function ? function->returnType : IrType{};
+                        return table.lookupFunction(found->second)->returnType;
                     }
                 }
             }
@@ -634,16 +633,6 @@ IrType TypeResolver::resolveBinaryType(TokenType op, const IrType& leftIn, const
                 return function ? instantiateMember(arena, table, *named, *function).returnType : IrType{};
             }
             return IrTypes::boolean();
-        }
-        // Legacy same-type named-method overloads (e.g. `func plus(ref self, …)`).
-        if (irEquals(leftIn, rightIn)) {
-            if (std::optional<std::string> methodName = operatorMethodName(op)) {
-                if (std::optional<std::string> mangled = table.lookupMethod(named->name, *methodName)) {
-                    const FunctionSymbol* function = table.lookupFunction(*mangled);
-                    return function ? function->returnType : IrType{};
-                }
-            }
-            if (op == TokenType::BANG_EQUAL && table.lookupMethod(named->name, "equals")) return IrTypes::boolean();
         }
     }
     // Pointer arithmetic: Pointer(T) + Int -> Pointer(T), Pointer(T) - Int -> Pointer(T),
@@ -721,8 +710,8 @@ IrType TypeResolver::resolveBinaryType(TokenType op, const IrType& leftIn, const
             if ((same || nullableMatch) && !nullCompare && !bareNamed) {
                 if (std::optional<std::string> part = incomparablePart(leftBare)) {
                     errors.push_back("line " + str(line) + ": cannot compare two '" + shown(leftBare) + "' values - its part '" + *part +
-                                     "' does not implement PartialEqual; add 'derive Equal for " + *part + "', or declare 'oper== " + *part +
-                                     "&.(rhs: " + *part + "&): Bool'");
+                                     "' does not implement PartialEqual; add 'derive Equal for " + *part + "', or write 'impl PartialEqual for " +
+                                     *part + " { oper== &.(rhs: Self&): Bool … }'");
                     return IrType{};
                 }
             }
@@ -730,7 +719,7 @@ IrType TypeResolver::resolveBinaryType(TokenType op, const IrType& leftIn, const
                 const std::string& n = bareNamed->name;
                 errors.push_back("line " + str(line) + ": cannot compare two '" + n + "' values - " + n +
                                  " does not implement PartialEqual; add 'derive Equal for " + n +
-                                 "' to compare it field by field, or declare 'oper== " + n + "&.(rhs: " + n + "&): Bool'");
+                                 "' to compare it field by field, or write 'impl PartialEqual for " + n + " { oper== &.(rhs: Self&): Bool … }'");
                 return IrType{};
             }
             if (same || nullCompare || nullableMatch) return IrTypes::boolean();
@@ -781,6 +770,7 @@ IrType TypeResolver::resolveBinaryType(TokenType op, const IrType& leftIn, const
         case TokenType::SHIFT_LEFT:
         case TokenType::SHIFT_RIGHT:
         case TokenType::SHIFT_RIGHT_UNSIGNED:
+            if (isAnyType(left) || (isAnyType(right) && !isShift(op))) return IrTypes::any();
             if (!IrTypes::isInteger(left) || !IrTypes::isInteger(right)) {
                 errors.push_back("line " + str(line) + ": '" + opName + "' requires integer operands, got " + toString(left) + " and " + toString(right));
                 return IrType{};

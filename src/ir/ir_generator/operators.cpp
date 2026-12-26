@@ -28,7 +28,7 @@ IrExpr IrGenerator::lowerCast(const ExprCast& expr) {
     };
     IrType innerType = typeOf(inner);
     // A user-declared `oper as<U> T&.(): U` takes precedence over the built-in conversions.
-    std::string castMember = expr.kind == CastKind::STATIC ? "operas" : expr.kind == CastKind::DYNAMIC ? "operas?" : "operas*";
+    std::string castMember = expr.kind == CastKind::STATIC ? "oper as" : expr.kind == CastKind::DYNAMIC ? "oper as?" : "oper as*";
     const IrTypeNamed* targetNamed = irAs<IrTypeNamed>(target);
     std::string targetKey = targetNamed ? targetNamed->name : toString(target);
     std::optional<std::string> userCast;
@@ -370,23 +370,6 @@ IrExpr IrGenerator::lowerBinary(const ExprBinary& expr) {
                     std::vector<IrExpr> args{left, right};
                     for (const IrExpr& d : operatorDescriptorArgs(*lt, plan->mangled, expr.left, expr.line)) args.push_back(d);
                     return make(arena, IrExprUnary{IrUnaryOp::NOT, call(plan->mangled, std::move(args), func->returnType), IrTypes::boolean()});
-                }
-            }
-        }
-        // Legacy same-type named-method overloads.
-        if (irEquals(leftType, rightType)) {
-            if (std::optional<std::string> methodName = operatorMethodName(expr.op)) {
-                if (std::optional<std::string> mangled = table.lookupMethod(lt->name, *methodName)) {
-                    const FunctionSymbol* func = table.lookupFunction(*mangled);
-                    if (!func) failWith(FailureKind::NullPointer, "");
-                    return call(*mangled, {left, right}, func->returnType);
-                }
-            }
-            if (expr.op == TokenType::BANG_EQUAL) {
-                if (std::optional<std::string> eqMangled = table.lookupMethod(lt->name, "equals")) {
-                    const FunctionSymbol* func = table.lookupFunction(*eqMangled);
-                    if (!func) failWith(FailureKind::NullPointer, "");
-                    return make(arena, IrExprUnary{IrUnaryOp::NOT, call(*eqMangled, {left, right}, func->returnType), IrTypes::boolean()});
                 }
             }
         }

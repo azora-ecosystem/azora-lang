@@ -1,11 +1,12 @@
 import std.io
+import std.traits::Index
 spec Shape { func &.area(): Int }
 pack Sq { var s: Int }
 impl Shape for Sq { func &.area(): Int = self.s * self.s }
 pack NoShape { var s: Int }
 pack Box<T: Shape> { var item: T }
 pack Free<T> { var item: T }
-impl Free<T> {
+impl Index<U, Int> for Free<T> {
     oper[] <U: Shape> &.(key: U&): Int = key.area()
 }
 func main() {

@@ -1,10 +1,13 @@
 import std.io
+import std.traits::UnaryNeg
 pack Vec2 {
     var x: Int
     var y: Int
 }
-oper- Vec2&.(): Vec2 {
-    return Vec2(0 - self.x, 0 - self.y)
+impl UnaryNeg for Vec2 {
+    oper- &.(): Vec2 {
+        return Vec2(0 - self.x, 0 - self.y)
+    }
 }
 func main() {
     fin negated = -Vec2(3, 4)

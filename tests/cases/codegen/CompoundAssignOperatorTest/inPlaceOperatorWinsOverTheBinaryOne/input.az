@@ -1,14 +1,17 @@
 import std.io
+import std.traits::Arithmetic
 pack Acc {
     var total: Int
 }
-oper+ Acc&.(rhs: Acc&): Acc {
-    println("built a new one")
-    return Acc(self.total + rhs.total)
-}
-oper+= Acc!.(rhs: Acc&) {
-    println("in place")
-    self.total = self.total + rhs.total
+impl Arithmetic for Acc {
+    oper+ &.(rhs: Acc&): Acc {
+        println("built a new one")
+        return Acc(self.total + rhs.total)
+    }
+    oper+= !.(rhs: Acc&) {
+        println("in place")
+        self.total = self.total + rhs.total
+    }
 }
 func main() {
     var acc = Acc(3)

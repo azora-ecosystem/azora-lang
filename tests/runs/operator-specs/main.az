@@ -1,0 +1,77 @@
+module main
+
+import std.io
+import std.core
+import std.traits::*
+
+// Every operator is a member of its spec, so a generic function asks for exactly the ones it uses.
+
+pack Money { var cents: Int }
+
+impl Arithmetic for Money {
+    oper+ &.(rhs: Self&): Self = .(self.cents + rhs.cents)
+    oper- &.(rhs: Self&): Self = .(self.cents - rhs.cents)
+}
+
+// The same spec for another operand is another implementation.
+impl Arithmetic<Int> for Money {
+    oper* &.(rhs: Int&): Self = .(self.cents * rhs)
+    oper*= !.(rhs: Int&) { self.cents = self.cents * rhs }
+}
+
+impl Arithmetic<Money, Money> for Int { oper* &.(rhs: Money&): Money = .(self * rhs.cents) }
+
+impl UnaryNeg for Money { oper- &.(): Self = .(-self.cents) }
+
+impl PartialEqual for Money { oper== &.(rhs: Self&): Bool = self.cents == rhs.cents }
+
+impl PartialOrder for Money { oper<=> &.(rhs: Self&): PartialCompare = (self.cents as Double) <=> (rhs.cents as Double) }
+
+pack Flags { var bits: Int }
+
+impl Bitwise for Flags {
+    oper& &.(rhs: Self&): Self = .(self.bits & rhs.bits)
+    oper| &.(rhs: Self&): Self = .(self.bits | rhs.bits)
+    oper~ &.(): Self = .(~self.bits)
+}
+
+pack Row { var cells: Array<Int> }
+
+impl Index<Int, Int> for Row {
+    oper[] &.(index: Int): Int = self.cells[index]
+    oper[]= !.(index: Int, value: Int) { self.cells[index] = value }
+}
+
+func<T: Arithmetic> total(a: T&, b: T&, c: T&): T = a + b + c
+func<T> scaled(value: T&, times: Int): T where T: Arithmetic<Int> = value * times
+func<T> apart(a: T&, b: T&): T where T: [Arithmetic, UnaryNeg, PartialOrder] = if a < b then -(a - b) else a - b
+func<T: Bitwise> cleared(value: T&, removed: T&): T = value & ~removed
+
+// Three casts as one bound.
+pack Piece { var n: Int }
+
+impl Cast<Int> for Piece { prop &.castValue: Int = self.n }
+impl CheckedCast<Int> for Piece { prop &.castValue: Int? = if self.n > 9 then null else self.n }
+impl BitCast<Int> for Piece { prop &.castValue: Int = self.n + 100 }
+
+func<T> casts(value: T&): Int where T: FullCast<Int> = (value as Int) + (value as* Int) + ((value as? Int) ?? 1000)
+
+// A list of specs of the program's own.
+typealias Counted = [Arithmetic, Order]
+
+func<T: Counted> larger(a: T&, b: T&): T = if a < b then a + b else a + a
+
+func main() {
+    println("${total(Money(1), Money(2), Money(3)).cents} ${total(1, 2, 3)} ${total(1.5, 2.5, 3.0)}")
+    println("${scaled(Money(5), 3).cents} ${scaled(5, 3)} ${(4 * Money(6)).cents}")
+    println("${apart(Money(3), Money(8)).cents} ${apart(8, 3)} ${apart(0.5, 2.0)}")
+    println("${cleared(Flags(15), Flags(6)).bits} ${cleared(15, 6)}")
+    var row = Row([10, 20, 30])
+    row[1] = row[0] + 5
+    println("${row[1]} ${row[2]}")
+    var twice = Money(7)
+    twice *= 2
+    println("${twice.cents} ${twice == Money(14)} ${twice != Money(14)} ${twice >= Money(15)}")
+    println("${casts(Piece(4))} ${casts(Piece(40))}")
+    println("${larger(3, 4)} ${larger(4, 3)}")
+}

@@ -171,7 +171,7 @@ Accurate as of `0.0.5`, because the rest of this document is a delta against it.
 
 - **The three operators exist and dispatch.** `Expr.Cast` carries a `CastKind`
   (`STATIC`, `DYNAMIC`, `REINTERPRET`; `frontend/parser_exprs.cpp`). Lowering asks the
-  operand's type for `operas` / `operas?` / `operas*` (`ir/ir_generator/operators.cpp`),
+  operand's type for its `Cast`, `CheckedCast` or `BitCast` (`ir/ir_generator/operators.cpp`),
   and **each form asks only its own member**, so the three never stand in for
   one another. A `DYNAMIC` cast with no overload falls back to `__dynCast`,
   the runtime type test.
@@ -180,8 +180,8 @@ Accurate as of `0.0.5`, because the rest of this document is a delta against it.
 - **`cast` / `dyncast` / `bitcast` are gone.** Three `bridge func`s that
   duplicated the operators - the file's own header called them sugar for
   `as` / `as?` / `as*` - with no callers anywhere in the tree. `std/cast.az` and
-  `rewriteCastIntrinsic` were deleted in `0.0.5`. `TYPE_DIP.MD:120` still says
-  the operators desugar to them; they do not.
+  `rewriteCastIntrinsic` were deleted in `0.0.5`. The
+  operators are not sugar for a function.
 - **`Into` and `From` are as §1.4 and §1.5 describe.** Both were rewritten in
   `0.0.5`: `Into` to a generic `prop` with its alias on a `use … as` line,
   `From` to a receiver-less (static) `func`.
@@ -205,11 +205,11 @@ while the parser implemented a second, unrelated form:
 impl as Fahrenheit for Celsius { self& -> … }
 ```
 
-Both are alive. Neither is checkable: in the first the body must be correct for
+Both are refused now, each with the spec's implementation to write instead.
+Neither was checkable: in the first the body must be correct for
 *every* `U` while naming exactly one of them, and `oper as<U>` can never be a
-bound; the second is a bespoke declaration with a bespoke receiver syntax that
-resembles nothing else in the language - it is the last surviving use of the
-in-brace receiver the bracket redesign removed.
+bound; the second was a bespoke declaration with a bespoke receiver syntax that
+resembled nothing else in the language.
 
 ---
 
@@ -327,15 +327,14 @@ line 33: 'Username' has 'From<String>' but no 'Into<String>'
 
 ## 7. Implementation plan
 
-1. **`Cast` / `CheckedCast` / `BitCast` in `std/convert`**, plus `FullCast`.
-   Blocked on `where T: Spec<Args>` bounds, which are not implemented yet.
-2. **Dispatch through the spec impls.** `ir/ir_generator/operators.cpp` already looks up
-   `operas` / `operas?` / `operas*`; point it at the spec members instead and
-   the fallback behaviour is unchanged.
+1. ✅ **`Cast` / `CheckedCast` / `BitCast` in `std/core`**, plus `FullCast`, the
+   alias of the three (OPERATOR_OVERLOADING_DIP §11.5): `where T: FullCast<Int>`.
+2. ✅ **Dispatch through the spec impls** (`ir/ir_generator/operators.cpp`).
 3. ✅ **Retire `impl as T for Type`** with the §6 message (`frontend/parser_impl.cpp`
    now refuses it).
-4. **Retire `oper as<U>`** from `parseOperatorName`.
-5. **Correct `TYPE_DIP.MD` §9**, which still documents the deleted intrinsics.
+4. ✅ **Retire `oper as<U>`**: `there is no 'oper as'; write 'impl Cast<…> for …'
+   and its 'prop &.castValue'`.
+5. ✅ **Correct `TYPE_DIP.MD` §9.**
 
 ---
 

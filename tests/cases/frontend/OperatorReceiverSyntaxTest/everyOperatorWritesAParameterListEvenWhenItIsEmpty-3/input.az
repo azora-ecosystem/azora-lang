@@ -1,4 +1,4 @@
 pack Number { var value: Int }
-impl Number {
+impl UnaryNeg for Number {
     oper- &.: Number { return self }
 }

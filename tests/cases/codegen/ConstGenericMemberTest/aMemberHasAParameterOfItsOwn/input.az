@@ -2,6 +2,7 @@ module sample
 
 import std.io
 import std.reflection
+import std.traits::Arithmetic
 
 enum Order2 {
     Rows
@@ -15,7 +16,7 @@ pack Grid<T, R: Int, C: Int, O: Order2 = .Rows> where T is Number && R in 2..3 &
     }
 }
 
-impl Grid<T, R, C, O> {
+impl Arithmetic<Grid<T, C, K, O>, Grid<T, R, K, O>> for Grid<T, R, C, O> {
     oper*<K: Int> &.(rhs: Grid<T, C, K, O>&): Grid<T, R, K, O>
     where K in 2..3 {
         var result: Grid<T, R, K, O> = .()

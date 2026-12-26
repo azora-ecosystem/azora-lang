@@ -1,12 +1,17 @@
 import std.io
+import std.traits::{Arithmetic, UnaryNeg}
 pack Num {
     var v: Int
 }
-oper- Num&.(): Num {
-    return Num(0 - self.v)
+impl UnaryNeg for Num {
+    oper- &.(): Num {
+        return Num(0 - self.v)
+    }
 }
-oper- Num&.(rhs: Num&): Num {
-    return Num(self.v - rhs.v)
+impl Arithmetic for Num {
+    oper- &.(rhs: Num&): Num {
+        return Num(self.v - rhs.v)
+    }
 }
 func main() {
     println((-Num(2)).v)

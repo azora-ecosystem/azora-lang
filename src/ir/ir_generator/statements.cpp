@@ -199,7 +199,7 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
             if (irIs<IrTypeVector>(tt)) return lowerVectorLaneStore(target, lowerExpr(s.index), s.value);
             // User-defined index-assign operator (`oper[]=`) on a struct -> Type_indexSet(self, i, v).
             if (const IrTypeNamed* n = irAs<IrTypeNamed>(tt)) {
-                if (std::optional<std::string> mangled = table.lookupMethod(n->name, "indexSet")) {
+                if (std::optional<std::string> mangled = table.lookupMethod(n->name, "oper[]=")) {
                     mangled = typedOperator(*n, *mangled);
                     // The operator's parameters read the receiver's arguments.
                     const FunctionSymbol* f = table.lookupFunction(*mangled);
@@ -217,11 +217,11 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
                     for (const IrExpr& d : operatorDescriptorArgs(*n, *mangled, s.target, s.line)) args.push_back(d);
                     return make(arena, IrStmtExprStmt{call(*mangled, std::move(args), IrTypes::unit())});
                 }
-                if (const SpecMethodSig* sig = table.lookupSpecMethod(n->name, "indexSet")) {
+                if (const SpecMethodSig* sig = table.lookupSpecMethod(n->name, "oper[]=")) {
                     SpecMethodSig required = instantiateSpecMember(arena, table, *n, *sig);
                     IrExpr index = givenToSpec(copiedArgument(s.index), *sig, required, 0);
                     IrExpr value = givenToSpec(copiedArgument(s.value), *sig, required, 1);
-                    return make(arena, IrStmtExprStmt{make(arena, IrExprMethodCall{target, "indexSet", {index, value}, IrTypes::unit()})});
+                    return make(arena, IrStmtExprStmt{make(arena, IrExprMethodCall{target, "oper[]=", {index, value}, IrTypes::unit()})});
                 }
             }
             IrExpr index = lowerExpr(s.index);

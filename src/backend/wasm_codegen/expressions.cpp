@@ -7,6 +7,7 @@
 #include "base/failure.h"
 #include "base/numbers.h"
 #include "base/text.h"
+#include "ir/mangling.h"
 
 namespace azora {
 
@@ -675,7 +676,7 @@ std::string WasmCodegen::emitMethodCallValue(const IrExprMethodCall& expr) {
 std::string WasmCodegen::emitDispatch(const IrExpr& target, const std::string& name, const std::vector<IrExpr>& args,
                                       const IrType& type) {
     auto [table, method] = *specMember(typeOf(target), name);
-    std::string dispatcher = "__dyn_" + table->specName + "_" + name;
+    std::string dispatcher = specDispatcherSymbol(table->specName, name);
     neededDispatchers.getOrPut(dispatcher, {table, method});
     std::string operands = emitExpr(target);
     std::vector<std::string> lent;
@@ -711,7 +712,12 @@ std::string WasmCodegen::renderDispatcher(const std::string& name, const IrSpecT
     bool held = false;
     for (const IrSpecImpl& impl : table.impls) {
         const std::string* function = impl.methodFuncs.get(method.name);
-        if (function == nullptr) continue;
+        if (function == nullptr) {
+            IrExpr message = make(arena, IrExprStringLiteral{lacksOperator(impl.typeName, method.name)});
+            std::string body = "(drop " + emitExpr(make(arena, IrExprCall{"__panic", {message}, IrTypes::nothing()})) + ")";
+            sb += "    (if (i32.eq (i32.load (local.get $box)) (i32.const " + str(specTypeId(impl.typeName)) + ")) (then " + body + "))\n";
+            continue;
+        }
         auto declared = functionParams.find(*function);
         if (declared == functionParams.end()) {
             fail(table.specName + "." + method.name + " implementation '" + *function + "' is not in the WebAssembly module");

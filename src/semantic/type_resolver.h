@@ -952,7 +952,6 @@ struct TypeResolver {
     OrderedSet<std::string> concretelyBound(const std::vector<std::string>& typeParams, const Bindings& bindings);
     std::optional<std::string> incomparablePart(const IrType& type);
     std::optional<std::string> hashRefusal(const IrType& type);
-    std::optional<std::string> operatorMethodName(TokenType op);
     std::optional<std::string> operOverloadName(TokenType op);
     std::optional<std::string> extractVariantName(const Expr& pattern, const SymbolTable& /*table*/);
     // MEMBERS END

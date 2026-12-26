@@ -77,7 +77,7 @@ bool IrGenerator::isIndexableType(const IrType& type) {
         case IrTypeKind::Pointer:
         case IrTypeKind::String:
             return true;
-        case IrTypeKind::Named: return (bool)table.lookupMethod(irCast<IrTypeNamed>(type).name, "index");
+        case IrTypeKind::Named: return (bool)table.lookupMethod(irCast<IrTypeNamed>(type).name, "oper[]");
         default: return false;
     }
 }

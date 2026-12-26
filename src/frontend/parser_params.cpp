@@ -200,18 +200,18 @@ Parser::TypeParams Parser::parseTypeParams() {
                 out.constEnums.set(name, constraintNamed->name);
             } else if (constraintNamed) {
                 // A conformance bound means what `where T: Spec` means.
-                ExprIsCheck isCheck;
-                isCheck.expr = make(arena, ExprIdentifier{name, at.line, at.column, u16len(name)});
-                isCheck.typeName = constraintNamed->name;
-                isCheck.line = at.line;
-                isCheck.column = at.column;
-                isCheck.typeArgs = constraintNamed->args;
-                Expr checkExpr = make(arena, isCheck);
-                if (out.boundClause) {
-                    out.boundClause = make(arena, ExprBinary{.left = out.boundClause, .op = TokenType::AND_AND,
-                                                             .right = checkExpr, .line = at.line});
-                } else {
-                    out.boundClause = checkExpr;
+                std::optional<std::vector<std::string>> listed = constraintNamed->args.empty() ? comptimeList(constraintNamed->name) : std::nullopt;
+                for (const std::string& spec : listed.value_or(std::vector<std::string>{constraintNamed->name})) {
+                    ExprIsCheck isCheck;
+                    isCheck.expr = make(arena, ExprIdentifier{name, at.line, at.column, u16len(name)});
+                    isCheck.typeName = spec;
+                    isCheck.line = at.line;
+                    isCheck.column = at.column;
+                    isCheck.typeArgs = constraintNamed->args;
+                    Expr checkExpr = make(arena, isCheck);
+                    out.boundClause = out.boundClause ? make(arena, ExprBinary{.left = out.boundClause, .op = TokenType::AND_AND,
+                                                                               .right = checkExpr, .line = at.line})
+                                                      : checkExpr;
                 }
             } else {
                 fail("a bound names a spec, as in '" + name + ": Shape', not '" + toString(constraint) + "', at line " +
@@ -280,7 +280,8 @@ Expr Parser::parseSpecBounds() {
         } else {
             std::string spec = parseQualifiedTypeName("Expected a spec name after ':'");
             std::vector<TypeRef> args = parseGenericTypeArgsIfPresent();
-            specs.emplace_back(spec, args);
+            std::optional<std::vector<std::string>> listed = args.empty() ? comptimeList(spec) : std::nullopt;
+            for (const std::string& one : listed.value_or(std::vector<std::string>{spec})) specs.emplace_back(one, args);
         }
         for (const auto& [spec, args] : specs) {
             ExprIsCheck isCheck;

@@ -422,6 +422,9 @@ struct IrGenerator {
     std::vector<std::string> errors;
     IrProgram generate(const Program& program);
     void specsIn(const IrType& type, OrderedSet<std::string>& found);
+    /** The specs some code sees a value as, collected where a pack may have a member that is only for such a view (see buildSpecTables). */
+    OrderedSet<std::string> viewedSpecs;
+    bool notesViews = false;
     std::vector<IrSpecTable> buildSpecTables(const std::vector<IrTopLevel>& items);
     IrFunction lowerFunction(const FuncDecl& func);
     std::optional<int32_t> variadicIndex(const std::vector<Param>& params, const std::vector<IrParam>& lowered);
@@ -513,7 +516,6 @@ struct IrGenerator {
     IrExpr autoDerefMemberTarget(const IrExpr& target, const std::string& name, bool method);
     IrType builtinMethodReturnType(const IrType& receiverType, const std::string& name);
     std::optional<std::string> operandKeyOf(const IrType& type);
-    std::optional<std::string> operatorMethodName(TokenType op);
     std::optional<std::string> operOverloadName(TokenType op);
     IrType currentReturnType();
     IrType typeAnnotationOrNull(const TypeAnnotation& ann);

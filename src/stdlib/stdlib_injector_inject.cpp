@@ -98,8 +98,11 @@ std::string StdlibInjector::itemIdentity(const TopLevel& item) {
         // Two modules can each implement a type at the same line and column.
         case TopLevelKind::Impl: {
             const TopLevelImpl& impl = cast<TopLevelImpl>(item);
+            // And one position in a loop implements a spec once per type it goes over.
+            std::vector<std::string> arguments;
+            for (const TypeRef& argument : impl.traitArgs) arguments.push_back(toString(argument));
             return "impl:" + (impl.declaringModule ? *impl.declaringModule : std::string()) + ":" + impl.typeName + ":" +
-                   (impl.traitName ? *impl.traitName : std::string()) + ":" + str(impl.line) + ":" + str(impl.column) + ":" +
+                   (impl.traitName ? *impl.traitName : std::string()) + ":" + join(arguments, ",") + ":" + str(impl.line) + ":" + str(impl.column) + ":" +
                    str(impl.application);
         }
         // Its functions by symbol: a name of their own is another identity (itemIdentities).

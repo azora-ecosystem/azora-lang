@@ -28,7 +28,7 @@ IrType TypeResolver::resolveIndex(const ExprIndex& expr) {
     // `List<Int>` is the spec's subscript, typed by the receiver's arguments
     // and dispatched like any member of it.
     if (const IrTypeNamed* named = irAs<IrTypeNamed>(targetType)) {
-        if (std::optional<std::string> mangled = table.lookupMethod(named->name, "index")) {
+        if (std::optional<std::string> mangled = table.lookupMethod(named->name, "oper[]")) {
             std::optional<FunctionSymbol> op;
             if (const FunctionSymbol* function = table.lookupFunction(*mangled)) op = instantiateMember(arena, table, *named, *function);
             IrType lastParam = op && !op->params.empty() ? op->params.back().second : IrType{};
@@ -37,7 +37,7 @@ IrType TypeResolver::resolveIndex(const ExprIndex& expr) {
             checkOperatorUse("oper[]", *mangled, key, expr.line, expr.index, targetType, expr.target);
             return op ? op->returnType : IrTypes::any();
         }
-        if (const SpecMethodSig* sig = table.lookupSpecMethod(named->name, "index")) {
+        if (const SpecMethodSig* sig = table.lookupSpecMethod(named->name, "oper[]")) {
             SpecMethodSig required = instantiateSpecMember(arena, table, *named, *sig);
             IrType first = required.paramTypes.empty() ? IrType{} : required.paramTypes.front();
             if (!subscriptArgument(expr.index, first, targetType, expr.line)) return IrType{};
@@ -69,8 +69,8 @@ IrType TypeResolver::resolveIndex(const ExprIndex& expr) {
     if (const IrTypeNamed* named = irAs<IrTypeNamed>(targetType)) {
         if (!resolveExpr(expr.index)) return IrType{};
         if (isUnboundTypeParam(targetType)) return IrTypes::any();
-        errors.push_back("line " + str(expr.line) + ": '" + shown(targetType) + "' cannot be indexed - it declares no 'oper[] " + named->name +
-                         "&.(index: …): …'");
+        errors.push_back("line " + str(expr.line) + ": '" + shown(targetType) + "' cannot be indexed - it has no 'oper[]'; write 'impl Index<…> for " + named->name +
+                         " { oper[] &.(index: …): … }'");
         return IrType{};
     }
     IrType indexType = resolveExpr(expr.index);

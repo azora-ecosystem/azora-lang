@@ -6,6 +6,7 @@
 #include "base/failure.h"
 #include "base/text.h"
 #include "frontend/ast_util.h"
+#include "frontend/operators.h"
 #include "frontend/use_as_template.h"
 #include "ir/mangling.h"
 #include "semantic/constraints.h"
@@ -57,10 +58,6 @@ const char* spelled(ParamModifier modifier) {
         case ParamModifier::NONE: return "";
     }
     return "";
-}
-
-bool isOperatorName(const std::string& name) {
-    return startsWith(name, "oper") || name == "slice" || name == "index" || name == "indexSet";
 }
 
 struct Collector {
@@ -220,7 +217,13 @@ struct Collector {
                    counterpart.value_or(param) + "'; a caller through '" + traitName +
                    "' may pass any type there - bound the spec member, or drop the bound here";
         }
-        // The implementing type's own parameters.
+        return ownerBoundMismatch(impl, requirement, written, ownerClause, spec);
+    }
+
+    /** The same for what [written] demands of the implementing type's own parameters. */
+    std::optional<std::string> ownerBoundMismatch(const TopLevelImpl& impl, const FuncDecl& requirement, const FuncDecl& written,
+                                                  const Expr& ownerClause, const TopLevelSpec* spec) {
+        std::string traitName = impl.traitName.value_or("null");
         std::vector<std::string> ownerParams = impl.typeParams;
         if (ownerParams.empty()) {
             if (const StructType* s = table.lookupStruct(impl.typeName)) ownerParams = s->typeParams;
@@ -255,7 +258,8 @@ struct Collector {
             std::string spelledTrait = traitName + (traitArgs.empty() ? "" : "<" + join(traitArgs, ", ") + ">");
             std::vector<std::string> targetParams;
             for (const std::string& p : ownerParams) targetParams.push_back(p == param ? p + ": " + spelledExtra : p);
-            return "line " + str(written.line) + ": '" + impl.typeName + "." + written.name + "' requires '" + param + ": " + spelledExtra +
+            std::string member = Operators::isMember(written.name) ? Operators::written(written.name) : written.name;
+            return "line " + str(written.line) + ": '" + impl.typeName + "." + member + "' requires '" + param + ": " + spelledExtra +
                    "', which '" + traitName + "." + requirement.name + "' does not promise; a caller through '" + traitName +
                    "' may hold a '" + impl.typeName + "' of any '" + param + "' - bound the spec member (a 'where' clause on '" +
                    traitName + "." + requirement.name + "'), make the implementation conditional ('impl " + spelledTrait + " for " +
@@ -750,13 +754,7 @@ struct Collector {
         IrType selfType = resolveType(selfRef, setOf(declaredParams));
         Params params;
         params.emplace_back(method.receiverName, selfType);
-        // An operator's `by <Spec>` clause names the operand type of an operand written without one.
-        IrType operandType;
-        if (startsWith(method.name, "oper") && item.traitName) operandType = resolveType(namedRef(*item.traitName), tpSet);
-        for (const Param& p : method.params) {
-            IrType written = resolveType(p.type, tpSet);
-            params.emplace_back(p.name, operandType && irIs<IrTypeAny>(written) ? operandType : written);
-        }
+        for (const Param& p : method.params) params.emplace_back(p.name, resolveType(p.type, tpSet));
         IrType returnType;
         if (method.returnType.isExplicit()) {
             returnType = resolveType(method.returnType.ref, tpSet);
@@ -935,30 +933,53 @@ struct Collector {
         return Expr{};
     }
 
+    /** Whether [spec] or one it extends has the operator [written] implements: `-a` and `a - b` are two. */
+    bool declaresOperator(const std::string& spec, const FuncDecl& written) {
+        // A cast is what `castValue` is called by, and its spec says so.
+        if (startsWith(written.name, "oper as")) return true;
+        std::string symbol = Operators::written(written.name);
+        for (const std::string& name : table.specAndAncestors(spec)) {
+            const TopLevelSpec* declared = specNamed(name);
+            if (!declared) continue;
+            for (const FuncDecl& m : declared->methods) {
+                if (m.name == symbol && m.params.empty() == written.params.empty()) return true;
+            }
+        }
+        return false;
+    }
+
     void validateImplContracts(std::vector<std::string>& errors, const std::unordered_set<std::string>& secondSteps) {
         OrderedMap<std::string, std::string> familyResults;
         for (const TopLevel& entry : program.items) {
             const TopLevelImpl* itemPtr = as<TopLevelImpl>(entry);
-            if (!itemPtr || !itemPtr->traitName) continue;
+            if (!itemPtr) continue;
             const TopLevelImpl& item = *itemPtr;
-            const std::string& traitName = *item.traitName;
             if (isSecondStep(entry, secondSteps)) continue;
+            if (!item.traitName) {
+                for (const FuncDecl& m : item.methods) {
+                    if (Operators::isMember(m.name)) errors.push_back("line " + str(m.line) + ": " + Operators::misplaced(m.name, item.typeName, false));
+                }
+                continue;
+            }
+            const std::string& traitName = *item.traitName;
             if (!item.hasBody && !item.isDerived) {
                 errors.push_back("line " + str(item.line) + ": manual implementation 'impl " + traitName + " for " + item.typeName +
                                  "' requires a body; add '{ ... }' or request generation with 'derive " + traitName + " for " +
                                  item.typeName + "'");
                 continue;
             }
-            // An oper overload with a `by <Type>` clause is not a spec conformance.
-            bool isOperOverload = std::any_of(item.methods.begin(), item.methods.end(), [](const FuncDecl& m) { return isOperatorName(m.name); });
             const SpecSymbol* contract = table.lookupSpec(traitName);
-            if (isOperOverload && !contract) continue;
             if (!contract) {
-                if (!isOperOverload) errors.push_back("line " + str(item.line) + ": unknown spec or decorator '" + traitName + "'");
+                errors.push_back("line " + str(item.line) + ": unknown spec or decorator '" + traitName + "'");
                 continue;
             }
+            for (const FuncDecl& m : item.methods) {
+                if (Operators::isMember(m.name) && !declaresOperator(traitName, m)) {
+                    errors.push_back("line " + str(m.line) + ": " + Operators::foreign(m.name, traitName, item.typeName));
+                }
+            }
             // Decorator impls are validated and expanded by DecoratorResolver.
-            if (contract->isDecorator) continue;
+            if (contract->isDecorator || item.continues) continue;
             if (contains(item.typeName, '.')) {
                 errors.push_back("line " + str(item.line) + ": member and wildcard implementation targets are only allowed for decorators");
                 continue;
@@ -994,11 +1015,20 @@ struct Collector {
                 bool staticRequirement = requirementStyle == MemberCallStyle::STATIC_METHOD || requirementStyle == MemberCallStyle::STATIC_PROPERTY;
                 bool supplied = provided.count(req) || (staticRequirement && table.lookupTypeStatic(item.typeName, req));
                 // A `bridge spec` member has a default lowering; an operator member is optional.
-                if (!supplied && !contract->isBridge && !(startsWith(req, "oper") || req == "index" || req == "indexSet" || req == "slice")) {
+                if (!supplied && !contract->isBridge && !Operators::isMember(req)) {
                     complete = false;
                     errors.push_back("line " + str(item.line) + ": '" + item.typeName + "' does not implement '" + traitName + "." + req + "'");
                 }
                 const FuncDecl* written = writtenMember(req);
+                if (requirement && !written && Operators::isMember(req)) {
+                    for (const FuncDecl& m : item.methods) {
+                        if (Operators::written(m.name) != req || m.params.size() != requirement->params.size()) continue;
+                        if (std::optional<std::string> e = ownerBoundMismatch(item, *requirement, m, ownerClauseOf(item.typeName), specDeclaration)) {
+                            complete = false;
+                            errors.push_back(*e);
+                        }
+                    }
+                }
                 if (requirement && written) {
                     if (std::optional<std::string> e = receiverMismatch(item, *requirement, *written)) {
                         complete = false;
@@ -1026,12 +1056,14 @@ struct Collector {
                     errors.push_back(*e);
                 }
             }
-            bool refinesExisting = isOperOverload && table.conformsTo(item.typeName, traitName);
-            if (complete && !refinesExisting) {
+            if (complete) {
                 TraitConformance conformance;
                 conformance.typeName = item.typeName;
                 conformance.contractName = traitName;
-                conformance.typeArgs = item.traitArgs;
+                // `Arithmetic<Long, promote<Int, Long>>` is `Arithmetic<Long, Long>`.
+                for (const TypeRef& arg : item.traitArgs) {
+                    conformance.typeArgs.push_back(TypeFunctionEvaluator::resolve(arena, arg, typeFunctions, {}, unorderedOf(setOf(item.typeParams))));
+                }
                 conformance.isDecorator = contract->isDecorator;
                 conformance.implTypeParams = item.typeParams;
                 conformance.condition = item.whereClause;
@@ -1207,7 +1239,7 @@ struct Collector {
     }
 
     IrType undeclaredReturnType(const FuncDecl& func, const Params& params) {
-        return startsWith(func.name, "oper") ? inferReturnType(func, params) : IrTypes::unit();
+        return Operators::isMember(func.name) ? inferReturnType(func, params) : IrTypes::unit();
     }
 
     /** The return type from return statements; Unit when there are none. */

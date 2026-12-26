@@ -1,8 +1,11 @@
 module sample
 import std.io
+import std.traits::Arithmetic
 pack P { var x: Int = 0 }
-impl P {
+impl Arithmetic for P {
     oper* &.(rhs: Self&): Self = .(self.x * rhs.x)
+}
+impl Arithmetic<Int> for P {
     oper* &.(rhs: Int): Self = "no"
 }
 func main() {

@@ -4,11 +4,14 @@ pack Maybe {
     var v: Int
     var known: Bool
 }
-oper<=> Maybe&.(rhs: Maybe&): PartialCompare {
-    if !self.known || !rhs.known { return PartialCompare.Unordered }
-    if self.v < rhs.v { return PartialCompare.Less }
-    if self.v > rhs.v { return PartialCompare.Greater }
-    return PartialCompare.Equal
+derive Equal for Maybe
+impl PartialOrder for Maybe {
+    oper<=> &.(rhs: Maybe&): PartialCompare {
+        if !self.known || !rhs.known { return PartialCompare.Unordered }
+        if self.v < rhs.v { return PartialCompare.Less }
+        if self.v > rhs.v { return PartialCompare.Greater }
+        return PartialCompare.Equal
+    }
 }
 func main() {
     println(Maybe(1, true) < Maybe(2, true))

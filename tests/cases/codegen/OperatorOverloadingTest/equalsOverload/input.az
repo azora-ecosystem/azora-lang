@@ -1,10 +1,11 @@
 import std.io
+import std.traits::PartialEqual
 pack Vec2 {
     var x: Int
     var y: Int
 }
-impl Vec2 {
-    func &.equals(other: Vec2): Bool {
+impl PartialEqual for Vec2 {
+    oper== &.(other: Vec2): Bool {
         return self.x == other.x && self.y == other.y
     }
 }

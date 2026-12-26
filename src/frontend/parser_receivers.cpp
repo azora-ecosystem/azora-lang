@@ -500,50 +500,32 @@ std::optional<Parser::PropReceiver> Parser::parseTypedMemberReceiver(bool operat
     return PropReceiver{"self", parsed->inner, paramModifier(parsed->kind), true, true};
 }
 
-/**
- * Reads the receiver that follows an operator symbol: `oper+ &.(rhs)` in an
- * impl/spec, or `oper+ Number&.(rhs)` at top level.
- */
-Parser::PropReceiver Parser::parseOperatorReceiver(const std::string& opName, bool allowImplicit) {
-    std::string sourceName = operatorSourceName(opName);
+/** Reads the receiver that follows an operator's symbol: `oper+ &.(rhs)`, in the implementation of a spec or in the spec. */
+Parser::PropReceiver Parser::parseOperatorReceiver(const std::string& opName) {
     if (check(TokenType::L_BRACKET)) {
-        std::string replacement = allowImplicit ? "oper" + sourceName + " &.(…)" : "oper" + sourceName + " Type&.(…)";
-        fail("operator receivers no longer use brackets; write '" + replacement + "', not '[self: …]', at line " +
-             str(peek().line));
+        fail("operator receivers no longer use brackets; write 'oper" + opName + " &.(…)', not '[self: …]', at line " + str(peek().line));
     }
-    std::optional<PropReceiver> receiver;
-    if (allowImplicit) {
-        receiver = parseImplicitMemberReceiver();
-        if (!receiver) receiver = parseExplicitMemberReceiver();
-        if (!receiver) receiver = parseOwnedOperatorTypeReceiver();
-        if (!receiver) receiver = parseTypedMemberReceiver(true);
-    } else {
-        if (check(TokenType::AMP) || check(TokenType::BANG) || check(TokenType::DOT)) {
-            fail("line " + str(peek().line) +
-                 ": '&.', '!.' and '.' operator receivers require an impl or spec; a free operator names its receiver, "
-                 "for example 'oper" +
-                 sourceName + " Type&.(…)'");
-        }
-        receiver = parseExplicitMemberReceiver();
-        if (!receiver) receiver = parseOwnedOperatorTypeReceiver();
-        if (!receiver) receiver = parseTypedMemberReceiver(true);
-    }
+    std::optional<PropReceiver> receiver = parseImplicitMemberReceiver();
+    if (!receiver) receiver = operatorTypeReceiver();
     if (!pendingMemberContextReceivers.empty()) {
         pendingMemberContextReceivers.clear();
         fail("an operator has exactly one receiver at line " + str(peek().line));
     }
     if (!receiver) {
-        if (allowImplicit) {
-            fail("an operator declares its receiver before its operands; write 'oper" + sourceName + " &.(…)' at line " +
-                 str(peek().line));
-        }
-        fail("a free operator names its receiver before its operands; write 'oper" + sourceName + " Type&.(…)' at line " +
-             str(peek().line));
+        fail("an operator declares its receiver before its operands; write 'oper" + opName + " &.(…)' at line " + str(peek().line));
     }
     return *receiver;
 }
 
-/** `Type.` as an owned free-operator receiver; `&.` and `!.` use the common parser. */
+/** `Type&.`, `Type!.` or `Type.` before an operator's operands. */
+std::optional<Parser::PropReceiver> Parser::operatorTypeReceiver() {
+    std::optional<PropReceiver> receiver = parseExplicitMemberReceiver();
+    if (!receiver) receiver = parseOwnedOperatorTypeReceiver();
+    if (!receiver) receiver = parseTypedMemberReceiver(true);
+    return receiver;
+}
+
+/** `Type.` as an owned operator receiver; `&.` and `!.` use the common parser. */
 std::optional<Parser::PropReceiver> Parser::parseOwnedOperatorTypeReceiver() {
     if (!check(TokenType::IDENTIFIER) || !peekNextIs(TokenType::DOT)) return std::nullopt;
     TypeRef type = namedType(arena, advance().lexeme);
@@ -636,9 +618,38 @@ TopLevelTypeAlias* Parser::parseTypeAlias(const std::vector<Annotation>& annotat
     // Optional type parameters: `typealias Array<T> = …`
     TypeParams tp = parseTypeParams();
     consume(TokenType::EQUAL, "Expected '=' in typealias");
-    TypeRef type = parseTypeName();
+    bool listsSpecs = isSpecListAhead();
+    TypeRef type = listsSpecs ? parseSpecList() : parseTypeName();
     consumeNewline();
-    return make(arena, TopLevelTypeAlias{name, type, start.line, start.column, annotations, tp.names, tp.boundClause, tp.variadic});
+    return make(arena, TopLevelTypeAlias{name, type, start.line, start.column, annotations, tp.names, tp.boundClause, tp.variadic, listsSpecs});
+}
+
+/** Whether `[Cast<To>, Order]` follows, where `[Int]` is an array of one type. */
+bool Parser::isSpecListAhead() {
+    if (!check(TokenType::L_BRACKET)) return false;
+    int32_t depth = 0;
+    for (int32_t i = current; i < (int32_t)tokens.size(); i++) {
+        TokenType t = tokens[(size_t)i].type;
+        if (t == TokenType::L_BRACKET || t == TokenType::LESS || t == TokenType::L_PAREN) depth++;
+        else if (t == TokenType::R_BRACKET || t == TokenType::R_PAREN) depth--;
+        else if (closingLevels(t) > 0) depth -= closingLevels(t);
+        if (depth == 0) return false;
+        if (depth == 1 && t == TokenType::COMMA) return true;
+    }
+    return false;
+}
+
+/** `[Cast<To>, Order]`: specs, each applied as a bound applies it. */
+TypeRef Parser::parseSpecList() {
+    consume(TokenType::L_BRACKET, "Expected '[' to open a list of specs");
+    std::vector<TypeRef> specs;
+    do {
+        skipNewlines();
+        specs.push_back(parseTypeName());
+    } while (match(TokenType::COMMA));
+    skipNewlines();
+    consume(TokenType::R_BRACKET, "Expected ']' to close a list of specs");
+    return make(arena, TypeRefTuple{specs});
 }
 
 /**

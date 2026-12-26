@@ -3,11 +3,17 @@ import std.traits
 pack Odd {
     var v: Int
 }
-oper<=> Odd&.(rhs: Odd&): Compare {
-    return Compare.Equal
+derive Equal for Odd
+impl Order for Odd {
+    oper<=> &.(rhs: Odd&): Compare {
+        return Compare.Equal
+    }
 }
-oper< Odd&.(rhs: Odd&): Bool {
-    return true
+spec Below { oper< &.(rhs: Self&): Bool }
+impl Below for Odd {
+    oper< &.(rhs: Odd&): Bool {
+        return true
+    }
 }
 func main() {
     if Odd(1) < Odd(1) { println("always") } else { println("rewritten") }

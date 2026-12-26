@@ -1,8 +1,9 @@
 import std.io
+import std.traits::Index
 pack Box {
     var value: Int
 }
-impl Box {
+impl Index<Int, Int> for Box {
     oper[] &.(i: Int): Int {
         return self.value
     }

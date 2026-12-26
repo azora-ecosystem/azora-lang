@@ -31,8 +31,10 @@ pack Mark<T> {
     var item: T
 }
 
-oper== Mark<T>&.(rhs: Mark<T>&): Bool where T: Equal {
-    return self.item == rhs.item
+impl PartialEqual for Mark<T: Equal> {
+    oper== &.(rhs: Mark<T>&): Bool {
+        return self.item == rhs.item
+    }
 }
 
 func text(n: Int): Tag<String> = Tag("t${n}")

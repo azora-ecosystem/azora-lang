@@ -1,4 +1,5 @@
 import std.io
+import std.traits::Arithmetic
 
 // A pack given by value to a spec parameter whose callee hands it back, stores
 // it or reads it later belongs to the callee: a `Copy` pack the caller still
@@ -74,6 +75,8 @@ spec Keeper {
 pack Shelf { var held: Frame }
 impl Shelf {
     func &.framed(shape: Shape): Frame { return Frame(take shape) }
+}
+impl Arithmetic<Shape, Shape> for Shelf {
     oper+ &.(shape: Shape): Shape { return shape }
 }
 impl Keeper for Shelf {

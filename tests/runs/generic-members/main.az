@@ -46,8 +46,20 @@ pack Vec<T> {
     var y: T
 }
 
-oper+ Vec<T>&.(o: Vec<T>&): Vec<T> = Vec(self.x + o.x, self.y + o.y)
-oper- Vec<T>&.(): Vec<T> = Vec(-self.x, -self.y)
+impl Arithmetic for Vec<T> { oper+ &.(o: Vec<T>&): Vec<T> = Vec(self.x + o.x, self.y + o.y) }
+impl UnaryNeg for Vec<T> { oper- &.(): Vec<T> = Vec(-self.x, -self.y) }
+
+// A member a spec asks for is one of them: nothing here sees a `Tall` as a `Sized`.
+spec Sized { func &.amount(): Double }
+
+pack Tall<T> { var height: T }
+
+impl Sized for Tall<T> {
+    func &.amount(): Double {
+        fin both = self.height + self.height
+        return both as Double
+    }
+}
 
 func<T> through(b: Box<T>&, f: (T) -> T): T = b.twice(f)
 
@@ -81,6 +93,7 @@ func main() {
     println("${both.firsts({ v: Double -> v * 0.5 })} ${both.seconds({ v: Int -> v * 2 })}")
     fin sum = Vec(real, real) + Vec(real, real)
     println("${sum.x} ${(-sum).y}")
+    println("${Tall(real).amount()} ${Tall(small).amount()}")
     var item = Box(Item(1))
     println(item.see({ i -> i.n }))
     item.edit({ i -> i.n = 2 })

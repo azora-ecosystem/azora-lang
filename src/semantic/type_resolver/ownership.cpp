@@ -971,7 +971,7 @@ bool TypeResolver::packCastAllowed(const ExprCast& expr, const IrType& source, c
     const StructType* to = declaredPack(target);
     if (!to) return true;
     const StructType* from = declaredPack(source);
-    if (const IrTypeNamed* seen = irAs<IrTypeNamed>(source); seen && table.lookupSpec(seen->name) && !table.castMethod(seen->name, "operas", to->name)) {
+    if (const IrTypeNamed* seen = irAs<IrTypeNamed>(source); seen && table.lookupSpec(seen->name) && !table.castMethod(seen->name, "oper as", to->name)) {
         errors.push_back("line " + str(expr.line) + ": '" + shown(source) + "' cannot be cast to '" + shown(target) +
                          "' with 'as' - it may show another type; write 'as? " + shown(target) + "', which is '" + shown(target) + "?'");
         return false;
@@ -980,7 +980,7 @@ bool TypeResolver::packCastAllowed(const ExprCast& expr, const IrType& source, c
     bool address = IrTypes::isInteger(source) && (!integer || integer->bits >= 64);
     bool value = IrTypes::isNumeric(source) || irIs<IrTypeChar>(source) || irIs<IrTypeBool>(source);
     if (from ? from->name == to->name : (!value || address)) return true;
-    if (table.castMethod(from ? from->name : toString(source), "operas", to->name)) return true;
+    if (table.castMethod(from ? from->name : toString(source), "oper as", to->name)) return true;
     errors.push_back("line " + str(expr.line) + ": '" + shown(source) + "' cannot be cast to '" + shown(target) +
                      "' - declare the conversion with 'impl Cast<" + shown(target) + "> for " + shown(source) + " { prop &.castValue: " +
                      shown(target) + " = … }'");
