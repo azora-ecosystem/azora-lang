@@ -764,6 +764,17 @@ IrExpr IrGenerator::lowerMethodCall(const ExprMethodCall& expr) {
     return make(arena, IrExprMethodCall{target, expr.name, std::move(args), builtinMethodReturnType(typeOf(target), expr.name)});
 }
 
+/** [expr] as `"${…}"` writes it: through its witness when it is of a parameter bounded by `Display`, which shows it as its own type would. */
+IrExpr IrGenerator::writtenOut(const Expr& expr) {
+    std::optional<std::string> param = witnessParamOf(expr);
+    const OrderedSet<std::string>* bounds = param ? witnessBounds.get(*param) : nullptr;
+    if (!bounds || !bounds->contains(Witnesses::DISPLAY)) return rendered(lowerExpr(expr));
+    const IrExpr* source = witnessSources.get(*param);
+    if (!source) failWith(FailureKind::NoSuchElement, "Key " + *param + " is missing in the map.");
+    IrExpr descriptor = *source;
+    return witnessCall("__witness_display", {descriptor, lowerExpr(expr)}, IrTypes::string());
+}
+
 IrExpr IrGenerator::lowerStringTemplate(const ExprStringTemplate& expr) {
     std::vector<IrTemplatePart> parts;
     for (const StringTemplatePart& p : expr.parts) {
@@ -771,17 +782,7 @@ IrExpr IrGenerator::lowerStringTemplate(const ExprStringTemplate& expr) {
             parts.push_back(irLiteralPart(p.text));
             continue;
         }
-        // A value of a parameter bounded by `Display` renders as the concrete type would.
-        std::optional<std::string> param = witnessParamOf(p.expr);
-        const OrderedSet<std::string>* b = param ? witnessBounds.get(*param) : nullptr;
-        if (param && b && b->contains(Witnesses::DISPLAY)) {
-            const IrExpr* source = witnessSources.get(*param);
-            if (!source) failWith(FailureKind::NoSuchElement, "Key " + *param + " is missing in the map.");
-            IrExpr descriptor = *source;
-            parts.push_back(irExprPart(witnessCall("__witness_display", {descriptor, lowerExpr(p.expr)}, IrTypes::string())));
-        } else {
-            parts.push_back(irExprPart(rendered(lowerExpr(p.expr))));
-        }
+        parts.push_back(irExprPart(writtenOut(p.expr)));
     }
     return make(arena, IrExprStringTemplate{std::move(parts)});
 }

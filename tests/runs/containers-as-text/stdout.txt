@@ -1,0 +1,9 @@
+[1, 2, 3]
+[a, b]
+[dot 4, dot 5]
+Deque[front, back]
+[0.5, 2.0]
+{x, y}
+7
+seven
+dot 7

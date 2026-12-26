@@ -140,4 +140,17 @@ mv path/helper path/unavailable
 echo 'edited' >>path/app/vendor/packages/helper/src/helper.az
 expect_status 1 "$azora" build --vendored --project path/app
 grep -q 'vendored files have changed' err
+
+# A target that has no text for a value refuses the program; it does not write something else.
+cat >erased.az <<'AZ'
+import std.io::println
+func apply(f: (Any) -> Any, x: Any): Any = f(x)
+func main() { println(apply({ it }, "text")) }
+AZ
+expect_status 0 "$azora" run erased.az
+grep -q '^text$' out
+expect_status 1 "$azora" compile llvm erased.az -o erased.ll
+grep -q 'the LLVM target cannot write a value of type Any as text' err
+expect_status 1 "$azora" compile wasm erased.az -o erased.wasm
+grep -q 'the WebAssembly target cannot write a value of type Any as text' err
 echo 'CLI checks passed'

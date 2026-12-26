@@ -39,6 +39,7 @@
 @Supress(.Unused)
 module std.container.set
 
+import std.format::Display
 import std.serializer::Serializable
 import std.traits::Clone
 
@@ -537,7 +538,7 @@ oper[] HashSet<T>&.(index: Int): T&|self| {
 }
 
 @Experimental(since: "0.1")
-impl Into<String> for HashSet<T> {
+impl Into<String> for HashSet<T: Display> {
     prop &.into: String {
         var s = "{"
         for i in 0..<self.size {
@@ -733,7 +734,7 @@ oper[] TreeSet<T>&.(index: Int): T&|self| {
 }
 
 @Experimental(since: "0.1")
-impl Into<String> for TreeSet<T> {
+impl Into<String> for TreeSet<T: Display> {
     prop &.into: String {
         var s = "{"
         for i in 0..<self.size {
@@ -772,7 +773,7 @@ oper[] LinkedHashSet<T>&.(index: Int): T&|self| {
 }
 
 @Experimental(since: "0.1")
-impl Into<String> for LinkedHashSet<T> {
+impl Into<String> for LinkedHashSet<T: Display> {
     prop &.into: String {
         var s = "{"
         for i in 0..<self.size {

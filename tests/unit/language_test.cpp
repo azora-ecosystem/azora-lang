@@ -636,3 +636,18 @@ TEST(aGenericCaseHoldsWhatItsEnumSays) {
     EXPECT_IN("use of taken value 'm'", errors("func<T> both(m: Maybe<T>, d: T): (T, Maybe<T>) { when m { .Some(v) { return (take v, take m) }\n"
                                                ".Nothing { return (take d, .Nothing) } } }\nfunc main() { }"));
 }
+
+// A cast to String writes what `"${…}"` writes, so it needs what that needs: a generic value has to be bounded by `Display`.
+TEST(aGenericValueIsTextOnlyThroughDisplay) {
+    auto errors = [&](const std::string& code) {
+        Arena own;
+        CompileResult result = Compiler().compile(own, "import std.format::*\nimport std.container.list::*\n" + code + "\nfunc main() { }", false);
+        std::string messages;
+        for (const std::string& error : result.errors) messages += error + "\n";
+        return messages;
+    };
+    EXPECT_EQ("", errors("func<T> shown(x: T): String where T: Display = x as String"));
+    EXPECT_IN("cannot write as text a 'T' - 'T' is not bounded by 'Display'", errors("func<T> shown(x: T): String = x as String"));
+    EXPECT_IN("cannot write as text a 'T' - 'T' is not bounded by 'Display'", errors("func<T> shown(xs: Array<T>&): String = xs[0] as String"));
+    EXPECT_EQ("", errors("func shown(xs: ArrayList<Int>): String = xs.into"));
+}

@@ -1,0 +1,42 @@
+import std.container.deque::*
+import std.container.list::*
+import std.container.queue::*
+import std.container.set::*
+import std.format::*
+import std.io::println
+
+// What a container writes for its elements is what each of them writes on its own, on every target.
+pack Dot { var n: Int }
+impl Display for Dot {
+    func &.display(formatter: Formatter!) {
+        formatter.write("dot ${self.n}")
+    }
+}
+
+func<T> shown(value: T): String where T: Display = value as String
+
+func main() {
+    fin numbers: ArrayList<Int> = [1, 2, 3]
+    println(numbers.into)
+    fin words: ArrayList<String> = ["a", "b"]
+    println(words.into)
+    fin dots: ArrayList<Dot> = [Dot(4), Dot(5)]
+    println(dots.into)
+
+    var ends = Deque<String>()
+    ends.pushBack("back")
+    ends.pushFront("front")
+    println(ends.toString())
+    var line = Queue<Double>()
+    line.enqueue(0.5)
+    line.enqueue(2.0)
+    println(line.toString())
+    var chars = LinkedHashSet<String>()
+    chars.add("x")
+    chars.add("y")
+    println(chars.into)
+
+    println(shown(7))
+    println(shown("seven"))
+    println(shown(Dot(7)))
+}

@@ -358,6 +358,13 @@ IrType TypeResolver::resolveExprInner(const Expr& expr) {
                 }
                 return target;
             }
+            // `x as String` writes what `"${x}"` does, so it takes what that takes.
+            if (c.kind == CastKind::STATIC && irIs<IrTypeString>(target)) {
+                if (std::optional<std::string> refusal = unshownParameter(c.expr)) {
+                    errors.push_back("line " + str(c.line) + ": cannot write as text " + *refusal);
+                    return IrType{};
+                }
+            }
             // Casting converts a value, and an optional may hold none.
             bool converts = c.kind == CastKind::STATIC || (c.kind == CastKind::REINTERPRET && readsBits(target));
             if (converts && irIs<IrTypeNullable>(source) && !irIs<IrTypeNullable>(target) && !irIs<IrTypeAny>(target) && !irIs<IrTypePointer>(target)) {

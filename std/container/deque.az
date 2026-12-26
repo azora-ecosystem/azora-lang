@@ -25,6 +25,7 @@
 @Supress(.Unused)
 module std.container.deque
 
+import std.format::Display
 import std.serializer::Serializable
 
 /**
@@ -135,7 +136,7 @@ impl Deque<T> {
 
     /** Renders the deque as `Deque[e0, e1, …]` in front-to-back order. */
     @Experimental(since: "0.1")
-    func &.toString(): String {
+    func &.toString(): String where T: Display {
         var result = "Deque["
         for i in 0..<self.size {
             if i > 0 {

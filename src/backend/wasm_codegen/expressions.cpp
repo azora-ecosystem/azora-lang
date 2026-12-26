@@ -51,7 +51,11 @@ std::string WasmCodegen::emitRawExpr(const IrExpr& expr) {
     case IrExprKind::CharLiteral: return "(i32.const " + str(cast<IrExprCharLiteral>(expr).value) + ")";
     case IrExprKind::StringLiteral: return "(i32.const " + str(internString(cast<IrExprStringLiteral>(expr).value)) + ")";
     case IrExprKind::EnumLiteral: return "(i32.const " + str(internString(cast<IrExprEnumLiteral>(expr).variant)) + ")";
-    case IrExprKind::EnumToString: return emitExpr(cast<IrExprEnumToString>(expr).value);
+    case IrExprKind::EnumToString: {
+        // An erased one is a caught error: the name of its case.
+        const IrExpr& value = cast<IrExprEnumToString>(expr).value;
+        return coerceWasm(emitExpr(value), typeOf(value), IrTypes::string());
+    }
     case IrExprKind::Var: {
         const IrExprVar& e = cast<IrExprVar>(expr);
         // The null reference. No object lives at address 0: string data and

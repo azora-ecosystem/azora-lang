@@ -1291,17 +1291,21 @@ std::string LlvmCodegen::emitPrintln(const IrExprCall& expr, bool newline /*= tr
         emit("  br label %" + printed);
         emit(printed + ":");
     } else {
-        emitExpr(arg);
-        std::string placeholder = addTextConstant("<value>");
-        if (newline) {
-            usesPuts = true;
-            std::string unused = nextTmp();
-            emit("  " + unused + " = call i32 @puts(i8* " + placeholder + ")");
-        } else {
-            printfFmt("%s", {"i8* " + placeholder});
-        }
+        printText(textOf(arg), newline);
     }
     return "void";
+}
+
+/** Prints [piece], on a line of its own when [newline], and frees what was built for it. */
+void LlvmCodegen::printText(const TextPiece& piece, bool newline) {
+    if (newline) {
+        usesPuts = true;
+        std::string unused = nextTmp();
+        emit("  " + unused + " = call i32 @puts(i8* " + piece.text + ")");
+    } else {
+        printfFmt("%s", {"i8* " + piece.text});
+    }
+    freeBuilt(piece);
 }
 
 /** Prints the code point [value] as its UTF-8 text, then [nl]. */
@@ -1377,14 +1381,7 @@ void LlvmCodegen::emitPrintHeld(const std::string& pointer, const IrType& inner,
         std::string format = isUnsigned(inner) ? "%llu" + nl : "%lld" + nl;
         printfFmt(format, {"i64 " + value});
     } else {
-        std::string placeholder = addTextConstant("<value>");
-        if (newline) {
-            usesPuts = true;
-            std::string unused = nextTmp();
-            emit("  " + unused + " = call i32 @puts(i8* " + placeholder + ")");
-        } else {
-            printfFmt("%s", {"i8* " + placeholder});
-        }
+        printText(textOfValue(pointer, inner), newline);
     }
 }
 
@@ -1446,6 +1443,8 @@ std::string LlvmCodegen::stringifyValue(const std::string& raw, const IrType& ty
 LlvmCodegen::TextPiece LlvmCodegen::textOf(const IrExpr& expr) {
     if (const IrExprStringTemplate* t = as<IrExprStringTemplate>(expr)) return templateText(*t);
     if (const IrExprBinary* b = as<IrExprBinary>(expr); b && concatenates(*b)) return concatText(*b);
+    // An erased value does not say what it is; textOfValue refuses it.
+    if (irIs<IrTypeAny>(typeOf(expr))) return textOfValue(emitExpr(expr), IrTypes::any());
     if (TextCleanup::buildsText(expr)) {
         std::string text = emitExpr(expr);
         return TextPiece{text, text};
@@ -1501,10 +1500,11 @@ LlvmCodegen::TextPiece LlvmCodegen::textOfValue(const std::string& raw, const Ir
         emit("  " + tmp + " = call i8* @__azora_char_to_str(i32 " + raw + ")");
         return TextPiece{tmp, tmp};
     }
-    if (irIs<IrTypeDouble>(type) || irIs<IrTypeFloat>(type) || irIs<IrTypeQuad>(type)) {
+    if (IrTypes::isFloat(type)) {
         std::string text = realText(raw, type);
         return TextPiece{text, text};
     }
+    if (irIs<IrTypeUnit>(type)) return TextPiece{addTextConstant("Unit"), ""};
     // A pack that says nothing about how it prints renders as its type name.
     if (const IrTypeNamed* named = irAs<IrTypeNamed>(type); named && structDefs.contains(named->name)) return TextPiece{addTextConstant(named->name), ""};
     if (isIntegerOf(type, 128, true) || isIntegerOf(type, 128, false)) {
@@ -1512,6 +1512,7 @@ LlvmCodegen::TextPiece LlvmCodegen::textOfValue(const std::string& raw, const Ir
         return TextPiece{text, text};
     }
     // Integer types: widened to 64 bits, then formatted (unsigned with %llu).
+    if (!IrTypes::isInteger(type)) fail("the LLVM target cannot write a value of type " + toString(type) + " as text");
     usesSnprintf = true;
     usesMalloc = true;
     std::string v = widenToI64(raw, type);

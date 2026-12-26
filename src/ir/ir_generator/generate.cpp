@@ -98,6 +98,7 @@ std::string IrGenerator::registerName(const std::string& name) {
     else if (startsWith(name, "__")) mangled = name + "_" + std::to_string(mangledCounter++);
     else mangled = "__" + name + std::to_string(mangledCounter++);
     nameScopes.back().set(name, mangled);
+    caughtErrors.remove(mangled);
     return mangled;
 }
 

@@ -656,9 +656,7 @@ void LlvmCodegen::emitGlobal(const IrStmt& stmt) {
     } else if (const IrStmtLetDecl* s = as<IrStmtLetDecl>(stmt)) {
         emitGlobalVar(s->name, s->type, s->initializer);
     } else {
-        // The IR generator puts only declarations at the top level; anything
-        // else is named by its kind and left out.
-        line(std::string("; unsupported global statement: ") + kindName(stmt.kind()));
+        fail(std::string("the LLVM target cannot lower ") + kindName(stmt.kind()) + " outside a function");
     }
 }
 

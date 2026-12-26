@@ -2146,6 +2146,7 @@ struct Body {
                 passes(known ? known->value : m->target);
             }
             if (const IrExprCall* c = as<IrExprCall>(e)) std::for_each(c->args.begin(), c->args.end(), passes);
+            if (const IrExprEnumToString* named = as<IrExprEnumToString>(e)) passes(named->value);
             if (const IrExprStringTemplate* t = as<IrExprStringTemplate>(e)) {
                 for (const IrTemplatePart& part : t->parts) {
                     if (!part.isLiteral) passes(part.expr);

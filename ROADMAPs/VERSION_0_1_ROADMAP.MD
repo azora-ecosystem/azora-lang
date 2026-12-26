@@ -2388,17 +2388,22 @@ unspellable, so the fixes reach every scope-scoped type in the language.
   interpreter and WebAssembly. What is left of the placeholder shape is the
   next two items and the 16-byte closure crossing (§1.1)
 - ✅ `hash` for pointer-backed values (§1.1; closed 2026-11-07)
-- ⬜ Unsupported global statements emit a comment
-  (`; unsupported global statement`) - must be an error. *(re-checked
-  2026-11-19: still in `emitGlobal`.)*
-- 🟨 *(found 2026-11-19)* `println` of a type the LLVM printer does not know
+- ✅ *(2026-12-26)* Unsupported global statements emit a comment
+  (`; unsupported global statement`) - must be an error, and are one
+- ✅ *(found 2026-11-19, closed 2026-12-26)* `println` of a type the LLVM printer does not know
   prints the text `<value>` (`LlvmCodegen` print fallback, twice) - must be
   an error, or unreachable and asserted so. The reachable case is closed:
   printing or interpolating a **function value** showed an internal object
   name on the interpreter, `<value>` or an address on LLVM and a table index on
   WebAssembly; it is refused now (`cannot print a function value - a
-  function has no text; …`, `DisplaySpecTest`). The fallback itself stays
-  until a sweep shows nothing else reaches it
+  function has no text; …`, `DisplaySpecTest`). The fallback is an error now,
+  `the LLVM target cannot write a value of type Any as text`, and so is the
+  number WebAssembly wrote (`tools/test-cli.sh`). What reached it has its text
+  on every target: a caught error is its case's name (`Closed`), an optional is
+  what it holds or `null` (`Color.Red`, `[1, 2]`), and `x as String` of a
+  generic `x` needs `where T: Display`, as `"${x}"` does. `ArrayList.into`,
+  `Set.into`, `Deque.toString` and `Queue.toString` need it too
+  (`tests/runs/text-of-values`, `containers-as-text`, `errors-with-data-named`)
 - ✅ *(reported and fixed 2026-11-20)* Adding a new module that declares one
   trivial annotated pack (an `@Panel` pack) and importing it from the entry
   made a multi-file program that built on LLVM fail with `LLVM cannot read
@@ -2774,9 +2779,9 @@ Exit: §1.1 has no ⬜, and each closed item has a test on every backend.
   missing feature is visible as an expectation, not a skip.
 - Integer overflow qualified on it: division edge cases, shift counts, 128-bit
   arithmetic (§1.2).
-- Every remaining silent degradation becomes a target error: LLVM's
-  `; unsupported global statement` and `<value>` print fallbacks; WebAssembly's
-  `await`, `delay`, `inject` and lost `assert` messages (§6.1).
+- Every remaining silent degradation becomes a target error: WebAssembly's
+  `await`, `delay` and `inject` (§6.1). LLVM's print fallbacks are errors, and a
+  failed `assert` keeps its message, since 2026-12-26.
 - WebAssembly: variants (and with them std's `Option<T>`), `?.`, `Set`/`Map`
   literals, freeing call temporaries.
 - LLVM: linking an executable, not only `.ll` under `lli` (toolchain per

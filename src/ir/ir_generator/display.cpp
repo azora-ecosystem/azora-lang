@@ -97,6 +97,17 @@ IrExpr IrGenerator::rendered(const IrExpr& value) {
     if (const IrTypeArray* a = irAs<IrTypeArray>(type)) return call(renderArrayFunction(*a), {value}, IrTypes::string());
     if (const IrTypeTuple* t = irAs<IrTypeTuple>(type)) return renderTuple(value, *t);
     if (irIs<IrTypeVector>(type)) return call(Intrinsics::SIMD_TEXT, {value}, IrTypes::string());
+    if (irIs<IrTypeAny>(type)) return stringifyEnum(value);
+    if (const IrTypeNullable* n = irAs<IrTypeNullable>(type)) {
+        // A target writes the rest of what an optional holds itself, or `null`.
+        const IrType& held = n->inner;
+        const IrTypeNamed* named = irAs<IrTypeNamed>(held);
+        bool shows = named && (table.lookupEnum(named->name) || table.conformsTo(named->name, "Display") ||
+                               substringAfterLast(named->name, "__") == Intrinsics::RANGE);
+        if (shows || irIs<IrTypeArray>(held) || irIs<IrTypeTuple>(held) || irIs<IrTypeVector>(held)) {
+            return call(renderOptionalFunction(*n), {value}, IrTypes::string());
+        }
+    }
     return value;
 }
 
@@ -130,6 +141,23 @@ IrExpr IrGenerator::renderTuple(const IrExpr& value, const IrTypeTuple& type) {
     }
     parts.push_back(irLiteralPart(")"));
     return make(arena, IrExprStringTemplate{std::move(parts)});
+}
+
+/** The function that writes an optional of [type]: as what it holds is written, or `null`. */
+std::string IrGenerator::renderOptionalFunction(const IrTypeNullable& type) {
+    IrType optional(const_cast<IrTypeNullable*>(&type));
+    std::string name = "__render_optional_" + identifierSafe(MonoNames::mangleType(typeRefOf(arena, type.inner)));
+    if (generatedRenderFunctions.contains(name)) return name;
+    IrFunction function{name, {{"value", optional}}, IrTypes::string(), {}};
+    function.refParams.add(0);
+    generatedRenderFunctions.set(name, function);
+    IrExpr value = var("value", optional);
+    IrExpr absent = make(arena, IrExprBinary{value, IrBinaryOp::EQ, var("__null", IrTypes::any()), IrTypes::boolean()});
+    IrExpr held = make(arena, IrExprNumCast{value, type.inner});
+    function.body = {make(arena, IrStmtIf{absent, {make(arena, IrStmtReturn{make(arena, IrExprStringLiteral{"null"})})}, std::nullopt}),
+                     make(arena, IrStmtReturn{make(arena, IrExprStringTemplate{{irExprPart(rendered(held))}})})};
+    generatedRenderFunctions.set(name, function);
+    return name;
 }
 
 /** The function that writes an `Array` of [type]'s element type: `[a, b]`. */
@@ -421,8 +449,9 @@ std::optional<std::string> IrGenerator::renderRangeFunction(const IrTypeNamed& t
     return name;
 }
 
-/** Converts an enum value to its source-level qualified spelling. */
+/** Converts an enum value to its source-level qualified spelling, and a caught error to its case's name. */
 IrExpr IrGenerator::stringifyEnum(const IrExpr& expr) {
+    if (const IrExprVar* v = as<IrExprVar>(expr); v && caughtErrors.contains(v->name)) return make(arena, IrExprEnumToString{expr});
     const IrTypeNamed* n = irAs<IrTypeNamed>(typeOf(expr));
     if (!n || !table.lookupEnum(n->name)) return expr;
     return make(arena, IrExprStringTemplate{{irLiteralPart(n->name + "."), irExprPart(make(arena, IrExprEnumToString{expr}))}});

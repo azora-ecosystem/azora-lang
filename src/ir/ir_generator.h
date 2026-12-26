@@ -73,6 +73,8 @@ struct IrGenerator {
     OrderedMap<std::string, IrFunction> generatedRenderFunctions;
     OrderedMap<std::string, int32_t> traceLambdaIndices;
     OrderedMap<std::string, IrExprEnumLiteral*> knownEnumValues;
+    /** The locals, by their IR names, that hold an error a `catch` caught: erased, and shown by its case's name. */
+    OrderedSet<std::string> caughtErrors;
     /** The parts a pattern moves out of each local that owns a tuple (takenParts). */
     OrderedMap<std::string, std::vector<bool>> ownedTuples;
     std::optional<std::string> currentTraceOwner;
@@ -301,11 +303,13 @@ struct IrGenerator {
     std::string displayTypeName(const IrType& type);
     IrExpr renderTuple(const IrExpr& value, const IrTypeTuple& type);
     std::string renderArrayFunction(const IrTypeArray& type);
+    std::string renderOptionalFunction(const IrTypeNullable& type);
     IrStmt lowerWalk(const StmtFor& stmt, const ExprRange* range);
     IrExpr stepStuckText(const Expr& previous);
     IrExpr lowerRangeValue(const ExprRange& expr);
     std::optional<std::string> renderRangeFunction(const IrTypeNamed& type);
     IrExpr stringifyEnum(const IrExpr& expr);
+    IrExpr writtenOut(const Expr& expr);
     IrExpr replaceExpr(const IrExpr& expr, const IrExpr& from, const IrExpr& to);
     void collectTraceCaptures(const IrExpr& expr, OrderedMap<std::string, IrType>& captures);
     IrStmt liftTrace(const IrExpr& level, const IrExpr& displayLevel, const IrExpr& message, const std::vector<std::string>& variants);

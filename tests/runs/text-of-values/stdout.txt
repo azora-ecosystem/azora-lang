@@ -1,0 +1,19 @@
+Color.Green
+dot 4
+[1, 2]
+Tuple<Int, String>(1, "a")
+Color.Green, dot 4, [1, 2], Tuple<Int, String>(1, "a")
+null
+null
+null
+null
+null, null, null, null
+[Color.Green, null]
+text and Color.Green
+0
+Closed
+because it is Closed
+Busy
+because it is Busy
+Unit
+Unit

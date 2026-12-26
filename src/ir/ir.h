@@ -337,7 +337,7 @@ struct IrExprNumCast {
     /** Whether arithmetic asked for it, rather than an `as` in the source. */
     bool implied = false;
 };
-/** An enum's variant payload as a string. */
+/** The name of an enum value's case, or of the case an erased caught error is. */
 struct IrExprEnumToString {
     IrExpr value;
 };

@@ -433,10 +433,12 @@ std::string WasmCodegen::stringify(const IrExpr& expr) { return textOf(expr).tex
 WasmCodegen::TextPiece WasmCodegen::textOf(const IrExpr& expr) {
     if (const IrExprStringTemplate* t = as<IrExprStringTemplate>(expr)) return templateText(*t);
     if (const IrExprBinary* b = as<IrExprBinary>(expr); b && concatenates(*b)) return joinText(textOf(b->left), textOf(b->right));
+    IrType type = typeOf(expr);
+    // An erased value does not say what it is; textOfValue refuses it.
+    if (irIs<IrTypeAny>(type)) return textOfValue(emitExpr(expr), type);
     if (TextCleanup::buildsText(expr)) return TextPiece{emitExpr(expr), true};
     // One the program built for this use, on some path at least.
     bool loose = TextCleanup::looseText(expr);
-    IrType type = typeOf(expr);
     if (!irIs<IrTypeNullable>(type)) return loose ? TextPiece{emitExpr(expr), true} : textOfValue(emitExpr(expr), type);
     // A nullable renders as what it holds, or as `null`, as it prints.
     OpenNullable opened = openNullable(emitExpr(expr), type);
@@ -480,6 +482,10 @@ WasmCodegen::TextPiece WasmCodegen::textOfValue(const std::string& value, const 
         std::string wide = wasmType(type) == "i64" ? value : "(i64.extend_i32_u " + unsignedBits(value, type) + ")";
         return TextPiece{"(call $__ulong_to_str " + wide + ")", true};
     }
+    if (irIs<IrTypeUnit>(type)) {
+        return TextPiece{cat({"(block (result i32) (drop ", value, ") (i32.const ", str(internString("Unit")), "))"})};
+    }
+    if (!IrTypes::isInteger(type) && !IrTypes::isFloat(type)) fail("the WebAssembly target cannot write a value of type " + toString(type) + " as text");
     std::string scalar = wasmType(type);
     if (scalar == "i32") {
         usesAlloc = true;
@@ -494,11 +500,7 @@ WasmCodegen::TextPiece WasmCodegen::textOfValue(const std::string& value, const 
     // A real number is written by the core library's `_doubleText` / `_floatText`, as on every target: always a new String.
     if (scalar == "f64") return TextPiece{"(call $" + std::string(Intrinsics::DOUBLE_TEXT) + " " + value + ")", true};
     if (scalar == "f32") return TextPiece{"(call $" + std::string(Intrinsics::FLOAT_TEXT) + " " + value + ")", true};
-    // Anything else has no WAT rendering yet. Failing here keeps a missing
-    // conversion visible, rather than interpolating an empty string and turning
-    // it into wrong output the other backends do not produce.
-    fail("wasm: cannot interpolate a value of type " + toString(type) +
-         " - only Int, String and Bool have a WAT string conversion so far");
+    fail("the WebAssembly target cannot write a value of type " + toString(type) + " as text");
 }
 
 std::string WasmCodegen::emitNumCast(const IrExprNumCast& expr) {

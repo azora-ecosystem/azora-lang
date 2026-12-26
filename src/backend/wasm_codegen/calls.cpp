@@ -602,9 +602,9 @@ std::string WasmCodegen::printValue(const std::string& operation, const std::str
     // not the host: printing one and interpolating it write the same digits.
     // The host prints numbers signed; an unsigned one is rendered here, and a
     // `Char` is the text of its code point.
-    if (wasmType(type) == "f64" || wasmType(type) == "f32" || isUnsignedNumber(type) || irIs<IrTypeChar>(type) || isWide(type)) {
-        return printText(operation, textOfValue(value, type));
-    }
+    // What is neither a number nor text is rendered here too, or refused.
+    bool plain = irIs<IrTypeString>(type) || irIs<IrTypeBool>(type) || (IrTypes::isInteger(type) && !isUnsignedNumber(type) && !isWide(type));
+    if (!plain) return printText(operation, textOfValue(value, type));
     std::string fn;
     if (irIs<IrTypeString>(type)) {
         fn = operation + "_str";

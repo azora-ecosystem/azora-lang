@@ -482,6 +482,7 @@ struct LlvmCodegen {
     void emitPointerAssign(const IrExpr& ptrExpr, const IrExpr& valueExpr);
     std::string emitPrintln(const IrExprCall& expr, bool newline = true);
     void printChar(const std::string& value, const std::string& nl);
+    void printText(const TextPiece& piece, bool newline);
     std::string realText(const std::string& value, const IrType& type);
     void printReal(const std::string& value, const IrType& type, const std::string& nl);
     void emitPrintHeld(const std::string& pointer, const IrType& inner, const std::string& nl, bool newline);
@@ -757,6 +758,7 @@ struct LlvmCodegen {
     std::string emitWhenEq(const IrType& scrutIrType, const std::string& scrutType, const std::string& scrut, const IrExpr& pattern);
     void buildStringIntrinsics(std::string& sb);
     std::string emitSlotTagCheck(const std::string& scrut, const std::string& variantName);
+    std::string emitCaughtErrorName(const std::string& error);
     std::string emitHeldSlotTagCheck(const std::string& scrut, const std::string& variantName, bool erased);
     void bindSlotPayloads(const std::string& scrut, const IrExprSlotPattern& pattern);
     void emitWhen(const IrStmtWhen& stmt);

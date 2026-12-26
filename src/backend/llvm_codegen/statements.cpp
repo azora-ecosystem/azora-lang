@@ -1075,6 +1075,36 @@ std::string LlvmCodegen::emitHeldSlotTagCheck(const std::string& scrut, const st
     return eq;
 }
 
+/**
+ * The name of the case the caught [error] is, a constant. An error of an enum without data is that name itself, at an
+ * odd address as every constant is; one with data is a slot, which starts with it.
+ */
+std::string LlvmCodegen::emitCaughtErrorName(const std::string& error) {
+    bool slots = std::any_of(variantShapes.begin(), variantShapes.end(), [](const auto& shape) { return shape.second->error; });
+    if (!slots) return error;
+    std::string address = nextTmp();
+    emit("  " + address + " = ptrtoint i8* " + error + " to i64");
+    std::string low = nextTmp();
+    emit("  " + low + " = and i64 " + address + ", 1");
+    std::string named = nextTmp();
+    emit("  " + named + " = icmp ne i64 " + low + ", 0");
+    std::string slot = nextLabel("error.slot");
+    std::string done = nextLabel("error.name");
+    std::string before = currentBlock;
+    emitTerminator("  br i1 " + named + ", label %" + done + ", label %" + slot);
+    startBlock(slot);
+    std::string tags = nextTmp();
+    emit("  " + tags + " = bitcast i8* " + error + " to i8**");
+    std::string tag = nextTmp();
+    emit("  " + tag + " = load i8*, i8** " + tags);
+    std::string slotBlock = currentBlock;
+    emitTerminator("  br label %" + done);
+    startBlock(done);
+    std::string name = nextTmp();
+    emit("  " + name + " = phi i8* [ " + error + ", %" + before + " ], [ " + tag + ", %" + slotBlock + " ]");
+    return name;
+}
+
 /** Unboxes a matched slot's payloads into their pattern bindings' local slots. */
 void LlvmCodegen::bindSlotPayloads(const std::string& scrut, const IrExprSlotPattern& pattern) {
     for (size_t i = 0; i < pattern.bindings.size(); i++) {

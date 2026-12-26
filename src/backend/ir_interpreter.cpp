@@ -1760,7 +1760,13 @@ Value Machine::evalExpr(const IrExpr& expr) {
         case IrExprKind::EnumLiteral: value = stringValue(cast<IrExprEnumLiteral>(expr).variant); break;
         case IrExprKind::BoolLiteral: value = boolValue(cast<IrExprBoolLiteral>(expr).value); break;
         case IrExprKind::CharLiteral: value = charValue(cast<IrExprCharLiteral>(expr).value); break;
-        case IrExprKind::EnumToString: value = stringValue(formatValue(evalExpr(cast<IrExprEnumToString>(expr).value))); break;
+        case IrExprKind::EnumToString: {
+            Value shown = evalExpr(cast<IrExprEnumToString>(expr).value);
+            // An error with data is a slot, which has its case's name in it.
+            const Value* tag = shown.kind() == ValueKind::Map ? shown.asMap()->findString("__tag") : nullptr;
+            value = tag ? *tag : stringValue(formatValue(shown));
+            break;
+        }
         case IrExprKind::Var: value = lookupVar(cast<IrExprVar>(expr).name); break;
         case IrExprKind::Unary: {
             const IrExprUnary& e = cast<IrExprUnary>(expr);

@@ -1,0 +1,60 @@
+import std.format::*
+import std.io::println
+
+// What `println` and `"${…}"` write for an optional, for a caught error and for `Unit` is the same on every target.
+enum Color {
+    Red
+    Green
+}
+pack Dot { var n: Int }
+impl Display for Dot {
+    func &.display(formatter: Formatter!) {
+        formatter.write("dot ${self.n}")
+    }
+}
+error Refused {
+    Closed
+    Busy
+}
+
+func color(there: Bool): Color? = if there then Color.Green else null
+func dot(there: Bool): Dot? = if there then Dot(4) else null
+func numbers(there: Bool): Array<Int>? {
+    if there then return [1, 2]
+    return null
+}
+func pair(there: Bool): (Int, String)? {
+    if there then return (1, "a")
+    return null
+}
+func enter(n: Int): Int ?! Refused {
+    if n > 1 then return Refused.Busy
+    if n > 0 then return Refused.Closed
+    return n
+}
+func nothing() {
+}
+
+func main() {
+    for there in [true, false] {
+        println(color(there))
+        println(dot(there))
+        println(numbers(there))
+        println(pair(there))
+        println("${color(there)}, ${dot(there)}, ${numbers(there)}, ${pair(there)}")
+    }
+    println([color(true), color(false)])
+    println("text and " + color(true))
+
+    for i in 0..2 {
+        try {
+            println(enter(i))
+        } catch {
+            why -> println(why)
+            fin same = why
+            println("because it is ${same}")
+        }
+    }
+    println(nothing())
+    println("${nothing()}")
+}

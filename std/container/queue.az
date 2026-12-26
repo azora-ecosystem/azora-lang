@@ -17,6 +17,7 @@
 @Supress(.Unused)
 module std.container.queue
 
+import std.format::Display
 import std.serializer::Serializable
 
 /**
@@ -127,7 +128,7 @@ impl Queue<T> {
      * @return A string in the format "[front, ..., back]".
      */
     @Experimental(since: "0.1")
-    func &.toString(): String {
+    func &.toString(): String where T: Display {
         var s = "["
         for i in 0..<self.size {
             if i > 0 {

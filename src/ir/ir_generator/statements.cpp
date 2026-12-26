@@ -100,6 +100,7 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
             table.defineVariable(variable(s.name, type, true));
             if (IrExprEnumLiteral* e = as<IrExprEnumLiteral>(init)) knownEnumValues.set(mangled, e);
             else knownEnumValues.remove(mangled);
+            if (const IrExprVar* v = as<IrExprVar>(init); v && caughtErrors.contains(v->name)) caughtErrors.add(mangled);
             if (!s.lazy) stampDrops(mangled, type, s.initializer);
             // `var best: Mesh? = null` owns what it is given later; a `var best: Mesh&?` shows it where it is.
             bool owns = is<ExprNullLiteral>(s.initializer) ? !lentRef(s.type.ref) && (hasOwner(type) || copiedByValue(type)) : ownsBinding(s.type, s.initializer, init);
@@ -118,6 +119,7 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
             table.defineVariable(variable(s.name, type, false));
             if (IrExprEnumLiteral* e = as<IrExprEnumLiteral>(init)) knownEnumValues.set(mangled, e);
             else knownEnumValues.remove(mangled);
+            if (const IrExprVar* v = as<IrExprVar>(init); v && caughtErrors.contains(v->name)) caughtErrors.add(mangled);
             if (s.lazy) registerLazyReactiveDependencies(mangled, init);
             else stampDrops(mangled, type, s.initializer);
             bool owns = ownsBinding(s.type, s.initializer, init);
@@ -138,6 +140,7 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
             table.defineVariable(variable(s.name, type, false));
             if (IrExprEnumLiteral* e = as<IrExprEnumLiteral>(init)) knownEnumValues.set(mangled, e);
             else knownEnumValues.remove(mangled);
+            if (const IrExprVar* v = as<IrExprVar>(init); v && caughtErrors.contains(v->name)) caughtErrors.add(mangled);
             if (s.lazy) registerLazyReactiveDependencies(mangled, init);
             else stampDrops(mangled, type, s.initializer);
             return make(arena, IrStmtLetDecl{mangled, type, init, std::nullopt, s.lazy, ownsBinding(s.type, s.initializer, init)});
@@ -455,6 +458,7 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
                 pushNameScope();
                 if (s.catchName) {
                     catchIrName = registerName(*s.catchName);
+                    caughtErrors.add(*catchIrName);
                     table.defineVariable(variable(*s.catchName, IrTypes::any(), false));
                 }
                 catchBody = lowerBody(*s.catchBody);

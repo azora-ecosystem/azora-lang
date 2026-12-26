@@ -37,6 +37,7 @@
 @Supress(.Unused)
 module std.container.list
 
+import std.format::Display
 import std.traits::Clone
 
 /**
@@ -514,11 +515,12 @@ oper[]= ArrayList<T>!.(index: Int, element: T) {
 }
 
 @Experimental(since: "0.1")
-impl Into<String> for ArrayList<T> {
+impl Into<String> for ArrayList<T: Display> {
     prop &.into: String {
         var s = "["
         for i in 0..<self._size {
-            s += if i > 0 { ", " } else { self._data[i] as String }
+            if i > 0 then s += ", "
+            s += self._data[i] as String
         }
         return s + "]"
     }

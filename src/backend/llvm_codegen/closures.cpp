@@ -43,7 +43,10 @@ std::string LlvmCodegen::emitExpr(const IrExpr& expr) {
     case IrExprKind::BoolLiteral: return cast<IrExprBoolLiteral>(expr).value ? "1" : "0";
     case IrExprKind::StringLiteral: return addTextConstant(cast<IrExprStringLiteral>(expr).value);
     case IrExprKind::EnumLiteral: return addVariantName(cast<IrExprEnumLiteral>(expr).variant);
-    case IrExprKind::EnumToString: return emitExpr(cast<IrExprEnumToString>(expr).value);
+    case IrExprKind::EnumToString: {
+        const IrExpr& value = cast<IrExprEnumToString>(expr).value;
+        return irIs<IrTypeAny>(typeOf(value)) ? emitCaughtErrorName(emitExpr(value)) : emitExpr(value);
+    }
     case IrExprKind::Var: {
         const IrExprVar& e = cast<IrExprVar>(expr);
         // The null literal is lowered to `Var("__null", Any)`; emit LLVM's null pointer.

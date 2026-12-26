@@ -58,7 +58,9 @@ IrExpr IrGenerator::lowerCast(const ExprCast& expr) {
     }
     if (expr.kind == CastKind::STATIC && irIs<IrTypeString>(target) && innerNamed && table.lookupEnum(innerNamed->name)) return stringifyEnum(inner);
     // `x as String` - converting cast: stringify the value as "${x}" does; `as*` never stringifies.
-    if (expr.kind == CastKind::STATIC && irIs<IrTypeString>(target)) return make(arena, IrExprStringTemplate{{irExprPart(rendered(inner))}});
+    if (expr.kind == CastKind::STATIC && irIs<IrTypeString>(target)) {
+        return make(arena, IrExprStringTemplate{{irExprPart(irIs<IrTypeAny>(innerType) ? writtenOut(expr.expr) : rendered(inner))}});
+    }
     if (irEquals(target, innerType)) return inner;
     // Upcast a concrete `pack` to a spec it implements: a representation coercion for fat-pointer boxing.
     if (expr.kind != CastKind::DYNAMIC && targetNamed && innerNamed) {
@@ -481,8 +483,8 @@ IrExpr IrGenerator::lowerBinary(const ExprBinary& expr) {
             break;
     }
     if (irIs<IrTypeString>(type)) {
-        left = stringifyEnum(left);
-        right = stringifyEnum(right);
+        left = rendered(left);
+        right = rendered(right);
     }
     bool arithmetic = op == IrBinaryOp::ADD || op == IrBinaryOp::SUB || op == IrBinaryOp::MUL || op == IrBinaryOp::DIV || op == IrBinaryOp::MOD;
     if (arithmetic && IrTypes::isFloat(type)) {

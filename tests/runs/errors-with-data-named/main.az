@@ -1,0 +1,28 @@
+import std.io::println
+
+// A caught error with data is written by its case's name, as one without data is.
+error Refused { Closed }
+variant error Broken {
+    Lost
+    At(Int)
+    Named(String)
+}
+
+func carry(n: Int): Int ?! Broken {
+    if n == 3 then return Broken.Named("a" + n)
+    if n == 2 then return Broken.At(n)
+    if n == 1 then return Broken.Lost
+    return n
+}
+func enter(): Int ?! Refused = Refused.Closed
+
+func main() {
+    for i in 0..3 {
+        try {
+            println(carry(i))
+            println(enter())
+        } catch {
+            why -> println("${why}")
+        }
+    }
+}
