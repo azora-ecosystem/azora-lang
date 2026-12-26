@@ -25,7 +25,7 @@ pack Unique<T> {
 }
 
 @Experimental(since: "0.1")
-oper.* Unique<T>&.(): T {
+oper.* Unique<T>&.(): T& {
     assert self.active panic "Unique pointer was released"
     return self._raw.*
 }
@@ -38,10 +38,10 @@ oper.* Unique<T>&.(): T {
  * `Unique` exists to prevent.
  */
 @Since("0.1")
-impl Clone for Unique<T> {
-    func &.clone() {
+impl Clone for Unique<T: Clone> {
+    func &.clone(): Unique<T> {
         assert self.active panic "Unique pointer was released"
-        return Unique<T>(alloc^ self._raw.*, true)
+        return Unique<T>(alloc^ self._raw.*.clone(), true)
     }
 }
 
@@ -50,7 +50,7 @@ impl Unique<T> {
 
     /** Returns the owned value (panics if already released). */
     @Experimental(since: "0.1")
-    prop &.get: T {
+    prop &.get: T& {
         assert self.active panic "Unique pointer was released"
         return self._raw.*
     }
@@ -90,8 +90,8 @@ impl Unique<T> {
     }
 }
 
-/** Constructs a `Unique<T>` that takes ownership of a copy of [value]. */
+/** Constructs a `Unique<T>` that takes ownership of [value]. */
 @Experimental(since: "0.1")
 func<T> uniqueOf(value: T): Unique<T> {
-    return Unique(alloc^ value, true)
+    return Unique(alloc^ take value, true)
 }

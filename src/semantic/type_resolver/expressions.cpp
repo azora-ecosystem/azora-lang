@@ -281,6 +281,8 @@ IrType TypeResolver::resolveExprInner(const Expr& expr) {
             const ExprAlloc& alloc = cast<ExprAlloc>(expr);
             IrType inner = resolveExpr(allocatedConstruction(arena, table, alloc.value));
             if (!inner) return IrType{};
+            // The block owns what is put in it, as a field does. A named array's elements are read into it, and the array stays.
+            if (!irIs<IrTypeArray>(inner) || is<ExprArrayLiteral>(alloc.value)) checkByValueTransfer(alloc.value, inner, alloc.line, true);
             // alloc [a, b, c] -> pointer to the element type (buffer), not pointer to array.
             const IrTypeArray* array = irAs<IrTypeArray>(inner);
             IrType pointee = array ? array->element : inner;
@@ -293,7 +295,9 @@ IrType TypeResolver::resolveExprInner(const Expr& expr) {
             if (const IrTypeNamed* named = irAs<IrTypeNamed>(target)) {
                 std::optional<std::string> mangled = table.lookupMethod(named->name, "operDeref");
                 const FunctionSymbol* function = table.lookupFunction(mangled ? *mangled : "");
-                return function ? function->returnType : IrTypes::any();
+                if (!function) return IrTypes::any();
+                if (lentOrNone(function->returnTypeRef)) lentResults[nodeId(expr)] = function->returnTypeRef;
+                return instantiateMember(arena, table, *named, *function).returnType;
             }
             return IrTypes::any();
         }

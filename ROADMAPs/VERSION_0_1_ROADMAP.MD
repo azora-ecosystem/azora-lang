@@ -548,8 +548,16 @@ Each lets a program be silently wrong. This list must be empty to ship.
   array's element is: `take a`, `a.clone()`, or `a.&` for a tuple that borrows
   it. `aTupleLiteralAndADefaultAskForWhatTheyOwn`,
   `tests/runs/tuple-literal-parts`.
-- ⬜ **A pack kept from behind a pointer is freed twice natively** (found
-  2026-12-24): `fin m = q.*`. The place it was read from has it too.
+- ✅ *(2026-12-26)* **A pack kept from behind a pointer has one owner (#53).**
+  `q.*` is a place as `q[0]` is: a value that is not `Copy` is taken, cloned
+  or borrowed from it (`take q.*`, `q.*.clone()`, `q.*.&`), and `take q.*`
+  leaves the block nothing to destroy. `alloc^ item` asks for `take item`, or
+  copies a `Copy` pack, which both used to share. `Unique`, `Shared` and `Weak`
+  lend what they keep (`get: T&`, `oper.*`), and a `Unique`'s clone has a value
+  of its own. `tests/runs/behind-a-pointer`.
+- ⬜ **What a store through a pointer replaces is not destroyed** (found
+  2026-12-26): `q.^ = Item(2)` leaks the item that was there, natively and in
+  the interpreter; `q[0] = Item(2)` frees it natively only.
 - ⬜ **An element of an `Array<Dot!?>` is a copy** (found 2026-12-24), so what
   is written through it is lost.
 - ✅ *(2026-12-25)* **A `when` inside a branch of another may name its payload

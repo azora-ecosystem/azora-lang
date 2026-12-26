@@ -1,0 +1,77 @@
+import std.io
+import std.traits::*
+import std.memory.shared::*
+import std.memory.unique::*
+
+// A block owns what a pointer leads to. `take q.*` moves it out and leaves the block nothing to destroy, `alloc^` takes
+// what it is given or a copy of it, and the pointers of the library lend what they keep.
+
+pack Item derives Clone { var n: Int
+    var parts: Array<Int> }
+impl Item { dtor .() { println("item ${self.n} is gone") } }
+pack Spot { var x: Int }
+
+func keep(item: Item) { println("kept ${item.n}") }
+func<T> takeOut(from: T^): T = take from.*
+func<T> copyOut(from: T^): T where T: Copy = from.*
+func made(): Array<Item> = [Item(20, [1]), Item(21, [])]
+
+func moved() {
+    fin q = alloc^ Item(1, [1])
+    fin item = take q.*
+    println("moved ${item.n}")
+}
+func movedOn() {
+    fin q = alloc^ Item(2, [])
+    keep(take q.*)
+}
+func looked() {
+    fin q = alloc^ Item(3, [3])
+    fin item = q.*.&
+    println("looked at ${item.n}")
+    fin other = q.*.clone()
+    println("copied ${other.parts[0]}")
+}
+func generic() {
+    fin q = alloc^ Item(4, [])
+    fin item = takeOut(q)
+    println("taken ${item.n}")
+    fin spot = alloc^ Spot(5)
+    println("read ${copyOut(spot).x}")
+}
+func given() {
+    let item: Item = .(6, [6])
+    fin q = alloc^ take item
+    println("given ${q.*.n}")
+    let spot: Spot = .(7)
+    let r = alloc^ spot
+    r.^.x = 8
+    println("a copy ${r.*.x}, spot ${spot.x}")
+}
+func arrays() {
+    fin q = alloc^ made()
+    println("second ${q[1].n}")
+}
+func owners() {
+    let one = Unique<Item>(alloc^ Item(30, [1]))
+    fin same = one.get
+    println("unique ${same.n} ${one.*.parts.size}")
+    let two = one.clone()
+    println("its clone ${two.*.n}")
+    let shared = Shared<Item>(alloc^ Item(31, []), alloc^ 1)
+    println("shared ${shared.*.n} ${shared.get.n}")
+    let counted = sharedOf(Item(32, []))
+    println("counted ${counted.get.n} of ${counted.count[0]}")
+    let number = uniqueOf(4)
+    println("number ${number.get + number.clone().get}")
+}
+
+func main() {
+    moved()
+    movedOn()
+    looked()
+    generic()
+    given()
+    arrays()
+    owners()
+}

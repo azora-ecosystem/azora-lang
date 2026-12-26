@@ -103,7 +103,9 @@ IrExpr IrGenerator::lowerExprInner(const Expr& expr) {
         }
         case ExprKind::MapLit: return lowerMapLit(cast<ExprMapLit>(expr));
         case ExprKind::Alloc: {
-            IrExpr value = lowerExpr(allocatedConstruction(arena, table, cast<ExprAlloc>(expr).value));
+            Expr written = allocatedConstruction(arena, table, cast<ExprAlloc>(expr).value);
+            IrExpr value = lowerExpr(written);
+            if (!irIs<IrTypeArray>(typeOf(value))) value = withImplicitCopy(written, value);
             // alloc [a, b, c] -> pointer to element type (buffer for arithmetic).
             IrType valueType = typeOf(value);
             const IrTypeArray* a = irAs<IrTypeArray>(valueType);
@@ -116,7 +118,7 @@ IrExpr IrGenerator::lowerExprInner(const Expr& expr) {
                 if (std::optional<std::string> mangled = table.lookupMethod(n->name, "operDeref")) {
                     const FunctionSymbol* f = table.lookupFunction(*mangled);
                     if (!f) failWith(FailureKind::NullPointer, "");
-                    return call(*mangled, {target}, f->returnType);
+                    return call(*mangled, {target}, instantiateMember(arena, table, *n, *f).returnType);
                 }
             }
             const IrTypePointer* p = irAs<IrTypePointer>(targetType);
@@ -383,6 +385,11 @@ IrExpr IrGenerator::lowerIsolated(const ExprIsolated& expr) {
     }
     // Any other ownership operation moves or borrows; none duplicates.
     IrType t = typeOf(value);
+    // `take q.*` empties the block's first place, as `take q[0]` does, so what frees the block finds nothing there.
+    const IrExprCall* behind = as<IrExprCall>(value);
+    if (expr.op == OwnershipOp::TAKE && behind && behind->name == "__deref") {
+        value = make(arena, IrExprIndex{behind->args.front(), make(arena, IrExprIntLiteral{0}), t});
+    }
     if (expr.op == OwnershipOp::TAKE && (movedOut(t) || irIs<IrTypeAny>(t))) {
         return call("__take", {value}, t);
     }

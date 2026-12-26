@@ -33,7 +33,7 @@ pack Shared<T> {
     var _references: Int = 1
 }
 
-oper.* Shared<T>&.(): T {
+oper.* Shared<T>&.(): T& {
     assert self._references > 0 panic "Shared owner was released"
     return self.raw.*
 }
@@ -50,7 +50,7 @@ impl Clone for Shared<T> {
 }
 
 impl Shared<T> {
-    prop &.get: T {
+    prop &.get: T& {
         assert self._references > 0 panic "Shared owner was released"
         return self.raw.*
     }
@@ -99,7 +99,7 @@ impl Shared<T> {
 
 @Experimental(since: "0.1")
 func<T> sharedOf(value: T): Shared<T> {
-    return Shared(alloc^ value, alloc^ 1, 1)
+    return Shared(alloc^ take value, alloc^ 1, 1)
 }
 
 

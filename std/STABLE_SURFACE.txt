@@ -206,14 +206,14 @@ std.memory.slice  (memory/slice.az)
 std.memory.unique  (memory/unique.az)
   pack Unique<T>  @Since("0.1")
   impl Clone for Unique<T>  @Since("0.1")
-    func &.clone()
+    func &.clone(): Unique<T> where …
   impl Unique<T>
     dtor .()
 
 std.memory.weak  (memory/weak.az)
   pack Weak<T>  @Since("0.1")
   impl Clone for Weak<T>  @Since("0.1")
-    func &.clone()
+    func &.clone(): Weak<T>
   impl Weak<T>
     prop &.ptr: T*  @Since("0.1")
     prop &.isNull: Bool  @Since("0.1")

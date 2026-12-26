@@ -2645,6 +2645,9 @@ struct Body {
                         args.push_back(givenToClosure(argument, *closure, at));
                     } else if (c.name == "__isCheck" && i == 0) {
                         args.push_back(holdMade(argument));
+                    } else if (c.name == "__alloc" && irIs<IrTypeArray>(argumentType)) {
+                        // The elements move into the block, which leaves an array made for it with nobody.
+                        args.push_back(givenAway(argument) ? call("__temporary", {argument}, argumentType) : argument);
                     } else if (!callee) {
                         args.push_back(argument);
                     } else if (callee->refParams.contains(at)) {

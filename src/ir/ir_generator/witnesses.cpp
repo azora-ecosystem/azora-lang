@@ -500,6 +500,12 @@ TypeRef IrGenerator::declaredRefOf(const Expr& expr) {
             if (TypeRef element = elementRefOf(declaredRefOf(target))) return element;
             return memberRefOf(target, "index");
         }
+        // What a `U^` leads to is a `U`; through any other type, what its `oper.*` declares it answers.
+        case ExprKind::Deref: {
+            const Expr& target = cast<ExprDeref>(expr).target;
+            const TypeRefPointer* pointer = as<TypeRefPointer>(stripRef(declaredRefOf(target)));
+            return pointer ? pointer->inner : memberRefOf(target, "operDeref");
+        }
         case ExprKind::Call: return returnedRefOf(cast<ExprCall>(expr));
         // `r.lower.offset(…)`: what a member declares it returns, read in its owner's arguments.
         case ExprKind::MethodCall: return memberRefOf(cast<ExprMethodCall>(expr).target, cast<ExprMethodCall>(expr).name);

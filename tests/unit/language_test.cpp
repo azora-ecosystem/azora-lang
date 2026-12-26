@@ -464,6 +464,33 @@ func count(): Int = 2
 }
 
 // A function owns its locals, so what it answers cannot borrow one, however the borrow got there.
+TEST(whatAPointerLeadsToHasOneOwner) {
+    std::string source = R"az(
+import std.io
+import std.memory.unique::*
+pack Item { var parts: Array<Int> }
+pack Box { var item: Item }
+func keep(item: Item) {}
+)az";
+    auto errors = [&](const std::string& code) {
+        Arena own;
+        CompileResult result = Compiler().compile(own, code + "\nfunc main() {}", false);
+        std::string messages;
+        for (const std::string& error : result.errors) messages += error + "\n";
+        return messages;
+    };
+    std::string places = "transfer ownership with 'take q.*', or ";
+    EXPECT_IN("cannot pass 'q.*' by ownership - 'Item' is not Copy; " + places, errors(source + "func f(q: Item^) { keep(q.*) }"));
+    EXPECT_IN("cannot pass 'q.*' by ownership - 'Item' is not Copy; " + places, errors(source + "func f(q: Item^): Box = Box(q.*)"));
+    EXPECT_IN("cannot return 'q.*' by ownership - 'Item' is not Copy; " + places, errors(source + "func f(q: Item^): Item = q.*"));
+    EXPECT_IN("cannot initialise 'item' from 'q.*' - 'Item' is not Copy; " + places, errors(source + "func f(q: Item^) { fin item = q.* }"));
+    EXPECT_IN("cannot return 'q.*' by ownership - 'T' is not Copy; " + places, errors(source + "func<T> f(q: T^): T = q.*"));
+    EXPECT_IN("transfer ownership with 'take item'", errors(source + "func f() { let item: Item = .([1])\n fin q = alloc^ item }"));
+    EXPECT_IN("cannot pass 'one.get' by ownership", errors(source + "func f(one: Unique<Item>&) { keep(one.get) }"));
+    EXPECT_IN("cannot pass 'one.*' by ownership", errors(source + "func f(one: Unique<Item>&) { keep(one.*) }"));
+    EXPECT_EQ("", errors(source + "func f(q: Item^): Int { fin item = q.*.&\n keep(take q.*)\n return 1 }\nfunc g(q: Item^): Int = q.*.parts.size"));
+}
+
 TEST(aBorrowOfALocalStaysInsideTheFunction) {
     std::string source = R"az(
 import std.io

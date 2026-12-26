@@ -24,7 +24,7 @@ pack Weak<T> {
 }
 
 @Experimental(since: "0.1")
-oper.* Weak<T>&.(): T { // here we need to implement mandatory deref...
+oper.* Weak<T>&.(): T& { // here we need to implement mandatory deref...
     assert self._raw != null panic "Weak pointer is null"
     return self._raw.*
 }
@@ -35,7 +35,7 @@ oper.* Weak<T>&.(): T { // here we need to implement mandatory deref...
  */
 @Since("0.1")
 impl Clone for Weak<T> {
-    func &.clone() { // return type must be specified mandatory, it is not Unit, fix in compiler
+    func &.clone(): Weak<T> {
         return Weak<T>(self._raw)
     }
 }
@@ -43,7 +43,7 @@ impl Clone for Weak<T> {
 impl Weak<T> {
     /** Returns the referenced value (panics if the pointer is null). */
     @Experimental(since: "0.1")
-    prop &.get: T {
+    prop &.get: T& {
         assert self._raw != null panic "Weak pointer is null"
         return self._raw.*
     }

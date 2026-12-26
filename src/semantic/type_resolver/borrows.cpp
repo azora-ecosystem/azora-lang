@@ -476,6 +476,13 @@ std::optional<std::string> TypeResolver::ownedPlaceSpelling(const Expr& value) {
             return *base + "[…]";
         }
         case ExprKind::Grouping: return ownedPlaceSpelling(cast<ExprGrouping>(value).expr);
+        // What a pointer leads to is the block's own. A pack with an `oper.*` answers a call.
+        case ExprKind::Deref: {
+            const Expr& pointer = cast<ExprDeref>(value).target;
+            std::optional<std::string> base = irIs<IrTypePointer>(storedPlaceType(pointer)) ? ownedPlaceSpelling(pointer) : std::nullopt;
+            if (!base) return std::nullopt;
+            return *base + ".*";
+        }
         // What a call lends is owned where it came from, as a place's value is.
         case ExprKind::Call:
         case ExprKind::MethodCall:
@@ -508,7 +515,7 @@ bool TypeResolver::isTuplePart(const Expr& value) {
 const TypeRefReference* TypeResolver::lentIfThere(const Expr& value) {
     if (const ExprGrouping* grouping = as<ExprGrouping>(value)) return lentIfThere(grouping->expr);
     if (const ExprTryPropagate* passedOn = as<ExprTryPropagate>(value)) return lentIfThere(passedOn->expr);
-    if (is<ExprMember>(value) || is<ExprTupleAccess>(value)) {
+    if (is<ExprMember>(value) || is<ExprTupleAccess>(value) || is<ExprDeref>(value)) {
         auto property = lentResults.find(nodeId(value));
         return property != lentResults.end() ? lentOrNone(property->second) : nullptr;
     }
@@ -628,6 +635,7 @@ std::string TypeResolver::lentSpelling(const Expr& value) {
         case ExprKind::TryPropagate: return lentSpelling(cast<ExprTryPropagate>(value).expr);
         case ExprKind::Member: return base(cast<ExprMember>(value).target) + "." + cast<ExprMember>(value).name;
         case ExprKind::TupleAccess: return base(cast<ExprTupleAccess>(value).target) + "." + str(cast<ExprTupleAccess>(value).index);
+        case ExprKind::Deref: return base(cast<ExprDeref>(value).target) + ".*";
         case ExprKind::Call: return callSpelling(cast<ExprCall>(value));
         case ExprKind::MethodCall: {
             const ExprMethodCall& call = cast<ExprMethodCall>(value);
@@ -687,6 +695,10 @@ IrType TypeResolver::storedPlaceType(const Expr& value) {
             return found == lentTypes.end() ? IrType{} : found->second;
         }
         case ExprKind::Grouping: return storedPlaceType(cast<ExprGrouping>(value).expr);
+        case ExprKind::Deref: {
+            const IrTypePointer* pointer = irAs<IrTypePointer>(storedPlaceType(cast<ExprDeref>(value).target));
+            return pointer ? pointer->inner : IrType{};
+        }
         default: return IrType{};
     }
 }
@@ -722,6 +734,7 @@ std::string TypeResolver::borrowSpelling(const Expr& value) {
         case ExprKind::Call:
         case ExprKind::MethodCall:
         case ExprKind::Cast: return lentBorrow(value) ? lentSpelling(value) : "…";
+        case ExprKind::Deref: return borrowSpelling(cast<ExprDeref>(value).target) + ".*";
         default: return "…";
     }
 }

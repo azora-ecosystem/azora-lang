@@ -34,7 +34,7 @@ pack SyncShared<T> {
     var _references: Int = 1
 }
 
-oper.* SyncShared<T>&.(): T {
+oper.* SyncShared<T>&.(): T& {
     assert self._references > 0 panic "Shared owner was released"
     return self.raw.*
 }
@@ -48,7 +48,7 @@ impl Clone for SyncShared<T> {
 }
 
 impl SyncShared<T> {
-    prop &.get: T {
+    prop &.get: T& {
         assert self._references > 0 panic "Shared owner was released"
         return self.raw.*
     }
@@ -97,7 +97,7 @@ impl SyncShared<T> {
 
 @Experimental(since: "0.1")
 func<T> syncSharedOf(value: T): SyncShared<T> {
-    return SyncShared(alloc^ value, alloc^ 1, 1)
+    return SyncShared(alloc^ take value, alloc^ 1, 1)
 }
 
 

@@ -408,6 +408,12 @@ TypeRef TypeResolver::declaredRefOf(const Expr& expr) {
             if (!tuple || access.index < 0 || (size_t)access.index >= tuple->elements.size()) return TypeRef{};
             return tuple->elements[(size_t)access.index];
         }
+        // What a `U^` leads to is a `U`; through any other type, what its `oper.*` declares it answers.
+        case ExprKind::Deref: {
+            const Expr& target = cast<ExprDeref>(expr).target;
+            const TypeRefPointer* pointer = as<TypeRefPointer>(unborrowed(declaredRefOf(target)));
+            return pointer ? pointer->inner : memberReturnRef(target, "operDeref", {});
+        }
         // `maybe ?? fallback` where `maybe: U?` and `fallback: U`.
         case ExprKind::NullCoalesce: {
             const ExprNullCoalesce& coalesce = cast<ExprNullCoalesce>(expr);
