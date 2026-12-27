@@ -2825,9 +2825,8 @@ keeps this gate shut is CI on every platform (§9.2).
   `std/STABLE_SURFACE.txt`, generated from std (STABILITY_DIP §2.1) and
   checked by `StdSurfaceTest`. It shows what std has not yet marked - see
   §4.2's marker audit
-- ⬜ Feature-gating for experimental features - reporting is opt-in (above);
-  whether a program must opt in to *use* experimental declarations is not
-  decided
+- ✅ In 0.1 only reporting experimental uses requires opt-in (#134).
+  `check` and `analyze` cover both modes in `tools/test-cli.sh` (STABILITY_DIP §3.2).
 - ⬜ A compatibility suite `0.1.x` must keep passing - its contents are
   defined (STABILITY_DIP §5); no release job runs it yet
 - ⬜ Release process: versioning, changelog, signed artefacts, announcement
@@ -2979,7 +2978,7 @@ weeks without a change to the stable surface.
 | R-3 ✅ decided | Registry in 0.1 (M5) | path and git only, registry after 0.1 |
 | R-4 ✅ decided and done 2026-12-26 | `launch { }`: syntax or delete | deleted; `async { }` covers it |
 | R-5 | `azls`: speak LSP or keep the bespoke interface (§7.2) | LSP |
-| R-6 | Experimental features: opt-in to use, or only to report (§11) | report only for 0.1 |
+| R-6 ✅ decided | Experimental features: opt-in to use, or only to report (§11) | report only for 0.1 |
 | R-7 | ABI stability in or out of 0.1 (§12.4) | out |
 | R-8 ✅ decided 2026-11-19 | How std's generic code duplicates a `T` once §20 is enforced (M1.1; 190 sites) | `take` where the value is consumed (constructors, rebuilds, swaps); `where T: Clone` and `.clone()` where a new collection is made from a borrowed one (sorts, merges, slices), so containers and resources stay sortable; `where T: Copy` only where a copy must be implicit |
 | R-9 ✅ decided and implemented 2026-11-19 | Optional narrowing (M1.6): which bindings and which conditions | the rule written under §1.1's narrowing item: immutable locals and parameters; `!=`/`==` null in `if`, `&&`, `\|\|` and early exits; never a `var` |

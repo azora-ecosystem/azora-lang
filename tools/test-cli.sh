@@ -374,6 +374,25 @@ AZ
 expect_status 0 "$azora" analyze "$warning" --warnings-as-errors
 grep -q '"severity":"hint"' out
 
+# 0.1 permits experimental uses. Only requested reports can fail a strict check.
+cat >"$warning" <<'AZ'
+@Experimental(since: "0.1")
+func preview(): Int = 42
+func main() {
+    assert preview() == 42 panic "unexpected result"
+}
+AZ
+expect_status 0 "$azora" check --warnings-as-errors "$warning"
+test ! -s err
+expect_status 0 "$azora" analyze --warnings-as-errors "$warning"
+grep -Fq '"diagnostics":[]' out
+expect_status 0 "$azora" check --experimental "$warning"
+grep -Fq "[AZ-SEM-0004] 'preview' is experimental" err
+expect_status 1 "$azora" check --experimental --warnings-as-errors "$warning"
+grep -Fq "warning: [AZ-SEM-0004]" err
+expect_status 1 "$azora" analyze --experimental --warnings-as-errors "$warning"
+grep -Fq '"code":"AZ-SEM-0004","severity":"warning"' out
+
 # The CLI and editor must locate the actual occurrence, even after a comment.
 mkdir excerpts
 printf 'func main() {\n    /* prinln */ prinln(1)\n}\n' >excerpts/main.az

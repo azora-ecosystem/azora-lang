@@ -103,7 +103,7 @@ Compiler-provided decorators (ANNOTATIONS_DIP §7):
 | Decorator | Meaning |
 |---|---|
 | `@Stable(since: "0.1")` | Covered by §1 from that version. |
-| `@Experimental(since: "0.1")` | May change or go in any release. A use outside std is reported as a warning naming it. |
+| `@Experimental(since: "0.1")` | May change or go in any release. A use outside std is reported when requested (§3.2). |
 | `@Deprecated(since: "0.2", replacement: "…")` | Still works; each use is a warning that names the replacement. |
 | `@Since("0.1")` | The version a declaration appeared in, for one that is neither of the first two. |
 
@@ -161,6 +161,11 @@ A compilation with `warningsAsErrors` refuses a deprecated use like any other
 warning. `azora check` prints warnings to stderr.
 
 ### 3.2 Experimental uses are reported when asked for
+
+In 0.1 a program may use experimental declarations without opting in.
+`--experimental` asks `check` and `analyze` to report those uses. With
+`--warnings-as-errors` a reported warning fails the command. Strict mode
+alone does not enable experimental warnings.
 
 Decided by the owner (2026-11-14): most of std is `@Experimental` in 0.1
 (741 declarations, among them `ArrayList`, `List`, `listOf` and the maps), so a
