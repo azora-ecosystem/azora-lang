@@ -2434,8 +2434,8 @@ unspellable, so the fixes reach every scope-scoped type in the language.
 - ✅ Multi-line spans underline the affected part of each line (#102).
 - ✅ [Diagnostic code index](../DIAGNOSTICS.md), also printed by `azora diagnostics` (#103).
 - ✅ Warnings separated from errors, with `--warnings-as-errors` (#103).
-- ⬜ **No internal exception ever reaches the user** - parser
-  `IllegalStateException` is currently reachable
+- 🟨 Parser mutation tests and source diagnostics for excessive nesting
+  (#130, §9.2). Internal failures in other compiler passes still need auditing.
 - ⬜ "Did you mean…" suggestions
 - ✅ Import, receiver, cast and comparison hints use current syntax (#104).
 - ✅ Exact text for every registered diagnostic class, checked against the
@@ -2776,8 +2776,12 @@ keeps this gate shut is CI on every platform (§9.2).
 - ⬜ CI on every push across all backends and platforms, using `--strict` (a
   compile error only fails the run under that flag)
 - ⬜ Coverage measured against an agreed target
-- ⬜ Parser fuzzing - no input crashes the compiler
-- ⬜ Property-based tests for the ownership checker
+- ✅ Parser mutation tests (#130). `make unit` runs 2,000 mutations of
+  language examples plus an excessive nesting check. Reproduce a run with
+  `AZORA_FUZZ_SEED=130 AZORA_FUZZ_CASES=2000 build/release/unit-tests robustness_test`.
+- ✅ Ownership property tests (#130). Compare the checker with an independent
+  model of live owners across moves, rebinds and early returns on both
+  branches, for each of two resources (90 cases).
 - ⬜ A conformance suite a third-party implementation could run
 - ⬜ Performance regression tests
 - ⬜ Nightly builds

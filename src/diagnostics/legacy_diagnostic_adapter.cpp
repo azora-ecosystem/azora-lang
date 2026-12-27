@@ -143,6 +143,7 @@ SourceSpan insertionSpan(const SourceUnit& source, const std::u16string& text, s
 DiagnosticStage inferStage(const std::string& message, DiagnosticStage fallback) {
     std::string lower = lowercase(message);
     if (startsWith(lower, "unterminated ") || startsWith(lower, "unexpected character ")) return DiagnosticStage::LEXER;
+    if (startsWith(lower, "syntax nesting is too deep")) return DiagnosticStage::PARSER;
     if (startsWith(lower, "unexpected token") || startsWith(lower, "expected ") || startsWith(lower, "unexpected end")) return DiagnosticStage::PARSER;
     if (startsWith(lower, "no member ") || startsWith(lower, "no method ")) return DiagnosticStage::SYMBOLS;
     if (startsWith(lower, "spec '") && contains(lower, " cannot be used as a type")) return DiagnosticStage::TYPES;

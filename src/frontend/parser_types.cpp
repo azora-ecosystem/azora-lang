@@ -4,12 +4,14 @@
 
 #include "base/collections.h"
 #include "base/failure.h"
+#include "base/stack_guard.h"
 #include "base/text.h"
 #include "frontend/ast_util.h"
 
 namespace azora {
 
 TypeRef Parser::parseTypeName(bool allowReceiverCallable /*= true*/) {
+    if (stackExhausted()) fail("Syntax nesting is too deep at line " + str(peek().line));
     // Reference kinds are postfix: `T&` (immutable) / `T!` (mutable).
     // `...T` - variadic type (prefix). Wraps the type in the internal array representation.
     if (match(TokenType::ELLIPSIS)) {

@@ -5,6 +5,7 @@
 #include "base/chars.h"
 #include "base/collections.h"
 #include "base/failure.h"
+#include "base/stack_guard.h"
 #include "base/text.h"
 #include "frontend/ast_util.h"
 
@@ -362,6 +363,7 @@ Expr Parser::parseReflectTarget() {
 }
 
 Expr Parser::parseUnary() {
+    if (stackExhausted()) fail("Syntax nesting is too deep at line " + str(peek().line));
     // `...T` in expression position names the variadic pack itself.
     if (check(TokenType::ELLIPSIS)) {
         advance();

@@ -5,6 +5,7 @@
 
 #include "base/collections.h"
 #include "base/failure.h"
+#include "base/stack_guard.h"
 #include "base/text.h"
 #include "frontend/ast_rewriter.h"
 #include "frontend/ast_util.h"
@@ -72,6 +73,7 @@ std::vector<Stmt> Parser::parseElseBody(const std::string& what) {
 }
 
 Stmt Parser::parseStmt() {
+    if (stackExhausted()) fail("Syntax nesting is too deep at line " + str(peek().line));
     // A fragment macro stands for source, and a statement is one of the places
     // it can stand for. Expanded before anything else reads the stream.
     spliceFragmentMacro();

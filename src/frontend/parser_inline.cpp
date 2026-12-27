@@ -4,6 +4,7 @@
 
 #include "base/collections.h"
 #include "base/failure.h"
+#include "base/stack_guard.h"
 #include "base/int_math.h"
 #include "base/text.h"
 #include "frontend/ast_util.h"
@@ -640,6 +641,7 @@ std::vector<TopLevel> Parser::parseTopLevelBlock(bool deepInline /*= false*/) {
 }
 
 TopLevel Parser::parseTopLevelBlockItem(bool deepInline /*= false*/) {
+    if (stackExhausted()) fail("Syntax nesting is too deep at line " + str(peek().line));
     // Leading `@Deco(...)` annotations are permitted on declarations nested in
     // a compile-time block.
     std::vector<Annotation> annotations = parseAnnotations();

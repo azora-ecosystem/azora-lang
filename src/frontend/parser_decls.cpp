@@ -3,6 +3,7 @@
 
 #include "base/collections.h"
 #include "base/failure.h"
+#include "base/stack_guard.h"
 #include "base/text.h"
 #include "frontend/ast_util.h"
 
@@ -16,6 +17,7 @@ TopLevel Parser::parseTopLevel() {
 }
 
 TopLevel Parser::parseTopLevelItem() {
+    if (stackExhausted()) fail("Syntax nesting is too deep at line " + str(peek().line));
     std::vector<Annotation> annotations = parseAnnotations();
     // Optional visibility modifier; public unless `confined` narrows it to the package.
     Visibility visibility = parseVisibility();
