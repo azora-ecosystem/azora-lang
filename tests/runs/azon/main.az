@@ -1,0 +1,12 @@
+import std.azon
+import std.io::println
+
+func compact(text: String): String {
+    fin tree = parseAzon(text) catch .Null
+    return writeAzon(tree) catch "invalid"
+}
+
+func main() {
+    println(compact(" [1.50, true, null] "))
+    println(compact("[1] trailing"))
+}

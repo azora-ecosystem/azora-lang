@@ -1,0 +1,52 @@
+/*
+ * Copyright 2026 AzoraLabs
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/** Read and write complete AZON documents using the standard serializer. */
+@Supress(.Unused)
+module std.azon
+
+import std.serializer
+
+/** Parse one document, preserving number tokens and object field order. */
+@Experimental(since: "0.1")
+func parseAzon(input: String, options: SerializerOptions& = serializerOptions()): SerialValue ?! SerializationError {
+    return try decodeSerialValue(input, options)
+}
+
+/** Write a value tree. The default format is compact. */
+@Experimental(since: "0.1")
+func writeAzon(value: SerialValue&, options: SerializerOptions& = serializerOptions()): String ?! SerializationError {
+    return try encodeSerialValue(value, options)
+}
+
+test "AZON retains exact numbers and field order" {
+    fin tree = parseAzon(" {\"z\": 1.20e+2, \"a\": [true, null]} ") catch SerialValue.Null
+    fin text = writeAzon(tree) catch "failed"
+    assert text == "{\"z\":1.20e+2,\"a\":[true,null]}" panic "document changed"
+}
+
+test "AZON validates the complete input and honors options" {
+    fin extra = parseAzon("true false") catch SerialValue.Null
+    assert extra == SerialValue.Null panic "trailing input accepted"
+    fin duplicate = parseAzon("{\"x\":1,\"x\":2}") catch SerialValue.Null
+    assert duplicate == SerialValue.Null panic "duplicate field accepted"
+    var options = serializerOptions()
+    options.maxInputLength = 2
+    fin large = parseAzon("123", options) catch SerialValue.Null
+    assert large == SerialValue.Null panic "input limit ignored"
+}
+
+test .All "azon"

@@ -165,11 +165,11 @@ func nanoseconds(value: Long): Duration { return duration(0, value) }
 
 /** Creates a duration measured in whole microseconds. */
 @Experimental(since: "0.1")
-func microseconds(value: Long): Duration { return duration(0, value * 1000) }
+func microseconds(value: Long): Duration { return duration(value / 1000000, (value % 1000000) * 1000) }
 
 /** Creates a duration measured in whole milliseconds. */
 @Experimental(since: "0.1")
-func milliseconds(value: Long): Duration { return duration(0, value * 1000000) }
+func milliseconds(value: Long): Duration { return duration(value / 1000, (value % 1000) * 1000000) }
 
 /** Creates a duration measured in whole seconds. */
 @Experimental(since: "0.1")
@@ -795,6 +795,17 @@ test "duration factories use fixed SI units" {
     assert minutes(2).seconds == 120 panic "minutes must contain 60 seconds"
     assert hours(2).seconds == 7200 panic "hours must contain 3,600 seconds"
     assert days(2).seconds == 172800 panic "fixed days must contain 86,400 seconds"
+}
+
+test "subsecond factories scale only the remainder" {
+    fin high: Long = 9223372036854775807
+    fin low: Long = -9223372036854775808
+    fin a = milliseconds(high)
+    fin b = microseconds(low)
+    assert a.seconds == 9223372036854775 && a.nanosecondAdjustment == 807000000 panic "milliseconds overflowed"
+    assert b.seconds == -9223372036855 && b.nanosecondAdjustment == 224192000 panic "microseconds overflowed"
+    assert milliseconds(low).inWholeMilliseconds == low panic "negative milliseconds changed"
+    assert microseconds(high).seconds == 9223372036854 panic "positive microseconds changed"
 }
 
 test "unit suffixes match the factory of the same name" {

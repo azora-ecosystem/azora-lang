@@ -2334,9 +2334,14 @@ are calling, and a fix does not need a compiler release.
   API would compile and then fail to run. Web and iOS implement the same surface
   by refusing clearly rather than returning a wrong answer
 - ⬜ `std.http` - decide in or out
-- ⬜ `std.time` - thin; audit
+- ✅ Audited `std.time` (#99). It provides civil and monotonic time, fixed
+  offsets, ISO parsing and formatting, and durations. Milliseconds and
+  microseconds now split whole seconds before scaling to prevent intermediate
+  overflow across the full Long range. Named time zones remain outside std.
 - ⬜ `std.testing` - assertions, fixtures, parametrised tests
-- ⬜ `std.azon` - user-facing API over the serializer
+- ✅ `std.azon` (#99) exposes `parseAzon` and `writeAzon` with optional
+  serializer settings and the original errors. Like `SerialValue`, these
+  run in the interpreter and on LLVM. WebAssembly still needs variants.
 - ⬜ Regex - decide in or out
 
 ---
