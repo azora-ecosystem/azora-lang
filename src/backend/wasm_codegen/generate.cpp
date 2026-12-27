@@ -37,6 +37,10 @@ std::string WasmCodegen::generate(const IrProgram& source) {
     structs.clear();
     structDefinitions.clear();
     ownershipDrops.clear();
+    variantShapes.clear();
+    variantCleanups.clear();
+    usesVariantDrop = false;
+    for (const IrVariantShape& shape : program.variants) variantShapes.emplace(shape.name, &shape);
     elementsTold.clear();
     elementKinds.clear();
     isolatedCopies.clear();
@@ -200,6 +204,7 @@ std::string WasmCodegen::generate(const IrProgram& source) {
             funcText += renderElementsDrop(kind);
         }
     }
+    if (usesVariantDrop) funcText += renderVariantDrop();
     const IrFunction* mainWithArguments = nullptr;
     for (const IrFunction* f : funcs) {
         if (f->name == "main" && !f->isLibrary && !f->params.empty()) mainWithArguments = f;

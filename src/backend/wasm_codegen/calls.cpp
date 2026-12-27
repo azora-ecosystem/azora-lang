@@ -765,6 +765,7 @@ std::string WasmCodegen::emitOwnershipTake(const IrExpr& place) {
     std::optional<std::string> address;
     IrType stored = placeType;
     if (const IrExprMember* member = as<IrExprMember>(place)) {
+        if (auto offset = payloadOffset(*member)) return emitPayload(emitExpr(member->target), *offset, placeType, true);
         address = fieldAddr(member->target, member->name);
         stored = fieldSlot(member->target, member->name).type;
     } else if (const IrExprIndex* index = as<IrExprIndex>(place)) {
@@ -823,8 +824,11 @@ std::string WasmCodegen::emitPurge(const IrExpr& value) {
         std::string drop = ownershipDropName(type);
         return "(call $" + drop + " " + emitOwnershipTake(value) + ")";
     }
-    // What is erased is a caught error, and one a program here can raise is the name of a case, a constant.
-    if (irIs<IrTypeAny>(type)) return "(nop)";
+    // A catch owns the error until it is moved or this cleanup runs.
+    if (irIs<IrTypeAny>(type)) {
+        usesVariantDrop = true;
+        return "(call $__variant_drop (i32.wrap_i64 " + emitOwnershipTake(value) + "))";
+    }
     const IrTypePointer* pointer = irAs<IrTypePointer>(type);
     if (pointer == nullptr) fail("purge of " + toString(type) + " is not supported by the WebAssembly target");
     return "(call $__free " + emitOwnershipTake(value) + ")";
@@ -1109,6 +1113,10 @@ std::string WasmCodegen::renderElementsDispatch() {
 }
 
 std::string WasmCodegen::ownershipDropName(const IrType& type) {
+    if (const auto* named = irAs<IrTypeNamed>(type); named && variantShapes.count(named->name)) {
+        usesVariantDrop = true;
+        return "__variant_drop";
+    }
     if (irIs<IrTypeString>(type)) return "__free";
     std::string name = "__azora_drop_pack_" + str((long long)ownershipDrops.size());
     return ownershipDrops.getOrPut(shown(type), {name, type}).first;

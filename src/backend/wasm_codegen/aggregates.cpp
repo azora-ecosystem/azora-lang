@@ -8,6 +8,7 @@
 #include "ir/text_cleanup.h"
 
 #include <algorithm>
+#include <charconv>
 
 namespace azora {
 
@@ -30,7 +31,79 @@ std::string elementAddress(const std::string& base, const std::string& index, in
 
 }  // namespace
 
+// A tag and a cleanup index share the first slot. All cases use the same
+// erased representation, including cases read through a type parameter.
+int32_t WasmCodegen::payloadOffset(size_t index) {
+    return (int32_t)(index + 1) * WASM_ERASED_SLOT_BYTES;
+}
+
+std::optional<int32_t> WasmCodegen::payloadOffset(const IrExprMember& member) {
+    const IrTypeNamed* named = irAs<IrTypeNamed>(typeOf(member.target));
+    if (!named || !variantShapes.count(named->name) || !startsWith(member.name, "__")) return std::nullopt;
+    size_t index = 0;
+    const char* end = member.name.data() + member.name.size();
+    auto parsed = std::from_chars(member.name.data() + 2, end, index);
+    if (parsed.ec != std::errc{} || parsed.ptr != end) return std::nullopt;
+    return payloadOffset(index);
+}
+
+std::string WasmCodegen::emitPayload(const std::string& base, int32_t offset, const IrType& type, bool take) {
+    std::string address = "(i32.add " + base + " (i32.const " + str(offset) + "))";
+    // A wide value is read by value. Its box still belongs to the variant.
+    if (!take || wasmType(type) == "v128") return unerase("(i64.load " + address + ")", type);
+    std::string slot = newTemp("i32");
+    std::string bits = newTemp("i64");
+    return unerase(cat({"(block (result i64) (local.set ", slot, " ", address, ") (local.set ", bits,
+                        " (i64.load (local.get ", slot, "))) (i64.store (local.get ", slot,
+                        ") (i64.const 0)) (local.get ", bits, "))"}), type);
+}
+
+std::string WasmCodegen::emitVariantCtor(const IrExprStructCtor& expr, const IrVariantShape& shape) {
+    usesAlloc = true;
+    std::string block = newTemp("i32");
+    std::string base = "(local.get " + block + ")";
+    // Evaluate arguments before allocation: an argument can leave through a catch.
+    std::string body = "(block (result i32)";
+    std::string stores;
+    std::string cleanup;
+    for (size_t i = 1; i < expr.args.size(); i++) {
+        const IrExpr& arg = expr.args[i];
+        IrType type = typeOf(arg);
+        std::string local = newTemp(wasmType(type));
+        body += " (local.set " + local + " " + emitExpr(arg) + ")";
+        std::string offset = str(payloadOffset(i - 1));
+        stores += " (i64.store offset=" + offset + " " + base + " " + erase("(local.get " + local + ")", type) + ")";
+        const IrVariantPayload* declared = shape.payload(expr, i);
+        const IrTypeNullable* optional = irAs<IrTypeNullable>(type);
+        IrType held = optional ? optional->inner : type;
+        std::string drop;
+        if (wasmType(type) == "v128") drop = "__free";
+        else if ((!declared || !declared->borrowed) && isOwnedBlock(held)) drop = ownershipDropName(held);
+        else continue;
+        cleanup = " (call $" + drop + " (i32.load offset=" + offset + " (local.get $self)))" + cleanup;
+    }
+    int32_t plan = cleanup.empty() ? 0 : variantCleanups.getOrPut(cleanup, (int32_t)variantCleanups.size() + 1);
+    body += " (local.set " + block + " (call $__alloc (i32.const " + str(payloadOffset(expr.args.size() - 1)) + ")))";
+    body += " (i32.store " + base + " " + emitExpr(expr.args.front()) + ")";
+    body += " (i32.store offset=4 " + base + " (i32.const " + str(plan) + "))";
+    return body + stores + " " + base + ")";
+}
+
+// Constructors with identical owned slots share a cleanup, even across types.
+// Null and the interned names of ordinary errors are outside the heap.
+std::string WasmCodegen::renderVariantDrop() {
+    usesAlloc = true;
+    std::string body = "  (func $__variant_drop (param $self i32)\n"
+                       "    (if (i32.lt_u (local.get $self) (global.get $__free_lists)) (then (return)))\n";
+    for (const auto& [cleanup, id] : variantCleanups.entries) {
+        body += "    (if (i32.eq (i32.load offset=4 (local.get $self)) (i32.const " + str(id) + ")) (then" + cleanup + "))\n";
+    }
+    return body + "    (call $__free (local.get $self)))\n";
+}
+
 std::string WasmCodegen::emitStructCtor(const IrExprStructCtor& expr) {
+    auto shape = variantShapes.find(expr.name);
+    if (shape != variantShapes.end()) return emitVariantCtor(expr, *shape->second);
     usesAlloc = true;
     std::string t = newTemp("i32");
     std::string sb = "(block (result i32)\n";
@@ -100,7 +173,7 @@ bool WasmCodegen::isOwnedBlock(const IrType& type) const {
     if (irIs<IrTypeArray>(type) || irIs<IrTypeFunction>(type) || irIs<IrTypeString>(type)) return true;
     if (irIs<IrTypeTuple>(type)) return ownsTuples;
     const IrTypeNamed* named = irAs<IrTypeNamed>(type);
-    return named && (structs.count(named->name) || specTables.count(named->name));
+    return named && (structs.count(named->name) || specTables.count(named->name) || variantShapes.count(named->name));
 }
 
 /** True when a value of [type] travels through an erased `Any` slot as its bits. */

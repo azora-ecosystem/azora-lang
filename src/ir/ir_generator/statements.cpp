@@ -482,7 +482,7 @@ IrStmt IrGenerator::lowerStmtInner(const Stmt& stmt) {
                     table.pushScope();
                     pushNameScope();
                     for (const auto& [name, type] : *slotBindings) {
-                        registerName(name);
+                        registerLocal(name);
                         table.defineVariable(variable(name, type, true));
                     }
                     // A name another in scope has too is bound by the name the body reads it by.

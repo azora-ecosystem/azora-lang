@@ -46,6 +46,7 @@ std::string WasmCodegen::emitRawExpr(const IrExpr& expr) {
     }
     case IrExprKind::DoubleLiteral: {
         const IrExprDoubleLiteral& e = cast<IrExprDoubleLiteral>(expr);
+        if (irIs<IrTypeHalf>(e.type)) fail("WebAssembly cannot represent a Half literal yet: it has no 16-bit float");
         return "(" + wasmType(e.type) + ".const " + doubleText(e.value) + ")";
     }
     case IrExprKind::BoolLiteral: return cast<IrExprBoolLiteral>(expr).value ? "(i32.const 1)" : "(i32.const 0)";
@@ -55,7 +56,12 @@ std::string WasmCodegen::emitRawExpr(const IrExpr& expr) {
     case IrExprKind::EnumToString: {
         // An erased one is a caught error: the name of its case.
         const IrExpr& value = cast<IrExprEnumToString>(expr).value;
-        return coerceWasm(emitExpr(value), typeOf(value), IrTypes::string());
+        std::string pointer = coerceWasm(emitExpr(value), typeOf(value), IrTypes::string());
+        if (!irIs<IrTypeAny>(typeOf(value))) return pointer;
+        std::string tmp = newTemp("i32");
+        return cat({"(block (result i32) (local.set ", tmp, " ", pointer,
+                    ") (if (result i32) (i32.lt_u (local.get ", tmp, ") (global.get $__free_lists)) ",
+                    "(then (local.get ", tmp, ")) (else (i32.load (local.get ", tmp, ")))))"});
     }
     case IrExprKind::Var: {
         const IrExprVar& e = cast<IrExprVar>(expr);
@@ -237,6 +243,7 @@ std::string WasmCodegen::emitRead(const IrExpr& expr) {
     }
     const IrExprMember& e = cast<IrExprMember>(expr);
     IrType targetType = typeOf(e.target);
+    if (auto offset = payloadOffset(e)) return emitPayload(emitExpr(e.target), *offset, e.type, false);
     if (isPackTarget(e.target)) {
         FieldSlot field = fieldSlot(e.target, e.name);
         return coerceWasm(cat({"(", wasmLoad(field.type), " ", fieldAddr(e.target, e.name), ")"}), field.type, e.type);

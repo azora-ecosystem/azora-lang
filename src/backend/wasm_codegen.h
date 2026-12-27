@@ -202,6 +202,9 @@ struct WasmCodegen {
     // -- Module state --------------------------------------------------------------------
 
     std::unordered_map<std::string, const std::vector<IrField>*> structs;
+    std::unordered_map<std::string, const IrVariantShape*> variantShapes;
+    OrderedMap<std::string, int32_t> variantCleanups;
+    bool usesVariantDrop = false;
     /** Generated drops, by the shown type: function name and the type it drops. */
     OrderedMap<std::string, std::pair<std::string, IrType>> ownershipDrops;
     /** Type -> the function that tells a pack's blocks what they hold (knowingElements), and what blocks were told so far. */
@@ -328,6 +331,11 @@ struct WasmCodegen {
     bool lengthOnlyArgument = false;
     // MEMBERS BEGIN
     // aggregates.cpp
+    std::string emitVariantCtor(const IrExprStructCtor& expr, const IrVariantShape& shape);
+    std::string renderVariantDrop();
+    static int32_t payloadOffset(size_t index);
+    std::optional<int32_t> payloadOffset(const IrExprMember& member);
+    std::string emitPayload(const std::string& base, int32_t offset, const IrType& type, bool take);
     std::string emitStructCtor(const IrExprStructCtor& expr);
     std::pair<std::vector<int32_t>, int32_t> tupleOffsets(const std::vector<IrType>& types);
     int32_t tupleSlotWidth(const IrType& type);

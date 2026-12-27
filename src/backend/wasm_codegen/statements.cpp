@@ -290,8 +290,10 @@ std::string WasmCodegen::emitCatchExpr(const IrExprCatchExpr& expr) {
     std::string primary = emitAs(expr.expr, expr.type);
     errorHandlers.pop_back();
     std::string fallback = emitAs(expr.fallback, expr.type);
+    usesVariantDrop = true;
     return cat({"(block $", done, " (result ", wasmType(expr.type), ") ", "(block $", handler, " (br $", done, " ", primary,
-                ")) ", "(global.set $__azora_failed (i32.const 0)) ", fallback, ")"});
+                ")) (global.set $__azora_failed (i32.const 0)) ",
+                "(call $__variant_drop (i32.wrap_i64 (global.get $__azora_err))) ", fallback, ")"});
 }
 
 /**
@@ -480,7 +482,8 @@ std::string WasmCodegen::whenTest(const std::string& scrutinee, const IrType& sc
 std::string WasmCodegen::matches(const std::string& scrutinee, const IrType& scrutineeType, const IrExpr& pattern) {
     if (const IrExprSlotPattern* slot = as<IrExprSlotPattern>(pattern)) {
         usesIsCheck = true;
-        return cat({"(call $__isCheck ", scrutinee, " (i32.const ", str(internString(slot->variantName)), "))"});
+        std::string base = irIs<IrTypeAny>(scrutineeType) ? "(i32.wrap_i64 " + scrutinee + ")" : scrutinee;
+        return cat({"(call $__isCheck ", base, " (i32.const ", str(internString(slot->variantName)), "))"});
     }
     IrType patternType = typeOf(pattern);
     if (isFlagged(scrutineeType) || isFlagged(patternType)) {
@@ -584,8 +587,9 @@ void WasmCodegen::emitWhen(const IrStmtWhen& stmt) {
                 const std::string& name = sp->bindings[bi];
                 IrType type = bi < sp->bindingTypes.size() ? sp->bindingTypes[bi] : IrTypes::any();
                 declareVariable(name, type);
-                std::string cell = cat({"(i32.load (i32.add (local.get ", tmp, ") (i32.const ", str((long long)((bi + 1) * 4)), ")))"});
-                line(storeVariable(name, type, coerceWasm(cell, IrTypes::intType(), type)));
+                std::string base = "(local.get " + tmp + ")";
+                if (irIs<IrTypeAny>(scrutineeType)) base = "(i32.wrap_i64 " + base + ")";
+                line(storeVariable(name, type, emitPayload(base, payloadOffset(bi), type, false)));
             }
         }
         for (const IrStmt& s : b.body) emitStmt(s);

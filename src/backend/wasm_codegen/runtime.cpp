@@ -336,7 +336,7 @@ const std::string& WasmCodegen::rtNullableStrEq() {
 const std::string& WasmCodegen::rtIsCheck() {
     static const std::string text = R"WAT(
   (func $__isCheck (param $slot i32) (param $tag i32) (result i32)
-    (if (result i32) (i32.eqz (local.get $slot))
+    (if (result i32) (i32.lt_u (local.get $slot) (global.get $__free_lists))
       (then (i32.const 0))
       (else (call $__str_eq (i32.load (local.get $slot)) (local.get $tag)))))
 )WAT";
