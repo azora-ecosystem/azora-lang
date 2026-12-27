@@ -247,7 +247,7 @@ std::optional<std::string> compileLlvm(const BuildPlan& plan, const std::string&
     std::string shown = Paths::relative(base, file);
     if (!result.success) {
         printError("error: " + shown + " does not compile");
-        for (const std::string& error : result.errors) printError("    " + error);
+        for (const std::string& error : result.messages(shown, plan.ownSources.get(file)->source)) printError(error);
         return std::nullopt;
     }
     if (const std::string* reason = result.backendErrors.get("llvm")) {
@@ -503,7 +503,7 @@ int test(const std::vector<std::string>& args, TestRun& run) {
             compiler.targets = {native && !run.list, false};
             CompileResult result = compiler.compile(arena, own.source, plan.release, false, plan.defines);
             if (!result.success) {
-                run.fileError(shown, "compile error", result.errors);
+                run.fileError(shown, "compile error", run.azon ? result.errors : result.messages(shown, own.source));
                 continue;
             }
             IrProgram& program = plan.release ? *result.optimizedIr : *result.ir;

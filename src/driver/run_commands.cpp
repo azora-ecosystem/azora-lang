@@ -391,7 +391,7 @@ int runFile(const std::vector<std::string>& args) {
     compiler.warningsAsErrors = warningsAsErrors;
     CompileResult result = compiler.compile(arena, unit.source, true, false, parseDefines(args));
     if (!result.success) {
-        for (const std::string& error : result.errors) printError(error);
+        for (const std::string& error : result.messages(filePath, unit.source)) printError(error);
         std::fflush(stdout);
         return ExitStatus::COMPILE_ERROR;
     }
@@ -451,6 +451,7 @@ int runTests(std::vector<std::string> args) {
             compiler.warningsAsErrors = warningsAsErrors;
             compiler.targets = {native && !run.list, false};
             result = compiler.compile(arena, unit.source, run.release, false, parseDefines(args));
+            if (!result.success && !run.azon) result.errors = result.messages(file, unit.source);
         } catch (const CompileFailure& failure) {
             if (failure.kind == FailureKind::StackOverflow) overflowed();
             run.fileError(file, "parse/compile error", {failure.message});

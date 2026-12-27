@@ -374,4 +374,17 @@ AZ
 expect_status 0 "$azora" analyze "$warning" --warnings-as-errors
 grep -q '"severity":"hint"' out
 
+# The CLI and editor must locate the actual occurrence, even after a comment.
+mkdir excerpts
+printf 'func main() {\n    /* prinln */ prinln(1)\n}\n' >excerpts/main.az
+expect_status 1 "$azora" check excerpts/main.az
+grep -Fq 'main.az:2:18: error: [AZ-SYM-0001]' err
+grep -Fxq '2 |     /* prinln */ prinln(1)' err
+grep -Fxq '  |                  ^~~~~~' err
+printf 'func main() {\n    fin x = """first\nsecond' >excerpts/main.az
+expect_status 1 "$azora" check excerpts/main.az
+grep -Fq 'main.az:2:13: error: [AZ-LEX-0002]' err
+grep -Fxq '3 | second' err
+grep -Fxq '  | ^~~~~~' err
+
 echo 'CLI checks passed'

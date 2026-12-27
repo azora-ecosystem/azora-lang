@@ -165,3 +165,27 @@ TEST(receiverRemediesUseTheDottedDeclaration) {
 TEST(aThreeWayComparisonNeedsOnePair) {
     refusesWith("func f(): Int = 1 <=> 2 <=> 3", "'<=>' does not chain at line 1; compare one pair at a time, as in 'a <=> b'");
 }
+
+TEST(sourceUnderlinesCountCharactersAndExpandTabs) {
+    CompileResult result;
+    result.errors = {"line 1: unknown value"};
+    SourceUnit source = Compiler::memoryUnit("\tβ = x\r\nnext");
+    result.diagnostics = {Diagnostics::undefinedSymbol({"x"}, {SourceSpan::of(source.id, 5, 6)})};
+    EXPECT_EQ("file.az:1:6: error: [AZ-SYM-0001] unknown value\n1 |     β = x\n  |         ^", result.messages("file.az", source.text).front());
+}
+
+TEST(anInsertionGetsACaretAndAnUnlocatedErrorStaysPlain) {
+    CompileResult result;
+    result.errors = {"line 1: expected ')'", "unavailable toolchain"};
+    auto messages = result.messages("file.az", "f(1\n");
+    EXPECT_EQ("file.az:1:4: error: [AZ-PAR-0004] expected ')'\n1 | f(1\n  |    ^", messages.at(0));
+    EXPECT_EQ("unavailable toolchain", messages.at(1));
+}
+
+TEST(aMultilineSpanEndingAtTheNextLineStartDoesNotUnderlineThatLine) {
+    CompileResult result;
+    result.errors = {"line 1: bad token"};
+    auto unit = Compiler::memoryUnit("ab\r\ncd\nef");
+    result.diagnostics = {Diagnostics::unexpectedCharacter("b", {SourceSpan::of(unit.id, 1, 7)})};
+    EXPECT_EQ("file.az:1:2: error: [AZ-LEX-0001] bad token\n1 | ab\n  |  ^\n2 | cd\n  | ^~", result.messages("file.az", unit.text).front());
+}

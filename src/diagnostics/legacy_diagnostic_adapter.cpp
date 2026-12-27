@@ -123,9 +123,12 @@ LabeledSpan primarySpan(const SourceUnit& source, const std::u16string& text, st
     if (symbol) {
         std::u16string written = decodeWtf8(*symbol);
         size_t found = lineText.find(written);
-        if (found != std::u16string_view::npos) local = (int32_t)found;
-        int32_t symbolLength = (int32_t)written.size();
-        length = local + symbolLength <= (int32_t)lineText.size() ? symbolLength : std::max((int32_t)lineText.size() - local, 0);
+        if (found == std::u16string_view::npos) {
+            length = (int32_t)lineText.size();
+        } else {
+            local = (int32_t)found;
+            length = (int32_t)written.size();
+        }
     } else {
         length = std::max((int32_t)lineText.size() - local, 0);
     }
@@ -214,6 +217,8 @@ bool isInsertableToken(const std::string& token) {
 }  // namespace
 
 namespace LegacyDiagnosticAdapter {
+
+std::optional<int32_t> sourceLine(const std::string& message) { return namedLine(message); }
 
 AzoraDiagnostic convert(const std::string& rawMessage, const SourceUnit& source, DiagnosticSeverity defaultSeverity, DiagnosticStage defaultStage) {
     bool warning = startsWith(rawMessage, "warning:");

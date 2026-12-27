@@ -9,6 +9,8 @@
 namespace azora {
 
 namespace LegacyDiagnosticAdapter {
+/** Only a message naming a source line should acquire a source excerpt. */
+std::optional<int32_t> sourceLine(const std::string& message);
 /**
  * [rawMessage] as a diagnostic located in [source]: a use after take, a type
  * mismatch, an unused variable or a missing closing token where the message

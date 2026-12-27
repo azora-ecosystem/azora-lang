@@ -201,7 +201,7 @@ CompileResult compile(Arena& arena, const UnitSources& unit, const std::vector<s
     compiler.tests = false;
     CompileResult result = compiler.compile(arena, unit.text, !has(args, "--debug"), false, defines(args), has(args, "--experimental"));
     if (!result.success) {
-        for (const std::string& message : result.errors) printError(message);
+        for (const std::string& message : result.messages(unit.entry, unit.text)) printError(message);
         std::fflush(stdout);
         std::exit(1);
     }
@@ -667,7 +667,9 @@ int run(const std::vector<std::string>& args) {
         if (!path) usage("check requires a file");
         Arena arena;
         // Warnings - a deprecated use, and with `--experimental` an experimental one - go to stderr.
-        for (const std::string& warning : compile(arena, sources(*path), args, CompileTargets{false, false}).warnings) {
+        UnitSources unit = sources(*path);
+        CompileResult result = compile(arena, unit, args, CompileTargets{false, false});
+        for (const std::string& warning : result.messages(unit.entry, unit.text)) {
             printError(warning);
         }
         printLine("No errors found.");

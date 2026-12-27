@@ -258,8 +258,34 @@ FrontendResult Compiler::frontend(Arena& arena, const SourceUnit& unit, bool deb
         TypeListEnv lists = AzStdlib::comptimeLists();
         EnumEnv enums = AzStdlib::declaredEnums();
         TypeListScopes scopes = AzStdlib::comptimeListScopes();
-        Parser parser(arena, Lexer(source).tokenize(), &lists, &enums, false, &scopes);
-        rawAst = parser.parse();
+        Lexer lexer(source);
+        std::vector<Token> tokens;
+        try {
+            tokens = lexer.tokenize();
+        } catch (const CompileFailure& error) {
+            if (!caught(error, true)) throw;
+            auto result = failed({error.message});
+            auto diagnostic = LegacyDiagnosticAdapter::convert(error.message, unit);
+            diagnostic.primary.span = SourceSpan::of(unit.id, lexer.start, lexer.current);
+            result.diagnostics.push_back(std::move(diagnostic));
+            return result;
+        }
+        Parser parser(arena, std::move(tokens), &lists, &enums, false, &scopes);
+        try {
+            rawAst = parser.parse();
+        } catch (const CompileFailure& error) {
+            if (!caught(error, true)) throw;
+            auto result = failed({error.message});
+            auto diagnostic = LegacyDiagnosticAdapter::convert(error.message, unit);
+            if (parser.current >= 0 && parser.current < (int)parser.tokens.size()) {
+                const Token& token = parser.tokens[parser.current];
+                if (token.line == LegacyDiagnosticAdapter::sourceLine(error.message) && startsWith(error.message, "Unexpected token")) {
+                    diagnostic.primary.span = sourceSpan(unit, token.line, token.column, u16len(token.lexeme));
+                }
+            }
+            result.diagnostics.push_back(std::move(diagnostic));
+            return result;
+        }
     } catch (const CompileFailure& error) {
         if (!caught(error, true)) throw;
         return failed({error.message});
@@ -449,8 +475,10 @@ SemanticStage Compiler::semantics(Arena& arena, const FrontendResult& front, con
 IrResult Compiler::lower(Arena& arena, const std::string& source, bool release, bool debug, const OrderedMap<std::string, std::string>& defines,
                          bool reportExperimental, InterfaceContext* context) {
     IrResult out;
-    FrontendResult front = frontend(arena, memoryUnit(source), debug, defines, context, targets.llvm || targets.wasm);
+    SourceUnit unit = memoryUnit(source);
+    FrontendResult front = frontend(arena, unit, debug, defines, context, targets.llvm || targets.wasm);
     if (!front.program) {
+        out.diagnostics = std::move(front.diagnostics);
         out.errors = front.errors;
         return out;
     }
@@ -472,6 +500,22 @@ IrResult Compiler::lower(Arena& arena, const std::string& source, bool release, 
         std::vector<UndefinedSymbol> details;
         for (const SemanticUnresolvedSymbol* issue : issues) details.push_back(undefinedOf(*issue, libraries, semantic.program));
         out.errors = renderedErrors(semantic.errors, issues, details);
+        // Equal names on one line can have distinct columns. Consume each
+        // occurrence once, in the order the resolver reported it.
+        OrderedMap<std::string, std::vector<size_t>> byMessage;
+        for (size_t i = issues.size(); i > 0; i--) byMessage.getOrPut(issues[i - 1]->renderedMessage, {}).push_back(i - 1);
+        for (const auto& error : semantic.errors) {
+            auto* positions = byMessage.get(error);
+            if (!positions || positions->empty()) {
+                out.diagnostics.push_back(LegacyDiagnosticAdapter::convert(error, unit));
+                continue;
+            }
+            size_t i = positions->back();
+            positions->pop_back();
+            const auto& d = details[i];
+            out.diagnostics.push_back(undefinedSymbolDiagnostic(unit, d.symbol, issues[i]->line, issues[i]->column, issues[i]->length,
+                                                               d.namespace_, d.providerModule, d.candidates));
+        }
         return out;
     }
     if (warningsAsErrors && !warnings.empty()) {
@@ -782,6 +826,7 @@ CompileResult Compiler::compile(Arena& arena, const std::string& source, bool re
     CompileResult result;
     IrResult lowered = lower(arena, source, release, debug, defines, reportExperimental, context);
     if (!lowered.optimizedIr) {
+        result.diagnostics = std::move(lowered.diagnostics);
         result.errors = lowered.errors;
         return result;
     }

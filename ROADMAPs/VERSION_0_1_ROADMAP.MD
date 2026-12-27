@@ -2436,8 +2436,9 @@ unspellable, so the fixes reach every scope-scoped type in the language.
   diagnostics are the standard to hold)
 - ✅ Line numbers on diagnostics
 - ✅ Scope/import hints for unknown names
-- ⬜ Source spans everywhere - column, length, caret
-- ⬜ Multi-line snippets with the offending region underlined
+- ✅ CLI diagnostics show the file, line, column and underlined source span.
+  Messages with only a line use the quoted identifier or that line (#102).
+- ✅ Multi-line spans underline the affected part of each line (#102).
 - ✅ [Diagnostic code index](../DIAGNOSTICS.md), also printed by `azora diagnostics` (#103).
 - ✅ Warnings separated from errors, with `--warnings-as-errors` (#103).
 - ⬜ **No internal exception ever reaches the user** - parser
