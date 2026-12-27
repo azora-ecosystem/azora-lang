@@ -7,9 +7,7 @@ impl Step<Double> for Temp {
     prop &.unit: Double = 1.0
     func &.offset(step: Double&, count: Long): Temp? {
         fin moved = self.c + step * (count as Double)
-        if moved > 100.0 {
-            return null
-        }
+        if moved > 100.0 then return null
         return Temp(moved)
     }
 }
@@ -19,17 +17,18 @@ impl Step<Int> for Day {
     prop &.unit: Int = 1
     func &.offset(step: Int&, count: Long): Day? {
         fin moved: Long = (self.n as Long) + (step as Long) * count
-        if moved < 0 || moved > 365 {
-            return null
-        }
+        if moved < 0 || moved > 365 then return null
         return Day(moved as Int)
     }
 }
-func warm(s: Step<Double>, amount: Double): Bool {
-    return s.reaches(amount, 10)
+spec Reach<S> { func &.canReach(step: S&, count: Long): Bool }
+impl Reach<Double> for Temp { func &.canReach(step: Double&, count: Long): Bool = self.reaches(step, count) }
+impl Reach<Int> for Day { func &.canReach(step: Int&, count: Long): Bool = self.reaches(step, count) }
+func warm(s: Reach<Double>, amount: Double): Bool {
+    return s.canReach(amount, 10)
 }
-func soon(s: Step<Int>, amount: Int): Bool {
-    return s.reaches(amount, 100)
+func soon(s: Reach<Int>, amount: Int): Bool {
+    return s.canReach(amount, 100)
 }
 func main() {
     println(warm(Temp(3.0), 0.5))

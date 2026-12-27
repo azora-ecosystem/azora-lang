@@ -145,6 +145,7 @@ DiagnosticStage inferStage(const std::string& message, DiagnosticStage fallback)
     if (startsWith(lower, "unterminated ") || startsWith(lower, "unexpected character ")) return DiagnosticStage::LEXER;
     if (startsWith(lower, "unexpected token") || startsWith(lower, "expected ") || startsWith(lower, "unexpected end")) return DiagnosticStage::PARSER;
     if (startsWith(lower, "no member ") || startsWith(lower, "no method ")) return DiagnosticStage::SYMBOLS;
+    if (startsWith(lower, "spec '") && contains(lower, " cannot be used as a type")) return DiagnosticStage::TYPES;
     if (startsWith(lower, "integer ") || startsWith(lower, "arg ")) return DiagnosticStage::TYPES;
     if (contains(lower, "standard library") || contains(lower, "configuration")) return DiagnosticStage::CONFIGURATION;
     if (contains(lower, "import") || contains(lower, "module")) return DiagnosticStage::MODULE_LOADING;
@@ -165,6 +166,7 @@ const char* legacyCode(const std::string& text, DiagnosticStage stage, Diagnosti
         if (startsWith(text, "the change to ") && contains(text, " is lost")) return "AZ-SEM-0005";
         return "AZ-SEM-0006";
     }
+    if (startsWith(text, "spec '") && contains(text, " cannot be used as a type")) return "AZ-TYP-0005";
     if (contains(text, " does not implement ") || startsWith(text, "no implementation of ")) return "AZ-SEM-0007";
     if (startsWith(text, "cannot mutate ") || startsWith(text, "cannot access ")) return "AZ-SEM-0008";
     switch (stage) {

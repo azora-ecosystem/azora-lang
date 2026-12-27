@@ -1785,8 +1785,8 @@ lines).
 - ⬜ The dispatcher's default branch returns a default value: a plausible wrong
   answer where it should trap
 - ⬜ Boxes are never freed - every upcast leaks
-- ⬜ No object-safety rule: nothing rejects using a spec with a static method,
-  or one returning `Self`, as a type
+- ✅ A static member or a result containing `Self` rules out a spec as a
+  value type, including through inheritance. Generic bounds remain valid (#68).
 - ✅ Infix calls, declared as macros (`macro $a @to $b`)
 - ✅ Named scopes and `::` namespacing
 - ✅ Modules, imports, scopes, import gating

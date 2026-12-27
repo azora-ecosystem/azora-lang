@@ -23,7 +23,9 @@
 #include "base/text.h"
 #include "frontend/ast_rewriter.h"
 #include "frontend/ast_util.h"
+#include "frontend/operators.h"
 #include "ir/ir_type.h"
+#include "ir/mangling.h"
 #include "semantic/constraints.h"
 
 #include <unordered_map>
@@ -72,6 +74,9 @@ struct Checker {
     /** Every type the program declares by name, aliases included. */
     std::unordered_set<std::string> typeNames;
     AstRewriter walker;
+    std::unordered_map<std::string, std::string> unsafeMembers;
+    // A parent or a requirement is a bound, not a value of the spec.
+    const TypeRefNamed* boundHead = nullptr;
 
     OrderedSet<std::string> errors;
     /** Applications already reported. */
@@ -137,8 +142,8 @@ struct Checker {
                 std::vector<std::string> params = spec.typeParams;
                 params.insert(params.end(), spec.assocNames.begin(), spec.assocNames.end());
                 within(declaredScope(params, spec.whereClause), [&] {
-                    for (const TypeRef& parent : spec.parents) walker.typeRef(parent);
-                    for (const TypeRef& required : spec.requires_) walker.typeRef(required);
+                    for (const TypeRef& parent : spec.parents) bound(parent);
+                    for (const TypeRef& required : spec.requires_) bound(required);
                     for (const FuncDecl& method : spec.methods) function(method);
                 });
                 break;
@@ -347,8 +352,56 @@ struct Checker {
         if (!named->args.empty()) application(named->name, named->args, construct->line, true);
     }
 
+    void bound(const TypeRef& ref) {
+        boundHead = as<TypeRefNamed>(ref);
+        walker.typeRef(ref);
+        boundHead = nullptr;
+    }
+
+    bool returnsSelf(const TypeRef& result) {
+        if (!result) return false;
+        bool found = false;
+        AstRewriter scan(arena);
+        scan.onTypeRef = [&](AstRewriter& self, const TypeRef& ref) {
+            if (const auto* n = as<TypeRefNamed>(ref); n && n->name == "Self") found = true;
+            return found ? ref : self.baseTypeRef(ref);
+        };
+        scan.typeRef(result);
+        return found;
+    }
+
+    // A view erases the implementer's type. It can neither select a static
+    // member nor determine the concrete Self needed to receive a result.
+    std::string unsafeMember(const std::string& name) {
+        for (const auto& owner : table.specAndAncestors(name)) {
+            const auto* spec = table.lookupSpec(owner);
+            if (!spec) continue;
+            for (const auto& [member, sig] : spec->methodSigs) {
+                // Optional operators (including Index's slice) are not required
+                // methods of a view. An implementation can omit them entirely.
+                if (Operators::isMember(member)) continue;
+                // The inherited bridge clone copies the view with its payload
+                // through __isolated. No concrete Self crosses the boundary.
+                if (owner != name && spec->isBridge && owner == "Clone" && member == "clone") continue;
+                std::string shown = "'" + sourceSymbol(owner) + "." + member + "'";
+                if (!sig.receiver) return shown + " is static";
+                if (returnsSelf(sig.returnTypeRef)) return shown + " returns '" + toString(sig.returnTypeRef) + "'";
+            }
+        }
+        return {};
+    }
+
     TypeRef typeRef(AstRewriter& self, const TypeRef& ref) {
         if (const TypeRefNamed* named = as<TypeRefNamed>(ref)) {
+            if (named != boundHead && !scope.contains(named->name) && table.lookupSpec(named->name)) {
+                auto [it, inserted] = unsafeMembers.try_emplace(named->name);
+                if (inserted) it->second = unsafeMember(named->name);
+                if (!it->second.empty()) {
+                    std::string name = sourceSymbol(named->name);
+                    errors.add("line " + str(named->line > 0 ? named->line : line) + ": spec '" + name +
+                               "' cannot be used as a type because " + it->second + ". Use a type parameter bounded by '" + name + "'");
+                }
+            }
             if (!named->args.empty()) application(named->name, named->args, named->line > 0 ? named->line : line, false);
         }
         return self.baseTypeRef(ref);
@@ -647,7 +700,7 @@ std::vector<std::string> check(Arena& arena, const Program& program, const Symbo
             }
         }
     }
-    if (declared.empty() && functions.empty()) return {};
+    if (declared.empty() && functions.empty() && table.specs.empty()) return {};
     for (const std::string& name : overloaded) functions.erase(name);
     Checker checker(arena, table, declared, std::move(functions), std::move(typeNames));
     for (const TopLevel& item : program.items) checker.item(item);

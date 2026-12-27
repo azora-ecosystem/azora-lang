@@ -195,9 +195,14 @@ Both give a plausible wrong answer rather than a failure.
   package manager both need this rethought
 - ⬜ **Generic specs are not dispatched.** `Serializer<T>` has a type parameter;
   what a table for it would even contain is unspecified
-- ⬜ **No object safety rule.** Nothing says which specs may be used as a type.
-  A spec with a static (receiver-less) `func`, or one returning `Self`, cannot
-  be dispatched - and nothing rejects using it as a type
+- ✅ **Object safety (#68).** A spec with a static member or a member
+  returning `Self`, even inside another type, can serve as a generic bound.
+  Using it as a value type fails with `AZ-TYP-0005`. This includes inherited
+  members. The inherited `Clone` bridge copies a view together with its
+  payload and remains available. Optional operators are separate from
+  required methods.
+  For example, `Step<S>` returns `Self?` from `offset`. A view that only
+  queries whether a step is possible can expose a method returning `Bool`.
 - ⬜ **Equality and hashing of a spec-typed value** are unspecified: whether
   they compare the box, the id, or the pointee
 - ⬜ **No performance statement.** An upcast allocates and a call switches;

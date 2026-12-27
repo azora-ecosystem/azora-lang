@@ -117,6 +117,7 @@ TEST(everyRegisteredDiagnosticHasAnExactMessage) {
     adapted("AZ-SYM-0004", "undefined error set 'Bad'");
     adapted("AZ-TYP-0002", "cannot assign Bool to Int");
     adapted("AZ-TYP-0003", "arg 1 of 'call' expects Int");
+    adapted("AZ-TYP-0005", "spec 'Twin' cannot be used as a type because 'Twin.twin' returns 'Self'. Use a type parameter bounded by 'Twin'");
     adapted("AZ-TYP-0004", "integer literal out of range");
     adapted("AZ-BOR-0001", "cannot borrow 'x' twice");
     adapted("AZ-OWN-0001", "cannot transfer ownership");
@@ -188,4 +189,27 @@ TEST(aMultilineSpanEndingAtTheNextLineStartDoesNotUnderlineThatLine) {
     auto unit = Compiler::memoryUnit("ab\r\ncd\nef");
     result.diagnostics = {Diagnostics::unexpectedCharacter("b", {SourceSpan::of(unit.id, 1, 7)})};
     EXPECT_EQ("file.az:1:2: error: [AZ-LEX-0001] bad token\n1 | ab\n  |  ^\n2 | cd\n  | ^~", result.messages("file.az", unit.text).front());
+}
+
+TEST(staticAndSelfReturningMembersPreventSpecViews) {
+    refusesWith("spec Twin { func &.twin(): Self }\nfunc f(t: Twin&) {}",
+                "line 2: spec 'Twin' cannot be used as a type because 'Twin.twin' returns 'Self'. Use a type parameter bounded by 'Twin'");
+    refusesWith("spec Build { func make(): Int }\nfunc f(t: Build&) {}",
+                "line 2: spec 'Build' cannot be used as a type because 'Build.make' is static. Use a type parameter bounded by 'Build'");
+    refusesWith("spec Base { prop &.next: Self? }\nspec Child : Base {}\npack Store { var xs: Array<Child> }",
+                "line 3: spec 'Child' cannot be used as a type because 'Base.next' returns 'Self?'. Use a type parameter bounded by 'Child'");
+    refusesWith("spec Base { prop count: Int }\nfunc f(t: Base&) {}",
+                "line 2: spec 'Base' cannot be used as a type because 'Base.count' is static. Use a type parameter bounded by 'Base'");
+}
+
+TEST(aSpecThatCannotBeAViewCanStillBeABound) {
+    Arena arena;
+    EXPECT(Compiler().compile(arena, R"AZ(
+spec Twin { func &.twin(): Self }
+spec Child : Twin {}
+pack Box { var n: Int }
+impl Twin for Box { func &.twin(): Self = Box(self.n) }
+func<T> accept(t: T&) where T: Twin {}
+func main() { accept(Box(3)) }
+)AZ", false).success);
 }
