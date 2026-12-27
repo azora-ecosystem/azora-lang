@@ -2447,18 +2447,16 @@ unspellable, so the fixes reach every scope-scoped type in the language.
 
 ### 6.1 Parity - a release gate
 
-- 🟨 A conformance suite run against every backend asserting identical
-  observable behaviour. *(2026-12-09)* `tests/runs` is its start: 19 whole
-  programs, each run by the interpreter, linked natively and run as
-  WebAssembly under node, compared with one recorded output
-  (`tools/run-programs.sh`, part of `tools/run-tests.sh`)
-- ⬜ Any construct a backend cannot express is a **compile error for that
-  target**, never silently degraded output
+- ✅ The [conformance suite](../tests/CONFORMANCE.md) runs whole programs
+  and checks target-specific compile errors (#105). Each supported execution
+  compares stdout with the same file. Each unsupported target must refuse
+  with the recorded diagnostic and produce no artifact. The suite currently
+  checks 46 refusals. Host-specific programs require their own adapters.
 - ⬜ The known silent divergences, each of which compiles everywhere and means
   something different per target:
   - ✅ *(re-checked 2026-12-26)* `inject` (§3.5)
   - ⬜ `await` under Wasm lowers to its operand; tasks run inline (§3.3)
-  - ⬜ `delay` under Wasm degrades - no host clock (§6.4)
+  - ✅ WebAssembly refuses `delay` without a host clock (#105).
   - ✅ *(2026-12-26)* A failed `assert` under Wasm loses its message (§3.2)
   - ✅ `hash` for pointer-backed values disagrees between LLVM and the
     interpreter (§1.1; closed 2026-11-07)
@@ -2559,7 +2557,7 @@ Several constructs degrade silently; each is a potential miscompile.
 - ⬜ Synchronization (`Atomic`, `Mutex`, `Channel<T>`) is a target error -
   needs the threads proposal's shared memory, or a single-threaded meaning
   stated (§3.3)
-- ⬜ `delay` degrades - no host clock
+- ✅ `delay` requires a host clock and is a tested target error (#105).
 - ⬜ Strings and memory management beyond the MVP
 - ⬜ Host interop story - imports and exports across the Wasm boundary
 - ⬜ `wasm-opt` integration and a size budget
@@ -2782,7 +2780,7 @@ keeps this gate shut is CI on every platform (§9.2).
 - ✅ Ownership property tests (#130). Compare the checker with an independent
   model of live owners across moves, rebinds and early returns on both
   branches, for each of two resources (90 cases).
-- ⬜ A conformance suite a third-party implementation could run
+- ✅ Run the conformance suite with `AZORA_TEST_COMPILER` (#105).
 - ⬜ Performance regression tests
 - ⬜ Nightly builds
 

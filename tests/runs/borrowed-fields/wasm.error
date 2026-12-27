@@ -1,0 +1,1 @@
+wasm target is unsupported for this program: WebAssembly cannot share Array<Array<Int>> as Array<Any> yet: its elements are 4 bytes apart where this code reads 8; generic code is not specialized for Array<Int> (GENERICS_DIP §21.2)

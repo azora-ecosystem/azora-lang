@@ -1,0 +1,1 @@
+wasm target is unsupported for this program: WebAssembly's SIMD is 128 bits wide, so a Float8 (256 bits) does not compile for it; write two 128-bit vectors

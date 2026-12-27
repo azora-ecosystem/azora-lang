@@ -1,5 +1,7 @@
 #!/bin/sh
-# run-programs.sh [program below tests/runs]…
+# run-programs.sh [--errors-only] [program below tests/runs]…
+# Set AZORA_TEST_COMPILER to an executable implementing the CLI contract
+# in tests/CONFORMANCE.md. A target.error file requires a compile refusal.
 # Runs the whole programs in tests/runs the three ways a program can run -
 # `azora run`, linked natively with clang, and as WebAssembly under node - and
 # compares what each writes to stdout with the program's stdout.txt. The
@@ -27,8 +29,18 @@
 # program's memory, which provides them under `wasm`.
 here=$(cd "$(dirname "$0")/.." && pwd)
 build=${BUILD:-release}
-"$here/build.sh" "$build" >/dev/null || exit 1
-azora="$here/build/$build/azora"
+if [ -n "${AZORA_TEST_COMPILER:-}" ]; then
+    case "$AZORA_TEST_COMPILER" in
+        /*) azora="$AZORA_TEST_COMPILER" ;;
+        *) azora="$PWD/$AZORA_TEST_COMPILER" ;;
+    esac
+    [ -x "$azora" ] || { echo "Compiler not executable: $azora" >&2; exit 1; }
+else
+    "$here/build.sh" "$build" >/dev/null || exit 1
+    azora="$here/build/$build/azora"
+fi
+errors_only=false
+if [ "${1:-}" = --errors-only ]; then errors_only=true; shift; fi
 work=$(mktemp -d) || exit 1
 trap 'rm -rf "$work"' EXIT
 cat > "$work/host.js" <<'JS'
@@ -48,6 +60,26 @@ cd "$here/tests/runs" || exit 1
 [ $# -gt 0 ] || set -- *
 programs=0
 failed=0
+refusals=0
+
+# A compiler crash, frontend error, successful build, or partial artifact
+# cannot satisfy an expected target diagnostic.
+check_refusal() {
+    target=$1
+    expected="$program/$target.error"
+    [ -f "$expected" ] || return 0
+    refusals=$((refusals + 1))
+    output="$work/refusal-$refusals.$target"
+    status=0
+    "$azora" compile "$target" ${exports:+"--export=$exports"} "$source" -o "$output" > "$work/stdout" 2> "$work/stderr" || status=$?
+    if [ "$status" -eq 1 ] && [ -s "$expected" ] && cmp -s "$expected" "$work/stderr" &&
+       [ ! -s "$work/stdout" ] && [ ! -e "$output" ] && [ ! -e "${output%.*}.host.js" ]; then
+        return 0
+    fi
+    failed=$((failed + 1))
+    echo "FAIL $program ($target): expected compile refusal without output, got status $status"
+    diff "$expected" "$work/stderr" | head -10
+}
 
 # check <program> <way> <status>: what the program wrote is in $work/stdout.
 check() {
@@ -70,32 +102,48 @@ check() {
 }
 
 for program in "$@"; do
-    programs=$((programs + 1))
     source="$program/main.az"
+    [ -f "$source" ] || { echo "No program at $source" >&2; exit 1; }
     ways=$(cat "$program/ways.txt" 2>/dev/null || echo run native wasm)
     c=$(ls "$program/foreign.c" 2>/dev/null)
     js=$(ls "$program/foreign.js" 2>/dev/null)
     exports=$(cat "$program/exports.txt" 2>/dev/null)
+    check_refusal llvm
+    check_refusal wasm
+    if "$errors_only"; then continue; fi
+    programs=$((programs + 1))
     set --
     if [ -e "$program/arguments.txt" ]; then
         while IFS= read -r argument; do set -- "$@" "$argument"; done < "$program/arguments.txt"
     fi
     for way in $ways; do
         : > "$work/stdout"
+        # A failure during compilation/linking is never a runtime failure.
+        built=false
+        rm -f "$work/program.ll" "$work/program.wasm" "$work/program.host.js" "$work/program"
         case "$way" in
-            run) "$azora" run "$source" "$@" > "$work/stdout" 2> "$work/stderr" ;;
+            run)
+                if [ -e "$program/fails" ] && ! "$azora" check "$source" > /dev/null 2> "$work/stderr"; then
+                    echo "FAIL $program (check)"
+                    head -5 "$work/stderr"
+                    failed=$((failed + 1))
+                    continue
+                fi
+                built=true
+                "$azora" run "$source" "$@" > "$work/stdout" 2> "$work/stderr" ;;
             native)
                 "$azora" compile llvm ${exports:+"--export=$exports"} "$source" -o "$work/program.ll" 2> "$work/stderr" \
                     && clang -w -O1 "$work/program.ll" ${c:+"$c"} -o "$work/program" 2>> "$work/stderr" \
-                    && (exec "$work/program" "$@") > "$work/stdout" 2> "$work/stderr" ;;
+                    && built=true && (exec "$work/program" "$@") > "$work/stdout" 2> "$work/stderr" ;;
             parts)
                 rm -rf "$work/parts"
                 "$azora" compile llvm --parts=8 ${exports:+"--export=$exports"} "$source" -o "$work/parts" 2> "$work/stderr" \
                     && clang -w -O1 "$work/parts"/*.ll ${c:+"$c"} -o "$work/program" 2>> "$work/stderr" \
-                    && (exec "$work/program" "$@") > "$work/stdout" 2> "$work/stderr" ;;
+                    && built=true && (exec "$work/program" "$@") > "$work/stdout" 2> "$work/stderr" ;;
             wasm)
                 "$azora" compile wasm "$source" -o "$work/program.wasm" 2> "$work/stderr" \
-                    && node "$work/host.js" "$work/program.wasm" "$work/program.host.js" "$js" "$@" > "$work/stdout" 2> "$work/stderr" ;;
+                    && test -s "$work/program.wasm" && test -s "$work/program.host.js" \
+                    && built=true && node "$work/host.js" "$work/program.wasm" "$work/program.host.js" "$js" "$@" > "$work/stdout" 2> "$work/stderr" ;;
             leaks)
                 # The checker's report follows the program's output, from a
                 # `Process:` line on; it ends with status 1 when it finds a leak.
@@ -103,15 +151,23 @@ for program in "$@"; do
                 : > "$work/report"
                 "$azora" compile llvm ${exports:+"--export=$exports"} "$source" -o "$work/program.ll" 2> "$work/stderr" \
                     && clang -w -O1 "$work/program.ll" ${c:+"$c"} -o "$work/program" 2>> "$work/stderr" \
-                    && (AZORA_ALLOCATOR=system exec leaks --atExit -- "$work/program" "$@") > "$work/report" 2> "$work/stderr"
+                    && built=true && (AZORA_ALLOCATOR=system exec leaks --atExit -- "$work/program" "$@") > "$work/report" 2> "$work/stderr"
                 status=$?
                 awk '/^Process: /{exit} {print}' "$work/report" > "$work/stdout"
                 { grep -E '^Process [0-9]+: [0-9]+ leaks? for' "$work/report"; cat "$work/stderr"; } > "$work/why"
                 mv "$work/why" "$work/stderr"
                 (exit $status) ;;
         esac 2> /dev/null
-        check "$program" "$way" $?
+        status=$?
+        if ! "$built"; then
+            failed=$((failed + 1))
+            echo "FAIL $program ($way): did not build"
+            head -5 "$work/stderr"
+            continue
+        fi
+        check "$program" "$way" "$status"
     done
 done
-echo "$programs programs, $failed failures"
+if "$errors_only" && [ "$refusals" -eq 0 ]; then echo "No compile refusals selected" >&2; exit 1; fi
+echo "$programs programs, $failed failures, $refusals expected target errors"
 [ "$failed" -eq 0 ]
