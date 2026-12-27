@@ -30,7 +30,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: azora-ecosystem/azora-engine
-          ref: ${{ inputs.engine_ref || '87482e8bb22eb27b00d50e42b9d38ce2d057b058' }}
+          ref: ${{ inputs.engine_ref || 'fadb729e80fbdf01705cec719494d3056d0d51ea' }}
           path: engine
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -52,4 +52,4 @@ jobs:
         run: AZORA_BIN="$(command -v azora)" python3 tools/test-incremental.py
       - name: Check Engine projects, link native templates, validate Wasm and run headless tests
         working-directory: lang
-        run: python3 tools/test-engine.py ../engine
+        run: python3 tools/test-engine.py ../engine --memory frame-memory scene-lifetime
