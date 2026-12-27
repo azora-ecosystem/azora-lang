@@ -414,4 +414,16 @@ AZ
 expect_status 0 "$azora" run pointers/main.az
 grep -qx '12' out
 
+# Binding the width of a collection still checks every element at that width.
+mkdir widths
+cat >widths/main.az <<'AZ'
+func<T> count(other: T, values: Array<T>): Int = values.size
+func main() {
+    fin small: Byte = 1
+    count(small, [128])
+}
+AZ
+expect_status 1 "$azora" check widths/main.az
+grep -q '128 does not fit Byte' err
+
 echo 'CLI checks passed'

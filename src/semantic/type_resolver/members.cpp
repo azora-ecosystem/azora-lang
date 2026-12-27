@@ -10,6 +10,7 @@
 #include "frontend/operators.h"
 #include "ir/mangling.h"
 #include "semantic/spec_members.h"
+#include "semantic/collection_arguments.h"
 #include "semantic/member_types.h"
 
 #include <algorithm>
@@ -557,7 +558,15 @@ std::optional<IrType> TypeResolver::resolveNamedMethodCall(const ExprMethodCall&
             IrType paramType = azora::at(func.params, parameter).second;
             if (methodIsGeneric && (size_t)parameter < func.paramTypeRefs.size()) writtenRefs[i] = func.paramTypeRefs[(size_t)parameter];
             // The arguments before this one already say what `U` is.
-            if (writtenRefs[i] && takesItsTypeFromContext(argument) && mentionsOwnTypeParameter(writtenRefs[i], typeParamSet)) {
+            if (writtenRefs[i] && CollectionArguments::needsContext(*this, argument)) {
+                auto pattern = [&](size_t j) {
+                    size_t at = j + writtenFrom;
+                    return at < func.paramTypeRefs.size() ? func.paramTypeRefs[at] : TypeRef{};
+                };
+                if (auto known = CollectionArguments::expected(*this, i, *positioned, argTypes, typeParamSet, pattern, ownBindings, &named)) {
+                    paramType = known;
+                }
+            } else if (writtenRefs[i] && takesItsTypeFromContext(argument) && mentionsOwnTypeParameter(writtenRefs[i], typeParamSet)) {
                 if (TypeRef known = boundMemberParameter(writtenRefs[i], named, typeParamSet, boundSoFar)) paramType = IrTypes::resolve(arena, known);
             }
             IrType argType = selectedArgument && i == 0 ? selectedArgument : resolveContextualArgument(argument, paramType);

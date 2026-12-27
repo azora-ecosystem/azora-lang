@@ -1,0 +1,37 @@
+import std.io
+import std.traits::Copy
+
+func<U> lastOf(other: U, mixed: Array<U>): U where U: Copy = mixed[2]
+func<U> firstOf(mixed: Array<U>, other: U): U where U: Copy = mixed[0]
+func<U> sizeOf(other: U, mixed: Array<U>): Int = mixed.size
+pack Two<U> {
+    var other: U
+    var mixed: Array<U>
+}
+pack Bag<U> { var mixed: Array<U> }
+impl Bag<U> {
+    ctor .(other: U, mixed: Array<U>) { self.mixed = take mixed }
+}
+pack Reader {}
+impl Reader {
+    func<U> &.end(other: U, mixed: Array<U>): U where U: Copy = mixed[2]
+}
+
+func later(): Long {
+    println("later")
+    return 7
+}
+
+func main() {
+    fin wide: Long = 1
+    println(lastOf(wide, [1, 2, 3]))
+    println(lastOf(wide, [1, 2, 4294967297]))
+    println(firstOf([4294967298, 2, 3], wide))
+    println(Two(wide, [1, 4294967299, 3]).mixed[1])
+    println(Reader().end(wide, [1, 2, 4294967300]))
+    println(Bag(wide, [4294967302]).mixed[0])
+    println(sizeOf(wide, []))
+    println(firstOf([4294967301], later()))
+    fin real: Double = 0.25
+    println(lastOf(real, [1.5, 2.5, 3.5]))
+}

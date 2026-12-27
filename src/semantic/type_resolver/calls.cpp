@@ -9,6 +9,7 @@
 #include "base/text.h"
 #include "frontend/ast_util.h"
 #include "ir/mangling.h"
+#include "semantic/collection_arguments.h"
 #include "semantic/member_types.h"
 #include "semantic/type_function_evaluator.h"
 
@@ -242,6 +243,7 @@ IrType TypeResolver::resolveConstruction(ExprCall& expr, const StructType& struc
             std::optional<std::vector<Expr>> slots = bindCtorArguments(expr, typed);
             if (!slots) return IrType{};
             int64_t lastIndex = (int64_t)typed.params.size() - 1;
+            std::vector<IrType> earlier;
             std::vector<CallBorrow> borrows;
             std::vector<ActiveBorrow> borrowedBefore = pendingBorrows;
             for (size_t i = 0; i < slots->size(); i++) {
@@ -271,8 +273,16 @@ IrType TypeResolver::resolveConstruction(ExprCall& expr, const StructType& struc
                                      azora::at(typed.paramNames, parameterIndex) + "' and it has no default");
                     return IrType{};
                 }
+                if (infers && !variadicSlot && argument && CollectionArguments::needsContext(*this, argument)) {
+                    auto pattern = [&](size_t j) {
+                        size_t pos = j + typed.contextualParams;
+                        return pos < factory->paramTypeRefs.size() ? factory->paramTypeRefs[pos] : TypeRef{};
+                    };
+                    if (auto known = CollectionArguments::expected(*this, i, *slots, earlier, ownerParams, pattern)) expected = known;
+                }
                 IrType actual = resolveContextualArgument(value, expected);
                 if (!actual) return IrType{};
+                if (infers) earlier.push_back(actual);
                 if (infers && argument && (size_t)at < factory->paramTypeRefs.size()) {
                     TypeRef pattern = factory->paramTypeRefs[(size_t)at];
                     if (variadicSlot) {
@@ -443,7 +453,12 @@ IrType TypeResolver::resolveConstruction(ExprCall& expr, const StructType& struc
             Finally pop{[&] { table.popScope(); }};
             argType = resolveContextualArgument(argument, fieldType);
         } else {
-            argType = resolveContextualArgument(argument, fieldTypeIn(structType, statedPack, fields[i]));
+            IrType expected = fieldTypeIn(structType, statedPack, fields[i]);
+            if (statedPack.args.size() < structType.typeParams.size() && CollectionArguments::needsContext(*this, argument)) {
+                auto pattern = [&](size_t j) { return defaulted.count(j) ? TypeRef{} : fields[j].typeRef; };
+                if (auto known = CollectionArguments::expected(*this, i, effectiveArgs, argTypes, typeParamSet, pattern, bindings)) expected = known;
+            }
+            argType = resolveContextualArgument(argument, expected);
         }
         if (!argType) return IrType{};
         argTypes[i] = argType;
@@ -807,6 +822,15 @@ IrType TypeResolver::resolveFunctionCall(ExprCall& expr) {
         IrType paramType = written;
         if (statedDecl && i < statedDecl->params.size()) {
             paramType = IrTypes::resolve(arena, withStatedTypeArgs(statedDecl->params[i].type, stated));
+        } else if (isGeneric && CollectionArguments::needsContext(*this, arg)) {
+            if (const auto* decl = declaredFunction(expr.callee)) {
+                OrderedSet<std::string> params;
+                for (const auto& name : func->typeParams) params.add(name);
+                auto pattern = [&](size_t j) {
+                    return j < decl->params.size() && !decl->params[j].variadic ? decl->params[j].type : TypeRef{};
+                };
+                if (auto known = CollectionArguments::expected(*this, i, effectiveArgs, argTypes, params, pattern)) paramType = known;
+            }
         } else if (isGeneric && i > 0 && takesItsTypeFromContext(arg)) {
             // `put(store, .(1, 2))` - the arguments before this one already say what `T` is.
             if (TypeRef known = parameterTypeAfter(*func, declaredFunction(expr.callee), i, argTypes)) paramType = IrTypes::resolve(arena, known);

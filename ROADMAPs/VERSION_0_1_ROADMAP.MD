@@ -1014,15 +1014,11 @@ Each lets a program be silently wrong. This list must be empty to ship.
   changes verdict. Cases: `GenericSoundnessTest`
   (`aGenericMethodChecksItsArguments`,
   `aGenericMethodReadsALiteralAtItsParametersWidth`).
-- ⬜ **A collection literal does not take its element width from a type
-  parameter another argument binds** (found 2026-12-09): with `func<U>
-  lastOf(other: U, mixed: Array<U>)` and `wide: Long`, `lastOf(wide, [1, 2,
-  3])` is refused (`expected Array<Long>, got Array<Int, 3>`), as a
-  generic construction `Two(wide, [1, 2, 3])` already was; a scalar literal
-  takes the width (`same(wide, 3)`). Before the argument check it ran in
-  `azora run` only: LLVM and WebAssembly refuse to share an `Array<Int, 3>`
-  as `Array<Any>`. Resolving such an argument after the others bind `U`
-  would make it an `Array<Long>`, which every backend shares.
+- ✅ **A collection literal takes its element width from another argument
+  (#43).** With `wide: Long`, `lastOf(wide, [1, 2, 3])` reads the elements
+  as `Long`. A later argument with a known type can supply the width without
+  running early. This applies to functions, methods and pack construction.
+  See `tests/runs/collection-argument-widths`.
 - ✅ *(2026-12-25)* **A generic method's result was not typed by its
   bindings**: `println(h.twice(d, 3))` (`d: Double`) printed `<value>` natively
   and raw bits on WebAssembly, and a spec's generic member returned its `U`
