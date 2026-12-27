@@ -16,6 +16,7 @@ struct TestRun {
     bool list = false;
     bool release = false;
     bool wasm = false;
+    bool checkLeaks = false;
 
     /** Remove runner options before resolving the positional file or project. */
     std::optional<std::string> parse(std::vector<std::string>& args);

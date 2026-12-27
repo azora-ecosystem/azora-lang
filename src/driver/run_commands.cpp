@@ -332,9 +332,11 @@ void writeOutput(const std::string& text) {
 
 }  // namespace
 
-std::vector<TestResult> interpretTests(const IrProgram& ir) {
+std::vector<TestResult> interpretTests(const IrProgram& ir, bool checkLeaks) {
     try {
-        return IrInterpreter().runTests(ir);
+        IrInterpreter interpreter;
+        interpreter.checkLeaks = checkLeaks;
+        return interpreter.runTests(ir);
     } catch (const interp::InterpError& failure) {
         if (!failure.isException()) overflowed();
         throw;

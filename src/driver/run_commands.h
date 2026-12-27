@@ -35,7 +35,7 @@ int runFile(const std::vector<std::string>& args);
 int runTests(std::vector<std::string> args);
 
 /** Every `test` block of [ir], interpreted; a stack overflow ends the process. */
-std::vector<TestResult> interpretTests(const IrProgram& ir);
+std::vector<TestResult> interpretTests(const IrProgram& ir, bool checkLeaks);
 
 /** `azora repl`: reads statements, running each with those before it as the body of `main`. */
 int repl();

@@ -193,6 +193,37 @@ for backend in '' $backends; do
 done
 expect_status 1 "$azora" test "$file" --filter=absent --list
 expect_status 2 "$azora" test "$file" --debug --release
+# A faulty user destructor deliberately loses its raw allocation. The next
+# test must still start with an empty ledger, even in the same source file.
+cat >leak.az <<'AZ'
+pack Unclosed { var data: Int^ }
+impl Unclosed {
+    dtor .() { assert self.data[0] >= 0 panic "unexpected value" }
+}
+
+test "lost blocks" {
+    for i: Int in 0..<3 {
+        let handle = Unclosed(alloc^ i)
+        assert handle.data[0] == i panic "read"
+    }
+}
+
+test "released" {
+    let a = alloc^ [1,2,3]
+    assert a[1] == 2 panic "second"
+    let b = alloc^ 2
+    purge b
+}
+AZ
+expect_status 0 "$azora" test leak.az
+for mode in --debug --release; do
+    expect_status 1 "$azora" test leak.az --check-leaks --azon "$mode"
+    grep -q 'name: "lost blocks" passed: false.*memory leak: 3 unreleased allocations, 3 slots' out
+    grep -q 'name: "released" passed: true' out
+    expect_status 0 "$azora" test leak.az --check-leaks --filter released "$mode"
+done
+expect_status 2 "$azora" test leak.az --check-leaks --wasm
+expect_status 2 "$azora" test leak.az --check-leaks --llvm
 expect_status 2 "$azora" test "$file" --wasm --llvm
 expect_status 2 "$azora" fmt "$file" --width 0
 printf 'call(123456,234567,345678)\n' | "$azora" fmt --width 20 - >wrapped

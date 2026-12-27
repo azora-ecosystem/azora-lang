@@ -13,5 +13,5 @@ python3 "$here/tools/test-incremental.py" || failed="$failed incremental"
 "$here/tools/run-cases.sh" || failed="$failed cases"
 "$here/tools/run-cases.sh" --together || failed="$failed cases-together"
 "$here/tools/run-programs.sh" || failed="$failed programs"
-"$here/build/$build/azora" test "$here/std" --strict | tail -1 | grep ' 0 failed$' || failed="$failed std"
+"$here/build/$build/azora" test "$here/std" --strict --check-leaks | tail -1 | grep ' 0 failed$' || failed="$failed std"
 [ -z "$failed" ] || { echo "failed:$failed"; exit 1; }

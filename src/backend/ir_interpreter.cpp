@@ -370,6 +370,18 @@ private:
     /** The first failure of a task, which ends the run. */
     std::optional<InterpError> rootFailure;
     std::string testChild;
+    // Weak ownership identity survives the loss of the last host reference.
+    // A discarded Azora allocation must still be reported, even if its host
+    // address has since been reused. Pointer arithmetic never allocates.
+    using Block = std::weak_ptr<ValueList>;
+    std::map<Block, size_t, std::owner_less<Block>> liveBlocks;
+    Value allocated(const std::shared_ptr<Pointer>& pointer) {
+        if (config.checkLeaks) {
+            std::lock_guard<std::recursive_mutex> hold(sync);
+            liveBlocks.emplace(pointer->buffer, pointer->buffer->items.size());
+        }
+        return pointerValue(pointer);
+    }
     std::map<ReactiveSlotKey, CellRef> rememberedValues;
     std::map<ReactiveSlotKey, bool> effectConditionEdges;
     std::map<ReactiveSlotKey, CellRef> retainedValues;
@@ -654,6 +666,12 @@ TestResult Machine::runTest(const IrProgram& program, const IrTopLevelTest& test
             for (const IrTopLevel& item : program.items) {
                 if (const IrTopLevelGlobal* global = as<IrTopLevelGlobal>(item)) executeGlobal(global->stmt);
             }
+            // The test inherits globals. Charge only allocations made during
+            // this test, including those made by tasks before they join.
+            if (config.checkLeaks) {
+                std::lock_guard<std::recursive_mutex> hold(sync);
+                liveBlocks.clear();
+            }
             executeTest(test);
         });
     } catch (InterpError& e) {
@@ -662,6 +680,13 @@ TestResult Machine::runTest(const IrProgram& program, const IrTopLevelTest& test
     } catch (CompileFailure& e) {
         if (e.kind == FailureKind::StackOverflow) throw;
         return TestResult{test.name, false, testChild + e.message};
+    }
+    if (!liveBlocks.empty()) {
+        size_t slots = 0;
+        for (const auto& entry : liveBlocks) slots += entry.second;
+        return TestResult{test.name, false, "memory leak: " + std::to_string(liveBlocks.size()) +
+                          (liveBlocks.size() == 1 ? " unreleased allocation, " : " unreleased allocations, ") +
+                          std::to_string(slots) + (slots == 1 ? " slot" : " slots")};
     }
     return TestResult{test.name, true, std::nullopt};
 }
@@ -2736,6 +2761,10 @@ void Machine::destroyOwned(const Value& value) {
         }
         case ValueKind::Pointer: {
             std::shared_ptr<Pointer> pointer = value.asPointer();
+            if (config.checkLeaks && pointer->index == 0) {
+                std::lock_guard<std::recursive_mutex> hold(sync);
+                liveBlocks.erase(pointer->buffer);
+            }
             for (int32_t i = pointer->index; i < pointer->buffer->size(); i++) {
                 Value element = pointer->buffer->items[(size_t)i];
                 pointer->buffer->items[(size_t)i] = Value{};
@@ -3040,7 +3069,7 @@ Value Machine::evalCallValue(const IrExprCall& expr) {
     }
     if (name == "__alloc") {
         Value value = arg(args, 0);
-        if (value.kind() != ValueKind::List) return pointerValue(asPointer(value));
+        if (value.kind() != ValueKind::List) return allocated(asPointer(value));
         // The elements move into a buffer of their own: the array keeps its length, and nothing to destroy.
         std::shared_ptr<ValueList> source = value.asList();
         Value moved = listValue(std::vector<Value>(source->items));
@@ -3048,7 +3077,7 @@ Value Machine::evalCallValue(const IrExprCall& expr) {
             bool owns = item.kind() == ValueKind::Map || item.kind() == ValueKind::List || item.kind() == ValueKind::Closure || item.kind() == ValueKind::Pointer;
             if (owns) item = Value{};
         }
-        return pointerValue(asPointer(moved));
+        return allocated(asPointer(moved));
     }
     if (name == "__allocBuffer") {
         // alloc T(count): `count` null slots, pointed at from index 0.
@@ -3057,7 +3086,7 @@ Value Machine::evalCallValue(const IrExprCall& expr) {
         auto pointer = std::make_shared<Pointer>();
         pointer->buffer = std::make_shared<ValueList>();
         pointer->buffer->items.resize((size_t)count);
-        return pointerValue(pointer);
+        return allocated(pointer);
     }
     if (name == "__deref") return expectPointer(arg(args, 0))->value();
     if (name == "__derefAssign") {
@@ -3689,7 +3718,7 @@ Value Machine::deepCopy(const Value& value) {
             auto copy = std::make_shared<Pointer>();
             copy->buffer = buffer;
             copy->index = pointer.index;
-            return pointerValue(copy);
+            return allocated(copy);
         }
         default: return value;
     }

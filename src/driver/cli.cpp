@@ -549,6 +549,7 @@ Commands:
   test <file.az | dir>          Run `test` blocks (--strict also fails on a file
                                 that does not compile; --llvm builds them
                                 natively, with --link <arg> for the linker)
+  test ... --check-leaks        Fail interpreted tests that leave allocated buffers live
   test ... --filter <text>      Run tests whose names contain text (case-sensitive)
   test ... --wasm               Execute a fresh WASM instance per test in Node.js
   test ... --list               List matching blocks without executing them

@@ -24,6 +24,8 @@ std::optional<std::string> TestRun::parse(std::vector<std::string>& args) {
                 filter = arg.substr(9);
             }
             if (filter.empty()) return "--filter requires a test name";
+        } else if (arg == "--check-leaks") {
+            checkLeaks = true;
         } else if (arg == "--wasm") {
             wasm = true;
         } else if (arg == "--list") {
@@ -39,6 +41,7 @@ std::optional<std::string> TestRun::parse(std::vector<std::string>& args) {
             if ((arg == "--link" || arg == "--project") && i + 1 < args.size()) rest.push_back(args[++i]);
         }
     }
+    if (checkLeaks && (native || wasm || link)) return "--check-leaks requires the interpreter";
     if (wasm && (native || link)) return "--wasm cannot be combined with --llvm or --link";
     if (release && debug) return "--debug and --release cannot be combined";
     args = std::move(rest);
@@ -75,7 +78,7 @@ std::vector<TestResult> TestRun::interpret(IrProgram& ir) const {
         });
         if (ir.tests().empty()) return {};
     }
-    return interpretTests(ir);
+    return interpretTests(ir, checkLeaks);
 }
 
 void TestRun::fileError(const std::string& file, const std::string& reason, const std::vector<std::string>& errors) {

@@ -57,6 +57,9 @@ struct IrInterpreter {
      */
     std::string interpret(const IrProgram& program);
 
+    /** Check explicit heap blocks allocated by each test through completion of its tasks. */
+    bool checkLeaks = false;
+
     /**
      * Runs every `test` block of [program] as a program of its own, with no
      * `main` needed: none sees what another changed, and a failure in one does

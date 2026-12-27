@@ -1694,7 +1694,10 @@ lines).
   on the interpreter, LLVM and WebAssembly.
 - ⬜ Custom allocators implemented
 - ⬜ `unsafe` boundaries documented and enforced
-- ⬜ Leak checking in the interpreter for test runs
+- ✅ `azora test --check-leaks` (#16) reports explicit Azora heap allocations
+  and cloned pointer buffers left live after the test and its tasks. It excludes
+  global initialization and host allocations. Use the native leak checker for
+  process-wide memory accounting.
 
 ---
 
