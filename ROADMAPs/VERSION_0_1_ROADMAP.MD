@@ -2026,10 +2026,8 @@ generation. Every form the parser accepts:
 - ⬜ `Send` / `Sync` capabilities
 - ⬜ Real OS threads, `JoinHandle`, scoped threads
 - ✅ *(re-checked 2026-12-26)* `Channel<T>` moved out of the compiler into std
-- ⬜ `std/parallelism/thread.az` is three functions and none is about threads:
-  `sleep` is `delay` renamed, `spawnAsync` spawns then sleeps a caller-supplied
-  duration, and `joinAll(count)` **joins nothing** - it sleeps for `count` ms.
-  Delete the module or implement it
+- ✅ Removed the experimental `std.parallelism.thread` delay wrappers (#84).
+  Await each task handle to join its work.
 - ✅ *(2026-12-26)* **Two unrelated channels**: one is left, the library
   `Channel<T>`, and its `receive` waits for a message instead of asserting that
   there is one. A closed channel gives what was sent before it closed, and
@@ -2932,8 +2930,8 @@ under AddressSanitizer.
 `Mutex` that blocks, with a one-page memory model (sequentially consistent
 atomics; a data race is a program error). WebAssembly keeps refusing them. Out
 of 0.1: OS threads and `JoinHandle`, `Send`/`Sync`, structured cancellation.
-`launch` is deleted *(done 2026-12-26)*; `std/parallelism/thread.az`'s three
-functions that only sleep are deleted or made real.
+`launch` is deleted *(done 2026-12-26)*; the three experimental delay wrappers
+were removed in #84.
 
 Exit: what 0.1 promises is written in CONCURRENCY_DIP, and everything else is
 listed in §14.

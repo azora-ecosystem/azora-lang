@@ -97,6 +97,7 @@ TEST(theBundledTreeIsUsedWhenNoDiskRootAnswers) {
     EXPECT_EQ("bundled with the compiler", tree.origin);
     EXPECT_EQ(AzStdlib::bundleVersion(), tree.version);
     EXPECT(tree.files.size() > 1);
+    for (const auto& file : tree.files) EXPECT(file.path != "parallelism/thread.az");
     EXPECT_EQ(tree.files.size(), AzStdlib::parse(tree, true).size());
 }
 

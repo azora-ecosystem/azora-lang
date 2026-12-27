@@ -43,7 +43,6 @@ Three modules. Importing any of them is fine, because injection is lazy;
 
 | module                    | using it                                    |
 |---------------------------|---------------------------------------------|
-| `std.parallelism.thread`  | ✅ compiles                                  |
 | `std.parallelism.sync`    | ⬜ `undefined function 'Mutex'` / `'Atomic'` |
 | `std.parallelism.channel` | ✅ `Channel<T>`, a `Queue` behind a `Mutex`  |
 
@@ -107,31 +106,13 @@ the language does not have.
 
 ---
 
-## 4. What `thread.az` describes
+## 4. Waiting for tasks
 
-Sixty-four lines, three functions, and none of them is about threads:
-
-```azora
-async func<T> sleep(ms: T) { delay ms }
-
-async func<T> spawnAsync(ms: T, action: () -> Unit) {
-    fin handle = async { action() }
-    delay ms
-    await(handle)
-}
-
-async func<T> joinAll(count: T) { delay count }
-```
-
-- `sleep` is `delay` with another name.
-- `spawnAsync` spawns, then **sleeps a caller-supplied duration**, then joins -
-  so it is `async { }` plus an arbitrary pause.
-- `joinAll(count)` **joins nothing**. It sleeps for `count` milliseconds and
-  returns. A program that calls it to wait for its tasks is relying on a
-  coincidence.
-
-- ⬜ Delete the module or implement it. `joinAll` is actively misleading: it has
-  the name of a synchronisation primitive and the behaviour of a sleep
+The experimental `std.parallelism.thread` module was removed in 0.1 (#84).
+Use `delay ms` to suspend a task. To wait for work to finish, retain the
+handle returned by `async` and `await` it. Start all the tasks before
+awaiting their handles if they may run concurrently. Elapsed time gives
+no guarantee that another task has finished.
 
 ---
 

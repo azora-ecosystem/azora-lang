@@ -229,8 +229,6 @@ providing.
 - ⬜ **`Mutex` and `Atomic` do not exist.** `std/parallelism/sync.az` declares
   `Guard`, `CountDownLatch`, `SpinLock` and `withMutex` against an `Atomic` that
   is not defined anywhere, so the module does not compile when used
-- ⬜ **`std/parallelism/thread.az` is task helpers wearing thread names.**
-  `joinAll(count)` sleeps and joins nothing
 - ⬜ **No `Send` / `Sync` capabilities.** Nothing stops a value that is unsafe
   to share from crossing a task boundary, which makes the data-race-freedom
   claim unenforced

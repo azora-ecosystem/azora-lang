@@ -29,7 +29,8 @@ endif
 
 # The standard library bundled into the compiler: every std/**/*.az and the
 # package.azon beside std/ (tools/embed-std.sh).
-STD_FILES := $(shell find std -name '*.az' -type f) package.azon
+# Directory mtimes also invalidate the bundle when a module disappears.
+STD_FILES := $(shell find std -type d -o -name '*.az' -type f) package.azon
 BUNDLE_CPP := $(OUT)/gen/std_bundle.cpp
 BUNDLE_OBJ := $(OUT)/obj/gen/std_bundle.o
 

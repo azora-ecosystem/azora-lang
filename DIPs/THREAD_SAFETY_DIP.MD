@@ -56,14 +56,9 @@ exist:
   `Mutex`. Because `Mutex` is missing, `channel()` is still a compiler builtin
   registered in `SymbolCollector`, whose own comment says relocation into std is
   "blocked until Channel.az's Mutex/Queue dependencies are restored".
-- **`std/parallelism/thread.az`** declares `sleep`, `spawnAsync` and `joinAll`  - 
-  but all three are `async func` over `delay`, so they are *task* helpers
-  wearing thread names. `joinAll(count)` waits `count` milliseconds and joins
-  nothing.
 
-So there is no threading today. There is a set of names that look like it. The
-first deliverable of this DIP is therefore not new API but making the existing
-names honest, and §12 sets out that migration.
+The experimental task helpers in `std.parallelism.thread` were removed (#84).
+The OS thread API below remains a proposal.
 
 What *is* real and can be built on:
 
@@ -596,11 +591,6 @@ input.
 Independent of any new feature, and worth doing whether or not the rest lands:
 
 - fix `module std.pareallelism.sync` → `module std.parallelism.sync`;
-- delete `joinAll`, which sleeps and calls it joining;
-- rename `sleep` to `sleepMillis`, splitting the suspending version (`delay`) from the
-  thread version (blocks);
-- rename `spawnAsync` to `launchAfter`, since a scheduling delay is what it
-  actually adds;
 - reconcile the existing `Guard<T>` in `sync.az` with the mutex-owned guard in
   §7. They are different designs sharing one name, and §7's is the one to keep.
 
