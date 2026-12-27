@@ -2337,7 +2337,7 @@ Value Machine::evalLambda(const IrExprLambda& expr) {
             Value value = readPlace(variable->place);
             // A copy of a borrowed parameter is of what was lent, and one of a lazy value of the value.
             if (value.kind() == ValueKind::RefCell) value = readPlace(value.asRefCell()->place());
-            if (value.kind() == ValueKind::Lazy) value = lookupVar(name);
+            if (value.kind() == ValueKind::Lazy || value.kind() == ValueKind::Reactive) value = lookupVar(name);
             Value captured;
             if (const IrExpr* initializer = expr.captureInitializers.get(name)) {
                 captured = evalExpr(*initializer);

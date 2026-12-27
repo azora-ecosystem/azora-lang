@@ -108,16 +108,18 @@ struct WasmCodegen {
         /** The lazy value a borrowed capture is of. What it takes to work it out is captured along with it. */
         std::shared_ptr<const LazyLocal> lazy = {};
     };
+    struct ReactiveStorage {
+        std::string valueGlobal;
+        std::string initGlobal;
+        IrType type;
+    };
     struct ClosureFunction {
         int32_t index = 0;
         const IrExprLambda* lambda = nullptr;
         std::vector<ClosureCapture> captures;
         std::string typeName;
-    };
-    struct ReactiveStorage {
-        std::string valueGlobal;
-        std::string initGlobal;
-        IrType type;
+        OrderedMap<std::string, ReactiveStorage> aliases;
+        std::vector<const IrStmtEffect*> effects;
     };
     struct FieldSlot {
         int32_t offset = 0;

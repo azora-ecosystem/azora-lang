@@ -1,0 +1,23 @@
+import std.io::println
+
+func read(f: () -> Int): Int = f()
+
+react func first() {
+    remember var count = 2
+    count++
+    println(read([&] { read([&] { count }) }))
+}
+
+react func second() {
+    remember var count = 20
+    fin saved = [count] { count }
+    count++
+    println(read([&] { count }))
+    println(saved())
+}
+
+react func main() {
+    first()
+    second()
+    first()
+}

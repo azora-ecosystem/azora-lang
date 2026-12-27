@@ -410,7 +410,11 @@ std::string WasmCodegen::emitClosure(const IrExprLambda& lambda) {
     std::vector<ClosureCapture> captures = collectCaptures(lambda);
     int32_t index = (int32_t)closureFunctions.size();
     std::string typeName = closureTypeName(lambda.type);
-    closureFunctions.push_back(ClosureFunction{index, &lambda, captures, typeName});
+    // Bodies are emitted later, after the enclosing function has changed.
+    // References still name its persistent globals. A copy lives in the environment.
+    ClosureFunction closureBody{index, &lambda, captures, typeName, reactiveAliases, activeReactiveEffects};
+    for (const std::string& name : lambda.valueCaptures.items) closureBody.aliases.remove(name);
+    closureFunctions.push_back(std::move(closureBody));
     usesAlloc = true;
 
     std::string closure = newTemp("i32");
@@ -449,6 +453,9 @@ std::string WasmCodegen::emitClosure(const IrExprLambda& lambda) {
 
 std::string WasmCodegen::emitClosureFunction(const ClosureFunction& closure) {
     const IrExprLambda& lambda = *closure.lambda;
+    reactiveAliases = closure.aliases;
+    activeReactiveEffects = closure.effects;
+    emittingReactiveEffect = false;
     locals.clear();
     localIrTypes.clear();
     boxedLocals.clear();
@@ -532,7 +539,12 @@ std::vector<WasmCodegen::ClosureCapture> WasmCodegen::collectCaptures(const IrEx
         captures.push_back(std::move(capture));
     };
     for (const std::string& name : references.items) {
-        if (declared.contains(name) || !localIrTypes.contains(name)) continue;
+        if (declared.contains(name)) continue;
+        if (const ReactiveStorage* storage = reactiveAliases.get(name)) {
+            if (lambda.valueCaptures.contains(name)) add(ClosureCapture{name, storage->type});
+            continue;
+        }
+        if (!localIrTypes.contains(name)) continue;
         IrType storedType = *localIrTypes.get(name);
         if (!lambda.allCapturesByRef && !lambda.byRefCaptures.contains(name)) {
             add(ClosureCapture{name, storedType});
