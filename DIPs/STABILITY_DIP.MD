@@ -60,6 +60,13 @@ The surface is enumerated by the compiler: a listing of every stable `std`
 declaration with its signature, checked into the repository, so a change to it
 is visible in review (§2.1).
 
+The 0.1 library excludes HTTP and regular expressions (#100). HTTP needs
+the transport contract in FULLSTACK_DIP §5. A regular expression API needs
+a portable pattern syntax, Unicode and capture rules, and a bound on the
+work done on untrusted input. Until those decisions have cross-target tests,
+applications can supply these features as dependencies. Compiler-internal
+pattern matching has no bearing on the language API.
+
 ### 2.1 The listing
 
 `std/STABLE_SURFACE.txt` is generated from std's sources as parsed

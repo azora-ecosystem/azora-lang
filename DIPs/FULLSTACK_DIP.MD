@@ -185,6 +185,11 @@ compatibility checks in CI.
 
 ## 5. `std.http`
 
+**After 0.1 (#100).** The API below is a proposal. Before inclusion, the
+native and browser transports need a shared contract for cancellation,
+timeouts, streaming and errors, with explicit handling of host restrictions.
+The standard library ships no HTTP client, router or listener in 0.1.
+
 ### 5.1 Core values
 
 ```azora

@@ -2333,7 +2333,7 @@ are calling, and a fix does not need a compiler release.
   `azora run` executes through the interpreter, which has no FFI - a `bridge .C`
   API would compile and then fail to run. Web and iOS implement the same surface
   by refusing clearly rather than returning a wrong answer
-- ⬜ `std.http` - decide in or out
+- ✅ `std.http` deferred beyond 0.1 (#100, FULLSTACK_DIP §5).
 - ✅ Audited `std.time` (#99). It provides civil and monotonic time, fixed
   offsets, ISO parsing and formatting, and durations. Milliseconds and
   microseconds now split whole seconds before scaling to prevent intermediate
@@ -2342,7 +2342,7 @@ are calling, and a fix does not need a compiler release.
 - ✅ `std.azon` (#99) exposes `parseAzon` and `writeAzon` with optional
   serializer settings and the original errors. Like `SerialValue`, these
   run in the interpreter and on LLVM. WebAssembly still needs variants.
-- ⬜ Regex - decide in or out
+- ✅ Regular expressions deferred beyond 0.1 (#100, STABILITY_DIP §2).
 
 ---
 
@@ -2997,6 +2997,7 @@ weeks without a change to the stable surface.
 Recorded so they do not creep in.
 
 - Incremental/parallel compilation beyond the §8 targets
+- Standard HTTP clients, servers and regular expressions (#100)
 - A GUI framework or game engine in the standard library
 - Full C++ interop (C only)
 - Distributed or actor concurrency beyond threads and tasks
