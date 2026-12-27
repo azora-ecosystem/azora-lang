@@ -1,1 +1,1 @@
-wasm target is unsupported for this program: WebAssembly cannot hold a Half in an eight-byte slot yet: it has no 16-bit float
+wasm target is unsupported for this program: WebAssembly cannot represent a Half literal yet: it has no 16-bit float
