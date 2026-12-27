@@ -19,6 +19,24 @@ expect_status() {
     fi
 }
 
+# The first library indexed must not hide a different imported declaration.
+mkdir -p shadow/local
+cat >shadow/local/slot.az <<'AZ'
+module local.slot
+pack Storage<T> { var item: T }
+AZ
+cat >shadow/main.az <<'AZ'
+import local.slot
+import std.io
+func read(s: Storage<Int>&): Int = s.item
+func main() { println(read(Storage<Int>(17))) }
+AZ
+expect_status 0 "$azora" run shadow/main.az
+grep -qx '17' out
+sed '/^import local.slot/d' shadow/main.az >missing.az
+expect_status 1 "$azora" check missing.az
+cat out err | grep -q 'std.allocator'
+
 "$azora" new sample
 file=sample/src/main.az
 cat >"$file" <<'AZ'

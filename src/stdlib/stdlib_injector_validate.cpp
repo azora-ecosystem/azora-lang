@@ -680,7 +680,20 @@ void StdlibInjector::TypeAccessCheck::type(const TypeRef& ref, int32_t line, con
                     (found && injector.typeDeclarationName(*found) == named.name) ? found : nullptr;
                 if (!named.qualifier && libraryDeclaration && !visible.count(nodeIdentity(*libraryDeclaration)) &&
                     named.line > 0) {
-                    if (const std::string* module = injector.index().moduleOfName.get(named.name)) {
+                    // The short-name index retains only its first declaration.
+                    // Another module may supply the type actually in scope.
+                    bool imported = false;
+                    if (const auto* modules = injector.index().modulesDeclaring.get(named.name)) {
+                        for (const auto& module : *modules) {
+                            const TopLevel* item = injector.index().modules.get(module)->get(named.name);
+                            if (item && visible.count(nodeIdentity(*item)) && injector.typeDeclarationName(*item) == named.name) {
+                                imported = true;
+                                break;
+                            }
+                        }
+                    }
+                    const std::string* module = injector.index().moduleOfName.get(named.name);
+                    if (module && !imported) {
                         UnresolvedTypeAccess access{named.name, *module, named.line, named.column,
                                                     named.length > 0 ? named.length : u16len(named.name)};
                         if (std::find(unresolved.begin(), unresolved.end(), access) == unresolved.end()) {
