@@ -10,17 +10,33 @@ import tempfile
 
 engine = Path(sys.argv[1]).resolve()
 compiler = shutil.which("azora")
-if not compiler or not shutil.which("clang"):
-    sys.exit("Install azora and clang first")
+if not compiler or not shutil.which("clang") or not shutil.which("node"):
+    sys.exit("Install azora, clang and Node.js first")
+wasm_runner = Path(__file__).with_name("run-wasm.cjs")
 os.environ.update(AZORA_COMPILER_BIN=compiler, AZORA_BIN=compiler)
 runtime = engine / "runtime/build"
 covered = set()
 
 
-def run(*args, capture=False):
+def run(*args, capture=False, stdout=None):
     print("+", shlex.join(map(str, args)), flush=True)
     return subprocess.run(args, check=True, text=True,
-                          stdout=subprocess.PIPE if capture else None).stdout
+                          stdout=subprocess.PIPE if capture else stdout).stdout
+
+
+def check_wasm(source, expected=None):
+    with tempfile.TemporaryDirectory() as tmp:
+        module = Path(tmp) / (source.stem + ".wasm")
+        host = module.with_suffix(".host.js")
+        run(compiler, "compile", "wasm", source, "-o", module)
+        if expected is None:
+            run("node", wasm_runner, "--validate", module, host)
+            return
+        actual = module.with_suffix(".actual")
+        with actual.open("wb") as out:
+            run("node", wasm_runner, module, host, stdout=out)
+        run("diff", "-u", expected, actual)
+        print(f"PASS {expected.stem} (wasm)", flush=True)
 
 
 def check(project, link=False):
@@ -47,9 +63,11 @@ def check(project, link=False):
         run(compiler, "compile", "llvm", build / "src" / entry, "-o", ir)
         run("clang", "-Wno-override-module", ir, "-L", runtime, "-lazora_runtime",
             f"-Wl,-rpath,{runtime}", *flags, "-o", build / "program")
+        check_wasm(build / "src" / entry)
 
 
 run(compiler, "version")
+run("node", "--version")
 run("bash", engine / "runtime/build.sh")
 for group in ("templates", "tests"):
     projects = sorted(src.parent for src in (engine / group).glob("*/src") if src.is_dir())
@@ -86,3 +104,7 @@ examples = sorted(tests.glob("*.az"))
 if not examples or not all(p.with_suffix(".expected").is_file() for p in examples):
     sys.exit("Missing headless examples or expected output")
 run("bash", tests / "run.sh")
+for example in examples:
+    # Reuse the exact module tree staged by the Engine runner.
+    check_wasm(tests / ".azora-build" / example.stem / "main.az",
+               example.with_suffix(".expected"))

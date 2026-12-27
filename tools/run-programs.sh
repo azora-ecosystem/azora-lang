@@ -43,19 +43,6 @@ errors_only=false
 if [ "${1:-}" = --errors-only ]; then errors_only=true; shift; fi
 work=$(mktemp -d) || exit 1
 trap 'rm -rf "$work"' EXIT
-cat > "$work/host.js" <<'JS'
-const fs = require('fs')
-const [wasm, host, foreign, ...args] = process.argv.slice(2)
-let memory = null
-const provided = { heapPages: () => memory.buffer.byteLength / 65536 }
-if (foreign) Object.assign(provided, eval(fs.readFileSync(foreign, 'utf8'))(() => memory))
-const created = eval(fs.readFileSync(host, 'utf8'))((text) => process.stdout.write(text), provided, args)
-WebAssembly.instantiate(fs.readFileSync(wasm), created.imports).then(({ instance }) => {
-  memory = instance.exports.memory
-  created.attach(instance)
-  instance.exports.main()
-}).catch((error) => { console.error(String(error)); process.exit(1) })
-JS
 cd "$here/tests/runs" || exit 1
 [ $# -gt 0 ] || set -- *
 programs=0
@@ -145,13 +132,13 @@ for program in "$@"; do
             wasm-validate)
                 if "$azora" compile wasm "$source" -o "$work/program.wasm" 2> "$work/stderr" \
                     && test -s "$work/program.host.js" \
-                    && node -e 'new WebAssembly.Module(require("fs").readFileSync(process.argv[1]))' "$work/program.wasm" 2>> "$work/stderr"; then
+                    && node "$here/tools/run-wasm.cjs" --validate "$work/program.wasm" "$work/program.host.js" > /dev/null 2>> "$work/stderr"; then
                     continue
                 fi ;;
             wasm)
                 "$azora" compile wasm "$source" -o "$work/program.wasm" 2> "$work/stderr" \
                     && test -s "$work/program.wasm" && test -s "$work/program.host.js" \
-                    && built=true && node "$work/host.js" "$work/program.wasm" "$work/program.host.js" "$js" "$@" > "$work/stdout" 2> "$work/stderr" ;;
+                    && built=true && node "$here/tools/run-wasm.cjs" "$work/program.wasm" "$work/program.host.js" "$js" "$@" > "$work/stdout" 2> "$work/stderr" ;;
             leaks)
                 # The checker's report follows the program's output, from a
                 # `Process:` line on; it ends with status 1 when it finds a leak.

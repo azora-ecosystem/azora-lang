@@ -36,6 +36,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Install candidate SDK
         working-directory: lang
         run: |
@@ -47,6 +50,6 @@ jobs:
       - name: Compare cached and clean native programs
         working-directory: lang
         run: AZORA_BIN="$(command -v azora)" python3 tools/test-incremental.py
-      - name: Check Engine projects, link templates and run headless tests
+      - name: Check Engine projects, link native templates, validate Wasm and run headless tests
         working-directory: lang
         run: python3 tools/test-engine.py ../engine
