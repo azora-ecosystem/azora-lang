@@ -1,3 +1,37 @@
+## Implemented typed allocator interface
+
+Use `std.allocator` to choose placement and reuse for a bounded set of owned
+values. The store allocates its typed slots and a generation table once. The
+compiler supplies the representation of each slot, including erased generics.
+No casts between raw buffers and values are needed.
+
+```azora
+import std.allocator
+import std.io
+func main() {
+    var store = storageWith<Int, Pool>(Pool(4, 32))
+    fin number = allocWith(store, 42) catch Allocation(-1, 0)
+    if !store.contains(number) then return
+    println(store.get(number))
+    assert purgeWith(store, number) panic "release failed"
+}
+```
+
+A policy implements `Allocator` with a positive `slotLimit`, a `reserveSlot`
+that returns a free index or a negative number, a `releaseSlot` that can
+refuse a release without changing the state, and `resetSlots`. Pass a fresh
+policy to `storageWith`. Capacities in an arena or stack used this way count
+elements. The pool uses its slot count. `allocWith` consumes the value even
+when full. Keep handles with their original store. `purgeWith` refuses stale
+handles, `resetStorage` destroys all remaining values and resets the policy,
+and dropping the store also releases its buffers. Do not mutate the owned
+policy independently of the store.
+
+## Raw byte allocator proposal
+
+The following low-level API is design material. It is separate from the
+typed interface above.
+
 Custom allocators let code control where memory comes from, how it is organized, and when it is reclaimed, instead of always using one global heap allocator.
 
 For Azora, I would make allocation depend on an Allocator interface rather than hard-coding malloc-style behavior into alloc.

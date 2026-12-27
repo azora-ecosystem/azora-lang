@@ -1,0 +1,57 @@
+import std.allocator
+import std.io
+pack Item { var number: Int }
+impl Item { dtor .() { println(self.number) } }
+
+// An allocator outside std. Fill the higher slot first.
+pack Backwards { var next: Int = 2 }
+impl Allocator for Backwards {
+    func &.slotLimit(): Int = 2
+    func !.reserveSlot(): Int {
+        if self.next == 0 then return -1
+        self.next--
+        return self.next
+    }
+    func !.releaseSlot(slot: Int): Bool = false
+    func !.resetSlots() scope self.next = 2
+}
+
+func main() {
+    var bytes = Arena(32)
+    assert (bytes.allocate(3) catch -1) == 0 panic "offset"
+    assert (bytes.allocAligned(4, 8) catch -1) == 8 panic "alignment"
+    assert !bytes.canAlloc(2147483647) panic "overflow"
+    assert (bytes.allocate(2147483647) catch -1) == -1 panic "over capacity"
+    assert bytes.offset == 12 panic "failed allocation changed the cursor"
+    var store = storageWith<Item,Arena>(Arena(2))
+    fin h = allocWith(store, Item(7)) catch Allocation(-1,0)
+    println(store.get(h).number)
+    println(purgeWith(store, h))
+    assert !purgeWith(store, h) panic "double release"
+    fin j = allocWith(store, Item(8)) catch Allocation(-1,0)
+    assert j.slot == 1 panic "arena reused a slot before reset"
+    fin full = allocWith(store, Item(9)) catch Allocation(-1,0)
+    assert full.slot < 0 panic "capacity"
+    resetStorage(store)
+    assert !store.contains(j) panic "reset"
+    fin k = allocWith(store, Item(10)) catch Allocation(-1,0)
+    assert k.slot == 0 && !store.contains(h) panic "stale handle"
+    var pool = storageWith<Int,Pool>(Pool(4,2))
+    fin x = allocWith(pool, 40) catch Allocation(-1,0)
+    fin y = allocWith(pool, 41) catch Allocation(-1,0)
+    assert purgeWith(pool, x) panic "release"
+    fin z = allocWith(pool, 42) catch Allocation(-1,0)
+    assert z.slot == x.slot && !pool.contains(x) panic "reuse"
+    assert pool.get(y) == 41 && pool.get(z) == 42 panic "neighbors"
+    var stack = storageWith<Int,StackAllocator>(StackAllocator(2))
+    fin a = allocWith(stack, 1) catch Allocation(-1,0)
+    fin b = allocWith(stack, 2) catch Allocation(-1,0)
+    assert !purgeWith(stack, a) && stack.get(a) == 1 panic "stack order"
+    assert purgeWith(stack, b) && purgeWith(stack, a) panic "pop"
+    var custom = storageWith<Int,Backwards>(Backwards())
+    fin high = allocWith(custom, 77) catch Allocation(-1,0)
+    assert high.slot == 1 && custom.get(high) == 77 panic "policy"
+    resetStorage(custom)
+    assert !custom.contains(high) panic "stale"
+    println("done")
+}

@@ -26,8 +26,9 @@
  * - Pool: fixed-size object pool for uniform allocations
  * - StackAllocator: LIFO allocator for short-lived scratch data
  *
- * All allocators implement the allocator spec and work with the
- * `alloc T(args) in allocator` syntax.
+ * Use storageWith<T, A> for owned values. A policy chooses slots, while
+ * the generic storage supplies aligned backing memory and destruction.
+ * The standalone offset APIs below still measure bytes.
  *
  * @since 0.1
  */
@@ -57,17 +58,15 @@ error AllocError {
 // allocator Specification
 // -----------------------------------------------------------------------
 
-/**
- * The core.az allocator specification.
- *
- * Any type implementing allocator can be used with the `in` keyword
- * to direct allocations to a specific backing store:
- *
- *     var arena: Arena = .(1024)
- *     var p: Point = alloc^ .(1.0, 2.0) in arena
- */
+/** A placement policy for a typed store. Reserve returns a free index or
+ *  a negative number on exhaustion. A failed release must leave it live. */
 @Since("0.1")
-bridge spec Allocator
+spec Allocator {
+    func &.slotLimit(): Int
+    func !.reserveSlot(): Int
+    func !.releaseSlot(slot: Int): Bool
+    func !.resetSlots()
+}
 
 // -----------------------------------------------------------------------
 // Arena allocator
@@ -90,21 +89,13 @@ bridge spec Allocator
  *
  * Usage:
  *
- *     var arena = Arena(64 * 1024)
- *     var particles: Double^ = alloc^ .() * 1000 in arena
- *     var transforms: Double^ = alloc^ .() * 1000 in arena
- *     // ... compute ...
- *     arena.reset()   // all allocations freed at once
- *
- * Or with region blocks:
- *
- *     region(32 * 1024) { alloc ->
- *         var verts: Double^ = alloc^ .() * 600 in alloc
- *     }
- *     // everything freed here
+ *     var particles = storageWith<Double, Arena>(Arena(1000))
+ *     fin handle = allocWith(particles, 1.0) catch Allocation(-1, 0)
+ *     if particles.contains(handle) then println(particles.get(handle))
+ *     resetStorage(particles)
  */
 @Since("0.1")
-pack Arena derives Allocator {
+pack Arena {
     var capacity: Int = 0
     var offset: Int = 0
     var allocCount: Int = 0
@@ -154,7 +145,7 @@ impl Arena {
     func !.allocate(size: Int): Int ?! AllocError
     in assert size > 0 panic "Allocation size must be positive"
     scope {
-        if self.offset + size > self.capacity then return .OutOfMemory
+        if size > self.capacity - self.offset then return .OutOfMemory
         fin position = self.offset
         self.offset += size
         self.allocCount++
@@ -179,8 +170,10 @@ impl Arena {
     scope {
         fin remainder = self.offset % alignment
         fin padding = if remainder == 0 then 0 else alignment - remainder
+        if size <= 0 then return .InvalidSize
+        if padding > self.capacity - self.offset then return .OutOfMemory
         fin aligned = self.offset + padding
-        if aligned + size > self.capacity then return .OutOfMemory
+        if size > self.capacity - aligned then return .OutOfMemory
         self.offset = aligned + size
         self.allocCount++
         self.totalAllocated += size + padding
@@ -195,7 +188,7 @@ impl Arena {
      * @return true if sufficient space remains.
      */
     @Since("0.1")
-    func &.canAlloc(size: Int): Bool = self.offset + size <= self.capacity
+    func &.canAlloc(size: Int): Bool = size > 0 && size <= self.capacity - self.offset
 
     /**
      * Resets the arena, freeing all allocations at once.
@@ -266,12 +259,12 @@ impl Display for Arena {
  *     fin slot3 = try pool.acquire()  // reuses slot1's memory
  */
 @Since("0.1")
-pack Pool derives Allocator {
+pack Pool {
     var slotSize: Int = 0
     var slotCount: Int = 0
     var freeCount: Int = 0
     @Experimental(since: "0.1")
-    var freeStack: Int^ = alloc^ .()
+    var freeStack: Int^
     var acquiredCount: Int = 0
     var peakAcquired: Int = 0
 }
@@ -402,7 +395,7 @@ impl Pool {
  *     stack.free(64)   // frees a
  */
 @Since("0.1")
-pack StackAllocator derives Allocator {
+pack StackAllocator {
     var capacity: Int = 0
     var offset: Int = 0
     var allocCount: Int = 0
@@ -442,7 +435,7 @@ impl StackAllocator {
     func !.allocate(size: Int): Int ?! AllocError
     in assert size > 0 panic "Allocation size must be positive"
     scope {
-        if self.offset + size > self.capacity then return .OutOfMemory
+        if size > self.capacity - self.offset then return .OutOfMemory
         fin position = self.offset
         self.offset += size
         self.allocCount++
@@ -460,7 +453,7 @@ impl StackAllocator {
      */
     @Experimental(since: "0.1")
     func !.free(size: Int)
-    in assert size <= self.offset panic "Cannot free more than allocated"
+    in assert size > 0 && size <= self.offset panic "Invalid stack release size"
     scope {
         self.offset -= size
         self.allocCount--
@@ -473,7 +466,7 @@ impl StackAllocator {
      * @return true if sufficient space remains.
      */
     @Since("0.1")
-    func &.canAlloc(size: Int): Bool = self.offset + size <= self.capacity
+    func &.canAlloc(size: Int): Bool = size > 0 && size <= self.capacity - self.offset
 
     /**
      * Resets the stack, freeing all allocations.
@@ -558,4 +551,115 @@ impl Alloc {
      */
     @Experimental(since: "0.1")
     func &.stack(size: Int): StackAllocator = .(size)
+}
+
+/** Offsets in a typed store count elements, so the backing buffer supplies
+ *  the correct width and alignment even when T is an erased parameter. */
+impl Allocator for Arena {
+    func &.slotLimit(): Int = self.capacity
+    func !.reserveSlot(): Int = self.allocate(1) catch -1
+    func !.releaseSlot(slot: Int): Bool = slot >= 0 && slot < self.offset
+    func !.resetSlots() scope self.reset()
+}
+
+impl Allocator for Pool {
+    func &.slotLimit(): Int = self.slotCount
+    func !.reserveSlot(): Int = self.acquire() catch -1
+    func !.releaseSlot(slot: Int): Bool {
+        self.release(slot)
+        return true
+    }
+    func !.resetSlots() scope self.reset()
+}
+
+impl Allocator for StackAllocator {
+    func &.slotLimit(): Int = self.capacity
+    func !.reserveSlot(): Int = self.allocate(1) catch -1
+    func !.releaseSlot(slot: Int): Bool {
+        if self.offset == 0 || slot != self.offset - 1 then return false
+        self.free(1)
+        return true
+    }
+    func !.resetSlots() scope self.reset()
+}
+
+/** A handle is local to the storage that issued it. A freed slot can be
+ *  reused without making its previous handle live again. */
+pack Allocation {
+    var slot: Int
+    var generation: Long
+}
+
+/** Owns the policy and both buffers. Only a slot with a live generation
+ *  contains a value. Moving it out clears the slot before its destructor. */
+pack Storage<T, A> {
+    var policy: A
+    var _values: T^
+    var _live: Long^
+    var capacity: Int
+    var _generation: Long = 0
+}
+
+impl Storage<T, A> {
+    ctor .(policy: A, count: Int) {
+        assert count > 0 panic "An allocator needs at least one slot"
+        self.policy = take policy
+        self.capacity = count
+        self._values = alloc^ .() * count
+        self._live = alloc^ .() * count
+        for i: Int in 0..<count then self._live[i] = 0
+    }
+
+    func !.initialize(index: Int, value: T): Allocation {
+        assert index >= 0 && index < self.capacity panic "Allocator returned an invalid slot"
+        assert self._live[index] == 0 panic "Allocator returned an occupied slot"
+        assert self._generation < 9223372036854775807 panic "Allocation generation exhausted"
+        self._generation++
+        self._values[index] = take value
+        self._live[index] = self._generation
+        return Allocation(index, self._generation)
+    }
+
+    func &.occupied(index: Int): Bool = index >= 0 && index < self.capacity && self._live[index] != 0
+
+    func !.removeSlot(index: Int): T {
+        assert self.occupied(index) panic "Slot is empty"
+        self._live[index] = 0
+        return take self._values[index]
+    }
+
+    func &.contains(handle: Allocation&): Bool =
+        handle.slot >= 0 && handle.slot < self.capacity && handle.generation > 0 &&
+            self._live[handle.slot] == handle.generation
+
+    func &.get(handle: Allocation&): T&|self| {
+        assert self.contains(handle) panic "Expired allocation"
+        return self._values[handle.slot].&
+    }
+}
+
+/** Transfers a fresh policy into storage. The buffers are allocated once. */
+inline func<T, A> storageWith(policy: A): Storage<T, A> where A: Allocator {
+    fin count = policy.slotLimit()
+    return Storage<T, A>(take policy, count)
+}
+
+inline func<T, A> allocWith(store: Storage<T, A>!, value: T): Allocation ?! AllocError where A: Allocator {
+    fin index = store.policy.reserveSlot()
+    if index < 0 then return .OutOfMemory
+    return store.initialize(index, take value)
+}
+
+/** False for a stale handle or a release the policy refuses (e.g. non-LIFO). */
+inline func<T, A> purgeWith(store: Storage<T, A>!, handle: Allocation&): Bool where A: Allocator {
+    if !store.contains(handle) then return false
+    if !store.policy.releaseSlot(handle.slot) then return false
+    store.removeSlot(handle.slot)
+    return true
+}
+
+inline func<T, A> resetStorage(store: Storage<T, A>!) where A: Allocator {
+    for index: Int in 0..<store.capacity
+        then if store.occupied(index) then store.removeSlot(index)
+    store.policy.resetSlots()
 }

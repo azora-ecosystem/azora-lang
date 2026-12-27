@@ -1692,7 +1692,10 @@ lines).
 - ✅ Destructor order for owned locals, fields, arrays, tuples and allocated
   buffers (#13). See the ownership DIP and `tests/runs/destruction-order`
   on the interpreter, LLVM and WebAssembly.
-- ⬜ Custom allocators implemented
+- ✅ Custom allocation policies for owned typed storage (#14). See
+  `std.allocator` and `tests/runs/custom-allocators` for Arena, Pool, StackAllocator
+  and a user-defined policy. The API uses handles local to a store. Raw
+  `alloc^ ... in ...` syntax and replacing the process heap remain separate.
 - ⬜ `unsafe` boundaries documented and enforced
 - ✅ `azora test --check-leaks` (#16) reports explicit Azora heap allocations
   and cloned pointer buffers left live after the test and its tasks. It excludes
