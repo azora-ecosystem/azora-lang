@@ -224,9 +224,9 @@ std::string WasmCodegen::emitTupleLit(const IrExprTupleLit& expr) {
     return sb;
 }
 
-// A resize may move the block. Evaluate the place once, then the arguments,
-// before moving any slots. A removal transfers its result or drops it, never both.
-std::optional<std::string> WasmCodegen::arrayMutation(const IrExprMethodCall& expr, const IrTypeArray& array) {
+// Evaluate the receiver once, then the arguments. A resize may move the block,
+// and a removal transfers its result or drops it, never both.
+std::optional<std::string> WasmCodegen::arrayMethod(const IrExprMethodCall& expr, const IrTypeArray& array) {
     const std::string& op = expr.name;
     bool insert = op == "insert";
     bool grow = op == "add" || insert;
@@ -236,7 +236,8 @@ std::optional<std::string> WasmCodegen::arrayMutation(const IrExprMethodCall& ex
         std::string length = "(i32.load " + emitExpr(expr.target) + ")";
         return op == "isEmpty" ? "(i32.eqz " + length + ")" : "(i32.ne " + length + " (i32.const 0))";
     }
-    if (!grow && !transfer && op != "remove" && op != "clear") return std::nullopt;
+    bool search = op == "contains";
+    if (!search && !grow && !transfer && op != "remove" && op != "clear") return std::nullopt;
 
     usesAlloc = true;
     const IrType& slot = array.element;
@@ -252,12 +253,28 @@ std::optional<std::string> WasmCodegen::arrayMutation(const IrExprMethodCall& ex
     set(base, grow ? readPlace(expr.target, place) : emitExpr(expr.target));
     if (insert || op == "remove" || op == "removeAt") set(index, emitAs(expr.args.at(0), IrTypes::intType()));
     std::string item;
-    if (grow) {
+    if (grow || search) {
         item = newTemp(wasmType(slot));
         set(item, emitAs(expr.args.at(insert ? 1 : 0), slot));
     }
     set(count, "(i32.load " + get(base) + ")");
     std::string at = elementAddress(base, get(index), stride);
+    if (search) {
+        // Reuse ordinary equality (not address equality for computed strings).
+        auto local = [&](const std::string& name) -> IrExpr {
+            return make(arena, IrExprVar{removePrefix(name, "$"), slot});
+        };
+        std::string current = newTemp(wasmType(slot));
+        std::string same = emitBinary(IrExprBinary{local(current), IrBinaryOp::EQ, local(item), IrTypes::boolean()});
+        std::string id = str(blockCounter++);
+        set(index, "(i32.const 0)");
+        code += "(block $done_" + id + " (loop $search_" + id + " ";
+        code += "(br_if $done_" + id + " (i32.ge_u " + get(index) + " " + get(count) + ")) ";
+        set(current, "(" + wasmLoad(slot) + " " + at + ")");
+        code += "(br_if $done_" + id + " " + same + ") ";
+        set(index, "(i32.add " + get(index) + " (i32.const 1))");
+        return code + "(br $search_" + id + "))) (i32.lt_u " + get(index) + " " + get(count) + "))";
+    }
     std::string after = "(i32.add " + at + " " + width + ")";
     std::string tail = "(i32.mul (i32.sub " + get(count) + " " + get(index) + ") " + width + ")";
     std::string shorter = "(i32.sub " + get(count) + " (i32.const 1))";

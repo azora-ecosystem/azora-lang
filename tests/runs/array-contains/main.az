@@ -1,0 +1,26 @@
+import std.io::println
+
+func values(n: Int): Array<String> {
+    println("values")
+    return ["first", "item-$n", "last"]
+}
+
+func needle(n: Int): String {
+    println("needle")
+    return "item-$n"
+}
+
+func main() {
+    println(values(17).contains(needle(17)))
+    fin names = ["left", "right"]
+    println(names.contains("right"))
+    println(names.contains("Right"))
+    fin empty: Array<String> = []
+    println(empty.contains(needle(3)))
+    fin ids: Array<Long> = [0, 5000000000, -1]
+    println(ids.contains(5000000000))
+    println(ids.contains(0))
+    fin points: Array<Double> = [0.25, 1.5]
+    println(points.contains(1.25))
+    println(points.contains(1.5))
+}

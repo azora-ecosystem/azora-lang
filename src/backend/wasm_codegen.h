@@ -346,7 +346,7 @@ struct WasmCodegen {
     std::string emitTupleComponent(const std::string& tuple, const std::vector<IrType>& types, int32_t index, const IrType& result);
     std::string emitTupleLit(const IrExprTupleLit& expr);
     std::string emitArrayLiteral(const IrExprArrayLiteral& expr);
-    std::optional<std::string> arrayMutation(const IrExprMethodCall& expr, const IrTypeArray& array);
+    std::optional<std::string> arrayMethod(const IrExprMethodCall& expr, const IrTypeArray& array);
     std::string readPlace(const IrExpr& arg, LentPlace& place);
     std::string writePlace(const LentPlace& place, const std::string& value);
     std::string emitSpreadArrayLiteral(const IrExprArrayLiteral& expr);
