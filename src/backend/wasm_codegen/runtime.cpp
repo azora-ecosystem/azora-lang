@@ -83,6 +83,9 @@ const std::string& wasmAllocatorRuntime() {
         (call $__drop_elements (i32.shr_u (local.get $class) (i32.const 8)) (local.get $p))
         (local.set $class (i32.and (local.get $class) (i32.const 31)))
         (i32.store (local.get $block) (local.get $class))))
+    (local.set $class (i32.and (local.get $class) (i32.const )WAT" +
+        str(~WASM_ARRAY_EIGHT) +
+        R"WAT()))
     (if (i32.or (i32.lt_u (local.get $class) (i32.const )WAT" +
         str(WASM_MIN_CLASS) +
         R"WAT()) (i32.gt_u (local.get $class) (i32.const )WAT" +
@@ -106,7 +109,9 @@ const std::string& wasmAllocatorRuntime() {
         R"WAT()) (then (return)))
     (i32.store (local.get $block)
       (i32.or
-        (i32.and (i32.load (local.get $block)) (i32.const 31))
+        (i32.and (i32.load (local.get $block)) (i32.const )WAT" +
+        str(31 | WASM_ARRAY_EIGHT) +
+        R"WAT())
         (i32.or (i32.const )WAT" +
         str(WASM_BLOCK_HOLDS) +
         R"WAT() (i32.shl (local.get $kind) (i32.const 8))))))
@@ -126,6 +131,24 @@ const std::string& wasmAllocatorRuntime() {
         R"WAT()))
           (then (call $__holds (local.get $p) (i32.shr_u (local.get $held) (i32.const 8)))))))
     (local.get $p))
+  (func $__array_alloc (param $count i32) (param $stride i32) (result i32)
+    (local $p i32) (local $block i32)
+    (if (i32.gt_u (local.get $count) (i32.div_u (i32.const )WAT" +
+        str(WASM_MAX_ALLOC - 4) +
+        R"WAT() (local.get $stride))) (then unreachable))
+    (local.set $p (call $__alloc (i32.add (i32.const 4) (i32.mul (local.get $count) (local.get $stride)))))
+    (if (i32.eq (local.get $stride) (i32.const 8)) (then
+      (local.set $block (i32.sub (local.get $p) (i32.const 8)))
+      (i32.store (local.get $block) (i32.or (i32.load (local.get $block)) (i32.const )WAT" +
+        str(WASM_ARRAY_EIGHT) +
+        R"WAT()))))
+    (i32.store (local.get $p) (local.get $count))
+    (local.get $p))
+  (func $__array_stride (param $p i32) (result i32)
+    (if (i32.lt_u (local.get $p) (global.get $__free_lists)) (then (return (i32.const 4))))
+    (select (i32.const 8) (i32.const 4) (i32.and (i32.load (i32.sub (local.get $p) (i32.const 8))) (i32.const )WAT" +
+        str(WASM_ARRAY_EIGHT) +
+        R"WAT())))
   (func $__alloc_buffer (param $count i32) (param $stride i32) (result i32)
     (local $bytes i32) (local $p i32)
     (if (i32.gt_u (local.get $count) (i32.div_u (i32.const )WAT" +
@@ -153,7 +176,7 @@ const std::string& wasmArrayGrowth() {
     (local.set $used (i32.add (i32.const 4) (i32.mul (local.get $length) (local.get $stride))))
     (local.set $bytes (i32.add (local.get $used) (local.get $stride)))
     (if (i32.le_u (local.get $bytes) (call $__block_bytes (local.get $old))) (then (return (local.get $old))))
-    (local.set $new (call $__holds_as (call $__alloc (local.get $bytes)) (local.get $old)))
+    (local.set $new (call $__holds_as (call $__array_alloc (i32.add (local.get $length) (i32.const 1)) (local.get $stride)) (local.get $old)))
     (memory.copy (local.get $new) (local.get $old) (local.get $used))
     (i32.store (local.get $old) (i32.const 0))
     (call $__free (local.get $old))

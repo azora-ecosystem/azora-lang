@@ -342,12 +342,10 @@ std::string WasmCodegen::emitCallValue(const IrExprCall& expr, bool cellResult) 
     // array literal's (a `Double` takes eight bytes); `__alloc` zeroes it.
     if (callDenotesBuiltin(expr.name, "Array_fill")) {
         usesAlloc = true;
-        std::string t = newTemp("i32");
         std::string count = emitExpr(component(expr.args, 0));
         const IrTypeArray* array = irAs<IrTypeArray>(expr.type);
         int32_t stride = wasmSize(array ? array->element : IrTypes::any());
-        return "(block (result i32)\n  (local.set " + t + " (call $__alloc (i32.add (i32.const 4) (i32.mul " + count + " (i32.const " +
-               str(stride) + ")))))\n  (i32.store (local.get " + t + ") " + count + ")\n  (local.get " + t + "))";
+        return "(call $__array_alloc " + count + " (i32.const " + str(stride) + "))";
     }
     const char* intrinsic = nullptr;
     for (const char* candidate : STRING_INTRINSICS) {
@@ -872,17 +870,17 @@ std::string WasmCodegen::renderIsolatedCopy(const std::string& name, const IrTyp
         const IrTypeArray& array = irCast<IrTypeArray>(type);
         const IrTypeNullable* nullable = irAs<IrTypeNullable>(array.element);
         IrType element = nullable ? nullable->inner : array.element;
-        std::string stride = str(wasmSize(array.element));
-        body += "    (local.set $size (i32.add (i32.const 4) (i32.mul (i32.load (local.get $self)) (i32.const " + stride + "))))\n";
-        body += "    (local.set $copy (call $__alloc (local.get $size)))\n";
+        std::string stride = arrayStride("$self", array.element);
+        body += "    (local.set $size (i32.add (i32.const 4) (i32.mul (i32.load (local.get $self)) " + stride + ")))\n";
+        body += "    (local.set $copy (call $__array_alloc (i32.load (local.get $self)) " + stride + "))\n";
         body += "    (memory.copy (local.get $copy) (local.get $self) (local.get $size))\n";
         if (!blockOnly && !array.lent && copiesInIsolation(element)) {
             std::string copyElement = isolatedCopyName(element);
             body += "    (local.set $i (i32.load (local.get $copy)))\n";
             body += "    (block $end (loop $items (br_if $end (i32.eqz (local.get $i)))\n";
             body += "      (local.set $i (i32.sub (local.get $i) (i32.const 1)))\n";
-            body += "      (local.set $value (i32.add (local.get $copy) (i32.add (i32.const 4) (i32.mul (local.get $i) (i32.const " + stride +
-                    ")))))\n";
+            body += "      (local.set $value (i32.add (local.get $copy) (i32.add (i32.const 4) (i32.mul (local.get $i) " + stride +
+                    "))))\n";
             body += "      (i32.store (local.get $value) (call $" + copyElement + " (i32.load (local.get $value))))\n";
             body += "      (br $items)))\n";
         }
@@ -1166,7 +1164,7 @@ std::string WasmCodegen::renderOwnershipDrop(const std::string& name, const IrTy
             body += "      (block $end (loop $items (br_if $end (i32.eqz (local.get $i)))\n";
             body += "        (local.set $i (i32.sub (local.get $i) (i32.const 1)))\n";
             body += "        (call $" + drop +
-                    " (i32.load (i32.add (local.get $self) (i32.add (i32.const 4) (i32.mul (local.get $i) (i32.const 4))))))\n";
+                    " (i32.load (i32.add (local.get $self) (i32.add (i32.const 4) (i32.mul (local.get $i) (call $__array_stride (local.get $self)))))))\n";
             body += "        (br $items)))\n";
         }
         body += "      (call $__free (local.get $self))))\n  )\n";

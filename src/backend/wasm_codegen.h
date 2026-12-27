@@ -53,6 +53,8 @@ inline constexpr int32_t WASM_FREE_LIST_BYTES = (WASM_MAX_CLASS + 2) * 4;
 /** A block's tag while it is handed out ("AzoA") and while it is free ("AzoF"). */
 /** Set beside a block's size class: the bits above are not how many owners it has, but what the elements it holds are (`$__holds`). */
 inline constexpr int32_t WASM_BLOCK_HOLDS = 128;
+/** Bit 5 comes after the five size-class bits. An erased row retains its stride through a narrow view. */
+inline constexpr int32_t WASM_ARRAY_EIGHT = 1 << 5;
 inline constexpr int32_t WASM_BLOCK_LIVE = 0x417A6F41;
 inline constexpr int32_t WASM_BLOCK_FREE = 0x417A6F46;
 
@@ -527,6 +529,7 @@ struct WasmCodegen {
     // support.cpp
     std::string elemAddr(const IrExpr& target, const IrExpr& index);
     IrType elementType(const IrExpr& target);
+    std::string arrayStride(const std::string& base, const IrType& element);
     std::string fieldAddr(const IrExpr& target, const std::string& field);
     bool isPackTarget(const IrExpr& target);
     WasmCodegen::FieldSlot fieldSlot(const IrExpr& target, const std::string& field);

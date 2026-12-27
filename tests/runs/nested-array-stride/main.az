@@ -1,0 +1,36 @@
+import std.io
+import std.container.array
+
+pack Rows<T> {
+    var rows: Array<Array<T>> = []
+}
+
+impl Rows<T> {
+    func !.append(a: T, b: T) {
+        var row: Array<T> = []
+        row.add(take a)
+        row.add(take b)
+        self.rows.add(take row)
+    }
+    func &.get(r: Int, c: Int): T& = self.rows[r][c]
+}
+
+pack Point { var x: Int }
+
+func main() {
+    var data = Rows<Point>()
+    data.append(Point(10), Point(20))
+    data.append(Point(30), Point(40))
+    let row = data.rows[1].&
+    println("${row[0].x} ${row[1].x}")
+    data.rows[0][1].x += 3
+    println("${data.get(0, 1).x} ${data.rows[0][1].x}")
+    for point in row {
+        println(point.x)
+    }
+    data.rows[0].add(Point(51))
+    data.rows[0].insert(1, Point(99))
+    println(data.get(0, 3).x)
+    println(data.rows[0].removeAt(1).x)
+    println(data.rows[0][1].x)
+}

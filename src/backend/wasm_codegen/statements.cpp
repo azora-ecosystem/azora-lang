@@ -674,7 +674,7 @@ void WasmCodegen::emitForEach(const IrStmtForEach& stmt) {
         stmt.label, condition, stmt.body, true,
         [&] {
             std::string address = cat({"(i32.add (local.get ", raw, ") (i32.add (i32.const 4) ", "(i32.mul (local.get ", index,
-                                       ") (i32.const ", str(wasmSize(array->element)), "))))"});
+                                       ") ", arrayStride(raw, array->element), ")))"});
             declareVariable(stmt.elem, array->element);
             line(storeVariable(stmt.elem, array->element, cat({"(", wasmLoad(array->element), " ", address, ")"})));
             if (stmt.indexName) declareVariable(*stmt.indexName, IrTypes::intType());

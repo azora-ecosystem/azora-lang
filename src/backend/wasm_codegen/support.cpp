@@ -12,6 +12,15 @@
 
 namespace azora {
 
+// An inner array may have been allocated by an erased function even when
+// the outer array and its projection have entirely concrete types.
+std::string WasmCodegen::arrayStride(const std::string& base, const IrType& element) {
+    int32_t width = wasmSize(element);
+    if (width != 4) return "(i32.const " + str(width) + ")";
+    usesAlloc = true;
+    return "(call $__array_stride (local.get " + base + "))";
+}
+
 /** Address of `array[index]` or raw `pointer[index]`. */
 std::string WasmCodegen::elemAddr(const IrExpr& target, const IrExpr& index) {
     int32_t size = wasmSize(elementType(target));
@@ -27,8 +36,8 @@ std::string WasmCodegen::elemAddr(const IrExpr& target, const IrExpr& index) {
     std::string at = newTemp("i32");
     return cat({"(block (result i32) ", "(local.set ", base, " ", emitExpr(target), ") ", "(local.set ", at, " ", emitExpr(index),
                 ") ", "(if (i32.ge_u (local.get ", at, ") (i32.load (local.get ", base, "))) (then unreachable)) ",
-                "(i32.add (i32.add (local.get ", base, ") (i32.const 4)) (i32.mul (local.get ", at, ") (i32.const ", str(size),
-                "))))"});
+                "(i32.add (i32.add (local.get ", base, ") (i32.const 4)) (i32.mul (local.get ", at, ") ",
+                arrayStride(base, elementType(target)), ")))"});
 }
 
 /** The stored element type of an array or raw buffer - erased for a generic one. */

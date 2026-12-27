@@ -25,8 +25,8 @@ const T& at(const std::vector<T>& values, size_t index) {
 }
 
 /** The address [width]-byte element [index] of the array in local [base] sits at. */
-std::string elementAddress(const std::string& base, const std::string& index, int32_t width) {
-    return "(i32.add (local.get " + base + ") (i32.add (i32.const 4) (i32.mul " + index + " (i32.const " + str(width) + "))))";
+std::string elementAddress(const std::string& base, const std::string& index, const std::string& width) {
+    return "(i32.add (local.get " + base + ") (i32.add (i32.const 4) (i32.mul " + index + " " + width + ")))";
 }
 
 }  // namespace
@@ -241,9 +241,8 @@ std::optional<std::string> WasmCodegen::arrayMethod(const IrExprMethodCall& expr
 
     usesAlloc = true;
     const IrType& slot = array.element;
-    int32_t stride = wasmSize(slot);
-    std::string width = "(i32.const " + str(stride) + ")";
     std::string base = newTemp("i32"), count = newTemp("i32"), index = newTemp("i32");
+    std::string width = arrayStride(base, slot);
     auto get = [](const std::string& local) { return "(local.get " + local + ")"; };
     std::string code = "(block (result " + (transfer ? wasmType(expr.type) : "i32") + ") ";
     auto set = [&](const std::string& local, const std::string& value) {
@@ -258,7 +257,7 @@ std::optional<std::string> WasmCodegen::arrayMethod(const IrExprMethodCall& expr
         set(item, emitAs(expr.args.at(insert ? 1 : 0), slot));
     }
     set(count, "(i32.load " + get(base) + ")");
-    std::string at = elementAddress(base, get(index), stride);
+    std::string at = elementAddress(base, get(index), width);
     if (search) {
         // Reuse ordinary equality (not address equality for computed strings).
         auto local = [&](const std::string& name) -> IrExpr {
@@ -336,8 +335,7 @@ std::string WasmCodegen::emitArrayLiteral(const IrExprArrayLiteral& expr) {
     int32_t stride = wasmSize(element);
     std::string sb = "(block (result i32)\n";
     std::string pad = repeat("  ", indent + 1);
-    sb += pad + "(local.set " + t + " (call $__alloc (i32.const " + str(4 + n * stride) + ")))\n";
-    sb += pad + "(i32.store (local.get " + t + ") (i32.const " + str(n) + "))\n";
+    sb += pad + "(local.set " + t + " (call $__array_alloc (i32.const " + str(n) + ") (i32.const " + str(stride) + ")))\n";
     for (int32_t i = 0; i < n; i++) {
         sb += cat({pad, "(", wasmStore(element), " (i32.add (local.get ", t, ") (i32.const ", str(4 + i * stride), ")) ",
                    emitAs(expr.elements[(size_t)i], element), ")\n"});
@@ -353,8 +351,8 @@ std::string WasmCodegen::emitSpreadArrayLiteral(const IrExprArrayLiteral& expr) 
     int32_t stride = wasmSize(element);
     std::string raw = newTemp("i32");
     std::string sb = "(block (result i32)\n";
-    sb += "(local.set " + raw + " (call $__alloc (i32.const 4)))\n";
-    sb += "(i32.store (local.get " + raw + ") (i32.const 0))\n";
+    std::string width = "(i32.const " + str(stride) + ")";
+    sb += "(local.set " + raw + " (call $__array_alloc (i32.const 0) " + width + "))\n";
     for (const IrExpr& part : expr.elements) {
         const IrExprSpread* spread = as<IrExprSpread>(part);
         IrType sourceType = spread ? irCast<IrTypeArray>(typeOf(spread->array)).element : IrType();
@@ -368,14 +366,12 @@ std::string WasmCodegen::emitSpreadArrayLiteral(const IrExprArrayLiteral& expr) 
         std::string countExpr = spread == nullptr ? "(i32.const 1)" : "(i32.load (local.get " + value + "))";
         sb += "(local.set " + count + " " + countExpr + ")\n";
         sb += "(local.set " + length + " (i32.add (local.get " + oldLength + ") (local.get " + count + ")))\n";
-        sb += "(local.set " + grown + " (call $__alloc (i32.add (i32.const 4) (i32.mul (local.get " + length + ") (i32.const " +
-              str(stride) + ")))))\n";
-        sb += "(i32.store (local.get " + grown + ") (local.get " + length + "))\n";
+        sb += "(local.set " + grown + " (call $__array_alloc (local.get " + length + ") " + width + "))\n";
         sb += "(memory.copy (i32.add (local.get " + grown + ") (i32.const 4)) " + "(i32.add (local.get " + raw +
               ") (i32.const 4)) (i32.mul (local.get " + oldLength + ") (i32.const " + str(stride) + ")))\n";
         if (spread == nullptr) {
             std::string stored = coerceWasm("(local.get " + value + ")", typeOf(part), element);
-            sb += cat({"(", wasmStore(element), " ", elementAddress(grown, "(local.get " + oldLength + ")", stride), " ", stored, ")\n"});
+            sb += cat({"(", wasmStore(element), " ", elementAddress(grown, "(local.get " + oldLength + ")", width), " ", stored, ")\n"});
         } else {
             std::string index = newTemp("i32");
             std::string done = index + "_done";
@@ -384,11 +380,11 @@ std::string WasmCodegen::emitSpreadArrayLiteral(const IrExprArrayLiteral& expr) 
             sb += "(block " + done + " (loop " + loop + "\n";
             sb += "(br_if " + done + " (i32.ge_u (local.get " + index + ") (local.get " + count + ")))\n";
             std::string loaded =
-                cat({"(", wasmLoad(sourceType), " ", elementAddress(value, "(local.get " + index + ")", wasmSize(sourceType)), ")"});
+                cat({"(", wasmLoad(sourceType), " ", elementAddress(value, "(local.get " + index + ")", arrayStride(value, sourceType)), ")"});
             if (TextCleanup::isText(sourceType)) loaded = keptText(loaded);
             std::string stored = coerceWasm(loaded, sourceType, element);
             std::string offset = "(i32.add (local.get " + oldLength + ") (local.get " + index + "))";
-            sb += cat({"(", wasmStore(element), " ", elementAddress(grown, offset, stride), " ", stored, ")\n"});
+            sb += cat({"(", wasmStore(element), " ", elementAddress(grown, offset, width), " ", stored, ")\n"});
             sb += "(local.set " + index + " (i32.add (local.get " + index + ") (i32.const 1)))\n";
             sb += "(br " + loop + ")))\n";
         }
