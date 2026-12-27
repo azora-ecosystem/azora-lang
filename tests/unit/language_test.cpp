@@ -217,6 +217,28 @@ std::string moveRefusalOf(const std::string& body) {
 
 }  // namespace
 
+TEST(useAfterMoveForEveryBindingKind) {
+    for (const std::string kind : {"var", "val", "fin", "let"}) {
+        const std::string bind = kind + " item = Crate(\"first\")\n";
+        const std::string taken = bind + "keep(take item)\n";
+        EXPECT_EQ("", moveRefusalOf(taken));
+        EXPECT_EQ("", moveRefusalOf(bind + "keep(item.clone())\nkeep(take item)"));
+        for (const char* use : {"fin read = item.label == \"first\"", "keep(take item)", "fin other = item.clone()"}) {
+            EXPECT_IN("use of taken value 'item'", moveRefusalOf(taken + use));
+        }
+        EXPECT_IN("use of taken value 'item'", moveRefusalOf(bind + "if now then keep(take item)\nfin read = item.label == \"first\""));
+
+        const std::string rebound = taken + "item = Crate(\"second\")\n";
+        if (kind == "var" || kind == "val") {
+            EXPECT_EQ("", moveRefusalOf(rebound + "fin read = item.label == \"first\"\nkeep(take item)"));
+            EXPECT_IN("use of taken value 'item'", moveRefusalOf(taken + "item = item.clone()"));
+            EXPECT_IN("use of taken value 'item'", moveRefusalOf(taken + "if now then item = Crate(\"second\")\nfin read = item.label == \"first\""));
+        } else {
+            EXPECT_IN("cannot reassign immutable binding 'item'", moveRefusalOf(rebound));
+        }
+    }
+}
+
 TEST(whatAnyWayTookIsGone) {
     EXPECT_IN("use of taken value 'one'", moveRefusalOf("if now then keep(take one)\nkeep(one)"));
     EXPECT_IN("use of taken value 'one'", moveRefusalOf("when now {\n    true then keep(take one)\n    else {}\n}\nkeep(one)"));

@@ -1693,7 +1693,7 @@ lines).
 - ✅ Borrow forms `&` / `!` including at call sites
 - 🟨 Borrow checking - needs verification for closures, generators, `defer`,
   contracts, `async` and pattern bindings
-- ⬜ Use-after-move: test matrix per binding kind (`var`/`val`/`fin`/`let`)
+- ✅ Use-after-move for `var`/`val`/`fin`/`let` (#12, `useAfterMoveForEveryBindingKind`)
 - ⬜ Destructor ordering specified and identical on all backends
 - ⬜ Custom allocators implemented
 - ⬜ `unsafe` boundaries documented and enforced
