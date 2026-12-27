@@ -455,6 +455,42 @@ grep -Fq 'main.az:2:13: error: [AZ-LEX-0002]' err
 grep -Fxq '3 | second' err
 grep -Fxq '  | ^~~~~~' err
 
+# The two calls may have the same spelling. The CLI counts columns and
+# the analysis protocol counts UTF-8 bytes, including the comment between calls.
+cat >excerpts/main.az <<'AZ'
+pack Part { var n: Int }
+pack Pair { var a: Part, var b: Part }
+func left(p: Pair!): Part! = p.a
+func right(p: Pair!): Part! = p.b
+func set(to: Part!, from: Part&) { to.n = from.n }
+func main() {
+    var p = Pair(Part(1), Part(2))
+    set(left(p), right(p))
+    set(left(p), /* λ */ left(p))
+    set(left(p),
+        left(p))
+    run [!] {
+        set(left(p), right(p))
+        set(left(p), left(p))
+    }
+}
+func run(body: () -> Unit) { body() }
+AZ
+expect_status 1 "$azora" check excerpts/main.az
+test "$(grep -Fc '[AZ-BOR-0001]' err)" = 3
+grep -Fq 'main.az:9:26: error: [AZ-BOR-0001]' err
+grep -Fq 'loans at 9:9 and 9:26' err
+grep -Fxq '  |                          ^~~~' err
+grep -Fq 'main.az:11:9: error: [AZ-BOR-0001]' err
+grep -Fq 'loans at 10:9 and 11:9' err
+grep -Fq 'loans at 14:13 and 14:22' err
+expect_status 0 "$azora" analyze excerpts/main.az
+test "$(grep -o 'AZ-BOR-0001' out | wc -l)" -eq 3
+grep -Fq '"startLine":8,"startByte":26,"endLine":8,"endByte":30,"related":[{"message":"first borrow here"' out
+grep -Fq '"startLine":8,"startByte":8,"endLine":8,"endByte":12' out
+grep -Fq '"startLine":10,"startByte":8,"endLine":10,"endByte":12,"related":[{"message":"first borrow here"' out
+grep -Fq '"startLine":9,"startByte":8,"endLine":9,"endByte":12' out
+
 # A bad dereference points at the star before any backend runs.
 mkdir pointers
 for type in Int Float Double; do

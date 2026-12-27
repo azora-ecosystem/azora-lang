@@ -55,7 +55,17 @@ std::string AnalysisProtocol::diagnostics() {
         const SourceSpan& span = diagnostic.primary.span;
         if (i > 0) out += ",";
         out += "{\"code\":" + json(diagnostic.code) + ",\"severity\":" + json(severityName(diagnostic.severity)) +
-               ",\"message\":" + json(DiagnosticRenderer::summary(diagnostic)) + ",\"source\":" + json(span.source) + "," + located(span) + "}";
+               ",\"message\":" + json(DiagnosticRenderer::summary(diagnostic)) + ",\"source\":" + json(span.source) + "," + located(span);
+        if (!diagnostic.related.empty()) {
+            out += ",\"related\":[";
+            for (size_t j = 0; j < diagnostic.related.size(); j++) {
+                if (j) out += ",";
+                const RelatedLocation& related = diagnostic.related[j];
+                out += "{\"message\":" + json(related.message) + ",\"source\":" + json(related.span.source) + "," + located(related.span) + "}";
+            }
+            out += "]";
+        }
+        out += "}";
     }
     return out;
 }

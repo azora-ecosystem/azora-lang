@@ -252,10 +252,20 @@ void TypeResolver::checkCallBorrowsApart(const std::vector<CallBorrow>& borrows,
                 const CallBorrow& mutable_ = first.exclusive ? first : second;
                 why = role(mutable_) + " borrows '" + spelling(mutable_) + "' mutably, and a mutable borrow must be exclusive for its lifetime";
             }
-            if (lendingRoot(first.value) && lendingRoot(second.value)) {
-                why += " (loans from lines " + str(lineOf(first.value)) + " and " + str(lineOf(second.value)) + ")";
+            int32_t location = line;
+            Expr a = lendingRoot(first.value);
+            Expr b = lendingRoot(second.value);
+            if (a && b && a.line() > 0 && b.line() > 0) {
+                // Point at the conflicting call even if both calls have the same spelling.
+                auto site = [](const Expr& loan) {
+                    std::string where = str(loan.line());
+                    if (loan.column() > 0) where += ":" + str(loan.column());
+                    return where;
+                };
+                location = b.line();
+                why += " (loans at " + site(a) + " and " + site(b) + ")";
             }
-            errors.push_back("line " + str(line) + ": cannot pass " + passed(first) + " and " + passed(second) + " of '" + callee + "' in one call - " +
+            errors.push_back("line " + str(location) + ": cannot pass " + passed(first) + " and " + passed(second) + " of '" + callee + "' in one call - " +
                              why + "; pass one of them a value of its own");
         }
     }

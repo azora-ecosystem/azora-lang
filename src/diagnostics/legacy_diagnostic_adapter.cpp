@@ -289,7 +289,26 @@ AzoraDiagnostic convert(const std::string& rawMessage, const SourceUnit& source,
     }
     std::string textMessage = withoutLinePrefix(message);
     DiagnosticStage stage = inferStage(textMessage, defaultStage);
-    return Diagnostics::legacyUnstructured(textMessage, stage, severity, primary, legacyCode(textMessage, stage, severity), {}, suppression);
+    auto diagnostic = Diagnostics::legacyUnstructured(textMessage, stage, severity, primary, legacyCode(textMessage, stage, severity), {}, suppression);
+    // Both arguments can call the same accessor on the same line. Its quoted
+    // name alone cannot identify either occurrence.
+    static const std::regex loans(R"(\(loans at (\d+):(\d+) and (\d+):(\d+)\))");
+    if (startsWith(textMessage, "cannot pass ") && std::regex_search(textMessage, match, loans)) {
+        auto site = [&](size_t index) -> std::optional<SourceSpan> {
+            auto row = intOf(decodeWtf8(match[index].str()));
+            auto column = intOf(decodeWtf8(match[index + 1].str()));
+            if (!row || !column || *row < 1 || *column < 1) return std::nullopt;
+            auto [start, end] = lineBounds(text, row);
+            if (*column > end - start) return std::nullopt;
+            int32_t begin = start + *column - 1;
+            int32_t stop = begin;
+            while (stop < end && (isLetterOrDigit(text[stop]) || text[stop] == u'_')) stop++;
+            return SourceSpan::of(source.id, begin, std::max(begin + 1, stop));
+        };
+        if (auto conflict = site(3)) diagnostic.primary.span = *conflict;
+        if (auto first = site(1)) diagnostic.related.push_back(RelatedLocation{*first, "first borrow here"});
+    }
+    return diagnostic;
 }
 
 }  // namespace LegacyDiagnosticAdapter
