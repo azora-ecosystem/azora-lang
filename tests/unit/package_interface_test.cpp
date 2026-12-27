@@ -213,13 +213,13 @@ TEST(aProgramBuiltOnItsPackagesInterfaceRunsAsTheWholeProgramDoes) {
     Memory memory;
     PackageBuild::Outcome first = build(memory, program());
     EXPECT(noted(first, "package interface made"));
-    // The first build is the whole program, and makes the interface for the next.
-    EXPECT(first.link.empty());
-    EXPECT(!first.prepare.empty());
+    EXPECT(!first.link.empty());
+    EXPECT(first.prepare.empty());
 
     PackageBuild::Outcome second = build(memory, program());
     EXPECT(noted(second, "package interface used"));
-    EXPECT_EQ(first.prepare, second.link);
+    EXPECT_EQ(first.link, second.link);
+    EXPECT_EQ(text(first.parts), text(second.parts));
     std::string programText = text(second.parts);
     // The package's own functions are declared, not defined, by the program, but
     // what enumerates the program's declarations is the program's.
@@ -233,14 +233,18 @@ TEST(aProgramBuiltOnItsPackagesInterfaceRunsAsTheWholeProgramDoes) {
     EXPECT_EQ(expected, run(second.parts, memory, second.link));
 }
 
-TEST(aDeclarationTheProgramStartsUsingIsCompiledByItAndThenAddedToTheInterface) {
+TEST(aChangedSetOfPackageDeclarationsMatchesACleanBuildImmediately) {
     Memory memory;
     build(memory, program());
     std::string edited = program("absorb(t, [7, 8, 9])\n    println(describe(t))");
     PackageBuild::Outcome third = build(memory, edited);
     EXPECT(noted(third, "package interface used"));
-    EXPECT(noted(third, "package interface extended"));
-    EXPECT(has(text(third.parts), "define", "absorb"));
+    EXPECT(noted(third, "package interface made"));
+    EXPECT(has(text(third.parts), "declare", "absorb"));
+    Memory clean;
+    auto fresh = build(clean, edited);
+    EXPECT_EQ(fresh.link, third.link);
+    EXPECT_EQ(text(fresh.parts), text(third.parts));
     PackageBuild::Outcome fourth = build(memory, edited);
     EXPECT(has(text(fourth.parts), "declare", "absorb"));
 
@@ -248,6 +252,11 @@ TEST(aDeclarationTheProgramStartsUsingIsCompiledByItAndThenAddedToTheInterface) 
     EXPECT(endsWith(expected, "first: 8 values"));
     EXPECT_EQ(expected, run(third.parts, memory, third.link));
     EXPECT_EQ(expected, run(fourth.parts, memory, fourth.link));
+    auto reverted = build(memory, program());
+    Memory original;
+    auto before = build(original, program());
+    EXPECT_EQ(before.link, reverted.link);
+    EXPECT_EQ(text(before.parts), text(reverted.parts));
 }
 
 TEST(anInterfaceThatDisagreesWithTheProgramIsNotUsed) {

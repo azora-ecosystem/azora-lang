@@ -5,6 +5,7 @@
 #include "base/numbers.h"
 #include "base/sha256.h"
 #include "base/text.h"
+#include "driver/build_config.h"
 #include "driver/compiler.h"
 #include "frontend/lexer.h"
 #include "frontend/parser.h"
@@ -265,7 +266,7 @@ std::string PackageInterface::render() const {
     };
     record({FORMAT, str(VERSION)});
     record({"key", key});
-    for (const std::string& root : sortedNames(roots)) record({"root", root});
+    for (const std::string& root : roots) record({"root", root});
     for (const std::string& name : sortedNames(keep)) record({"keep", name});
     for (const auto& [name, declaration] : sortedByKey(functions)) record({"function", name, declaration});
     for (const auto& [name, canonical] : sortedByKey(lowered)) record({"lowered", name, canonical});
@@ -460,8 +461,7 @@ struct Build {
     struct OnInterface {
         bool built = false;
         std::vector<LlvmUnits::Part> parts;
-        OrderedSet<std::string> missing;
-        OrderedSet<std::string> functions;
+        bool rootsChanged = false;
         std::string reason;
     };
 
@@ -605,26 +605,31 @@ struct Build {
 
         std::string module = supplied.empty() ? result.llvm : result.llvm + "\n" + supplied;
         OnInterface out;
-        out.built = true;
+        OrderedSet<std::string> roots;
         for (const std::string& id : context.injected) {
-            if (packageModules.contains(moduleOfIdentity(id)) && !iface.roots.contains(id)) out.missing.add(id);
+            if (packageModules.contains(moduleOfIdentity(id))) roots.add(id);
         }
+        // Adding, dropping or reordering roots can change the package parts.
+        // Never link the previous set for one build while preparing the next.
+        if (roots.items != iface.roots.items) {
+            out.rootsChanged = true;
+            out.reason = "the package declarations the program reaches changed";
+            return out;
+        }
+        out.built = true;
         out.parts = LlvmUnits::split(module, parts);
-        for (const IrFunction* function : result.optimizedIr->functions()) out.functions.add(function->name);
         return out;
     }
 
     /**
-     * Compiles the packages for the program [entry] names them in, keeps the
-     * interface under [key], and returns it; none (with a note, and a mark so
-     * later builds do not try again) when they do not compile on their own.
+     * Publish the interface under [key], or record why the packages
+     * cannot compile on their own.
      */
-    std::optional<PackageInterface> makeInterface(const std::string& key, const std::string& entry, const std::vector<LibrarySource>& packageLibraries,
-                                                  const OrderedSet<std::string>& programModules, const OrderedSet<std::string>& declared,
-                                                  const OrderedSet<std::string>& foreignSymbols,
-                                                  const std::vector<std::pair<std::string, std::string>>& roots, const OrderedSet<std::string>& keep,
-                                                  const OrderedMap<std::string, std::string>& defines, bool release, int32_t parts,
-                                                  const OrderedSet<std::string>& keepFiles, std::vector<std::string>& notes) {
+    void makeInterface(const std::string& key, const std::string& entry, const std::vector<LibrarySource>& packageLibraries,
+                       const OrderedSet<std::string>& programModules, const OrderedSet<std::string>& declared,
+                       const OrderedSet<std::string>& foreignSymbols, const std::vector<std::pair<std::string, std::string>>& roots,
+                       const OrderedSet<std::string>& keep, const OrderedMap<std::string, std::string>& defines, bool release, int32_t parts,
+                       std::vector<std::string>& notes) {
         Arena arena;
         InterfaceContext context;
         context.packages = InterfaceContext::Packages{programModules, declared, foreignSymbols, roots, keep};
@@ -645,7 +650,7 @@ struct Build {
         if (failure) {
             notes.push_back("package interface not made: the packages do not compile on their own (" + *failure + ")");
             store.write(key + "/" + PackageBuild::FAILED, *failure + "\n");
-            return std::nullopt;
+            return;
         }
         const std::string& module = result.llvm;
         LlvmUnits::Listing listing = LlvmUnits::listing(module);
@@ -791,29 +796,30 @@ struct Build {
         iface.ownership = factsOf([&](const std::string& name) { return precompiled.contains(name); });
         iface.expectations = factsOf([&](const std::string& name) { return imports.contains(name); });
         store.write(key + "/" + PackageBuild::INTERFACE, iface.render());
-        // Parts of an earlier interface for these sources, unless this build links them.
+        // Discard obsolete parts after publishing the replacement interface.
         OrderedSet<std::string> current;
         for (const std::string& part : iface.parts) current.add(part);
-        for (const std::string& file : keepFiles) current.add(file);
         current.add(PackageBuild::INTERFACE);
         current.add(PackageBuild::FAILED);
         for (const std::string& name : store.list(key)) {
             if (!current.contains(name)) store.remove(key + "/" + name);
         }
         notes.push_back("package interface made: " + str((int32_t)precompiled.size()) + " functions in " + str((int32_t)iface.parts.size()) + " parts");
-        return iface;
     }
 
     /** Everything the interface's code follows from, hashed. */
     std::string key(const Program& program, const OrderedSet<std::string>& programModules, const OrderedSet<std::string>& declared,
-                    const OrderedSet<std::string>& foreignSymbols, const std::vector<LibrarySource>& packages, const OrderedMap<std::string, std::string>& defines, bool release) {
+                    const OrderedSet<std::string>& foreignSymbols, const std::vector<LibrarySource>& packages,
+                    const OrderedMap<std::string, std::string>& defines, bool release, int32_t parts) {
         Sha256 hash;
         auto field = [&](const std::string& text) {
             hash.update(text);
             hash.update(std::string_view("\0", 1));
         };
         field(std::string(PackageInterface::FORMAT) + " " + str(PackageInterface::VERSION));
+        field(BuildConfig::VERSION);
         field(compilerIdentity);
+        field("parts=" + str(parts));
         if (warningsAsErrors) field("--warnings-as-errors");
         field(release ? "release" : "debug");
         std::vector<const LibrarySource*> sources;
@@ -926,86 +932,70 @@ PackageBuild::Result PackageBuild::compile(const std::string& entry, const std::
         if (!contains(library.source, "bridge")) continue;
         if (std::optional<Program> module = parsed(arena, library.source)) addForeignSymbols(*module);
     }
-    std::string key = build.key(*program, programModules, declared, foreignSymbols, packageLibraries, defines, release);
+    std::string key = build.key(*program, programModules, declared, foreignSymbols, packageLibraries, defines, release, parts);
     // Interfaces made for other states of the packages are not used again.
     for (const std::string& name : store.list("")) {
         if (name != key) store.remove(name);
     }
 
     std::optional<std::string> failed = store.read(key + "/" + FAILED);
-    std::optional<PackageInterface> existing;
-    if (std::optional<std::string> text = store.read(key + "/" + INTERFACE)) {
-        existing = PackageInterface::parse(arena, *text);
-        if (existing && existing->key != key) existing.reset();
-    }
-    if (existing) {
-        Arena compileArena;
-        Build::OnInterface built = build.onInterface(compileArena, entry, libraries, *existing, packageModules, programModules, programDeclared, parts,
-                                                     defines, release);
-        if (built.built) {
-            notes.push_back("package interface used: " + str((int32_t)existing->functions.size()) + " functions precompiled");
-            std::vector<std::string> prepare;
-            if (!built.missing.empty() && !failed) {
-                // The program now uses package declarations the interface
-                // lacks; it compiled them itself, and the interface is made
-                // again with them for the next build.
-                notes.push_back("package interface extended by " + str((int32_t)built.missing.size()) + " declarations");
-                std::vector<std::pair<std::string, std::string>> roots;
-                OrderedSet<std::string> seen;
-                auto addRoot = [&](const std::string& text) {
-                    std::optional<std::pair<std::string, std::string>> root = identity(text);
-                    if (root && seen.add(root->first + "::" + root->second)) roots.push_back(*root);
-                };
-                for (const std::string& root : existing->roots) addRoot(root);
-                for (const std::string& root : built.missing) addRoot(root);
-                OrderedSet<std::string> keep = existing->keep;
-                for (const std::string& name : built.functions) keep.add(name);
-                OrderedSet<std::string> keepFiles;
-                for (const std::string& part : existing->parts) keepFiles.add(part);
-                std::optional<PackageInterface> remade = build.makeInterface(key, entry, packageLibraries, programModules, declared, foreignSymbols, roots, keep,
-                                                                             defines, release, parts, keepFiles, notes);
-                if (remade) {
-                    for (const std::string& part : remade->parts) prepare.push_back(key + "/" + part);
-                }
-            }
-            std::vector<std::string> link;
-            for (const std::string& part : existing->parts) link.push_back(key + "/" + part);
-            return {Outcome{std::move(built.parts), std::move(link), std::move(prepare), std::move(notes)}, {}};
-        }
-        notes.push_back("package interface not used: " + built.reason);
-        // Its objects stay compiled for the builds that can use it again.
-        std::vector<std::string> prepare;
-        for (const std::string& part : existing->parts) prepare.push_back(key + "/" + part);
-        return build.whole(entry, libraries, parts, defines, release, notes, prepare);
-    }
+    auto loadInterface = [&]() -> std::optional<PackageInterface> {
+        auto text = store.read(key + "/" + INTERFACE);
+        if (!text) return std::nullopt;
+        auto iface = PackageInterface::parse(arena, *text);
+        if (!iface || iface->key != key) return std::nullopt;
+        return iface;
+    };
 
-    // No interface yet: the whole program now, and the interface from what it reached.
-    Arena compileArena;
-    InterfaceContext context;
-    CompileResult result = build.compileWith(libraries, entry, defines, release, context, compileArena);
-    if (!result.success) return {std::nullopt, result.errors};
-    if (const std::string* error = result.backendErrors.get("llvm")) {
-        return {std::nullopt, {"llvm target is unsupported for this program: " + *error}};
-    }
-    std::vector<std::string> prepare;
-    if (!failed) {
+    // Cold and warm builds must split and link the same modules. The first
+    // whole compile discovers roots and is also the fallback if validation fails.
+    std::optional<std::string> wholeModule;
+    auto discover = [&]() -> std::vector<std::string> {
+        Arena compileArena;
+        InterfaceContext context;
+        CompileResult result = build.compileWith(libraries, entry, defines, release, context, compileArena);
+        if (!result.success) return result.errors;
+        if (const std::string* error = result.backendErrors.get("llvm")) {
+            return {"llvm target is unsupported for this program: " + *error};
+        }
+        wholeModule = std::move(result.llvm);
         std::vector<std::pair<std::string, std::string>> roots;
-        OrderedSet<std::string> seen;
         for (const std::string& injected : context.injected) {
-            std::optional<std::pair<std::string, std::string>> root = identity(injected);
-            if (root && packageModules.contains(root->first) && seen.add(root->first + "::" + root->second)) roots.push_back(*root);
+            auto root = identity(injected);
+            if (root && packageModules.contains(root->first)) roots.push_back(*root);
         }
         OrderedSet<std::string> keep;
         for (const IrFunction* function : result.optimizedIr->functions()) keep.add(function->name);
-        std::optional<PackageInterface> made =
-            build.makeInterface(key, entry, packageLibraries, programModules, declared, foreignSymbols, roots, keep, defines, release, parts, {}, notes);
-        if (made) {
-            for (const std::string& part : made->parts) prepare.push_back(key + "/" + part);
+        build.makeInterface(key, entry, packageLibraries, programModules, declared, foreignSymbols, roots, keep, defines, release, parts, notes);
+        return {};
+    };
+
+    auto existing = loadInterface();
+    for (;;) {
+        if (!existing) {
+            if (failed) {
+                notes.push_back("package interface unavailable: " + trim(*failed));
+                return build.whole(entry, libraries, parts, defines, release, notes);
+            }
+            auto errors = discover();
+            if (!errors.empty()) return {std::nullopt, std::move(errors)};
+            existing = loadInterface();
+            if (!existing) return {Outcome{LlvmUnits::split(*wholeModule, parts), {}, {}, std::move(notes)}, {}};
         }
-    } else {
-        notes.push_back("package interface unavailable: " + trim(*failed));
+        Arena compileArena;
+        auto built = build.onInterface(compileArena, entry, libraries, *existing, packageModules, programModules, programDeclared, parts, defines, release);
+        std::vector<std::string> files;
+        for (const auto& part : existing->parts) files.push_back(key + "/" + part);
+        if (built.built) {
+            notes.push_back("package interface used: " + str((int32_t)existing->functions.size()) + " functions precompiled");
+            return {Outcome{std::move(built.parts), std::move(files), {}, std::move(notes)}, {}};
+        }
+        notes.push_back("package interface not used: " + built.reason);
+        if (wholeModule) return {Outcome{LlvmUnits::split(*wholeModule, parts), {}, std::move(files), std::move(notes)}, {}};
+        if (!built.rootsChanged) return build.whole(entry, libraries, parts, defines, release, notes, files);
+        store.remove(key);
+        existing.reset();
     }
-    return {Outcome{LlvmUnits::split(result.llvm, parts), {}, std::move(prepare), std::move(notes)}, {}};
 }
 
 namespace {

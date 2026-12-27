@@ -53,10 +53,10 @@ struct PackageInterface {
     };
 
     static constexpr const char* FORMAT = "azora-package-interface";
-    static constexpr int32_t VERSION = 12;
+    static constexpr int32_t VERSION = 13;
 
     std::string key;
-    /** The packages' declarations compiled, as `module::name`. */
+    /** The packages' declarations in injection order, as `module::name`. */
     OrderedSet<std::string> roots;
     /** The functions (canonical IR names) the packages' compile kept: those programs reached. */
     OrderedSet<std::string> keep;
@@ -175,10 +175,9 @@ struct InterfaceContext {
  *   is checked against the interface and, where they disagree, the whole
  *   program is compiled instead.
  * - Without one, the whole program is compiled, and the interface is made
- *   from what it reached, for the builds after it.
- * - When the program comes to use a package declaration the interface lacks,
- *   it compiles that declaration itself, and the interface is made again with
- *   it.
+ *   from what it reached. The build uses that interface immediately.
+ * - When the reached package declarations change, rediscover them and
+ *   replace the interface before linking.
  */
 struct PackageBuild {
     /** Files under the interface cache's root, by relative path. */

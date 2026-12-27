@@ -2708,10 +2708,20 @@ Architectural rather than an optimisation bolted on late.
   including through `inline`, macros and CTCE - a compile-time function's
   result depends on its inputs, so the graph has to model that
 - ⬜ On-disk cache of parsed, resolved and lowered artefacts, keyed by content
-- ⬜ Cache invalidation on compiler version, standard-library version and flags
-- ⬜ Correctness guarantee: an incremental build produces byte-identical output
-  to a clean one, tested
-- ⬜ Measured: the edit-one-function case is a fraction of a clean build
+- ✅ Package interfaces (#123) are keyed by the interface format, compiler
+  version and caller's compiler identity (`--interface-compiler`, use a build
+  identifier for development binaries), std version and sources, package
+  paths and contents, program naming and imports, profile, sorted defines,
+  warnings policy and part count. A change to the package declarations reached
+  by the program rebuilds the interface before linking. Native objects also
+  depend on the clang version and flags.
+- ✅ `python3 tools/test-incremental.py` compares the LLVM parts and native
+  executable byte for byte after a one-function edit against an empty cache.
+  The cold build discovers the package interface and compiles against it
+  immediately. This adds a front-end pass to a cold build.
+- ✅ The same test times compilation through linking. Locally the edit rebuilt
+  1 of 9 objects in 0.266 s versus 0.743 s clean (36%). The object count and
+  output are checked on every run. Timing is reported without a threshold.
 
 ### 8.2 Hot reload
 
