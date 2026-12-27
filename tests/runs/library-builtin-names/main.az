@@ -1,0 +1,10 @@
+import geometry::covers
+import std.io::println
+import std.string::strContains
+
+func main() {
+    println(covers(4))
+    println(covers(5))
+    println(strContains("summer", "umm"))
+    println(strContains("summer", "mmr"))
+}

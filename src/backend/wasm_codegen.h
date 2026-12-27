@@ -317,9 +317,8 @@ struct WasmCodegen {
     bool renderingDefers = false;
     std::vector<ClosureFunction> closureFunctions;
     /**
-     * Functions the program itself defines. A call is lowered as a compiler
-     * builtin only when it names a bridge or a library declaration: a program's
-     * own `isDigit` is its own function, not a second `$isDigit` function.
+     * All functions emitted with bodies, including those from imported modules.
+     * Their qualified names can end in the name of a runtime builtin.
      */
     std::unordered_set<std::string> programFunctions;
 

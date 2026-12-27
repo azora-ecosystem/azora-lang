@@ -96,11 +96,6 @@ std::string WasmCodegen::generate(const IrProgram& source) {
         if (const IrTopLevelExtern* e = as<IrTopLevelExtern>(item)) externs.set(e->name, e);
     }
     programFunctions.clear();
-    for (const IrTopLevel& item : program.items) {
-        if (const IrTopLevelFunc* f = as<IrTopLevelFunc>(item); f && !f->function.isLibrary) {
-            programFunctions.insert(f->function.name);
-        }
-    }
     std::vector<IrStmt> globals = program.globals();
     for (const IrStmt& stmt : globals) {
         if (const IrStmtVarDecl* s = as<IrStmtVarDecl>(stmt)) globalTypes.set(s->name, s->type);
@@ -111,7 +106,9 @@ std::string WasmCodegen::generate(const IrProgram& source) {
     std::vector<const IrFunction*> funcs;
     for (const IrTopLevel& item : program.items) {
         if (const IrTopLevelFunc* f = as<IrTopLevelFunc>(item)) {
-            if (!f->function.isLibrary || !Intrinsics::isRuntime(f->function.name)) funcs.push_back(&f->function);
+            if (f->function.isLibrary && Intrinsics::isRuntime(f->function.name)) continue;
+            funcs.push_back(&f->function);
+            programFunctions.insert(f->function.name);
         }
     }
     functionParams.clear();

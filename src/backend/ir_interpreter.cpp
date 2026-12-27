@@ -530,7 +530,7 @@ private:
     bool isIntrinsic(const std::string& name, const std::string& local) {
         if (!symbolDenotes(name, local) || foreign.count(name)) return false;
         auto found = functions.find(name);
-        return found == functions.end() || found->second->isLibrary;
+        return found == functions.end() || (found->second->isLibrary && Intrinsics::isRuntime(name));
     }
 
     const IrFunction* function(const std::string& name) {

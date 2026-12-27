@@ -1,0 +1,15 @@
+module geometry
+
+pack Span {
+    var low: Int
+    var high: Int
+}
+
+impl Span {
+    func &.contains(point: Int): Bool = point >= self.low && point < self.high
+}
+
+func covers(point: Int): Bool {
+    fin range = Span(-3, 5)
+    return range.contains(point)
+}
