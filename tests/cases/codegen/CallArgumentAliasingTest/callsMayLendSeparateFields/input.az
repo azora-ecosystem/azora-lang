@@ -1,0 +1,16 @@
+import std.io
+pack Box { var value: Int }
+pack Holder {
+    var box: Box
+    var other: Box
+}
+func boxOf(h: Holder!): Box! = h.box
+func otherOf(h: Holder!): Box! = h.other
+func copyInto(target: Box!, source: Box&) {
+    target.value = source.value
+}
+func main() {
+    var holder = Holder(Box(1), Box(2))
+    copyInto(boxOf(holder), otherOf(holder))
+    println(holder.box.value)
+}

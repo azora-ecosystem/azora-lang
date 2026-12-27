@@ -60,6 +60,8 @@ struct FunctionSymbol {
     bool isBridge = false;
     /** A bridge to a function outside the compiler (`bridge .C`): its name never means a builtin. */
     bool isForeign = false;
+    /** A single return, available even when a package interface precompiled the body. */
+    Expr directReturn;
 };
 
 /** A variable registered during type resolution (globals during collection). */

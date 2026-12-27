@@ -86,3 +86,34 @@ with TemporaryDirectory(prefix="azora-incremental-") as root:
     ]:
         notes = compile_parts(warm, *flags, parts=count)
         assert ("package interface made" in notes) == miss, notes
+
+    # The return type stays the same, but the field lent to the caller changes.
+    pkg = warm / "src/pkg/math.az"
+    (warm / "src/main.az").write_text("""import pkg.math
+func main() {
+    var pair = Pair(Item(1), Item(2))
+    put(first(pair), selected(pair))
+}
+""")
+
+    def select(field):
+        pkg.write_text("""module pkg.math
+pack Item { var number: Int }
+pack Pair {
+    var left: Item
+    var right: Item
+}
+func first(pair: Pair!): Item! = pair.left
+func selected(pair: Pair&): Item& = pair.""" + field + """
+func put(target: Item!, source: Item&) { target.number = source.number }
+""")
+
+    select("right")
+    assert "package interface made" in compile_parts(warm)
+    assert "package interface used" in compile_parts(warm)
+    select("left")
+    for _ in range(2):
+        result = run([azora, "compile", "llvm", "src/main.az", "--parts=4",
+                      "--interface=cache", "--interface-sources=pkg", "-o", "parts"],
+                     cwd=warm, capture_output=True, text=True)
+        assert result.returncode and "cannot pass" in result.stdout + result.stderr, result

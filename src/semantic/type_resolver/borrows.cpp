@@ -89,13 +89,41 @@ void TypeResolver::rememberLenders(const void* call, const FunctionSymbol& func,
     std::vector<std::string> named;
     for (const std::string& origin : lent->origins) named.push_back(substringBefore(removePrefix(origin, "..."), "."));
     std::vector<Expr> from;
+    int32_t source = -1;
     for (const auto& [index, argument] : passed) {
         if (!argument || !(func.sharedParams.contains(index) || func.exclusiveParams.contains(index))) continue;
         std::string name = index >= 0 && (size_t)index < func.paramNames.size() ? func.paramNames[(size_t)index] : std::string();
         if (!named.empty() && !contains(named, name)) continue;
         from.push_back(argument);
+        source = index;
     }
     lenders[call] = std::move(from);
+    lentFields.erase(call);
+    if (!func.directReturn || lenders[call].size() != 1 || source < 0 || (size_t)source >= func.params.size()) return;
+
+    // A stored field is a place, including a reference field (constructors
+    // check exclusive fields against the other arguments). A computed
+    // property has no such guarantee, so keep its whole origin.
+    Expr value = func.directReturn;
+    std::vector<std::string> steps;
+    while (const ExprMember* member = as<ExprMember>(value)) {
+        steps.push_back("." + member->name);
+        value = member->target;
+    }
+    const ExprIdentifier* root = as<ExprIdentifier>(value);
+    const auto& [parameter, type] = func.params[(size_t)source];
+    if (!root || root->name != parameter || steps.empty()) return;
+    std::reverse(steps.begin(), steps.end());
+    IrType current = type;
+    for (const std::string& step : steps) {
+        const IrTypeNamed* owner = irAs<IrTypeNamed>(current);
+        const StructType* pack = owner ? table.lookupStruct(owner->name) : nullptr;
+        if (!pack) return;
+        auto field = std::find_if(pack->fields.begin(), pack->fields.end(), [&](const StructField& f) { return step == "." + f.name; });
+        if (field == pack->fields.end()) return;
+        current = field->type;
+    }
+    lentFields[call] = std::move(steps);
 }
 
 std::vector<std::vector<std::string>> TypeResolver::borrowedPlaces(const Expr& value) {
@@ -106,8 +134,12 @@ std::vector<std::vector<std::string>> TypeResolver::borrowedPlaces(const Expr& v
         std::vector<std::vector<std::string>> out;
         auto found = lenders.find(nodeId(lender));
         if (found == lenders.end()) return out;
+        auto fields = lentFields.find(nodeId(lender));
         for (const Expr& origin : found->second) {
-            for (std::vector<std::string>& place : borrowedPlaces(origin)) out.push_back(std::move(place));
+            for (std::vector<std::string>& place : borrowedPlaces(origin)) {
+                if (fields != lentFields.end() && !lendingRoot(origin)) place.insert(place.end(), fields->second.begin(), fields->second.end());
+                out.push_back(std::move(place));
+            }
         }
         return out;
     }
@@ -182,12 +214,7 @@ void TypeResolver::checkCallBorrowsApart(const std::vector<CallBorrow>& borrows,
     // the callee is given must reach nothing another one borrows or is given.
     size_t told = errors.size();
     std::vector<std::vector<std::vector<std::string>>> places;
-    std::vector<bool> lent;
-    for (const CallBorrow& borrow : borrows) {
-        places.push_back(borrowedPlaces(borrow.value));
-        const ExprIsolated* written = as<ExprIsolated>(borrow.value);
-        lent.push_back(static_cast<bool>(lendingRoot(written ? written->value : borrow.value)));
-    }
+    for (const CallBorrow& borrow : borrows) places.push_back(borrowedPlaces(borrow.value));
     auto spelling = [&](const CallBorrow& borrow) {
         const ExprIsolated* written = as<ExprIsolated>(borrow.value);
         return borrowSpelling(written ? written->value : borrow.value);
@@ -210,11 +237,6 @@ void TypeResolver::checkCallBorrowsApart(const std::vector<CallBorrow>& borrows,
             const CallBorrow& first = borrows[i];
             const CallBorrow& second = borrows[j];
             if (!first.exclusive && !second.exclusive && !first.gives && !second.gives) continue;
-            // What a call lends is somewhere in its origin, so it meets an
-            // argument that is the origin, or a place of it; two such borrows
-            // are not compared with each other - each may be a different part
-            // (`S(World::fromGame(frame), Time::fromGame(frame))`).
-            if (lent[i] && lent[j]) continue;
             if (!reached(i, j)) continue;
             if (refusedAsAPendingBorrow(first.value, second.value)) continue;
             std::string why;
@@ -229,6 +251,9 @@ void TypeResolver::checkCallBorrowsApart(const std::vector<CallBorrow>& borrows,
             } else {
                 const CallBorrow& mutable_ = first.exclusive ? first : second;
                 why = role(mutable_) + " borrows '" + spelling(mutable_) + "' mutably, and a mutable borrow must be exclusive for its lifetime";
+            }
+            if (lendingRoot(first.value) && lendingRoot(second.value)) {
+                why += " (loans from lines " + str(lineOf(first.value)) + " and " + str(lineOf(second.value)) + ")";
             }
             errors.push_back("line " + str(line) + ": cannot pass " + passed(first) + " and " + passed(second) + " of '" + callee + "' in one call - " +
                              why + "; pass one of them a value of its own");

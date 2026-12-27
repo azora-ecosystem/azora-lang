@@ -290,6 +290,23 @@ struct Collector {
         }
     }
 
+    // Only look past statements that neither shadow a parameter nor return a
+    // different value. In particular a conditional early return is opaque.
+    static bool fallsThrough(const Stmt& stmt) {
+        if (const StmtIf* branch = as<StmtIf>(stmt)) {
+            return std::all_of(branch->thenBranch.begin(), branch->thenBranch.end(), fallsThrough) &&
+                   (!branch->elseBranch || std::all_of(branch->elseBranch->begin(), branch->elseBranch->end(), fallsThrough));
+        }
+        return is<StmtExprStmt>(stmt) || is<StmtMemberAssign>(stmt);
+    }
+
+    static Expr directReturn(const FuncDecl& decl) {
+        if (decl.body.empty() || !IrTypes::borrowOf(decl.returnType.ref)) return {};
+        const StmtReturn* result = as<StmtReturn>(decl.body.back());
+        if (!result || !std::all_of(decl.body.begin(), decl.body.end() - 1, fallsThrough)) return {};
+        return result->value;
+    }
+
     void defineBuiltin(const std::string& name, const std::string& param, const IrType& paramType, const IrType& returnType) {
         if (table.lookupFunction(name)) return;
         FunctionSymbol symbol;
@@ -450,6 +467,7 @@ struct Collector {
                 symbol.params = params;
                 symbol.returnType = returnType;
                 symbol.returnTypeRef = func.returnType.ref;
+                symbol.directReturn = directReturn(func);
                 for (const Param& p : func.params) symbol.paramTypeRefs.push_back(p.type);
                 symbol.whereClause = func.whereClause;
                 symbol.isInline = func.isInline;
@@ -789,6 +807,7 @@ struct Collector {
             symbol.visibility = method.visibility;
             symbol.memberCallStyle = declaredStyle.value_or(method.memberCallStyle);
             symbol.returnTypeRef = method.returnType.ref;
+            symbol.directReturn = directReturn(method);
             symbol.paramTypeRefs.push_back(selfRef);
             for (const Param& p : method.params) symbol.paramTypeRefs.push_back(p.type);
             symbol.whereClause = method.whereClause;

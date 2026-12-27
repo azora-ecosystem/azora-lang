@@ -51,3 +51,44 @@ TEST(aCallThatLendsItsArgumentKeepsTheBorrowActive) {
               refusalOf("let held = view(a.!)\nfin id = a.id", "func view(x: File!): File! = x"));
     EXPECT_IN("cannot use 'a' while a mutable borrow", refusalOf("let held = a.!\nfin id = a.id"));
 }
+
+TEST(lentArgumentsCompareTheStoredPathsIncludingMethods) {
+    auto check = [](const std::string& call) {
+        Arena arena;
+        CompileResult result = Compiler().compile(arena, R"(
+pack Item { var number: Int }
+pack Pair {
+    var left: Item
+    var right: Item
+}
+pack Duo<T> {
+    var x: T
+    var y: T
+}
+func<T> one(d: Duo<T>!): T! = d.x
+func<T> two(d: Duo<T>!): T! = d.y
+func leftOf(pair: Pair!): Item! = pair.left
+func Pair&.read(): Item& = self.left
+func Pair&.other(): Item& = self.right
+func choice(pair: Pair&, flag: Bool): Item& {
+    if flag then return pair.left
+    return pair.right
+}
+func put(target: Item!, source: Item&) { target.number = source.number }
+func main() {
+    var p = Pair(Item(1), Item(2))
+    var q = Pair(Item(3), Item(4))
+    var d = Duo<Item>(Item(5), Item(6))
+)" + call + "\n}", false);
+        std::string out;
+        for (const std::string& error : result.errors) out += error + "\n";
+        return out;
+    };
+    EXPECT_EQ("", check("put(one(d), two(d))"));
+    EXPECT_IN("cannot pass", check("put(one(d), one(d))"));
+    EXPECT_EQ("", check("put(leftOf(p), p.other())"));
+    EXPECT_EQ("", check("put(leftOf(p), q.read())"));
+    EXPECT_IN("cannot pass", check("put(leftOf(p), p.read())"));
+    EXPECT_IN("cannot pass", check("put(leftOf(p), choice(p, true))"));
+    EXPECT_IN("cannot pass", check("put(leftOf(p), leftOf(p))"));
+}

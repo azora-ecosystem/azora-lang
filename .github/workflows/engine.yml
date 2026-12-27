@@ -30,7 +30,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: azora-ecosystem/azora-engine
-          ref: ${{ inputs.engine_ref || 'b370c7e438a467f63e4dbd7c7c65890f248ed3a1' }}
+          ref: ${{ inputs.engine_ref || '87482e8bb22eb27b00d50e42b9d38ce2d057b058' }}
           path: engine
           persist-credentials: false
       - uses: actions/setup-python@v5

@@ -148,6 +148,8 @@ struct TypeResolver {
      * names, or every borrowed one when it names none.
      */
     std::unordered_map<const void*, std::vector<Expr>> lenders;
+    /** Proven stored-field steps from the sole lender. Absent for opaque calls. */
+    std::unordered_map<const void*, std::vector<std::string>> lentFields;
     /**
      * Calls whose result is no borrow but may hold one, by node identity, and
      * their arguments (the receiver included) with whether each is lent.

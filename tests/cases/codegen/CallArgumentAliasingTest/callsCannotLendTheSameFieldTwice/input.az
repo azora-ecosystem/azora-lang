@@ -11,8 +11,6 @@ func copyInto(target: Box!, source: Box&) {
 }
 func main() {
     var holder = Holder(Box(1), Box(2))
-    copyInto(boxOf(holder), otherOf(holder))
-    println(holder.box.value)
     copyInto(boxOf(holder), boxOf(holder))
     println(holder.box.value)
 }

@@ -966,18 +966,13 @@ Each lets a program be silently wrong. This list must be empty to ship.
   (`aLentParameterCannotBeGivenAway`, renamed from
   `aLentParameterMayBeGivenAway`, and 2 new); program `tests/runs/lending`
   (run, native, wasm, leaks).
-- ⬜ **Two borrows calls lend are not compared with each other** (left open
-  2026-12-09 by the owner's choice): `copyInto(boxOf(h), boxOf(h))` passes,
-  though both lend `h.box`. Compared strictly - what a call lends may be
-  anywhere in its origin - the Engine's system dispatch is refused too
-  (`azora-game/src/game.az:120`, `S(… P::fromGame(frame) …)`): every
-  `X::fromGame(frame: Game!)` lends a different field of `frame` (`=
-  frame.world`, `= frame.time`), which an origin fence cannot name. Open for
-  the owner: refuse them all (A), or read the field from the lending body
-  (B), which makes a caller depend on a callee's body and the package
-  interface carry it. Under either, each `fromGame(frame)` still borrows all
-  of `frame` mutably while an earlier one's lent `World!` is live, which
-  nothing checks yet.
+- ✅ **Compare borrows lent by two calls** (#42). A single return of a
+  stored field, including nested fields and method receivers, identifies its
+  path within the sole origin. Ambiguous returns keep the whole origin.
+  The package interface keeps the marked declaration and invalidates it on
+  a body edit. See `CallArgumentAliasingTest` and `tools/test-incremental.py`.
+  This compares returned loans. Effects during evaluation of later
+  arguments are a separate check.
 - ⬜ **An owner can be written while a shared borrow of it is live** (found
   2026-12-09): `let r: Box& = box.&` then `box.value = 3`, `box =
   Box(7)` and `r.value` is accepted; the interpreter prints 3 through `r`,
