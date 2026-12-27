@@ -127,6 +127,8 @@ struct TypeResolver {
     bool asyncContext = false;
     /** Only the call immediately under `await` finishes before the enclosing expression continues. */
     const ExprCall* awaitedCall = nullptr;
+    /** A prefix star immediately to the right of a multiplication. */
+    const ExprDeref* multipliedDeref = nullptr;
     /** True while resolving an `annot` field's default. */
     bool inDecoratorFieldDefault = false;
 

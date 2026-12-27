@@ -1725,6 +1725,8 @@ lines).
 - ✅ Tuples with positional access, variadic tuples
 - ✅ Fixed arrays, `List` / `Set` / `Map` and their mutable forms
 - ✅ Function types, nullable, failable `T ?! E`, pointer `T*`, `T^`
+- ✅ Prefix `*x` requires a raw pointer. A failed dereference in `a ** b`
+  points to the second star and suggests `pow` or `powr` from `std.math` (#166).
 
 ### 2.2 Bindings, functions, control flow
 

@@ -232,6 +232,14 @@ AzoraDiagnostic convert(const std::string& rawMessage, const SourceUnit& source,
     LabeledSpan primary = primarySpan(source, text, line, symbol);
 
     std::smatch match;
+    // A dereference reports the operator's exact one-based UTF-16 column.
+    static const std::regex dereference(R"(^line [0-9]+:([0-9]+): (cannot dereference .+)$)");
+    if (std::regex_match(message, match, dereference)) {
+        auto [start, end] = lineBounds(text, line);
+        int32_t column = intOf(decodeWtf8(match[1].str())).value_or(0);
+        if (column > 0 && column <= end - start) primary.span = SourceSpan::of(source.id, start + column - 1, start + column);
+        return Diagnostics::legacyUnstructured(match[2].str(), DiagnosticStage::TYPES, severity, primary, "AZ-TYP-0006");
+    }
     if (std::regex_search(message, match, useAfterTakePattern())) {
         std::string name = match[1].str();
         std::optional<int32_t> takenLine = intOf(decodeWtf8(match[2].str()));

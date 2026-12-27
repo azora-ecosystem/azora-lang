@@ -6,4 +6,4 @@ impl Deref<Int> for Box {
         return self.value
     }
 }
-func main() { println(*Box(5)) }
+func main() { println(Box(5).*) }

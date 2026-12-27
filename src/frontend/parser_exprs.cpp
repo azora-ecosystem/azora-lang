@@ -408,7 +408,7 @@ Expr Parser::parseUnary() {
         Expr operand = parseUnary();
         return make(arena, ExprIsolated{operand, at.line, at.column, u16len(at.lexeme), OwnershipOp::TAKE});
     }
-    // `*ptr` - pointer or smart-pointer dereference.
+    // `*ptr` reads a raw pointer. Smart pointers use `ptr.*`.
     if (check(TokenType::STAR)) {
         Token at = advance();
         Expr operand = parseUnary();

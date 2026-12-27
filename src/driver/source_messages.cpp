@@ -85,6 +85,7 @@ std::vector<std::string> CompileResult::messages(const std::string& path, const 
         auto start = index.position(span.start, PositionEncoding::UTF32);
         // Keep the original text, including remedies that a shorter protocol summary can omit.
         std::string message = removePrefix(removePrefix(raw[i], "warning: "), "line " + str(*line) + ": ");
+        if (const auto* legacy = std::get_if<LegacyUnstructuredDiagnostic>(&d.detail)) message = legacy->message;
         lines.push_back(path + ":" + str(start.line + 1) + ":" + str(start.character + 1) + ": " + severityName(d.severity) +
                         ": [" + d.code + "] " + message + excerpt(index, span));
     }

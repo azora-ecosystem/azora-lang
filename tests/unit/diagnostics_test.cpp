@@ -118,6 +118,8 @@ TEST(everyRegisteredDiagnosticHasAnExactMessage) {
     adapted("AZ-TYP-0002", "cannot assign Bool to Int");
     adapted("AZ-TYP-0003", "arg 1 of 'call' expects Int");
     adapted("AZ-TYP-0005", "spec 'Twin' cannot be used as a type because 'Twin.twin' returns 'Self'. Use a type parameter bounded by 'Twin'");
+    check("AZ-TYP-0006", LegacyDiagnosticAdapter::convert("line 1:3: cannot dereference 'Int' as a raw pointer", {}),
+          "cannot dereference 'Int' as a raw pointer");
     adapted("AZ-TYP-0004", "integer literal out of range");
     adapted("AZ-BOR-0001", "cannot borrow 'x' twice");
     adapted("AZ-OWN-0001", "cannot transfer ownership");

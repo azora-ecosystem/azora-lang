@@ -296,17 +296,26 @@ IrType TypeResolver::resolveExprInner(const Expr& expr) {
             return make(arena, IrTypePointer{pointee, alloc.mutable_});
         }
         case ExprKind::Deref: {
-            IrType target = resolveExpr(cast<ExprDeref>(expr).target);
+            const auto& deref = cast<ExprDeref>(expr);
+            IrType target = resolveExpr(deref.target);
             if (!target) return IrType{};
             if (const IrTypePointer* pointer = irAs<IrTypePointer>(target)) return pointer->inner;
-            if (const IrTypeNamed* named = irAs<IrTypeNamed>(target)) {
-                std::optional<std::string> mangled = table.lookupMethod(named->name, "oper.*");
-                const FunctionSymbol* function = table.lookupFunction(mangled ? *mangled : "");
-                if (!function) return IrTypes::any();
-                if (lentOrNone(function->returnTypeRef)) lentResults[nodeId(expr)] = function->returnTypeRef;
-                return instantiateMember(arena, table, *named, *function).returnType;
+            // The one-character prefix * reads a raw pointer. A dotted
+            // dereference can also be the member of a smart pointer.
+            if (const auto* named = irAs<IrTypeNamed>(target); named && deref.length != 1) {
+                auto mangled = table.lookupMethod(named->name, "oper.*");
+                if (const auto* function = mangled ? table.lookupFunction(*mangled) : nullptr) {
+                    if (lentOrNone(function->returnTypeRef)) lentResults[nodeId(expr)] = function->returnTypeRef;
+                    return instantiateMember(arena, table, *named, *function).returnType;
+                }
             }
-            return IrTypes::any();
+            std::string message = "line " + str(deref.line) + ":" + str(deref.column) + ": cannot dereference '" + shown(target) +
+                                  "' as a raw pointer";
+            if (&deref == multipliedDeref && deref.length == 1) {
+                message += ". There is no '**' power operator. From 'std.math', import 'pow' for an Int exponent or 'powr' for a Double exponent";
+            }
+            errors.push_back(std::move(message));
+            return IrType{};
         }
         case ExprKind::Isolated: return resolveOwnershipOp(cast<ExprIsolated>(expr));
         case ExprKind::Await: {
@@ -764,8 +773,15 @@ IrType TypeResolver::resolveBinary(const Expr& whole) {
     bool fromRight = equality && inferredHead(expr.left) && !inferredHead(expr.right);
     IrType leftType;
     IrType rightType;
+    auto resolveRight = [&]() {
+        const auto* outer = multipliedDeref;
+        multipliedDeref = expr.op == TokenType::STAR ? as<ExprDeref>(expr.right) : nullptr;
+        IrType type = resolveExpr(expr.right);
+        multipliedDeref = outer;
+        return type;
+    };
     if (fromRight || literalLeft) {
-        rightType = resolveExpr(expr.right);
+        rightType = resolveRight();
         if (!rightType) return IrType{};
         if (fromRight || isLiteralBoundCall(expr.left)) {
             seedExpectedValue(expr.left, fromRight ? rightType : laneOrSelf(rightType));
@@ -785,7 +801,7 @@ IrType TypeResolver::resolveBinary(const Expr& whole) {
         // `x != null && use(x)`: the right operand runs only when the left one
         // came out as the operator needs.
         std::optional<bool> outcome = OptionalNarrowing::rightOperandOutcome(expr);
-        rightType = !outcome ? resolveExpr(expr.right) : narrowing(expr.left, *outcome, [&] { return resolveExpr(expr.right); });
+        rightType = !outcome ? resolveRight() : narrowing(expr.left, *outcome, resolveRight);
         if (!rightType) return IrType{};
     }
     if (equality && !inferredHead(expr.right) && !isExplicitVariantReference(expr.right)) {

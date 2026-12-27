@@ -387,4 +387,31 @@ grep -Fq 'main.az:2:13: error: [AZ-LEX-0002]' err
 grep -Fxq '3 | second' err
 grep -Fxq '  | ^~~~~~' err
 
+# A bad dereference points at the star before any backend runs.
+mkdir pointers
+for type in Int Float Double; do
+    echo "func f(x: $type): $type = *x" >pointers/main.az
+    echo 'func main() {}' >>pointers/main.az
+    expect_status 1 "$azora" check pointers/main.az
+    grep -Fq "cannot dereference '$type' as a raw pointer" err
+    if grep -q 'power operator' err; then exit 1; fi
+done
+printf 'func main() {\n    fin x = 3 ** 2\n}\n' >pointers/main.az
+expect_status 1 "$azora" run pointers/main.az
+grep -Fq 'main.az:2:16: error: [AZ-TYP-0006]' err
+grep -Fq "no '**' power operator" err
+grep -Fq "import 'pow' for an Int exponent or 'powr' for a Double exponent" err
+expect_status 0 "$azora" analyze pointers/main.az
+grep -q '"code":"AZ-TYP-0006"' out
+cat >pointers/main.az <<'AZ'
+import std.io
+func main() {
+    fin p = alloc^ 4
+    println(3 * *p)
+    purge p
+}
+AZ
+expect_status 0 "$azora" run pointers/main.az
+grep -qx '12' out
+
 echo 'CLI checks passed'

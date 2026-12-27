@@ -190,6 +190,7 @@ const std::vector<DiagnosticDescriptor>& descriptors() {
             {"AZ-TYP-0003", "Invalid argument", DiagnosticSeverity::ERROR, std::nullopt, std::nullopt},
             {"AZ-TYP-0004", "Invalid integer literal or operation", DiagnosticSeverity::ERROR, std::nullopt, std::nullopt},
             {"AZ-TYP-0005", "Spec cannot be used as a value type", DiagnosticSeverity::ERROR, std::nullopt, std::nullopt},
+            {"AZ-TYP-0006", "Invalid pointer dereference", DiagnosticSeverity::ERROR, std::nullopt, std::nullopt},
             {"AZ-BOR-0001", "Invalid borrow", DiagnosticSeverity::ERROR, std::nullopt, std::nullopt},
             {"AZ-OWN-0001", "Ownership violation", DiagnosticSeverity::ERROR, std::nullopt, std::nullopt},
             {"AZ-SEM-0003", "Deprecated declaration", DiagnosticSeverity::WARNING, std::nullopt, std::nullopt},
