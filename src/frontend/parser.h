@@ -636,6 +636,7 @@ struct Parser {
     Stmt buildAssignment(const Expr& target, const Expr& value, int32_t line, int32_t column, std::optional<TokenType> compoundOp = std::nullopt);
     // parser_control.cpp
     StmtTry* parseTry();
+    void checkInlineControl(bool fields = false);
     Stmt parseInline();
     Stmt parseInlineFor();
     std::vector<Stmt> parseInlineForBodyStatements(const std::vector<Token>& rendered, const Token& start);

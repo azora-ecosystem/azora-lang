@@ -111,6 +111,40 @@ std::string refusalOf(const std::string& body) {
 
 }  // namespace
 
+TEST(compileTimeControlNamesTheSupportedForm) {
+    for (const std::string prefix : {"inline ", "deepinline "}) {
+        for (const std::string loop : {"while true", "loop", "for i in 0..<2"}) {
+            if (prefix == "inline " && startsWith(loop, "for")) continue;
+            const std::string form = prefix + loop;
+            EXPECT_IN("use 'inline for'", refusalOfProgram(form + " {}\nfunc main() {}"));
+            EXPECT_IN("use 'inline for'", refusalOfProgram("func main() { " + form + " {} }"));
+            EXPECT_IN("use 'inline for'", refusalOfProgram("pack P { " + form + " then var x: Int }\nfunc main() {}"));
+        }
+        const std::string branch = prefix + "when true {}";
+        const std::string hint = "use '" + prefix + "if'";
+        EXPECT_IN(hint, refusalOfProgram(branch + "\nfunc main() {}"));
+        EXPECT_IN(hint, refusalOfProgram("func main() { " + branch + " }"));
+    }
+    EXPECT_IN("use 'inline when'", refusalOfProgram("pack P { deepinline when true {} }\nfunc main() {}"));
+    EXPECT_EQ("", refusalOfProgram(R"az(
+enum Layout { Small
+    Large }
+pack Buffer<L: Layout> {
+    inline when L {
+        .Small then var low: Int
+        .Large then var high: Long
+    }
+}
+func main() {
+    fin a: Buffer<.Small> = .(1)
+    fin b: Buffer<.Large> = .(2)
+    assert a.low == 1 && b.high == 2 panic "wrong layout"
+    inline for i in 0..<2 then inline if i > 2 then panic "bad index"
+    deepinline if false then panic "unreachable"
+}
+)az"));
+}
+
 TEST(anInferredStaticPackCannotBecomeAnotherOwner) {
     Arena own;
     CompileResult result = Compiler().compile(own, R"(

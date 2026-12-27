@@ -56,7 +56,33 @@ StmtTry* Parser::parseTry() {
     return make(arena, StmtTry{body, catchName, catchBody, start.line, start.column});
 }
 
+/** The explicit compile-time control forms in CTCE_DIP §4. Pack fields
+ * additionally support `inline when`, which selects a group of fields. */
+void Parser::checkInlineControl(bool fields /*= false*/) {
+    bool deep = check(TokenType::DEEPINLINE);
+    if (!deep && !check(TokenType::INLINE)) return;
+    const Token* next = peekNext();
+    if (!next) return;
+    std::string replacement;
+    switch (next->type) {
+        case TokenType::WHEN:
+            if (fields && !deep) return;
+            replacement = fields ? "inline when" : (deep ? "deepinline if" : "inline if");
+            break;
+        case TokenType::FOR:
+            if (!deep) return;
+            [[fallthrough]];
+        case TokenType::WHILE:
+        case TokenType::LOOP:
+            replacement = "inline for";
+            break;
+        default: return;
+    }
+    fail("line " + str(peek().line) + ": '" + peek().lexeme + " " + next->lexeme + "' is not supported here - use '" + replacement + "'");
+}
+
 Stmt Parser::parseInline() {
+    checkInlineControl();
     std::optional<Token> next = tokenCopy(peekNext());
     TokenType t = next ? next->type : TokenType::EOF_;
     if (next) {
@@ -177,6 +203,7 @@ StmtInlineBlock* Parser::parseInlineBlock() {
 }
 
 Stmt Parser::parseDeepInlineStmt() {
+    checkInlineControl();
     if (peekNextIs(TokenType::L_BRACE)) return parseDeepInlineBlock();
     if (peekNextIs(TokenType::SCOPE)) return parseDeepInlineScopeBlock();
     if (peekNextIs(TokenType::IF)) return parseDeepInlineIf();

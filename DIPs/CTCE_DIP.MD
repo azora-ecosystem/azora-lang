@@ -6,9 +6,9 @@ functions, and specializes generics/variadics before backend lowering.
 ## Grammar
 
 ```
-CONST     ::= (inline | deepinline) (var | fin | let) NAME [: Type] = EXPR
+CONST     ::= inline (var | val | fin | let) NAME [: Type] = EXPR
 INLINE_IF ::= (inline | deepinline) if COND { DECLS/STMTS } [else { … }]
-INLINE_FN ::= inline func NAME(…): Ret { … }
+INLINE_FN ::= (inline | deepinline) func NAME(…): Ret { … }
 INLINE_FOR::= inline for NAME in ...PACK { … }        // compile-time unroll
 INLINE_BLK::= inline { … } | deepinline { … }
 TYPE_FN   ::= type NAME(PARAM: Type, PACK: ...Type) [where CLAUSE] { TYPE_STMTS; return TYPE }
@@ -66,16 +66,31 @@ deepinline if RELEASE {
 }
 ```
 
-## 4. Compile-time loops
+## 4. Compile-time control forms in 0.1
+
+| Context | Branch | Repeat |
+|---|---|---|
+| Top-level declarations and statements | `inline if`, `deepinline if` | `inline for` |
+| Pack fields | `inline if`, `inline when` | `inline for` |
+
+An unroll needs a finite range, list or pack so the compiler knows how many
+copies to generate. The parser rejects `inline while`, `inline loop` and
+their deep forms. A single conditional field uses `inline if`. A choice
+of fields by a constant parameter can use `inline when`.
+
+`deepinline` controls evaluation within a selected branch or block.
+It adds no second way to unroll a sequence. Use `inline for` for the
+iteration and `deepinline if` inside a statement body when needed.
+There is no `deepinline for` or `deepinline when`. These rules concern
+explicit prefixes. Ordinary control flow inside a function evaluated
+at compile time follows the evaluator's rules.
 
 ```azora
 inline for Field in ...T {
     // unrolled once per pack element at compile time
 }
 
-inline for Ty in ...T with index {
-    let store$index: Storage<Ty>! = storageIn<Ty>(world, index)
-}
+inline for Ty in ...T with index then let store$index: Storage<Ty>! = storageIn<Ty>(world, index)
 ```
 
 `with index` counts the turns, and `$index` in a name written in the body makes a

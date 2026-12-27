@@ -1874,11 +1874,8 @@ generation. Every form the parser accepts:
 - ✅ `inline assert`, `inline trace`, `inline panic`
 - ✅ `inline "…"` string splice, including into a signature fragment
 - ✅ Inline field forms in a `pack` body (conditional and repeated fields)
-- ✅ `deepinline { }`, `deepinline scope { }` (top level) / `deepinline scope { }`
-  (statement), `deepinline if`, `deepinline prop`, and `= deepinline { }` as a
-  function body. That is the complete list: the two dispatch tables in
-  `Parser.parseTopLevelDeepInline` and `parseDeepInlineStmt` accept `{`,
-  `scope`/`scope` and `if`, and reject everything else
+- ✅ `deepinline` blocks, scopes, `if`, `prop`, top-level `func` and
+  `= deepinline { }` function bodies
 - ✅ `noinline` - escape back to runtime
 - ✅ Constant folding, constant propagation, dead-code elimination
 - ✅ Prefix macros: `macro @name { }` arms, invoked `@arr[1, 2, 3]`, `@vec[]`
@@ -1909,16 +1906,11 @@ generation. Every form the parser accepts:
   reads, left from the removed inheritance model
 - ⬜ Enumeration order is declaration order, which the tests rely on and nothing
   states as a guarantee
-- ⬜ **`deepinline func`, `deepinline for`, `deepinline loop`,
-  `deepinline while` and `deepinline when` do not exist.** `inline` and
-  `deepinline` are not the same set: `inline` also takes `func`, `for`,
-  `assert`, `trace` and the binding forms. Decide whether `deepinline` should
-  mirror `inline` wherever the deep variant means something - `deepinline for`
-  and `deepinline func` are the two with an obvious reading - or whether the
-  narrow set is the intended design and the asymmetry should be documented
-- ⬜ **`inline while`, `inline loop` and `inline when` do not exist.** Decide
-  whether compile-time iteration stays `for`-only and compile-time branching
-  stays `if`-only, or whether the other three forms are added
+- ✅ Explicit compile-time control forms in 0.1 (#73, CTCE_DIP §4).
+  Unroll with `inline for`, branch with `inline if` or `deepinline if`.
+  Pack fields also support `inline when`. The parser rejects prefixed
+  `while` and `loop` (previously accepted as a single field group),
+  `deepinline for`, and `deepinline when` with a supported alternative.
 - ⬜ Macro hygiene rules written down and tested
 - ⬜ Recursion and termination limits for compile-time evaluation specified
 

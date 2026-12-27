@@ -255,7 +255,7 @@ TopLevelPack* Parser::parsePack(const std::vector<Annotation>& annotations /*= {
     while (!check(TokenType::R_BRACE) && !isAtEnd()) {
         skipNewlines();
         if (check(TokenType::R_BRACE)) break;
-        // `inline if/when/for/while/loop { … }` in a pack body - compile-time
+        // `inline if/when/for { … }` in a pack body - compile-time
         // control flow over the field list.
         if (isInlineFieldFormAhead()) {
             std::vector<PackField> more = parseInlineFieldForm(enforceNumFields);
@@ -451,14 +451,13 @@ VariadicFieldTemplate Parser::parseVariadicFieldTemplate() {
 
 /** True when an `inline` in a pack body opens a compile-time field form. */
 bool Parser::isInlineFieldFormAhead() {
+    checkInlineControl(true);
     if (!check(TokenType::INLINE)) return false;
     std::optional<Token> next = tokenCopy(peekNext());
     if (!next) return false;
     switch (next->type) {
         case TokenType::IF:
         case TokenType::WHEN:
-        case TokenType::WHILE:
-        case TokenType::LOOP:
             return true;
         // `inline for Ty in ...T` is the variadic field template, handled
         // separately; `inline for x in <range>` generates ordinary fields.
@@ -511,8 +510,7 @@ Expr Parser::parseArmPattern(const Expr& subject) {
 
 /**
  * Parses one compile-time field form and returns the fields it contributes.
- * `if`/`when` guard their fields with a predicate; `for`/`while`/`loop` repeat
- * a body whose bounds are compile-time values.
+ * `if` and `when` guard their fields. Only `for` repeats a body.
  */
 std::vector<PackField> Parser::parseInlineFieldForm(bool enforceNumFields) {
     consume(TokenType::INLINE, "Expected 'inline'");
@@ -589,15 +587,6 @@ std::vector<PackField> Parser::parseInlineFieldForm(bool enforceNumFields) {
             consume(TokenType::IN, "Expected 'in' after 'inline for' variable");
             Expr iterable = withoutTrailingLambda([&] { return parseExpr(); });
             append(repeatedFieldBlock(loopVar, iterable, enforceNumFields));
-            break;
-        }
-        case TokenType::WHILE:
-        case TokenType::LOOP: {
-            // Bounded by a compile-time condition; the body's fields are recorded
-            // once and repeated during expansion.
-            Expr condition;
-            if (keyword.type == TokenType::WHILE) condition = withoutTrailingLambda([&] { return parseExpr(); });
-            append(guardedFieldBlock(condition, enforceNumFields));
             break;
         }
         default:

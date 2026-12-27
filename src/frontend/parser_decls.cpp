@@ -364,6 +364,7 @@ TopLevelDeco* Parser::parseDeco(const std::vector<Annotation>& annotations, bool
 }
 
 TopLevel Parser::parseTopLevelInline(const std::vector<Annotation>& annotations /*= {}*/) {
+    checkInlineControl();
     std::optional<TokenType> next;
     if (std::optional<Token> n = tokenCopy(peekNext())) next = n->type;
     if (next == TokenType::FUNC) {
@@ -422,7 +423,7 @@ TopLevel Parser::parseTopLevelInline(const std::vector<Annotation>& annotations 
         consumeNewline();
         return make(arena, TopLevelInlineAssignment{name, value, start.line, start.column});
     }
-    fail("Expected 'func', '{', 'scope', 'if', 'assert', 'trace', 'fin', 'var', 'let', or identifier after 'inline' at line " +
+    fail("Expected 'func', '{', 'scope', 'if', 'for', 'assert', 'trace', 'fin', 'var', 'val', 'let', or identifier after 'inline' at line " +
          str(peek().line));
 }
 

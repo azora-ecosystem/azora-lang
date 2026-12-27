@@ -560,6 +560,7 @@ TopLevelInlineBlock* Parser::parseTopLevelInlineBlock() {
 }
 
 TopLevel Parser::parseTopLevelDeepInline() {
+    checkInlineControl();
     std::optional<TokenType> next;
     if (std::optional<Token> n = tokenCopy(peekNext())) next = n->type;
     if (next == TokenType::FUNC) {
@@ -568,7 +569,7 @@ TopLevel Parser::parseTopLevelDeepInline() {
     }
     if (next == TokenType::L_BRACE) return parseTopLevelDeepInlineBlock();
     if (next == TokenType::IF) return parseTopLevelDeepInlineIf();
-    fail("Expected '{' or 'if' after 'deepinline' at line " + str(peek().line));
+    fail("Expected 'func', '{', 'scope', or 'if' after 'deepinline' at line " + str(peek().line));
 }
 
 TopLevelDeepInlineBlock* Parser::parseTopLevelDeepInlineBlock() {
