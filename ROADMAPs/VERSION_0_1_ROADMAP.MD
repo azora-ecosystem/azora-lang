@@ -2851,7 +2851,9 @@ Settle these early; each reshapes the schedule.
   erasure, plus monomorphization where erasure cannot represent a call or a
   measurement shows it costs (GENERICS_DIP §21)
 - ✅ **12.3 Primary backend** - LLVM for native, Wasm for web
-- ⬜ **12.4 ABI stability** - needed to distribute binaries; in or out
+- ✅ **12.4 ABI stability** is outside 0.1 (#137). Distribute Azora
+  libraries as source and rebuild all Azora objects with one toolchain.
+  STABILITY_DIP §2 describes the boundary with C and the host.
 - ✅ **12.5 Target platforms** - decided 2026-11-07 (TARGETS_DIP.MD): macOS
   arm64/x64, iOS arm64, Android arm64-v8a, Windows x64/arm64, Linux x64/arm64,
   wasm32; supported once CI runs on each, `arm64-apple-macosx` today
@@ -2984,7 +2986,7 @@ weeks without a change to the stable surface.
 | R-4 ✅ decided and done 2026-12-26 | `launch { }`: syntax or delete | deleted; `async { }` covers it |
 | R-5 | `azls`: speak LSP or keep the bespoke interface (§7.2) | LSP |
 | R-6 ✅ decided | Experimental features: opt-in to use, or only to report (§11) | report only for 0.1 |
-| R-7 | ABI stability in or out of 0.1 (§12.4) | out |
+| R-7 ✅ decided | ABI stability in or out of 0.1 (§12.4) | out |
 | R-8 ✅ decided 2026-11-19 | How std's generic code duplicates a `T` once §20 is enforced (M1.1; 190 sites) | `take` where the value is consumed (constructors, rebuilds, swaps); `where T: Clone` and `.clone()` where a new collection is made from a borrowed one (sorts, merges, slices), so containers and resources stay sortable; `where T: Copy` only where a copy must be implicit |
 | R-9 ✅ decided and implemented 2026-11-19 | Optional narrowing (M1.6): which bindings and which conditions | the rule written under §1.1's narrowing item: immutable locals and parameters; `!=`/`==` null in `if`, `&&`, `\|\|` and early exits; never a `var` |
 | R-10 ✅ decided 2026-11-19, implemented 2026-11-20 | How a spec member states what it needs of its type's parameters (R-8 is blocked on it) | allow a `where` clause on a spec member (`func &.keys(): List<K> where K: Clone`); an implementation may then rely on it, and a caller must satisfy it - the same rule members of a type already follow |
@@ -2999,6 +3001,7 @@ Recorded so they do not creep in.
 - Incremental/parallel compilation beyond the §8 targets
 - Standard HTTP clients, servers and regular expressions (#100)
 - A GUI framework or game engine in the standard library
+- Binary compatibility of Azora libraries across compiler builds (#137)
 - Full C++ interop (C only)
 - Distributed or actor concurrency beyond threads and tasks
 - A JIT

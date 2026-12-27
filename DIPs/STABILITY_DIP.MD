@@ -53,8 +53,18 @@ The surface 0.1 promises is:
    whether a program compiles is.
 
 Not promised: the IR text, the LLVM IR and WAT the compiler emits, the
-interpreter's internals, the layout of a type in memory (until the ABI decision,
-0.1 roadmap §12.4), anything named `__…`, and AZLS's wire protocol beyond LSP.
+interpreter's internals, the layout of a type in memory, anything named `__…`, and AZLS's wire protocol beyond LSP.
+
+**Binary compatibility (#137).** The 0.1.x promise covers source.
+An Azora library ships as source. Rebuild all Azora units with the same
+compiler and matching std for the chosen target. Even patch releases may
+change symbol names, calling conventions, layout, ownership metadata and
+runtime helpers. Package interfaces and object files are local build caches.
+An incompatible interface version must trigger a rebuild.
+
+A complete executable can still be distributed for its target. A C bridge
+must obey the target C ABI for the explicit C types it exposes. That
+obligation does not make an Azora pack, task or closure a portable C value.
 
 The surface is enumerated by the compiler: a listing of every stable `std`
 declaration with its signature, checked into the repository, so a change to it

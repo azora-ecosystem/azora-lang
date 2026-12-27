@@ -861,6 +861,20 @@ TEST(theInterfaceReadsBackAsItWasWritten) {
     EXPECT(!PackageInterface::parse(arena, removeSuffix(written, "end\n")));
 }
 
+TEST(anIncompatibleInterfaceIsRebuiltFromSource) {
+    Memory memory;
+    auto first = build(memory, program());
+    const std::string path = memory.list("").at(0) + "/" + PackageBuild::INTERFACE;
+    auto& file = memory.files.at(path);
+    const std::string original = file;
+    file.replace(0, file.find('\n'), std::string(PackageInterface::FORMAT) + "\t" + str(PackageInterface::VERSION + 1));
+    auto next = build(memory, program());
+    EXPECT(noted(next, "package interface made"));
+    EXPECT_EQ(original, memory.files.at(path));
+    EXPECT_EQ(first.link, next.link);
+    EXPECT_EQ(text(first.parts), text(next.parts));
+}
+
 TEST(typesRoundTripThroughTheirText) {
     Arena arena;
     auto made = [&](auto type) { return IrType(make(arena, std::move(type))); };
