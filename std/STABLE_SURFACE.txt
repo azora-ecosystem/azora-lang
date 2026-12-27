@@ -10,14 +10,17 @@ std.algorithm.search  (algorithm/search.az)
 
 std.allocator  (allocator/allocator.az)
   error AllocError { OutOfMemory, InvalidSize, DoubleFree, UseAfterFree, PoolExhausted, InvalidAlignment }  @Since("0.1")
-  bridge spec Allocator  @Since("0.1")
+  spec Allocator  @Since("0.1")
+    func &.slotLimit(): Int
+    func !.reserveSlot(): Int
+    func !.releaseSlot(slot: Int): Bool
+    func !.resetSlots()
   pack Arena  @Since("0.1")
     var capacity: Int = 0
     var offset: Int = 0
     var allocCount: Int = 0
     var peakUsage: Int = 0
     var totalAllocated: Int = 0
-  impl Allocator for Arena
   impl Arena
     prop &.remaining: Int  @Since("0.1")
     prop &.used: Int  @Since("0.1")
@@ -34,7 +37,6 @@ std.allocator  (allocator/allocator.az)
     var freeCount: Int = 0
     var acquiredCount: Int = 0
     var peakAcquired: Int = 0
-  impl Allocator for Pool
   impl Pool
     prop &.isFull: Bool  @Since("0.1")
     prop &.isEmpty: Bool  @Since("0.1")
@@ -45,7 +47,6 @@ std.allocator  (allocator/allocator.az)
     var offset: Int = 0
     var allocCount: Int = 0
     var peakUsage: Int = 0
-  impl Allocator for StackAllocator
   impl StackAllocator
     prop &.remaining: Int  @Since("0.1")
     prop &.isEmpty: Bool  @Since("0.1")
@@ -55,6 +56,38 @@ std.allocator  (allocator/allocator.az)
     prop &.diagnostic: String  @Since("0.1")
   impl Display for StackAllocator  @Since("0.1")
     func &.display(formatter: Formatter!)
+  impl Allocator for Arena
+    func &.slotLimit(): Int
+    func !.reserveSlot(): Int
+    func !.releaseSlot(slot: Int): Bool
+    func !.resetSlots()
+  impl Allocator for Pool
+    func &.slotLimit(): Int
+    func !.reserveSlot(): Int
+    func !.releaseSlot(slot: Int): Bool
+    func !.resetSlots()
+  impl Allocator for StackAllocator
+    func &.slotLimit(): Int
+    func !.reserveSlot(): Int
+    func !.releaseSlot(slot: Int): Bool
+    func !.resetSlots()
+  pack Allocation
+    var slot: Int
+    var generation: Long
+  pack Storage<T, A>
+    var policy: A
+    var capacity: Int
+  impl Storage<T, A>
+    ctor .(policy: A, count: Int)
+    func !.initialize(index: Int, value: T): Allocation
+    func &.occupied(index: Int): Bool
+    func !.removeSlot(index: Int): T
+    func &.contains(handle: Allocation&): Bool
+    func &.get(handle: Allocation&): T&|self|
+  inline func<T, A> storageWith(policy: A): Storage<T, A> where …
+  inline func<T, A> allocWith(store: Storage<T, A>!, value: T): Allocation ?! AllocError where …
+  inline func<T, A> purgeWith(store: Storage<T, A>!, handle: Allocation&): Bool where …
+  inline func<T, A> resetStorage(store: Storage<T, A>!) where …
 
 std.char  (char.az)
   bridge pack Char  @Since("0.1")
