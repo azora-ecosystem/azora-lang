@@ -3,8 +3,7 @@
 > Status: **Accepted.** The compiler's diagnostic model is implemented
 > (`src/diagnostics/`, `azora analyze`/`hover`/`definition`/`complete`) and the
 > IDEA plugin is an LSP client. The `azls` server process went with the
-> previous compiler on 2026-12-08 and is rebuilt on this one; pass-by-pass
-> diagnostic migration continues.
+> previous compiler on 2026-12-08. The replacement is planned (§13, #114).
 > Scope: compiler diagnostics, source locations, fixes, the `azls` process,
 > Language Server Protocol integration, and the Azora IntelliJ IDEA plugin
 > Supersedes: the previous AZLS implementation profile in this file
@@ -146,11 +145,9 @@ the base colors.
 
 ## 1. Motivation and current-state audit
 
-The current compiler and language server already have the right high-level
-relationship: AZLS calls the real compiler. The boundary between them is the
-problem.
-
-The core architecture described here is now present:
+The previous server established the following architecture. It describes
+the integration the replacement server must preserve. The current native
+compiler exposes single-request commands and a snapshot analysis API.
 
 - `CompilationResult` carries compiler-owned `AzoraDiagnostic` values alongside
   its compatibility strings;
@@ -1196,13 +1193,20 @@ mapped by LSP to `codeDescription.href`.
 
 ### 13.1 Process model
 
-Production is launched as:
+Decision for 0.1 (#114). The editor owns the lifetime of a workspace
+process. Keeping document versions and analysis state in that process
+avoids reloading the workspace for each keystroke. LSP lets the existing
+IDEA client and other editors use the same service. The browser's Wasm
+entry points remain independent.
+
+The replacement server's launch command is
 
 ```text
 azls --stdio
 ```
 
-The plugin's launcher runs exactly that. Stdin/stdout are
+The current IDEA launcher uses its bundled JAR with `--stdio`. Switch
+launchers once the replacement passes the same client tests. Stdin/stdout are
 exclusively LSP JSON-RPC. Logs go to stderr or a log file. Protocol tests enforce
 that no stray `println` corrupts stdout.
 

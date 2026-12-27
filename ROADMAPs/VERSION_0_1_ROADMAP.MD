@@ -2613,14 +2613,15 @@ Several constructs degrade silently; each is a potential miscompile.
   is invisible in the editor
 - ⬜ The server still assumes the `use` import model the language replaced with
   `import`, which is why five debug-session tests time out
-- ⬜ The wire format is JSON; every other structured format in the project is
-  AZON
+- ✅ The LSP wire format uses JSON-RPC 2.0 with Content-Length framing
+  (#114). This leaves Azora-owned project formats unchanged.
 - ⬜ Nothing checks that the highlighter and the compiler's lexer tokenize the
   same source the same way
-- ⬜ **No server process** - since 2026-12-08 the compiler answers `azora
-  analyze`, `hover`, `definition` and `complete` one call at a time; the IDEA
-  plugin keeps the server it last bundled until one exists. Decide whether
-  it speaks LSP (R-5)
+- ✅ R-5 (#114). Use one long-lived `azls --stdio` process per workspace,
+  speaking LSP to all editors (AZLS_DIP §13).
+- ⬜ Implement and ship the new server against this compiler. The CLI
+  `analyze`, `hover`, `definition` and `complete` commands remain available.
+  The IDEA plugin can keep using its bundled server during the transition.
 - ⬜ Go-to-definition across files (it finds declarations in the current file
   and reports an external one by name only)
 - ⬜ Find references
@@ -2951,8 +2952,7 @@ PACKAGES_DIP; a test that a lockfile reproduces a build byte for byte.
 Exit: `new` → `add --git` → `build` → `test` on a clean machine, twice, with
 identical lockfiles, LLVM text and executables.
 
-**M6 - Tooling and documentation.** `azls` (the open items in §7.2, the
-decision whether to speak LSP first); debugger variable inspection and call
+**M6 - Tooling and documentation.** `azls` (the LSP server and open items in §7.2); debugger variable inspection and call
 stack (§7.3); `azora test` filtering and a machine-readable report; the std
 quality bar (§4.2); diagnostics (§5: no internal exception reaches a user,
 spans and carets, error codes); a language reference assembled from the DIPs
@@ -2984,7 +2984,7 @@ weeks without a change to the stable surface.
 | R-2 | Concurrency in 0.1 (M4) | as proposed under M4 |
 | R-3 ✅ decided | Registry in 0.1 (M5) | path and git only, registry after 0.1 |
 | R-4 ✅ decided and done 2026-12-26 | `launch { }`: syntax or delete | deleted; `async { }` covers it |
-| R-5 | `azls`: speak LSP or keep the bespoke interface (§7.2) | LSP |
+| R-5 ✅ decided | `azls`: speak LSP or keep the bespoke interface (§7.2) | LSP |
 | R-6 ✅ decided | Experimental features: opt-in to use, or only to report (§11) | report only for 0.1 |
 | R-7 ✅ decided | ABI stability in or out of 0.1 (§12.4) | out |
 | R-8 ✅ decided 2026-11-19 | How std's generic code duplicates a `T` once §20 is enforced (M1.1; 190 sites) | `take` where the value is consumed (constructors, rebuilds, swaps); `where T: Clone` and `.clone()` where a new collection is made from a borrowed one (sorts, merges, slices), so containers and resources stay sortable; `where T: Copy` only where a copy must be implicit |
