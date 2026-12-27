@@ -1,0 +1,52 @@
+name: Engine compatibility
+
+on:
+  push:
+    branches: [main, 0.1.0-dev]
+  pull_request:
+    branches: [main, 0.1.0-dev]
+  workflow_dispatch:
+    inputs:
+      engine_ref:
+        description: Engine commit or branch to qualify instead of the pinned revision
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.engine_ref }}
+  cancel-in-progress: true
+
+jobs:
+  engine:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: lang
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: azora-ecosystem/azora-engine
+          ref: ${{ inputs.engine_ref || 'b370c7e438a467f63e4dbd7c7c65890f248ed3a1' }}
+          path: engine
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install candidate SDK
+        working-directory: lang
+        run: |
+          git rev-parse HEAD
+          git -C ../engine rev-parse HEAD
+          mkdir "$RUNNER_TEMP/links"
+          AZORA_HOME="$RUNNER_TEMP/sdk" AZORA_BIN_LINK_DIR="$RUNNER_TEMP/links" bash install.sh
+          echo "$RUNNER_TEMP/sdk/bin" >> "$GITHUB_PATH"
+      - name: Compare cached and clean native programs
+        working-directory: lang
+        run: AZORA_BIN="$(command -v azora)" python3 tools/test-incremental.py
+      - name: Check Engine projects, link templates and run headless tests
+        working-directory: lang
+        run: python3 tools/test-engine.py ../engine

@@ -5,7 +5,8 @@ from tempfile import TemporaryDirectory
 from time import perf_counter
 import os
 
-azora = Path(__file__).resolve().parents[1] / "build" / os.environ.get("BUILD", "release") / "azora"
+default = Path(__file__).resolve().parents[1] / "build" / os.environ.get("BUILD", "release") / "azora"
+azora = Path(os.environ.get("AZORA_BIN", default)).resolve()
 
 
 def compile_parts(directory, *flags, parts=4):
@@ -15,11 +16,12 @@ def compile_parts(directory, *flags, parts=4):
     return result.stderr
 
 
-def build(directory, answer, cold):
+def build(directory, answer, cold, increment=0):
     directory.mkdir(exist_ok=True)
     source = directory / "src"
     (source / "pkg").mkdir(parents=True, exist_ok=True)
-    (source / "pkg/math.az").write_text("module pkg.math\nfunc twice(n: Int): Int = n * 2\n")
+    (source / "pkg/math.az").write_text(
+        f"module pkg.math\nfunc twice(n: Int): Int = n * 2 + {increment}\n")
     (source / "main.az").write_text(f"""import pkg.math
 import std.io::println
 func offset(): Int = {answer - 40}
@@ -53,7 +55,7 @@ func main() {{ println(twice(20) + offset()) }}
     run(["clang", *objects, "-o", "program"], cwd=directory, check=True)
     elapsed = perf_counter() - start
     program = directory / "program"
-    assert run([program], check=True, stdout=-1).stdout == f"{answer}\n".encode()
+    assert run([program], check=True, stdout=-1).stdout == f"{answer + increment}\n".encode()
     return inputs, program.read_bytes(), compiled, elapsed
 
 
@@ -68,6 +70,11 @@ with TemporaryDirectory(prefix="azora-incremental-") as root:
     assert edited[2] == 1 < fresh[2], (edited[2], fresh[2])
     print(f"One function edited: {edited[2]}/{fresh[2]} objects rebuilt, "
           f"{edited[3]:.3f}s vs {fresh[3]:.3f}s clean ({edited[3] / fresh[3]:.0%})")
+
+    # Change just the dependency body. Its old interface must be invalidated.
+    changed = build(warm, 42, True, increment=1)
+    clean_dependency = build(warm.parent / "clean-dependency", 42, True, increment=1)
+    assert changed[:2] == clean_dependency[:2], "stale dependency after a body edit"
 
     # Each step changes just one key input. Reordering defines is a cache hit.
     for flags, count, miss in [
