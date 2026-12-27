@@ -1689,7 +1689,9 @@ lines).
 - 🟨 Borrow checking - needs verification for closures, generators, `defer`,
   contracts, `async` and pattern bindings
 - ✅ Use-after-move for `var`/`val`/`fin`/`let` (#12, `useAfterMoveForEveryBindingKind`)
-- ⬜ Destructor ordering specified and identical on all backends
+- ✅ Destructor order for owned locals, fields, arrays, tuples and allocated
+  buffers (#13). See the ownership DIP and `tests/runs/destruction-order`
+  on the interpreter, LLVM and WebAssembly.
 - ⬜ Custom allocators implemented
 - ⬜ `unsafe` boundaries documented and enforced
 - ⬜ Leak checking in the interpreter for test runs

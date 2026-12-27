@@ -378,6 +378,8 @@ struct WasmCodegen {
     static std::string wrapCallResult(const IrType& type, const std::string& call);
     std::string emitPointerAlloc(const IrExprCall& expr);
     std::string emitPointerBufferAlloc(const IrExprCall& expr);
+    std::string allocateBuffer(const std::string& count, const IrType& element, const IrType& slot);
+    int32_t elementKind(const IrType& element, const IrType& slot, bool array);
     std::string emitOwnershipTake(const IrExpr& place);
     std::string emitPurge(const IrExpr& value);
     std::string emitTaskBlock(const IrExprCall& expr);

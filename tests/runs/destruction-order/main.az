@@ -1,0 +1,47 @@
+import std.io::println
+
+pack Resource { var id: Int }
+impl Resource { dtor .() { println(self.id) } }
+
+pack Owner {
+    var first: Resource
+    var second: Resource
+}
+impl Owner { dtor .() { println("owner") } }
+
+func make(): Owner {
+    var kept = Owner(Resource(1), Resource(2))
+    var old = Resource(3)
+    old = Resource(4)
+    defer { println("defer") }
+    return take kept
+}
+
+func inspect(r: Resource&) { println("borrow") }
+
+error Failure { Stop }
+
+func failEarly(): Int ?! Failure {
+    let a = Resource(10)
+    let b = Resource(11)
+    error defer { println("undo") }
+    return .Stop
+}
+
+func main() {
+    println(failEarly() catch 0)
+    let tuple = (Resource(12), Resource(13))
+    let buffer = alloc^ [Resource(14), Resource(15)]
+    var pair = make()
+    inspect(pair.first)
+    var last = Resource(5)
+    let moved = take last
+    purge moved
+    for i: Int in 6..<8 {
+        let local = Resource(i)
+        if i == 6 then continue
+        break
+    }
+    let items = [Resource(8), Resource(9)]
+    println("end")
+}

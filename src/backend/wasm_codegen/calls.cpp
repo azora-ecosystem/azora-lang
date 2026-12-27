@@ -680,6 +680,23 @@ std::string WasmCodegen::wrapCallResult(const IrType& type, const std::string& c
     return call;
 }
 
+int32_t WasmCodegen::elementKind(const IrType& element, const IrType& slot, bool array) {
+    std::string key = cat({array ? "array " : "buffer ", str(wasmSize(slot)), " ", shown(element)});
+    return elementKinds.getOrPut(key, ElementKind{(int32_t)elementKinds.size() + 1, element, slot, array}).index;
+}
+
+// Record the concrete slot destructor at allocation, before the pointer can
+// cross a generic boundary. __free walks the remaining non-moved slots.
+std::string WasmCodegen::allocateBuffer(const std::string& count, const IrType& element, const IrType& slot) {
+    std::string allocation = "(call $__alloc_buffer " + count + " (i32.const " + str(wasmSize(slot)) + "))";
+    const IrTypeNullable* optional = irAs<IrTypeNullable>(element);
+    const IrType& inner = optional ? optional->inner : element;
+    if (!isOwnedBlock(inner)) return allocation;
+    std::string p = newTemp("i32");
+    return "(block (result i32) (local.set " + p + " " + allocation + ") (call $__holds (local.get " + p +
+           ") (i32.const " + str(elementKind(element, slot, false)) + ")) (local.get " + p + "))";
+}
+
 /**
  * `alloc value` - a fresh heap block owning the value. An array's elements
  * move into a buffer of their own rather than the pointer aliasing the array's
@@ -705,14 +722,14 @@ std::string WasmCodegen::emitPointerAlloc(const IrExprCall& expr) {
         bool owned = copiesInIsolation(array->element) || irIs<IrTypeAny>(array->element) || irIs<IrTypeNullable>(array->element);
         std::string emptied = owned ? "(memory.fill " + items + "(i32.const 0) " + bytes + ") " : "";
         return "(block (result i32) (local.set " + source + " " + value + ") " + "(local.set " + block +
-               " (call $__alloc_buffer (i32.load (local.get " + source + ")) (i32.const " + s + "))) " + "(memory.copy (local.get " +
+               " " + allocateBuffer("(i32.load (local.get " + source + "))", array->element, array->element) + ") (memory.copy (local.get " +
                block + ") " + items + bytes + ") " + emptied + "(local.get " + block + "))";
     }
     // The block holds the pointee type, which is erased behind a `T*`.
     IrType pointee = pointerType ? pointerType->slot() : valueType;
     std::string slot = newTemp(wasmType(pointee));
     return cat({"(block (result i32) (local.set ", slot, " ", coerceWasm(value, valueType, pointee), ") ", "(local.set ", block,
-                " (call $__alloc_buffer (i32.const 1) (i32.const ", str(wasmSize(pointee)), "))) ", "(", wasmStore(pointee), " (local.get ", block,
+                " ", allocateBuffer("(i32.const 1)", valueType, pointee), ") (", wasmStore(pointee), " (local.get ", block,
                 ") (local.get ", slot, ")) ", "(local.get ", block, "))"});
 }
 
@@ -735,7 +752,7 @@ std::string WasmCodegen::emitPointerBufferAlloc(const IrExprCall& expr) {
     } else {
         fail("buffer count must be an integer, got " + toString(countType));
     }
-    return "(call $__alloc_buffer " + count + " (i32.const " + str(wasmSize(element)) + "))";
+    return allocateBuffer(count, pointerType->inner, element);
 }
 
 /**
@@ -753,6 +770,10 @@ std::string WasmCodegen::emitOwnershipTake(const IrExpr& place) {
     } else if (const IrExprIndex* index = as<IrExprIndex>(place)) {
         address = elemAddr(index->target, index->index);
         if (irIs<IrTypePointer>(typeOf(index->target))) stored = elementType(index->target);
+    } else if (const IrExprCall* call = as<IrExprCall>(place); call && call->name == "__deref") {
+        const IrExpr& pointer = single(call->args);
+        address = emitExpr(pointer);
+        if (const IrTypePointer* type = irAs<IrTypePointer>(typeOf(pointer))) stored = type->slot();
     } else if (const IrExprTupleAccess* part = as<IrExprTupleAccess>(place)) {
         IrType targetType = typeOf(part->target);
         const IrTypeTuple* tuple = irAs<IrTypeTuple>(targetType);
@@ -790,8 +811,7 @@ std::string WasmCodegen::emitOwnershipTake(const IrExpr& place) {
 
 /**
  * `purge pointer` returns the pointer's block to the allocator. It releases
- * storage only: elements are not destroyed, which is what a container that
- * has already moved them out relies on.
+ * any slots the buffer still owns. A moved slot was cleared by the take.
  */
 std::string WasmCodegen::emitPurge(const IrExpr& value) {
     IrType valueType = typeOf(value);
@@ -807,8 +827,6 @@ std::string WasmCodegen::emitPurge(const IrExpr& value) {
     if (irIs<IrTypeAny>(type)) return "(nop)";
     const IrTypePointer* pointer = irAs<IrTypePointer>(type);
     if (pointer == nullptr) fail("purge of " + toString(type) + " is not supported by the WebAssembly target");
-    const IrTypeNamed* pointee = irAs<IrTypeNamed>(pointer->inner);
-    if (pointee && structs.count(pointee->name)) fail("owned pack pointee destruction is not supported by the WebAssembly target");
     return "(call $__free " + emitOwnershipTake(value) + ")";
 }
 
@@ -1011,8 +1029,7 @@ std::string WasmCodegen::renderElementsTold(const std::string& name, const IrTyp
         if (std::optional<IrType> element = ownedElements(definition, index, type)) {
             const IrTypePointer* buffer = irAs<IrTypePointer>(field.type);
             const IrType& slot = buffer ? buffer->inner : irCast<IrTypeArray>(field.type).element;
-            std::string key = cat({buffer ? "buffer " : "array ", str(wasmSize(slot)), " ", shown(*element)});
-            int32_t kind = elementKinds.getOrPut(key, ElementKind{(int32_t)elementKinds.size() + 1, *element, slot, buffer == nullptr}).index;
+            int32_t kind = elementKind(*element, slot, buffer == nullptr);
             body += "      (call $__holds " + read + " (i32.const " + str(kind) + "))\n";
         } else if (field.ownsValue && irIs<IrTypeNamed>(field.type)) {
             IrType held = heldFieldType(definition, index, type);
@@ -1236,9 +1253,6 @@ std::string WasmCodegen::renderOwnershipDrop(const std::string& name, const IrTy
         bool ownedBlock = isOwnedBlock(inner);
         bool ownedPointer = irIs<IrTypePointer>(inner) && !hasDtor && !contains(type.name, "Weak");
         if (!ownedBlock && !ownedPointer) continue;
-        if (ownedPointer && irIs<IrTypeNamed>(irCast<IrTypePointer>(inner).inner)) {
-            fail("owned pack pointee destruction is not supported by the WebAssembly target");
-        }
         int32_t offset = slotNamed(layoutOf(type.name), field.name).offset;
         std::string address = "(i32.add (local.get $self) (i32.const " + str(offset) + "))";
         std::string read = cat({"(", wasmLoad(field.type), " ", address, ")"});

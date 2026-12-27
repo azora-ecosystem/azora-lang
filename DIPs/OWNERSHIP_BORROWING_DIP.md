@@ -140,6 +140,25 @@ the full instance destructor on an incompletely constructed value.
 startup and shutdown hooks, ordered by dependencies and torn down in reverse
 successful-initialization order.
 
+#### Destruction order
+
+On normal fallthrough, return, propagated failure, break and continue, exit
+the innermost scope first. Release live local owners in reverse acquisition
+order. A defer runs in last-in-first-out order at its designated exit, before
+the captured owners are released. Error defers run only on failure. Evaluate
+the result and transfer its ownership before cleaning up the source scope.
+Replacing an initialized value releases the displaced owner at replacement.
+An explicit purge consumes the owner there. A moved or purged slot has no
+remaining destructor.
+
+Run the instance destructor while its fields are still accessible, then
+release the fields it left initialized in reverse declaration order. Visit
+owned tuple components and array elements from last to first. An allocated
+pointer buffer instead visits initialized slots from low to high address,
+skipping slots emptied by a move. Borrowed slots never own the referent.
+These are observable requirements for the interpreter, native and WebAssembly
+targets. See `tests/runs/destruction-order` and `tests/runs/behind-a-pointer`.
+
 The forms `ctor &.`, `ctor !.`, `dtor &.`, and `dtor !.` are invalid. Creating
 or ending a borrow must not invoke user lifecycle code. Reference behavior is an
 ordinary `func &.` or `func !.` method; scoped cleanup that needs user code is
@@ -1107,8 +1126,8 @@ The returned view may not outlive `text`.
 from their scope (since 2026-10-05), fields recursively, and a by-value parameter
 by its callee unless it was moved on. `purge` still destroys a value explicitly;
 the compiler rejects purging borrowed or already-consumed values. Not yet
-implemented: cleanup of a failed partial construction. A raw pointer purge frees
-its storage and does not invoke a destructor on each pointed-to value.
+implemented: cleanup of a failed partial construction. Purging an allocated
+buffer destroys its remaining owned elements before releasing storage.
 
 Owned values are destroyed automatically when their ownership scope ends.
 
