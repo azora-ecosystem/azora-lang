@@ -68,6 +68,7 @@ std::string wasmHeapGlobals(int32_t heapBase);
 
 /** The allocator's functions: `__heap_take`, `__alloc`, `__free` and `__alloc_buffer`. */
 const std::string& wasmAllocatorRuntime();
+const std::string& wasmArrayGrowth();
 const std::string& wasmDeferRuntime();
 
 struct WasmCodegen {
@@ -224,6 +225,7 @@ struct WasmCodegen {
     int32_t constCursor = 0;
 
     bool usesAlloc = false;
+    bool growsArrays = false;
     bool usesDeferList = false;
     bool usesConcat = false;
     /** A host import returns a `String`, which `__str_own_foreign` copies. */
@@ -336,6 +338,9 @@ struct WasmCodegen {
     std::string emitTupleComponent(const std::string& tuple, const std::vector<IrType>& types, int32_t index, const IrType& result);
     std::string emitTupleLit(const IrExprTupleLit& expr);
     std::string emitArrayLiteral(const IrExprArrayLiteral& expr);
+    std::optional<std::string> arrayMutation(const IrExprMethodCall& expr, const IrTypeArray& array);
+    std::string readPlace(const IrExpr& arg, LentPlace& place);
+    std::string writePlace(const LentPlace& place, const std::string& value);
     std::string emitSpreadArrayLiteral(const IrExprArrayLiteral& expr);
     std::string closureTypeName(const IrType& type);
     std::string emitClosure(const IrExprLambda& lambda);

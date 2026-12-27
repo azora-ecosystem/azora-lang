@@ -1,1 +1,1 @@
-wasm target is unsupported for this program: method 'add' of Array<Any> is not supported by the WebAssembly target
+wasm target is unsupported for this program: WebAssembly cannot share Array<Any> as Array<Point> yet: its elements are 8 bytes apart where this code reads 4; generic code is not specialized for Any (GENERICS_DIP §21.2)

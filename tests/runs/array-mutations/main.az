@@ -1,0 +1,41 @@
+import std.io
+pack Item { var number: Int }
+impl Item { dtor .() { println(self.number) } }
+
+pack Bag { var items: Array<Item> }
+
+func fill(xs: Array<Long>!) {
+    for i: Int in 0..<129 then xs.add((i as Long) + 5000000000)
+}
+
+func main() {
+    var rows: Array<Array<Long>> = [[]]
+    fill(rows[0])
+    rows[0].insert(0, 3)
+    assert rows[0].removeFirst() == 3 panic "front"
+    assert rows[0].removeAt(64) == 5000000064 panic "middle"
+    assert rows[0][64] == 5000000065 panic "shift"
+    assert rows[0].pop() == 5000000128 panic "last"
+    rows[0].clear()
+    assert rows[0].isEmpty panic "clear"
+    rows[0].add(19)
+    println(rows[0][0])
+
+    var bag = Bag([])
+    bag.items.add(Item(1))
+    bag.items.add(Item(2))
+    bag.items.insert(1, Item(3))
+    let three = bag.items.removeAt(1)
+    println(three.number)
+    bag.items.remove(-1)
+    bag.items.remove(2)
+    bag.items.clear()
+    bag.items.clear()
+    bag.items.add(Item(4))
+    bag.items.remove(0)
+    var words: Array<String> = []
+    for i: Int in 0..<40 then words.add("word ${i}")
+    fin kept = words.removeAt(17)
+    words.clear()
+    println(kept)
+}

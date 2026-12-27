@@ -151,6 +151,90 @@ std::string WasmCodegen::emitTupleLit(const IrExprTupleLit& expr) {
     return sb;
 }
 
+// A resize may move the block. Evaluate the place once, then the arguments,
+// before moving any slots. A removal transfers its result or drops it, never both.
+std::optional<std::string> WasmCodegen::arrayMutation(const IrExprMethodCall& expr, const IrTypeArray& array) {
+    const std::string& op = expr.name;
+    bool insert = op == "insert";
+    bool grow = op == "add" || insert;
+    bool last = op == "removeLast" || op == "pop";
+    bool transfer = last || op == "removeFirst" || op == "removeAt";
+    if (op == "isEmpty" || op == "isNotEmpty") {
+        std::string length = "(i32.load " + emitExpr(expr.target) + ")";
+        return op == "isEmpty" ? "(i32.eqz " + length + ")" : "(i32.ne " + length + " (i32.const 0))";
+    }
+    if (!grow && !transfer && op != "remove" && op != "clear") return std::nullopt;
+
+    usesAlloc = true;
+    const IrType& slot = array.element;
+    int32_t stride = wasmSize(slot);
+    std::string width = "(i32.const " + str(stride) + ")";
+    std::string base = newTemp("i32"), count = newTemp("i32"), index = newTemp("i32");
+    auto get = [](const std::string& local) { return "(local.get " + local + ")"; };
+    std::string code = "(block (result " + (transfer ? wasmType(expr.type) : "i32") + ") ";
+    auto set = [&](const std::string& local, const std::string& value) {
+        code += "(local.set " + local + " " + value + ") ";
+    };
+    LentPlace place{"", typeOf(expr.target), typeOf(expr.target), "", ""};
+    set(base, grow ? readPlace(expr.target, place) : emitExpr(expr.target));
+    if (insert || op == "remove" || op == "removeAt") set(index, emitAs(expr.args.at(0), IrTypes::intType()));
+    std::string item;
+    if (grow) {
+        item = newTemp(wasmType(slot));
+        set(item, emitAs(expr.args.at(insert ? 1 : 0), slot));
+    }
+    set(count, "(i32.load " + get(base) + ")");
+    std::string at = elementAddress(base, get(index), stride);
+    std::string after = "(i32.add " + at + " " + width + ")";
+    std::string tail = "(i32.mul (i32.sub " + get(count) + " " + get(index) + ") " + width + ")";
+    std::string shorter = "(i32.sub " + get(count) + " (i32.const 1))";
+    auto drop = [&](const std::string& address) {
+        if (array.lent) return std::string();
+        const IrTypeNullable* optional = irAs<IrTypeNullable>(slot);
+        const IrType& inner = optional ? optional->inner : slot;
+        std::string value = "(i32.load " + address + ")";
+        if (isOwnedBlock(inner)) return "(call $" + ownershipDropName(inner) + " " + value + ") ";
+        if (irIs<IrTypeAny>(inner)) return "(call $__replaced " + get(base) + " " + value + " (i32.const 0)) ";
+        return std::string();
+    };
+
+    if (grow) {
+        growsArrays = true;
+        if (insert) code += "(if (i32.gt_u " + get(index) + " " + get(count) + ") (then unreachable)) ";
+        else set(index, get(count));
+        set(base, "(call $__array_room " + get(base) + " " + width + ")");
+        code += writePlace(place, get(base)) + " ";
+        if (insert) code += "(memory.copy " + after + " " + at + " " + tail + ") ";
+        code += "(" + wasmStore(slot) + " " + at + " " + get(item) + ") ";
+        code += "(i32.store " + get(base) + " (i32.add " + get(count) + " (i32.const 1))) ";
+    } else if (op == "clear") {
+        std::string destroy = drop(at);
+        if (!destroy.empty()) {
+            code += "(block $done (loop $clear (br_if $done (i32.eqz " + get(count) + ")) ";
+            set(count, shorter);
+            set(index, get(count));
+            code += destroy + "(br $clear))) ";
+        }
+        code += "(i32.store " + get(base) + " (i32.const 0)) ";
+    } else {
+        if (last) set(index, shorter);
+        if (op == "removeFirst") set(index, "(i32.const 0)");
+        if (transfer) {
+            code += "(if (i32.ge_u " + get(index) + " " + get(count) + ") (then unreachable)) ";
+            item = newTemp(wasmType(slot));
+            set(item, "(" + wasmLoad(slot) + " " + at + ")");
+        } else {
+            code += "(if (i32.lt_u " + get(index) + " " + get(count) + ") (then " + drop(at);
+        }
+        set(count, shorter);
+        code += "(memory.copy " + at + " " + after + " " + tail + ") ";
+        code += "(i32.store " + get(base) + " " + get(count) + ") ";
+        if (transfer) return code + coerceWasm(get(item), slot, expr.type) + ")";
+        code += ")) ";
+    }
+    return code + "(i32.const 0))";
+}
+
 std::string WasmCodegen::emitArrayLiteral(const IrExprArrayLiteral& expr) {
     for (const IrExpr& element : expr.elements) {
         if (is<IrExprSpread>(element)) return emitSpreadArrayLiteral(expr);

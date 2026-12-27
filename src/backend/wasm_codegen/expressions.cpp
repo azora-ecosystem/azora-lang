@@ -666,6 +666,9 @@ std::string WasmCodegen::emitMethodCall(const IrExprMethodCall& expr) {
 
 std::string WasmCodegen::emitMethodCallValue(const IrExprMethodCall& expr) {
     IrType targetType = typeOf(expr.target);
+    if (const IrTypeArray* array = irAs<IrTypeArray>(targetType)) {
+        if (auto mutation = arrayMutation(expr, *array)) return *mutation;
+    }
     if (!specMember(targetType, expr.name)) {
         fail("method '" + expr.name + "' of " + toString(targetType) + " is not supported by the WebAssembly target");
     }

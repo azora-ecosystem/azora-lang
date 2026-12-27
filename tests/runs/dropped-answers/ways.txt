@@ -1,1 +1,1 @@
-run native leaks
+run native leaks wasm

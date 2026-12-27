@@ -1,1 +1,0 @@
-wasm target is unsupported for this program: method 'clear' of Array<Crate> is not supported by the WebAssembly target

@@ -140,6 +140,14 @@ for program in "$@"; do
                 "$azora" compile llvm --parts=8 ${exports:+"--export=$exports"} "$source" -o "$work/parts" 2> "$work/stderr" \
                     && clang -w -O1 "$work/parts"/*.ll ${c:+"$c"} -o "$work/program" 2>> "$work/stderr" \
                     && built=true && (exec "$work/program" "$@") > "$work/stdout" 2> "$work/stderr" ;;
+            # Native integration fixtures can import C services unavailable in
+            # the JS host. Still require real code generation and validation.
+            wasm-validate)
+                if "$azora" compile wasm "$source" -o "$work/program.wasm" 2> "$work/stderr" \
+                    && test -s "$work/program.host.js" \
+                    && node -e 'new WebAssembly.Module(require("fs").readFileSync(process.argv[1]))' "$work/program.wasm" 2>> "$work/stderr"; then
+                    continue
+                fi ;;
             wasm)
                 "$azora" compile wasm "$source" -o "$work/program.wasm" 2> "$work/stderr" \
                     && test -s "$work/program.wasm" && test -s "$work/program.host.js" \

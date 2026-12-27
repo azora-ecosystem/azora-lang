@@ -8,6 +8,7 @@
 
 #include "backend/wasm_codegen.h"
 
+#include "base/failure.h"
 #include "base/text.h"
 
 namespace azora {
@@ -43,32 +44,48 @@ std::string WasmCodegen::exitCode(bool failing) {
  */
 std::string WasmCodegen::emitLent(const IrExpr& arg, size_t index, const IrType& param, std::vector<LentPlace>& places) {
     LentPlace place{lentGlobal(index, param), param, typeOf(arg), "", ""};
+    std::string value = readPlace(arg, place);
+    if (!place.variable.empty() || !place.address.empty()) places.push_back(std::move(place));
+    return value;
+}
+
+std::string WasmCodegen::readPlace(const IrExpr& arg, LentPlace& place) {
     std::string address;
     if (const IrExprVar* variable = as<IrExprVar>(arg)) {
         place.variable = variable->name;
-        places.push_back(std::move(place));
         return emitExpr(arg);
     }
     if (const IrExprCall* kept = as<IrExprCall>(arg); kept && kept->name == "__held") {
         place.variable = cast<IrExprVar>(kept->args[0]).name;
         place.stored = typeOf(kept->args[0]);
-        places.push_back(std::move(place));
         return emitExpr(arg);
     }
     if (const IrExprMember* member = as<IrExprMember>(arg)) {
         place.stored = fieldSlot(member->target, member->name).type;
         address = fieldAddr(member->target, member->name);
-    } else if (const IrExprIndex* element = as<IrExprIndex>(arg); element && irIs<IrTypeArray>(typeOf(element->target))) {
+    } else if (const IrExprIndex* element = as<IrExprIndex>(arg); element && (irIs<IrTypeArray>(typeOf(element->target)) || irIs<IrTypePointer>(typeOf(element->target)))) {
         place.stored = elementType(element->target);
         address = elemAddr(element->target, element->index);
+    } else if (const IrExprCall* call = as<IrExprCall>(arg); call && call->name == "__deref") {
+        const IrExpr& pointer = call->args.front();
+        place.stored = elementType(pointer);
+        address = emitExpr(pointer);
     } else {
         return emitExpr(arg);
     }
     place.address = newTemp("i32");
     std::string read = cat({"(", wasmLoad(place.stored), " (local.tee ", place.address, " ", address, "))"});
     std::string value = coerceWasm(read, place.stored, typeOf(arg));
-    places.push_back(std::move(place));
     return value;
+}
+
+std::string WasmCodegen::writePlace(const LentPlace& place, const std::string& value) {
+    if (!place.address.empty()) {
+        return cat({"(", wasmStore(place.stored), " (local.get ", place.address, ") ", coerceWasm(value, place.param, place.stored), ")"});
+    }
+    if (place.variable.empty()) fail("WebAssembly cannot write a resized array through a temporary");
+    IrType declared = variableType(place.variable).value_or(place.stored);
+    return storeVariable(place.variable, declared, coerceWasm(value, place.param, declared));
 }
 
 /** [call], whose function answers a [physical], followed by the storing of what it left for [places]. */
@@ -76,13 +93,7 @@ std::string WasmCodegen::takeBack(const std::string& call, const IrType& physica
     if (places.empty()) return call;
     std::string stores;
     for (const LentPlace& place : places) {
-        std::string left = "(global.get $" + place.global + ")";
-        if (place.address.empty()) {
-            IrType declared = variableType(place.variable).value_or(place.stored);
-            stores += " " + storeVariable(place.variable, declared, coerceWasm(left, place.param, declared));
-        } else {
-            stores += cat({" (", wasmStore(place.stored), " (local.get ", place.address, ") ", coerceWasm(left, place.param, place.stored), ")"});
-        }
+        stores += " " + writePlace(place, "(global.get $" + place.global + ")");
     }
     if (!hasFunctionResult(physical)) return call + stores;
     std::string result = newTemp(wasmType(physical));

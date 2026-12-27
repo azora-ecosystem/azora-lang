@@ -26,7 +26,9 @@ A default case runs all three ways. `ways.txt` selects applicable executions.
 libraries use `--export=...`. The optional macOS `leaks` check runs native code.
 See the runner header for foreign functions and arguments. Host-only cases
 such as C exports and browser heap probes need their corresponding host.
-Select portable programs when testing a subset.
+For fixtures that require a native C host, `wasm-validate` requires a
+generated binary, a host script and successful module validation in Node.
+It does not execute the binary. Select portable programs when testing a subset.
 
 For a successful execution, stdout must match byte for byte and the exit
 status must be zero. A `fails` file expects the recorded prefix followed by

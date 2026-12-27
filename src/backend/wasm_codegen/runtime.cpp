@@ -140,6 +140,28 @@ const std::string& wasmAllocatorRuntime() {
     return text;
 }
 
+// A dynamic array is a length followed by slots. Reuse the size class until
+// the next slot would exceed it. Move the descriptor with the slots and clear
+// the old length before free so a generic block cannot drop transferred data.
+const std::string& wasmArrayGrowth() {
+    static const std::string text = R"WAT(
+  (func $__array_room (param $old i32) (param $stride i32) (result i32)
+    (local $length i32) (local $used i32) (local $bytes i32) (local $new i32)
+    (local.set $length (i32.load (local.get $old)))
+    (if (i32.ge_u (local.get $length) (i32.div_u (i32.const )WAT" + str(WASM_MAX_ALLOC - 4) + R"WAT() (local.get $stride)))
+      (then unreachable))
+    (local.set $used (i32.add (i32.const 4) (i32.mul (local.get $length) (local.get $stride))))
+    (local.set $bytes (i32.add (local.get $used) (local.get $stride)))
+    (if (i32.le_u (local.get $bytes) (call $__block_bytes (local.get $old))) (then (return (local.get $old))))
+    (local.set $new (call $__holds_as (call $__alloc (local.get $bytes)) (local.get $old)))
+    (memory.copy (local.get $new) (local.get $old) (local.get $used))
+    (i32.store (local.get $old) (i32.const 0))
+    (call $__free (local.get $old))
+    (local.get $new))
+)WAT";
+    return text;
+}
+
 // The list of what a function reached that runs as it ends: `__defer` puts a
 // block with [code] before [list], `__defer_drop` takes out the ones the end of
 // a block of the program made needless, those with an odd code, back to the one
