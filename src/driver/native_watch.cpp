@@ -5,6 +5,7 @@
 #include "base/process.h"
 #include "base/text.h"
 #include "driver/toolchain.h"
+#include "driver/ios_watch.h"
 #include "driver/watch_hosts.h"
 #include "driver/windows_watch.h"
 
@@ -102,7 +103,12 @@ std::string NativeWatch::hostText(bool takesArguments) const {
     host += takesArguments
         ? "extern int __az_user_main(int, char**);\n#define AZORA_ENTRY __az_user_main(argc-1, argv+1)\n"
         : "extern int __az_user_main(void);\n#define AZORA_ENTRY __az_user_main()\n";
-    return host + (windows() ? WatchHosts::windows : WatchHosts::native);
+    if (iosApp()) return host + "#define AZORA_UIKIT\n" + WatchHosts::native + WatchHosts::ios;
+    return host + WatchHosts::channel + (windows() ? WatchHosts::windows : WatchHosts::native);
+}
+
+bool NativeWatch::iosApp() const {
+    return !runner.empty() && (simulator || run.target == "arm64-apple-ios") && envVar("AZORA_IOS_BUNDLE_ID").has_value();
 }
 
 void NativeWatch::link(const std::string& work, const std::string& path, const std::string& executable,
@@ -131,6 +137,11 @@ void NativeWatch::link(const std::string& work, const std::string& path, const s
         if (!clang) fail("LLVM watch requires clang (set AZORA_CLANG)");
         tool = {*clang};
     }
+    if (target == "arm64-apple-ios" || simulator) {
+        // Unversioned arm64-apple-ios defaults to iOS 7, before native TLS.
+        // CoreDevice (devicectl) supports iOS 17 and later.
+        target.insert(target.find("-ios") + 4, envVar("IPHONEOS_DEPLOYMENT_TARGET").value_or("17.0"));
+    }
     if (!target.empty()) tool.push_back("--target=" + target);
     // Drop unused internal runtime helpers before linking. For example
     // Android has pthread_join but no pthread_cancel. Public trampolines
@@ -153,14 +164,16 @@ void NativeWatch::link(const std::string& work, const std::string& path, const s
         }
     }
     if (!patch) {
-        writeFile(work + "/host.c", hostText(module.takesArguments));
-        tool.push_back(pathForTool(work + "/host.c"));
+        auto host = work + (iosApp() ? "/host.m" : "/host.c");
+        writeFile(host, hostText(module.takesArguments));
+        tool.push_back(pathForTool(host));
+        if (iosApp()) tool.insert(tool.end(), {"-fobjc-arc", "-framework", "UIKit", "-framework", "Foundation"});
         for (const auto& arg : run.linkArguments) {
             tool.push_back(startsWith(arg, "/") ? pathForTool(arg) : arg);
         }
     }
     checked(tool, run.directory);
-    if (target == "arm64-apple-ios")
+    if (run.target == "arm64-apple-ios")
         checked({"codesign", "--force", "--sign", *envVar("AZORA_CODESIGN_IDENTITY"), path}, run.directory);
     if (android && runner.empty()) {
         if (remote.empty()) {

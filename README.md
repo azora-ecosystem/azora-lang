@@ -741,7 +741,7 @@ standard input for the update channel. Normal host runs retain stdin.
 | `arm64-apple-ios-simulator`, `x86_64-apple-ios-simulator` | Select Xcode with `DEVELOPER_DIR`. Boot a simulator or set `AZORA_SIMULATOR` to a matching simulator UDID for standalone launch. |
 | `aarch64-linux-android` | Set `ANDROID_NDK_HOME`, `ANDROID_HOME` and `ANDROID_SERIAL` for an authorized development device or emulator, API 29 or later. Uses a temporary adb shell directory. |
 | `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc` | Run the compiler in WSL with Windows interop, Windows Clang, LLD and the MSVC SDK for the selected architecture. Put `clang.exe` on PATH and set `TMPDIR` to a private directory on the Windows drive. The executable and replacement DLLs are native Windows images. |
-| `arm64-apple-ios` | Requires an Apple development identity and a device-specific signed app runner. The simulator workflow does not provision physical devices. |
+| `arm64-apple-ios` | Use the [UIKit runner](tools/watch-ios.py) with Xcode, a development identity and a provisioned iOS 17+ device. See below. |
 
 For a custom development host, `AZORA_CLANG` selects the toolchain and
 `AZORA_LLVM_RUNNER` names an executable that receives the program path,
@@ -751,6 +751,28 @@ work directory and program arguments. It forwards newline-delimited
 device target requires `AZORA_CODESIGN_IDENTITY` and a runner responsible
 for provisioning, installation and the application's lifecycle. Platform
 signing and distribution policies still apply.
+
+#### UIKit development app
+
+From a source checkout, set `AZORA_LLVM_RUNNER="$PWD/tools/watch-ios.py"`
+and export it. Export `AZORA_IOS_BUNDLE_ID` with a **dedicated** development
+bundle identifier. This installs an app, replaces any previous installation
+with that identifier and leaves the development app on the device.
+The app shows a status screen and forwards program output to the terminal.
+
+- On a booted simulator set `AZORA_SIMULATOR` to its UDID and use the
+  simulator triple. Omit the runner and bundle identifier for direct
+  standalone execution.
+- On a connected development device set `AZORA_IOS_DEVICE` to its
+  CoreDevice identifier, `AZORA_IOS_PROFILE` to the absolute path of a
+  development provisioning profile and `AZORA_CODESIGN_IDENTITY` to the
+  matching Apple Development signing identity. Use `--target=arm64-apple-ios`.
+  The CLI defaults to iOS 17.0 unless `IPHONEOS_DEPLOYMENT_TARGET` is set.
+
+The runner stages each signed patch in the app's temporary directory via
+Xcode before publishing a numbered marker. The loader keeps the previous
+code if the OS rejects a library. Verify deployment and library loading on
+your device and OS version. This workflow is for development only.
 
 ## Formatting and reference documentation
 

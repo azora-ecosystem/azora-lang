@@ -28,6 +28,7 @@ private:
     std::string remote;
     std::vector<std::string> adb;
     std::vector<std::string> uploads;
+    bool iosApp() const;
     std::string device(std::vector<std::string> args) const;
     std::string pathForTool(const std::string& path) const;
 };

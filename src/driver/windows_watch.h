@@ -104,8 +104,7 @@ static unsigned __stdcall loader(void* unused) {
     if (!name) return 1;
     ++name;
     unsigned long long id;
-    unsigned slots;
-    while (scanf("%llu %u", &id, &slots) == 2) {
+    while (next_generation(&id)) {
         if (swprintf(name, 32768 - (name - file), L"%llu.patch", id) < 0) break;
         HMODULE image = LoadLibraryExW(file, NULL, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
         void* table = image ? (void*)GetProcAddress(image, "__azora_patch") : NULL;

@@ -4,6 +4,38 @@
 
 namespace azora::WatchHosts {
 
+// Blocking in fscanf while another thread exits can deadlock libc's stream
+// cleanup. Only the loader reads this descriptor, without any FILE locks.
+inline constexpr const char* channel = R"C(
+#include <stdio.h>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#else
+#include <errno.h>
+#include <unistd.h>
+#endif
+static int next_generation(unsigned long long* id) {
+    char line[64];
+    for (unsigned i = 0; i < sizeof(line); ++i) {
+#ifdef _WIN32
+        DWORD n;
+        if (!ReadFile(GetStdHandle(STD_INPUT_HANDLE), &line[i], 1, &n, NULL) || !n) return 0;
+#else
+        ssize_t n;
+        do n = read(AZORA_CHANNEL, &line[i], 1); while (n < 0 && errno == EINTR);
+        if (n != 1) return 0;
+#endif
+        if (line[i] == '\n') {
+            line[i] = 0;
+            unsigned slots;
+            return sscanf(line, "%llu %u", id, &slots) == 2;
+        }
+    }
+    return 0;
+}
+)C";
+
 inline constexpr const char* native = R"C(
 #include <dlfcn.h>
 #include <fcntl.h>
@@ -17,13 +49,21 @@ extern _Atomic(void*) __azora_live;
 static atomic_bool stopping;
 _Bool __azora_watch_stopping(void) { return atomic_load(&stopping); }
 
-static void* listen_for_code(void* directory) {
-    FILE* commands = fdopen(AZORA_CHANNEL, "r");
+#ifdef AZORA_UIKIT
+static char* next_patch(const char* directory);
+#else
+static char* next_patch(const char* directory) {
     unsigned long long id;
-    unsigned slots;
-    while (commands && fscanf(commands, "%llu %u", &id, &slots) == 2) {
-        char* path = NULL;
-        if (asprintf(&path, "%s/%llu.patch", (char*)directory, id) < 0) break;
+    char* path = NULL;
+    if (!next_generation(&id)) return NULL;
+    if (asprintf(&path, "%s/%llu.patch", directory, id) < 0) return NULL;
+    return path;
+}
+#endif
+
+static void* listen_for_code(void* directory) {
+    char* path;
+    while ((path = next_patch(directory))) {
         void* image = dlopen(path, RTLD_NOW | RTLD_LOCAL);
         unlink(path);
         free(path);
@@ -43,9 +83,13 @@ static void* listen_for_code(void* directory) {
     _exit(0);
 }
 
+#ifdef AZORA_UIKIT
+static int run_program(int argc, char** argv) {
+#else
 int main(int argc, char** argv) {
-    setvbuf(stdout, NULL, _IONBF, 0);
     fcntl(AZORA_CHANNEL, F_SETFD, FD_CLOEXEC);
+#endif
+    setvbuf(stdout, NULL, _IONBF, 0);
     pthread_t loader;
     if (pthread_create(&loader, NULL, listen_for_code, argv[1])) {
         fprintf(stderr, "[watch] unable to start native loader\n");
