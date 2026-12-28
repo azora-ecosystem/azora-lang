@@ -1,6 +1,8 @@
 // Parser: `impl` blocks and their members.
 #include "frontend/parser.h"
 
+#include <algorithm>
+
 #include "base/collections.h"
 #include "base/failure.h"
 #include "base/text.h"

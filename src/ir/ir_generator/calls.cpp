@@ -3,6 +3,8 @@
 // fields), function calls with named, default, variadic and spread arguments.
 #include "ir/ir_generator.h"
 
+#include <algorithm>
+
 #include "base/failure.h"
 #include "base/text.h"
 #include "frontend/ast_util.h"
