@@ -35,7 +35,8 @@ react func main(...args: String) {
         patch.write_text(source.replace("* 2", "* 7").replace("turn ", "updated "))
         subprocess.run([args.compiler, target, base, patch, directory], check=True)
 else:
-    clang = ["clang", "--target=" + target, "-O1", "-fms-runtime-lib=dll", "-fuse-ld=lld"]
+    flags = (directory / "link.flags").read_text().splitlines()
+    clang = ["clang", "--target=" + target, "-O1", *flags]
     subprocess.run(clang + ["base.ll", "host.c", "-o", "game.exe", "-Xlinker", "/implib:game.lib"],
                    cwd=directory, check=True)
     subprocess.run(clang + ["-shared", "patch.ll", "game.lib", "-o", "1.patch"], cwd=directory, check=True)

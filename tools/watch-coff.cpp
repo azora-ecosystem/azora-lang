@@ -4,6 +4,7 @@
 #include "backend/hot_reload.h"
 #include "base/failure.h"
 #include "base/fs.h"
+#include "base/text.h"
 #include "driver/compiler.h"
 #include "driver/native_watch.h"
 #include "driver/toolchain.h"
@@ -43,6 +44,7 @@ int main(int argc, char** argv) {
                 tokens = next;
                 layout = module.layout;
                 original = std::move(result);
+                writeFile(directory + "/link.flags", join(NativeWatch::windowsLinkFlags(), "\n"));
                 writeFile(directory + "/host.c", target.hostText(module.takesArguments));
                 writeFile(directory + "/base.ll", withRenamedMain(module.text));
             } else {

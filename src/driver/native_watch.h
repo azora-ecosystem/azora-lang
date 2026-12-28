@@ -12,6 +12,7 @@ public:
     explicit NativeWatch(const WatchRun& run);
     ~NativeWatch();
     bool windows() const { return format == Format::Coff; }
+    static std::vector<std::string> windowsLinkFlags();
     bool usesStdin() const { return simulator || android || windows() || !runner.empty(); }
     std::string hostText(bool takesArguments) const;
     void link(const std::string& work, const std::string& path, const std::string& executable,

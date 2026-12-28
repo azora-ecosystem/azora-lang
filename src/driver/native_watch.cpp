@@ -111,6 +111,14 @@ bool NativeWatch::iosApp() const {
     return !runner.empty() && (simulator || run.target == "arm64-apple-ios") && envVar("AZORA_IOS_BUNDLE_ID").has_value();
 }
 
+Command NativeWatch::windowsLinkFlags() {
+    // LLVM input bypasses Clang's C frontend, so an IR-only DLL has no
+    // /DEFAULTLIB directive from -fms-runtime-lib. Both images must use
+    // the same CRT for allocations and file handles passed across reloads.
+    return {"-fms-runtime-lib=dll", "-fuse-ld=lld",
+            "-Xlinker", "/nodefaultlib:libcmt", "-Xlinker", "/defaultlib:msvcrt"};
+}
+
 void NativeWatch::link(const std::string& work, const std::string& path, const std::string& executable,
                        const LlvmUnits::LiveModule& module, bool patch) {
     Command tool;
@@ -151,7 +159,8 @@ void NativeWatch::link(const std::string& work, const std::string& path, const s
     writeFile(ir, patch ? module.text : withRenamedMain(module.text));
     tool.insert(tool.end(), {pathForTool(ir), "-o", pathForTool(path)});
     if (windows()) {
-        tool.insert(tool.end(), {"-fms-runtime-lib=dll", "-fuse-ld=lld"});
+        auto flags = windowsLinkFlags();
+        tool.insert(tool.end(), flags.begin(), flags.end());
         if (patch) tool.insert(tool.end(), {"-shared", pathForTool(executable + ".lib")});
         else tool.insert(tool.end(), {"-Xlinker", "/implib:" + pathForTool(path + ".lib")});
     } else {

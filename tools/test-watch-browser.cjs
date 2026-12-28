@@ -1,5 +1,6 @@
-// Run with Playwright Core on PATH via NODE_PATH, and CHROME_BIN for system Chrome.
-const { chromium } = require('playwright-core')
+// Set NODE_PATH for Playwright Core. Use CHROME_BIN for system Chrome or
+// AZORA_TEST_BROWSER=firefox|webkit for Playwright-managed browser builds.
+const { chromium, firefox, webkit } = require('playwright-core')
 const { spawn } = require('node:child_process')
 const { once } = require('node:events')
 const fs = require('node:fs')
@@ -27,7 +28,10 @@ react func main(...args: String) {
 `
 
 async function test() {
-    const browser = await chromium.launch({executablePath: process.env.CHROME_BIN})
+    const name = process.env.AZORA_TEST_BROWSER || 'chromium'
+    const engine = {chromium, firefox, webkit}[name]
+    assert.ok(engine?.launch, 'Unknown browser ' + name)
+    const browser = await engine.launch(engine === chromium ? {executablePath: process.env.CHROME_BIN} : {})
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'azora-browser-'))
     const save = text => fs.writeFileSync(path.join(dir, 'main.az'), text)
     save(source)
@@ -76,7 +80,7 @@ async function test() {
         save(source.replace('remember', 'retain'))
         await output(page, 'closed[\\s\\S]*Restart[\\s\\S]*turn 1 2')
         assert.notEqual(page.workers()[0], worker)
-        console.log('Browser watch passed: live WebAssembly, continuity, invalid edit, late join and clean restart')
+        console.log(name, 'watch passed: live WebAssembly, continuity, invalid edit, late join and clean restart')
     } catch (error) {
         console.error(events, await page.locator('body').innerText({timeout:1000}).catch(() => ''))
         throw error
