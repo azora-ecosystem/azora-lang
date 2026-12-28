@@ -3,6 +3,8 @@
 // what it holds once compiled: a function that asks one is called through copies made for what its calls give (see typed_copies).
 #include "ir/ir_generator.h"
 
+#include <algorithm>
+
 #include "frontend/ast_util.h"
 #include "ir/mangling.h"
 #include "semantic/member_types.h"

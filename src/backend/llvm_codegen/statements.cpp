@@ -2,6 +2,8 @@
 // loops, `when`, the string bridge bodies, `assert` and `trace`.
 #include "backend/llvm_codegen.h"
 
+#include <algorithm>
+
 #include "backend/llvm_utf8_runtime.h"
 #include "base/chars.h"
 #include "base/collections.h"

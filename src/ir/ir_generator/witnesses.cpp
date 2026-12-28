@@ -2,6 +2,8 @@
 // `==`/`hash`, witness descriptors and their dispatch functions (see Witnesses).
 #include "ir/ir_generator.h"
 
+#include <algorithm>
+
 #include "base/failure.h"
 #include "base/numbers.h"
 #include "base/text.h"

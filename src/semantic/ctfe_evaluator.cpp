@@ -3,6 +3,8 @@
 // deepinline blocks, inline function bodies spliced at a call).
 #include "semantic/ctfe_evaluator.h"
 
+#include <algorithm>
+
 #include "base/collections.h"
 #include "base/failure.h"
 #include "base/text.h"

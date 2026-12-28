@@ -3,6 +3,8 @@
 // bridge bodies.
 #include "backend/llvm_codegen.h"
 
+#include <algorithm>
+
 #include "base/collections.h"
 #include "base/failure.h"
 #include "base/numbers.h"

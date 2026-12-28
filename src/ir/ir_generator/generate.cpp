@@ -2,6 +2,8 @@
 // the spec dispatch tables and lowerFunction.
 #include "ir/ir_generator.h"
 
+#include <algorithm>
+
 #include "base/failure.h"
 #include "base/text.h"
 #include "frontend/ast_util.h"

@@ -2,6 +2,8 @@
 // the `defer` machinery.
 #include "backend/llvm_codegen.h"
 
+#include <algorithm>
+
 #include "backend/native_abi.h"
 #include "base/failure.h"
 #include "base/text.h"

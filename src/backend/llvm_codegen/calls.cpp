@@ -2,6 +2,8 @@
 // C callbacks, tuples, raw pointers, printing, and value-to-string conversion.
 #include "backend/llvm_codegen.h"
 
+#include <algorithm>
+
 #include "backend/bit_ops.h"
 #include "backend/native_abi.h"
 #include "base/collections.h"

@@ -3,6 +3,8 @@
 // inferred members, default arguments and literal constants.
 #include "ir/ir_generator.h"
 
+#include <algorithm>
+
 #include "base/collections.h"
 #include "base/failure.h"
 #include "base/text.h"

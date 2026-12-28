@@ -3,6 +3,8 @@
 // `when`, expression statements and call argument lists.
 #include "frontend/parser.h"
 
+#include <algorithm>
+
 #include "base/collections.h"
 #include "base/failure.h"
 #include "base/text.h"
