@@ -83,3 +83,8 @@ clean:
 	rm -rf build/release build/debug build/asan
 
 -include $(OBJECTS:.o=.d) $(UNIT_OBJECTS:.o=.d)
+
+# Build the native-watch test images once, link and execute on Windows runners.
+$(OUT)/watch-coff: tools/watch-coff.cpp $(OBJECTS) $(BUNDLE_OBJ) $(GPU_BUNDLE_OBJ)
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) -MF $(OUT)/watch-coff.d $< $(filter-out $(OUT)/obj/driver/main.o,$(OBJECTS)) $(BUNDLE_OBJ) $(GPU_BUNDLE_OBJ) -o $@
+-include $(OUT)/watch-coff.d

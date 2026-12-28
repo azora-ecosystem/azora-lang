@@ -71,6 +71,15 @@ struct Listing {
 
 Listing listing(const std::string& module);
 
+/** The process owns the mutable globals and the permanent entry points. A
+ * patch defines a new table of implementations and imports that same state. */
+struct LiveModule {
+    std::string text;
+    std::vector<std::string> layout;
+    bool takesArguments = false;
+};
+LiveModule liveModule(const std::string& module, const OrderedSet<std::string>& names, bool patch, bool windows = false);
+
 /** The part the function [name] is defined in: FNV-1a of its UTF-8 bytes. */
 int32_t partOf(const std::string& name, int32_t parts);
 

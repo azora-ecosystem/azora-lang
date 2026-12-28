@@ -28,9 +28,10 @@ into a browser.
 The compiler does not pin a triple in the LLVM module yet (`LlvmCodegen`):
 the module is compiled for the machine that links it. Building for another
 triple needs the triple written into the module, a data layout, and a
-target-specific runtime. Until then `azora build`, `run` and `test` refuse
-`--target` with a diagnostic rather than building for the host under another
-name.
+target-specific runtime. Ordinary `azora build`, `run` and `test` refuse
+`--target` with a diagnostic. The [native development watcher](../README.md#native-development-targets)
+accepts an explicit triple, passes it to Clang and uses the matching loader.
+Qualification of the complete platform still follows §3.
 
 ## 2. The toolchain (decision D-1)
 

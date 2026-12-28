@@ -117,6 +117,7 @@ FuncDecl Parser::parseFuncDecl(const FuncDeclOptions& o /*= {}*/) {
     std::vector<std::string> savedFailSets = currentFailSets;
     currentFailSets = {};
     if (TypeRefFailable* failable = as<TypeRefFailable>(returnType.ref)) currentFailSets = failable->errSets;
+    if (declarations) recordDeclarations(current);
     std::vector<Stmt> body;
     if (match(TokenType::EQUAL)) {
         // `= inline { … }` / `= deepinline { … }` blocks, or an expression body.
@@ -161,6 +162,7 @@ FuncDecl Parser::parseFuncDecl(const FuncDeclOptions& o /*= {}*/) {
             body = stmts;
         }
     }
+    if (declarations) declarationStart = current;
     std::vector<Stmt> contractedBody = applyContracts(body, contracts);
     currentFailSets = savedFailSets;
     checkReturnedParams(name, params, start.line);

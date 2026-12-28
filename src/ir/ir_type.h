@@ -282,6 +282,8 @@ std::string toString(const IrType& type);
 std::string shown(const IrType& type);
 /** Structural equality of IrTypes. */
 bool irEquals(const IrType& a, const IrType& b);
+/** Also compares erased generic arguments and the storage behind a pointer. */
+bool irSameStorage(const IrType& a, const IrType& b);
 /** A string equal exactly when irEquals is: for sets and map keys. */
 std::string irKey(const IrType& type);
 /** True for a callable that owns an environment. */

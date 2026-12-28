@@ -546,6 +546,10 @@ Commands:
     --width N                   Wrap long comma-separated lists at N columns
     --check | --write           Check formatting or update a file or directory
   run <file.az> [args]          Compile and run a program
+  run --watch [file.az]         Hot reload on save (also --project <dir>)
+      [--llvm | --wasm]         Use native code or Node.js instead of the interpreter
+      [--llvm --target=triple]   Watch a native development target
+      [--wasm --browser]        Serve live WebAssembly on a private localhost URL
   test <file.az | dir>          Run `test` blocks (--strict also fails on a file
                                 that does not compile; --llvm builds them
                                 natively, with --link <arg> for the linker)
@@ -684,7 +688,30 @@ int run(const std::vector<std::string>& args) {
         compileCommand(args);
     } else if (command == "run" || command == "test") {
         if (command == "test") return runTests(std::move(rest));
-        return namesProject(rest) ? ProjectCommands::run(rest) : runFile(rest);
+        auto split = std::find(rest.begin(), rest.end(), "--");
+        if (std::find(rest.begin(), split, "--watch") != split) {
+            bool native = false, wasm = false, target = false;
+            for (auto it = rest.begin(); it != split; ++it) {
+                native |= *it == "--llvm" || *it == "--native";
+                wasm |= *it == "--wasm" || *it == "--browser";
+                if (*it == "--target") {
+                    if (it + 1 == split || startsWith(*(it + 1), "-")) usage("--target needs a triple");
+                    *it += "=" + *(it + 1);
+                    rest.erase(it + 1);
+                    split = std::find(rest.begin(), rest.end(), "--");
+                }
+                if (startsWith(*it, "--target=")) {
+                    if (target || *it == "--target=") usage("choose a single watch target");
+                    target = true;
+                }
+            }
+            if (native && wasm) {
+                printError("choose one watch backend with --llvm or --wasm");
+                return ExitStatus::USAGE;
+            }
+            if (target && !native) usage("a native watch target requires --llvm");
+        }
+        return namesProject({rest.begin(), split}) ? ProjectCommands::run(rest) : runFile(rest);
     } else if (command == "repl") {
         return repl();
     } else if (command == "analyze") {

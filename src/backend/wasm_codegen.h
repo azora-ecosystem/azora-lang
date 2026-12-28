@@ -73,7 +73,20 @@ const std::string& wasmAllocatorRuntime();
 const std::string& wasmArrayGrowth();
 const std::string& wasmDeferRuntime();
 
+// Shared by the watch compiler across successful builds. A literal or a
+// closure captured by an old frame must keep its address and its meaning.
+struct WasmLiveState {
+    OrderedMap<std::string, int32_t> literals;
+    int32_t cursor = 0;
+    int32_t initialEnd = 0;
+    int32_t mathAddress = 0;
+    int32_t heapBase = 0;
+    int32_t tableSize = 0;
+    std::vector<std::string> layout;
+};
+
 struct WasmCodegen {
+    WasmLiveState* live = nullptr;
     WasmCodegen() = default;
     WasmCodegen(const WasmCodegen&) = delete;
     WasmCodegen& operator=(const WasmCodegen&) = delete;

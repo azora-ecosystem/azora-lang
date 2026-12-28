@@ -33,7 +33,12 @@ struct TestResult {
     std::optional<std::string> message;
 };
 
+class HotReload;
+
 struct IrInterpreter {
+    /** Optional dispatch and shutdown control for one watched run. */
+    HotReload* reload = nullptr;
+
     /** When set, receives each `__dbg` line event of a debug-instrumented program with the variables in scope. */
     std::function<void(int32_t line, const std::vector<std::pair<std::string, interp::Value>>& locals)> debugHost;
 

@@ -8,6 +8,7 @@ export BUILD="$build"
 "$here/build.sh" "$build" >/dev/null || exit 1
 failed=
 /bin/sh "$here/tools/test-cli.sh" || failed="$failed cli"
+python3 "$here/tools/test-hot-reload.py" || failed="$failed hot-reload"
 python3 "$here/tools/test-incremental.py" || failed="$failed incremental"
 /usr/bin/make -s -C "$here" BUILD="$build" unit || failed="$failed unit"
 "$here/tools/run-cases.sh" || failed="$failed cases"

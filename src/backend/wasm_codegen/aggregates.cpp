@@ -404,7 +404,16 @@ std::string WasmCodegen::closureTypeName(const IrType& type) {
 std::string WasmCodegen::emitClosure(const IrExprLambda& lambda) {
     if (!irIs<IrTypeFunction>(lambda.type)) fail("lambda has non-callable IR type " + toString(lambda.type));
     std::vector<ClosureCapture> captures = collectCaptures(lambda);
-    int32_t index = (int32_t)closureFunctions.size();
+    // The environment records a stable layout tag for destruction by any
+    // generation. The callable itself keeps the version-specific code slot.
+    int32_t tag = (int32_t)closureFunctions.size();
+    int32_t index = (live ? live->tableSize : 0) + tag;
+    if (live) {
+        live->layout.push_back("closure " + irKey(lambda.type));
+        for (const auto& c : captures) {
+            live->layout.push_back(str(c.offset) + (c.byRef ? " &" : " ") + irKey(c.type));
+        }
+    }
     std::string typeName = closureTypeName(lambda.type);
     // Bodies are emitted later, after the enclosing function has changed.
     // References still name its persistent globals. A copy lives in the environment.
@@ -427,7 +436,7 @@ std::string WasmCodegen::emitClosure(const IrExprLambda& lambda) {
     } else {
         sb += pad + "(local.set " + environment + " (call $__alloc (i32.const " + str(environmentSize) + ")))\n";
         sb += pad + "(i32.store (local.get " + environment + ") (i32.const 1))\n";
-        sb += pad + "(i32.store offset=4 (local.get " + environment + ") (i32.const " + str(index) + "))\n";
+        sb += pad + "(i32.store offset=4 (local.get " + environment + ") (i32.const " + str(tag) + "))\n";
         for (const ClosureCapture& capture : captures) {
             std::string address = wasmAddress(environment, capture.offset);
             if (capture.byRef) {

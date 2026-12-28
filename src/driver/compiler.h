@@ -122,6 +122,8 @@ struct Compiler {
     std::vector<LibrarySource> librarySources;
     /** Functions a library build exports: reachability roots like `main`. */
     OrderedSet<std::string> exports;
+    /** When watching, record declarations and keep ordinary calls dispatchable at runtime. */
+    std::vector<std::string>* watchDeclarations = nullptr;
     /** What compile generates beside the IR. */
     CompileTargets targets;
     /** Whether the unit's tests are compiled, with what its test scopes declare for them. */

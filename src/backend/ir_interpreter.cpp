@@ -2,6 +2,7 @@
 #include "backend/ir_interpreter.h"
 
 #include "backend/bit_ops.h"
+#include "backend/hot_reload.h"
 #include "backend/interp_vectors.h"
 
 #include "backend/os_access.h"
@@ -76,10 +77,14 @@ struct DeferredBlock {
     /** See IrStmtDefer::ended. */
     bool ended = false;
     std::vector<ScopeRef> scopes;
+    CodeOwner code;
 };
 
 /** One task's execution state: its scopes, deferred blocks and thread-local variables. */
 struct ExecState {
+    CodeOwner code;
+    /** A reload has already cancelled this task. Its deferred cleanup may itself loop or wait. */
+    bool unwindingForReload = false;
     std::vector<ScopeRef> scopes;
     std::vector<DeferredBlock> deferStack;
     ScopeRef threadLocals = std::make_shared<Scope>();
@@ -96,6 +101,14 @@ struct ExecState {
 thread_local ExecState* currentState = nullptr;
 
 ExecState& state() { return *currentState; }
+
+// Code reached indirectly (a closure, lazy initializer, effect or defer) can
+// itself create escaping code. Inherit its owner, even across task boundaries.
+struct UsingCode {
+    CodeOwner previous;
+    explicit UsingCode(CodeOwner code) : previous(std::exchange(state().code, std::move(code))) {}
+    ~UsingCode() { state().code = std::move(previous); }
+};
 
 /** How a statement ended: normally, or by `return`, `break` or `continue`. */
 enum class SignalKind : uint8_t { None, Return, Break, Continue };
@@ -403,7 +416,7 @@ private:
 
     // -- Scopes ------------------------------------------------------------------------------
 
-    void pushScope() { state().scopes.push_back(std::make_shared<Scope>()); }
+    void pushScope() { state().scopes.push_back(std::make_shared<Scope>(state().code)); }
     void popScope() { state().scopes.pop_back(); }
     /** The variable [name] is here, none when there is no such variable; [holder] is told the scope it is in. */
     Variable* findVar(const std::string& name, ScopeRef* holder = nullptr);
@@ -449,7 +462,14 @@ private:
     Value executeFunction(const Callable& func, const std::vector<Value>& args);
     void runDeferred(const DeferredBlock& block);
     void letGoSince(size_t reached);
-    Value executeFunction(const IrFunction& func, const std::vector<Value>& args) {
+    Value executeFunction(const IrFunction& original, const std::vector<Value>& args) {
+        if (!config.reload) return executeNamed(original, args);
+        CodeOwner owner;
+        const IrFunction& func = config.reload->resolve(original, owner);
+        UsingCode active(std::move(owner));
+        return executeNamed(func, args);
+    }
+    Value executeNamed(const IrFunction& func, const std::vector<Value>& args) {
         bool failable = func.isFailable || func.name == "main";
         return executeFunction(Callable{func.name, func.params, func.returnType, func.body, func.isReactive, failable}, args);
     }
@@ -860,6 +880,7 @@ Value Machine::lookupVar(const std::string& name) {
                 st.scopes.clear();
                 for (const std::weak_ptr<Scope>& scope : lazy.scopes) st.scopes.push_back(scope.lock());
                 try {
+                    UsingCode active(lazy.code);
                     lazy.value = evalExpr(lazy.initializer);
                     std::vector<std::pair<CellRef, int64_t>> versions;
                     for (const CellRef& cell : dependencies) {
@@ -1080,6 +1101,7 @@ void Machine::runDeferred(const DeferredBlock& block) {
     ExecState& st = state();
     std::vector<ScopeRef> activeScopes = std::move(st.scopes);
     st.scopes = block.scopes;
+    UsingCode active(block.code);
     try {
         executeBody(*block.body);
     } catch (...) {
@@ -1190,6 +1212,9 @@ Signal Machine::executeBody(const std::vector<IrStmt>& body) {
  * it ends it; a signal for an outer construct is handed back to propagate.
  */
 Signal Machine::loopSignal(Signal result, const std::optional<std::string>& label, bool& stop) {
+    // Even an empty tight loop must be interruptible. Unwind through the
+    // normal function exit so deferred cleanup runs before the next machine.
+    if (config.reload && (config.reload->stopping || rootJob->cancelled)) checkCancelled();
     stop = false;
     switch (result.kind) {
         case SignalKind::Return: return result;
@@ -1370,7 +1395,7 @@ Signal Machine::executeStmt(const IrStmt& stmt) {
         case IrStmtKind::Continue: return Signal{SignalKind::Continue, {}, cast<IrStmtContinue>(stmt).label};
         case IrStmtKind::Defer: {
             const IrStmtDefer& s = cast<IrStmtDefer>(stmt);
-            state().deferStack.push_back(DeferredBlock{&s.body, s.onFail, s.suppress, s.ended, state().scopes});
+            state().deferStack.push_back(DeferredBlock{&s.body, s.onFail, s.suppress, s.ended, state().scopes, state().code});
             break;
         }
         case IrStmtKind::Effect: registerReactiveEffect(cast<IrStmtEffect>(stmt)); break;
@@ -1539,6 +1564,7 @@ void Machine::executeDeclaration(const std::string& name, const IrType& type, co
     if (!lifetime) {
         if (lazy) {
             auto binding = std::make_shared<LazyBinding>();
+            binding->code = state().code;
             binding->type = type;
             binding->initializer = initializer;
             binding->scopes.assign(state().scopes.begin(), state().scopes.end());
@@ -1597,6 +1623,7 @@ void Machine::registerReactiveEffect(const IrStmtEffect& stmt) {
     }
     auto effect = std::make_shared<RuntimeEffect>();
     effect->id = stmt.id;
+    effect->code = state().code;
     effect->body = &stmt.body;
     effect->automatic = stmt.automatic;
     effect->explicitDependencies = &stmt.dependencies;
@@ -1610,6 +1637,7 @@ void Machine::runReactiveEffect(const std::shared_ptr<RuntimeEffect>& effect) {
 }
 
 void Machine::runReactiveEffect(const std::shared_ptr<RuntimeEffect>& effect, bool collectDependencies) {
+    UsingCode active(effect->code);
     if (!takeTurn(effect->turn)) raiseState("reactive cycle detected in effect #" + str(effect->id));
     ExecState& st = state();
     std::vector<CellRef>* previousCollector = st.effectDependencyCollector;
@@ -2330,7 +2358,7 @@ Value Machine::evalLambda(const IrExprLambda& expr) {
     std::vector<ScopeRef> scopes = st.scopes;
     auto ownedCaptures = std::make_shared<Scope>();
     if (!expr.valueCaptures.items.empty()) {
-        auto snapshot = std::make_shared<Scope>();
+        auto snapshot = std::make_shared<Scope>(st.code);
         for (const std::string& name : expr.valueCaptures.items) {
             Variable* variable = findVar(name);
             if (!variable) continue;
@@ -2352,6 +2380,7 @@ Value Machine::evalLambda(const IrExprLambda& expr) {
         ownedCaptures = snapshot;
     }
     auto closure = std::make_shared<Closure>();
+    closure->code = st.code;
     closure->params = &expr.params;
     closure->body = &expr.body;
     closure->capturedScopes = std::move(scopes);
@@ -3458,6 +3487,11 @@ std::shared_ptr<Job> Machine::startTask(ExecState child, std::function<Value()> 
 
 void Machine::checkCancelled() {
     ExecState& st = state();
+    if (config.reload && config.reload->stopping) {
+        if (st.unwindingForReload) return;
+        st.unwindingForReload = true;
+        raise(Throwable::Cancellation, "watched program stopped");
+    }
     if ((st.job && st.job->cancelled) || rootJob->cancelled) {
         raise(Throwable::Cancellation, st.job == rootJob ? "BlockingCoroutine was cancelled" : "DeferredCoroutine was cancelled");
     }
@@ -3553,6 +3587,7 @@ Value Machine::invokeClosure(const Closure& closure, const std::vector<Value>& a
     ExecState& st = state();
     std::vector<ScopeRef> saved = std::move(st.scopes);
     st.scopes = closure.capturedScopes;
+    UsingCode active(closure.code);
     // It may be replaced while it runs: what it captured stays until it is done.
     std::shared_ptr<ClosureLifetime> captured = closure.lifetime && closure.lifetime->captures->first() ? closure.lifetime : nullptr;
     if (captured) {
@@ -3693,6 +3728,7 @@ Value Machine::deepCopy(const Value& value) {
                 closure.lifetime->references++;
             }
             auto copy = std::make_shared<Closure>();
+            copy->code = closure.code;
             copy->params = closure.params;
             copy->body = closure.body;
             copy->capturedScopes = closure.capturedScopes;

@@ -224,7 +224,7 @@ FrontendResult Compiler::frontend(Arena& arena, const SourceUnit& unit, bool deb
 
     std::shared_ptr<StdlibInjector> libraries;
     try {
-        libraries = StdlibInjector::create(librarySources, defines, tests);
+        libraries = StdlibInjector::create(librarySources, defines, tests, watchDeclarations);
     } catch (const CompileFailure& error) {
         // An unusable standard library is something the user can fix: a Failure, not a crash.
         if (!caught(error, true)) throw;
@@ -272,7 +272,7 @@ FrontendResult Compiler::frontend(Arena& arena, const SourceUnit& unit, bool deb
         }
         Parser parser(arena, std::move(tokens), &lists, &enums, false, &scopes);
         try {
-            rawAst = parser.parse();
+            rawAst = parser.parse(watchDeclarations);
         } catch (const CompileFailure& error) {
             if (!caught(error, true)) throw;
             auto result = failed({error.message});
@@ -435,7 +435,7 @@ SemanticStage Compiler::semantics(Arena& arena, const FrontendResult& front, con
     SemanticStage out;
     StdlibInjector& libraries = *front.libraries;
     SemanticResult semantic = SemanticPipeline::analyze(arena, *front.program, defines, SemanticPipeline::Stop::All, front.userCode.get(),
-                                                        retainSemanticFacts);
+                                                        retainSemanticFacts, watchDeclarations != nullptr);
     // A tuple's behaviour is specialized for the shapes the program uses it on, which only type
     // resolution can say - so it says, and analysis runs once more with those specializations in place.
     if (!semantic.tupleDemands.empty()) {
@@ -452,7 +452,7 @@ SemanticStage Compiler::semantics(Arena& arena, const FrontendResult& front, con
                                              InferredTypeArgs::apply(arena, Witnesses::addDescriptorFields(
                                                                                 arena, precompiledMarked(arena, specialized.program, context))),
                                              defines,
-                                             SemanticPipeline::Stop::All, front.userCode.get(), retainSemanticFacts);
+                                             SemanticPipeline::Stop::All, front.userCode.get(), retainSemanticFacts, watchDeclarations != nullptr);
     }
     // A use of a deprecated declaration (and, when asked, an experimental one): by name from the
     // program as written, through a value from what type resolution resolved each member to.
@@ -595,7 +595,7 @@ IrResult Compiler::lower(Arena& arena, const std::string& source, bool release, 
     IrOptimizer shaker(&arena, roots, demands);
     IrProgram ir = shaker.shakeLibrary(generated);
     IrProgram optimizedIr = ir;
-    if (release) {
+    if (release && !watchDeclarations) {
         IrOptimizer optimizer(&arena, roots, demands);
         optimizedIr = optimizer.optimize(ir);
     }
@@ -837,6 +837,8 @@ CompileResult Compiler::compile(Arena& arena, const std::string& source, bool re
     result.ir = lowered.ir;
     result.optimizedIr = lowered.optimizedIr;
     result.exported = lowered.exported;
+    // The watch driver generates dispatchable code from the original IR.
+    if (watchDeclarations) return result;
     // A feature a backend cannot yet lower degrades only its output. A package
     // build wants LLVM parts only.
     if (targets.wasm && context == nullptr) {

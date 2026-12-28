@@ -184,6 +184,8 @@ std::vector<std::string> importsOf(std::string_view wat) {
     return names;
 }
 
+bool provides(std::string_view name) { return printing(name) || arguments(name); }
+
 std::string glue(const std::vector<std::string>& imports) {
     bool takesArguments = std::find(imports.begin(), imports.end(), "arg_count") != imports.end();
     std::string out;

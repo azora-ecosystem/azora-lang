@@ -8,6 +8,7 @@
 #include "ir/mangling.h"
 
 #include <algorithm>
+#include <functional>
 #include <deque>
 
 namespace azora {

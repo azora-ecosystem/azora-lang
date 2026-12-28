@@ -9,6 +9,7 @@
 #include "frontend/ast_util.h"
 
 #include <algorithm>
+#include <limits>
 
 namespace azora {
 

@@ -2722,17 +2722,24 @@ Architectural rather than an optimisation bolted on late.
 
 ### 8.2 Hot reload
 
-- ⬜ Swap a function body in a running program without restarting it
-- ⬜ The rules, stated: what may change (a body) and what may not (a type's
-  layout, a signature, a spec's members) without a restart
-- ⬜ State preservation across a reload, and how it interacts with the
-  reactivity model (`remember` / `retain` / `preserve` already distinguish what
-  survives)
-- ⬜ Which backends support it: the interpreter first, then a decision for
-  LLVM and Wasm
-- ⬜ Editor and CLI integration: a watch mode that reloads rather than restarts
-- ⬜ Failure mode when a change cannot be hot-swapped - a clear message and a
-  clean restart, never a half-updated program
+- ✅ [Hot reload for LLVM, WebAssembly and the interpreter](../README.md#hot-reload) (#124). A running
+  program swaps a complete set of compatible bodies at once. Calls already
+  on the stack keep their code. New calls see the new version.
+- ✅ The parser records declarations outside function bodies. The watcher
+  checks signatures, type layouts, spec dispatch, globals, ownership metadata,
+  reactive slots and conditional effects before publication.
+- ✅ A swap keeps existing owners and their `remember`, `retain` and
+  `preserve` cells. A fresh process clears them. Durable persistence
+  remains a host concern (§3.4).
+- ✅ `azora run --watch` works from the CLI or an editor task with files and
+  projects. `--llvm` loads native images through a shared dispatch table.
+  `--wasm` replaces function entries in Node.js or, with `--browser`, a
+  browser worker while sharing the original memory, global cells and
+  closure table. See [native target requirements](../README.md#native-development-targets).
+- ✅ Invalid edits keep the previous run. Incompatible valid edits report a
+  reason and request a clean restart. Compiled workers have a bounded
+  shutdown period. `tools/test-hot-reload.py` exercises live file and project
+  edits, including escaped closures and calls from a running task.
 
 ---
 

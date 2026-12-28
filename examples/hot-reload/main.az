@@ -1,0 +1,19 @@
+import std.io
+
+// Run with azora run --watch --llvm examples/hot-reload/main.az.
+// Use --wasm for WebAssembly or omit the backend flag for the interpreter.
+// Change the multiplier or the text while the counter is running.
+func score(turn: Int): Int = turn * 2
+
+react func tick() {
+    remember var turn: Int = 0
+    turn++
+    println("Turn $turn, score ${score(turn)}")
+}
+
+react func main() {
+    loop {
+        tick()
+        delay 500
+    }
+}

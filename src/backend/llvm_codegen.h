@@ -233,6 +233,8 @@ struct LlvmCodegen {
     bool usesSystem = false;
     bool usesGetpid = false;
     bool usesClock = false;
+    /** Empty when building for the compiler host. */
+    std::string targetTriple;
     /** Bare intrinsic name -> the mangled symbol the program called it by. */
     OrderedMap<std::string, std::string> neededIntrinsics;
     bool usesSnprintf = false;

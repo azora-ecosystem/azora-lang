@@ -66,6 +66,7 @@ struct IrOptimizer {
     /** Function -> its borrowed parameters, which a call may write through. */
     OrderedMap<std::string, OrderedSet<int32_t>> borrowedParams;
     ImplicitUses* implicitSink = nullptr;
+    std::function<void(const IrStmt&)> statementSink;
     std::function<void(const IrExprLambda&)> lambdaSink;
     std::function<void(const std::string&, const IrExpr&)> lazySink;
     std::function<void(const IrStmtExchange&)> exchangeSink;

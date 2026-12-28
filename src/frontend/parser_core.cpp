@@ -157,13 +157,23 @@ std::vector<TopLevel> Parser::parseScopeBlock() {
     return {make(arena, TopLevelInlineBlock{body, start.line, start.column})};
 }
 
+void Parser::recordDeclarations(int32_t end) {
+    // Use the parser's actual boundaries, including expression bodies, contracts
+    // and spliced tokens. Keep token boundaries but ignore blank lines.
+    while (declarationStart < end) {
+        const Token& token = tokens[(size_t)declarationStart++];
+        if (token.type != TokenType::NEWLINE) declarations->push_back(token.lexeme);
+    }
+}
+
 /**
  * Parses the token stream into a Program AST.
  *
  * Consumes all tokens from the input list, starting with an optional
  * `module` declaration followed by zero or more top-level items.
  */
-Program Parser::parse() {
+Program Parser::parse(std::vector<std::string>* outsideBodies /*= nullptr*/) {
+    declarations = outsideBodies;
     skipNewlines();
     bool isExported = false;
     ModuleVisibility moduleVisibility = ModuleVisibility::PUBLIC;
@@ -314,6 +324,10 @@ Program Parser::parse() {
     Program normalized = CallbackImplNormalizer::normalize(arena, program);
     Program rewritten = ScopeAccessRewriter::rewrite(arena, normalized);
     if (!internalSource) SourceSymbolValidator::validateProgram(rewritten);
+    if (declarations) {
+        recordDeclarations(current);
+        declarations->emplace_back();  // file boundary
+    }
     return rewritten;
 }
 

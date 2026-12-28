@@ -156,8 +156,12 @@ FsOutcome<FsInfo> fsStat(const std::string& path) {
         case S_IFLNK: kind = "Symlink"; break;
         default: kind = "Other"; break;
     }
-    return FsOutcome<FsInfo>::of(
-        FsInfo{kind, (int64_t)info.st_size, (int64_t)info.st_mtimespec.tv_sec, (int64_t)info.st_mtimespec.tv_nsec});
+#ifdef __APPLE__
+    auto modified = info.st_mtimespec;
+#else
+    auto modified = info.st_mtim;
+#endif
+    return FsOutcome<FsInfo>::of(FsInfo{kind, (int64_t)info.st_size, (int64_t)modified.tv_sec, (int64_t)modified.tv_nsec});
 }
 
 bool fsExists(const std::string& path) { return ::access(path.c_str(), F_OK) == 0; }

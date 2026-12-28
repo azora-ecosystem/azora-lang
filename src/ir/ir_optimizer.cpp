@@ -1368,6 +1368,7 @@ OrderedSet<std::string> IrOptimizer::collectReferencedNames(const std::vector<Ir
 }
 
 void IrOptimizer::collectReferencedNamesFromStmt(const IrStmt& stmt, OrderedSet<std::string>& names) {
+    if (statementSink) statementSink(stmt);
     auto all = [&](const std::vector<IrStmt>& body) {
         for (const IrStmt& s : body) collectReferencedNamesFromStmt(s, names);
     };

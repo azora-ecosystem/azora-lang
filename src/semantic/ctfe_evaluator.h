@@ -40,6 +40,9 @@ struct CtfeEvaluator {
     Arena& arena;
     SymbolTable& table;
 
+    /** Watched calls must remain dispatchable even with literal arguments. */
+    bool keepRuntimeCalls = false;
+
     /** Compile-time bindings from `inline fin` declarations. */
     OrderedMap<std::string, Expr> inlineEnv;
     /** A numeric `inline fin`'s written type, which its value keeps where run-time code reads it. */

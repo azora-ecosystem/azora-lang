@@ -1,0 +1,80 @@
+name: Hot reload
+on:
+  push:
+    branches: [main, 0.1.0-dev]
+    paths:
+      - 'src/**'
+      - 'tools/*watch*'
+      - 'tools/test-hot-reload.py'
+      - '.github/workflows/hot-reload.yml'
+  pull_request:
+    branches: [main, 0.1.0-dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hot-reload-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  watch:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build the compiler and native test driver
+        run: |
+          make -s -j 4 CXX=clang++ CXXFLAGS="-std=c++20 -O0 -Isrc -fno-rtti -fwrapv" build/release/azora build/release/watch-coff
+      - name: Generate MSVC-targeted modules
+        if: matrix.os == 'ubuntu-24.04'
+        run: |
+          for target in x86_64-pc-windows-msvc aarch64-pc-windows-msvc; do
+            python3 tools/test-watch-windows.py "$target" "images/$target" --compiler build/release/watch-coff
+          done
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'ubuntu-24.04'
+        with:
+          name: windows-llvm
+          path: images
+          retention-days: 1
+      - name: Exercise live native and Node workers
+        run: python3 tools/test-hot-reload.py
+      - name: Exercise live browser WebAssembly
+        if: matrix.os == 'ubuntu-24.04'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts playwright-core@1.56.1
+          NODE_PATH="$RUNNER_TEMP/browser/node_modules" CHROME_BIN="$(which google-chrome)" node tools/test-watch-browser.cjs
+
+  windows:
+    needs: watch
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+          - os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-llvm
+          path: images
+      - name: Link executable and DLL with Clang and run the live update
+        run: python tools/test-watch-windows.py ${{ matrix.target }} images/${{ matrix.target }}

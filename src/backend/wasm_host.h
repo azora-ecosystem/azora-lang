@@ -23,6 +23,9 @@ namespace WasmHost {
 /** The `env` imports [wat] declares, in order and each once, as the names the module links by. */
 std::vector<std::string> importsOf(std::string_view wat);
 
+/** Whether the standard host provides this import without an embedding. */
+bool provides(std::string_view name);
+
 /** The host for a module that declares [imports]. */
 std::string glue(const std::vector<std::string>& imports);
 

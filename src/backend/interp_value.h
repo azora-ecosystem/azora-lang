@@ -35,6 +35,9 @@
 
 namespace azora::interp {
 
+/** The compilation that owns borrowed IR, empty outside a watched replacement. */
+using CodeOwner = std::shared_ptr<const IrProgram>;
+
 struct ValueList;
 struct ValueMap;
 struct Closure;
@@ -226,7 +229,9 @@ struct Variable {
  * looked up without a lock. Only the code that opened a scope adds to it.
  */
 struct Scope {
-    Scope() = default;
+    // A captured scope may outlive the call whose IR supplies its variable names.
+    explicit Scope(CodeOwner code = {}) : code(std::move(code)) {}
+    CodeOwner code;
     Scope(const Scope&) = delete;
     Scope& operator=(const Scope&) = delete;
     ~Scope();
@@ -258,6 +263,7 @@ struct ClosureLifetime {
 
 /** A lambda value with the scopes it was defined in. */
 struct Closure {
+    CodeOwner code;
     const std::vector<IrParam>* params = nullptr;
     const std::vector<IrStmt>* body = nullptr;
     std::vector<ScopeRef> capturedScopes;
@@ -319,6 +325,7 @@ struct ReactiveBinding {
 
 /** A local initializer evaluated when first read, and again when a reactive cell it read has changed. */
 struct LazyBinding {
+    CodeOwner code;
     IrType type;
     IrExpr initializer;
     /** The scopes it was declared in, whose variables the initializer reads. One of them holds this. */
@@ -332,6 +339,7 @@ struct LazyBinding {
 };
 
 struct RuntimeEffect {
+    CodeOwner code;
     int32_t id = 0;
     const std::vector<IrStmt>* body = nullptr;
     bool automatic = false;

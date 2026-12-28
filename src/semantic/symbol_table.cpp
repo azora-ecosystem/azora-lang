@@ -4,6 +4,7 @@
 #include "base/failure.h"
 #include "base/text.h"
 
+#include <algorithm>
 #include <deque>
 
 namespace azora {

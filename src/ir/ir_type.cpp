@@ -495,12 +495,13 @@ std::string shown(const IrType& type) {
     return render(type, [](const IrType& t) { return shown(t); }, true);
 }
 
-bool irEquals(const IrType& a, const IrType& b) {
+template <bool storage>
+static bool sameType(const IrType& a, const IrType& b) {
     if (a.kind() != b.kind()) return false;
     auto all = [](const std::vector<IrType>& x, const std::vector<IrType>& y) {
         if (x.size() != y.size()) return false;
         for (size_t i = 0; i < x.size(); i++) {
-            if (!irEquals(x[i], y[i])) return false;
+            if (!sameType<storage>(x[i], y[i])) return false;
         }
         return true;
     };
@@ -510,38 +511,40 @@ bool irEquals(const IrType& a, const IrType& b) {
                    irCast<IrTypeInteger>(a).isSigned == irCast<IrTypeInteger>(b).isSigned;
         case IrTypeKind::Vector:
             return irCast<IrTypeVector>(a).lanes == irCast<IrTypeVector>(b).lanes &&
-                   irEquals(irCast<IrTypeVector>(a).element, irCast<IrTypeVector>(b).element);
+                   sameType<storage>(irCast<IrTypeVector>(a).element, irCast<IrTypeVector>(b).element);
         case IrTypeKind::Array:
-            return irEquals(irCast<IrTypeArray>(a).element, irCast<IrTypeArray>(b).element) &&
+            return sameType<storage>(irCast<IrTypeArray>(a).element, irCast<IrTypeArray>(b).element) &&
                    irCast<IrTypeArray>(a).size == irCast<IrTypeArray>(b).size &&
                    irCast<IrTypeArray>(a).lent == irCast<IrTypeArray>(b).lent;
         case IrTypeKind::Map:
-            return irEquals(irCast<IrTypeMap>(a).key, irCast<IrTypeMap>(b).key) &&
-                   irEquals(irCast<IrTypeMap>(a).value, irCast<IrTypeMap>(b).value);
-        case IrTypeKind::Set: return irEquals(irCast<IrTypeSet>(a).element, irCast<IrTypeSet>(b).element);
+            return sameType<storage>(irCast<IrTypeMap>(a).key, irCast<IrTypeMap>(b).key) &&
+                   sameType<storage>(irCast<IrTypeMap>(a).value, irCast<IrTypeMap>(b).value);
+        case IrTypeKind::Set: return sameType<storage>(irCast<IrTypeSet>(a).element, irCast<IrTypeSet>(b).element);
         case IrTypeKind::Function: {
             const IrTypeFunction& x = irCast<IrTypeFunction>(a);
             const IrTypeFunction& y = irCast<IrTypeFunction>(b);
-            return all(x.params, y.params) && irEquals(x.ret, y.ret) && x.variadic == y.variadic && all(x.receivers, y.receivers) &&
+            return all(x.params, y.params) && sameType<storage>(x.ret, y.ret) && x.variadic == y.variadic && all(x.receivers, y.receivers) &&
                    x.kind == y.kind && x.isEscaping == y.isEscaping && x.isInline == y.isInline && x.isForeign == y.isForeign &&
                    x.exclusive.items == y.exclusive.items && x.shared.items == y.shared.items;
         }
-        case IrTypeKind::Task: return irEquals(irCast<IrTypeTask>(a).result, irCast<IrTypeTask>(b).result);
+        case IrTypeKind::Task: return sameType<storage>(irCast<IrTypeTask>(a).result, irCast<IrTypeTask>(b).result);
         case IrTypeKind::Tuple: {
             const IrTypeTuple& x = irCast<IrTypeTuple>(a);
             const IrTypeTuple& y = irCast<IrTypeTuple>(b);
             return x.lent == y.lent && all(x.elements, y.elements);
         }
         case IrTypeKind::Variant: return all(irCast<IrTypeVariant>(a).elements, irCast<IrTypeVariant>(b).elements);
-        case IrTypeKind::Nullable: return irEquals(irCast<IrTypeNullable>(a).inner, irCast<IrTypeNullable>(b).inner);
+        case IrTypeKind::Nullable: return sameType<storage>(irCast<IrTypeNullable>(a).inner, irCast<IrTypeNullable>(b).inner);
         case IrTypeKind::Pointer:
-            return irEquals(irCast<IrTypePointer>(a).inner, irCast<IrTypePointer>(b).inner) &&
+            return (!storage || sameType<storage>(irCast<IrTypePointer>(a).stored, irCast<IrTypePointer>(b).stored)) &&
+                   sameType<storage>(irCast<IrTypePointer>(a).inner, irCast<IrTypePointer>(b).inner) &&
                    irCast<IrTypePointer>(a).mutable_ == irCast<IrTypePointer>(b).mutable_;
         // Nominal in its type arguments; the concrete const arguments are identity.
         case IrTypeKind::Named: {
             const IrTypeNamed& x = irCast<IrTypeNamed>(a);
             const IrTypeNamed& y = irCast<IrTypeNamed>(b);
             if (x.name != y.name) return false;
+            if (storage && !all(x.args, y.args)) return false;
             std::vector<std::pair<size_t, int64_t>> xi;
             std::vector<std::pair<size_t, int64_t>> yi;
             for (size_t i = 0; i < x.constArgs.size(); i++) {
@@ -556,6 +559,9 @@ bool irEquals(const IrType& a, const IrType& b) {
             return true;
     }
 }
+
+bool irEquals(const IrType& a, const IrType& b) { return sameType<false>(a, b); }
+bool irSameStorage(const IrType& a, const IrType& b) { return sameType<true>(a, b); }
 
 std::string irKey(const IrType& type) {
     auto list = [](const std::vector<IrType>& types) {

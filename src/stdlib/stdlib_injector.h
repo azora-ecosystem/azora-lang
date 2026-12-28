@@ -275,7 +275,7 @@ struct StdlibInjector {
     // stdlib_injector.cpp
     void initialize(std::vector<Program> rawPrograms, OrderedMap<std::string, std::string> overrides, std::vector<SkippedSource> skippedSources);
     static std::shared_ptr<StdlibInjector> standard();
-    static std::shared_ptr<StdlibInjector> create(const std::vector<LibrarySource>& additionalSources = {}, const OrderedMap<std::string, std::string>& overrides = {}, bool tests = true);
+    static std::shared_ptr<StdlibInjector> create(const std::vector<LibrarySource>& additionalSources = {}, const OrderedMap<std::string, std::string>& overrides = {}, bool tests = true, std::vector<std::string>* declarations = nullptr);
     static std::optional<std::string> declaredModuleIn(const std::string& source);
     static void checkFileMatchesModule(const std::string& path, const std::optional<std::string>& moduleName);
     bool evalExportIf(const Expr& cond, const OrderedMap<std::string, bool>& boolOverrides);

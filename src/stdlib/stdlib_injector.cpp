@@ -13,6 +13,7 @@
 #include "stdlib/az_stdlib.h"
 
 #include <algorithm>
+#include <cstring>
 #include <deque>
 
 namespace azora {
@@ -144,7 +145,7 @@ std::shared_ptr<StdlibInjector> StdlibInjector::standard() {
 // static
 std::shared_ptr<StdlibInjector> StdlibInjector::create(const std::vector<LibrarySource>& additionalSources /*= {}*/,
                                                        const OrderedMap<std::string, std::string>& overrides /*= {}*/,
-                                                       bool tests /*= true*/) {
+                                                       bool tests /*= true*/, std::vector<std::string>* declarations /*= nullptr*/) {
     if (additionalSources.empty() && overrides.empty()) return standard();
     // Seeded with the standard library's compile-time lists, so a package
     // source can iterate `Numbers` as a stdlib file does.
@@ -161,7 +162,7 @@ std::shared_ptr<StdlibInjector> StdlibInjector::create(const std::vector<Library
         std::optional<Program> program;
         try {
             Parser parser(injector->arena, Lexer(library.source).tokenize(), &typeListEnv, &enumEnv, false, &listScopes);
-            program = withoutTests(parser.parse(), tests);
+            program = withoutTests(parser.parse(declarations), tests);
         } catch (const CompileFailure& error) {
             skippedSources.push_back({library.path, declaredModuleIn(library.source),
                                       "Failed to parse library source '" + library.path + "': " + error.message});

@@ -80,7 +80,7 @@ inline constexpr int32_t MAX_CTFE_ITERATIONS = 100;
 
 /** [userCode]: the analyzed unit's own declarations; with them, what its members resolve to is recorded (StabilityRecorder). */
 SemanticResult analyze(Arena& arena, const Program& program, const OrderedMap<std::string, std::string>& defines, Stop stopAfter,
-                       const UserCode* userCode = nullptr, bool retainSemanticFacts = false);
+                       const UserCode* userCode = nullptr, bool retainSemanticFacts = false, bool keepRuntimeCalls = false);
 
 }  // namespace SemanticPipeline
 }  // namespace azora

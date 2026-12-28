@@ -656,6 +656,102 @@ output.
 - **Debugger**: debug builds (`--debug`) mark statements for stepping and
   breakpoints (`src/frontend/debug_instrumenter.cpp`).
 
+## Hot reload
+
+Start a watch session in a terminal or as a long-running editor task. Pick
+one command, then change the multiplier in `score` in the
+[example](examples/hot-reload/main.az) and save. The score changes on the
+next call while the turn counter keeps increasing.
+
+```sh
+azora run --watch --llvm examples/hot-reload/main.az
+azora run --watch --wasm examples/hot-reload/main.az
+azora run --watch --wasm --browser examples/hot-reload/main.az
+azora run --watch examples/hot-reload/main.az
+```
+
+All watch modes accept projects, for example
+`azora run --watch --llvm --project my-game -- player1`. Options after
+`--` go to the program. The watcher writes diagnostics and reload events
+to stderr. Ctrl+C ends the session.
+
+| Mode | How calls reach new code |
+|---|---|
+| `--llvm` or `--native` | Clang builds the native executable and each replacement library. The loader publishes a complete table with one atomic store. Existing code, global storage and thread-local storage stay in the process. Set `AZORA_CLANG` to choose Clang. |
+| `--wasm` | Node.js runs WebAssembly. A new module imports the live memory, global cells and function table. The host installs it synchronously at a call, entry loop or delay. Set `AZORA_NODE` to choose Node.js. |
+| `--wasm --browser` | Open the printed localhost URL. The browser runs WebAssembly in a dedicated worker and applies new code without refreshing the page. Node serves the generated modules. |
+| No backend flag | The interpreter switches the function bodies used by new calls across its running tasks. |
+
+A compatible edit changes a function or method body. Calls in progress
+finish their original bodies. Closures already created keep their code and
+captures. Their calls to named functions use the current version. Globals
+initialize once. Existing `remember`, `retain` and `preserve` cells keep
+their values even when their initializer changes.
+
+- A syntax, type, code generation or link error leaves the previous program
+  running. Save again to retry. The selected backend must support the
+  program. There is no automatic switch to the interpreter.
+- Changing `main`, a signature, a spec, a type layout, a global declaration,
+  a reactive slot or a compiled calling convention can require a restart.
+  The watcher reports the reason. A restart resets all three reactive
+  stores. Durable `preserve` storage requires a host adapter.
+- The interpreter cancels tasks and waits for deferred cleanup. Compiled
+  programs can return normally at a top-level loop in a Unit-returning
+  `main`. After a one-second grace period the watcher terminates a stuck
+  process. Avoid relying on deferred cleanup for durable writes.
+- If the previous program finished, the next successful build starts it again.
+
+Keep the loop in `main` and put editable work in named functions. Ordinary
+calls stay dynamic even with constant arguments. Explicit compile-time
+evaluation and inlining still apply. The watcher checks the lowered program
+and the generated storage layout before publishing a change.
+
+Watch mode is for development. Native images remain loaded while old code
+or data may still be referenced. Wasm reserves space below the heap for
+new constants and appends slots for new closures. Exhausting the constant
+space triggers a restart. Regular builds omit the watch machinery.
+
+The watcher follows the entry and sibling Azora sources, or the project's
+sources and resolved packages. Native dependencies require `--llvm`.
+Restart the command after changing native sources, manifests, dependency
+resolution or build options. Project runs without `--watch` still use the
+native toolchain.
+
+### Browser sessions
+
+Use Node.js 22 or later and a current browser with cross-origin isolation,
+WebAssembly and shared memory. The server binds to loopback on a free port
+and prints a private URL. Each tab runs its own instance. A new tab starts
+with fresh state and the latest successful code. Existing tabs keep their
+memory and active calls. Errors appear in the terminal. An incompatible
+build replaces the worker in the same page. Treat the URL as private,
+especially when passing arguments to the program.
+
+### Native development targets
+
+Use `azora run --watch --llvm --target=<triple> examples/hot-reload/main.az`.
+Without a triple, the CLI builds for its macOS or Linux host. The watch
+driver uses Clang and POSIX process APIs. Cross-target launchers reserve
+standard input for the update channel. Normal host runs retain stdin.
+
+| Target | Development setup |
+|---|---|
+| `arm64-apple-macosx`, `x86_64-apple-macosx` | macOS with Clang. Intel programs on Apple silicon require Rosetta. |
+| `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu` | Linux with Clang, matching sysroot and architecture. The program exports its globals and call entries to ELF shared libraries. |
+| `arm64-apple-ios-simulator`, `x86_64-apple-ios-simulator` | Select Xcode with `DEVELOPER_DIR`. Boot a simulator or set `AZORA_SIMULATOR` to a matching simulator UDID for standalone launch. |
+| `aarch64-linux-android` | Set `ANDROID_NDK_HOME`, `ANDROID_HOME` and `ANDROID_SERIAL` for an authorized development device or emulator, API 29 or later. Uses a temporary adb shell directory. |
+| `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc` | Run the compiler in WSL with Windows interop, Windows Clang, LLD and the MSVC SDK for the selected architecture. Put `clang.exe` on PATH and set `TMPDIR` to a private directory on the Windows drive. The executable and replacement DLLs are native Windows images. |
+| `arm64-apple-ios` | Requires an Apple development identity and a device-specific signed app runner. The simulator workflow does not provision physical devices. |
+
+For a custom development host, `AZORA_CLANG` selects the toolchain and
+`AZORA_LLVM_RUNNER` names an executable that receives the program path,
+work directory and program arguments. It forwards newline-delimited
+`generation slots` commands on stdin after staging each
+`<generation>.patch` beside the program. EOF requests shutdown. The iOS
+device target requires `AZORA_CODESIGN_IDENTITY` and a runner responsible
+for provisioning, installation and the application's lifecycle. Platform
+signing and distribution policies still apply.
+
 ## Formatting and reference documentation
 
 ```sh

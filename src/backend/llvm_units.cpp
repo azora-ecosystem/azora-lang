@@ -671,6 +671,130 @@ Listing listing(const std::string& module) {
     return splitter.listing();
 }
 
+LiveModule liveModule(const std::string& module, const OrderedSet<std::string>& names, bool patch, bool windows) {
+    Splitter parts(module);
+    LiveModule result;
+    auto& out = result.text;
+    // Runtime calls with no equivalent MSVC symbol or a different ABI.
+    OrderedSet<std::string> shims;
+    if (windows) {
+        for (auto name : {"usleep", "getpid", "access", "fseek", "ftell", "printf", "snprintf", "dprintf", "clock_gettime",
+                          "pthread_create", "pthread_join"}) {
+            if (parts.declarations.contains(name)) shims.add(name);
+        }
+    }
+    for (const auto& [name, text] : parts.declarations) {
+        out += shims.contains(name) ? replaceAll(text, "@" + name + "(", "@az_watch_" + name + "(") : text;
+    }
+    for (const auto& [name, type] : parts.types) {
+        out += type.text;
+        if (!endsWithDotNumber(name)) result.layout.push_back(type.text);
+    }
+    OrderedSet<std::string> tls;
+    auto global = [&](std::string definition) {
+        if (windows) {
+            if (patch) definition = replaceAll(definition, " = external ", " = external dllimport ");
+            else definition.insert(definition.find(" = ") + 3, "dllexport ");
+        }
+        out += definition;
+    };
+    for (const auto& [name, item] : parts.shared) {
+        auto declaration = parts.externalOf(item.text);
+        result.layout.push_back(declaration);
+        if (windows && contains(declaration, " thread_local ")) {
+            // COFF cannot import another image's TLS directly. Resolve its
+            // address on the calling thread, never once in the loader thread.
+            tls.add(name);
+            auto accessor = "ptr @__azora_tls." + name + "()";
+            if (patch) out += "declare dllimport " + accessor + "\n";
+            else out += item.text + "define dllexport " + accessor + " { ret ptr @" + name + " }\n";
+        } else global(patch ? declaration : parts.sharedDefinition(item.text, name));
+    }
+    for (const auto& [name, item] : parts.constants) {
+        // Variant tags have pointer identity across modules. Other constants
+        // (including text referenced by old frames) belong to their image.
+        if (parts.linked.contains(name)) {
+            result.layout.push_back(item.text);
+            // An ordinary split keeps these hidden within a single linked
+            // image. Patches resolve them from the executable at load time.
+            global(patch ? parts.externalOf(item.text)
+                         : replaceAll(replaceAll(item.text, " = linkonce_odr ", " = "), " = hidden ", " = "));
+        } else {
+            out += item.text;
+        }
+    }
+
+    std::vector<std::string> table;
+    for (const auto& [name, item] : parts.functions) {
+        if (name == "main") {
+            result.takesArguments = !contains(parts.declarationOf(item.text), "@main()");
+            if (!patch) {
+                std::string entry = item.text;
+                for (auto it = item.uses.rbegin(); it != item.uses.rend(); ++it) {
+                    if (it->symbol && shims.contains(it->name)) entry.insert(it->start + 1, "az_watch_");
+                }
+                out += entry;
+            }
+            continue;
+        }
+        std::string definition = item.text;
+        if (windows) {
+            OrderedSet<std::string> needed;
+            for (auto it = item.uses.rbegin(); it != item.uses.rend(); ++it) {
+                if (!it->symbol) continue;
+                if (shims.contains(it->name)) definition.insert(it->start + 1, "az_watch_");
+                if (!patch || !tls.contains(it->name)) continue;
+                definition.replace(it->start, it->end - it->start, "%azora.tls." + it->name);
+                needed.add(it->name);
+            }
+            if (!needed.empty()) {
+                auto at = definition.find('\n') + 1;
+                auto end = definition.find('\n', at);
+                if (endsWith(trim(definition.substr(at, end - at)), ":")) at = end + 1;
+                for (const auto& field : needed) {
+                    definition.insert(at, "  %azora.tls." + field + " = call ptr @__azora_tls." + field + "()\n");
+                }
+            }
+        }
+        if (!names.contains(name)) {
+            // Generated helpers, lambdas and task bodies belong to this version.
+            out += parts.withLinkage(definition, "internal ");
+            continue;
+        }
+        auto declaration = parts.declarationOf(item.text);
+        result.layout.push_back(declaration);
+        auto implementation = parts.withLinkage(definition, "internal ");
+        implementation.insert(implementation.find('@') + 1, "__azora_live_impl.");
+        out += implementation;
+        auto slot = std::to_string(table.size());
+        table.push_back("ptr @__azora_live_impl." + name);
+        if (patch) {
+            if (windows) declaration.insert(8, "dllimport ");
+            out += declaration;
+            continue;
+        }
+        // Every call, including recursion and function addresses taken in a
+        // previous generation, still names the stable trampoline.
+        auto ret = substringBefore(removePrefix(declaration, "declare "), " @");
+        auto types = parts.splitTopLevel(substringBeforeLast(substringAfter(declaration, "("), ")"));
+        std::vector<std::string> params;
+        for (const auto& type : types) params.push_back(type + " %a" + std::to_string(params.size()));
+        std::string args = "(" + join(params, ", ") + ")";
+        out += (windows ? "define dllexport " : "define ") + ret + " @" + name + args + " {\n"
+               "  %table = load atomic ptr, ptr @__azora_live acquire, align 8\n"
+               "  %slot = getelementptr ptr, ptr %table, i64 " + slot + "\n"
+               "  %target = load ptr, ptr %slot\n  ";
+        if (ret != "void") out += "%value = ";
+        out += "tail call " + ret + " %target" + args + "\n  ret " + ret + (ret == "void" ? "" : " %value") + "\n}\n";
+    }
+    if (patch) out += windows ? "@__azora_patch = dllexport constant " : "@__azora_patch = constant ";
+    else out += "@__azora_initial = internal constant ";
+    out += "[" + std::to_string(table.size()) + " x ptr] [" + join(table, ", ") + "]\n";
+    if (!patch) out += "@__azora_live = global ptr @__azora_initial, align 8\n";
+    out += parts.metadata;
+    return result;
+}
+
 int32_t partOf(const std::string& name, int32_t parts) {
     uint32_t hash = 2166136261u;
     for (char byte : utf8BytesReplacingLoneSurrogates(name)) hash = (hash ^ (uint32_t)(unsigned char)byte) * 16777619u;

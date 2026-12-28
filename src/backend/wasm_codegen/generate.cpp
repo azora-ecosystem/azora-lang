@@ -31,7 +31,10 @@ std::string WasmCodegen::cat(std::initializer_list<std::string_view> pieces) {
 }
 
 std::string WasmCodegen::generate(const IrProgram& source) {
-    const IrProgram program = TextCleanup::lower(arena, source).program;
+    auto cleaned = TextCleanup::lower(arena, source);
+    const auto& program = cleaned.program;
+    bool patch = live && live->heapBase;
+    if (live) live->layout = cleaned.facts.quiet.items;
     out.clear();
     indent = 0;
     structs.clear();
@@ -47,7 +50,8 @@ std::string WasmCodegen::generate(const IrProgram& source) {
     layouts.clear();
     globalTypes.clear();
     stringConsts.clear();
-    constCursor = STRING_BASE;
+    constCursor = patch ? live->cursor : STRING_BASE;
+    if (patch) stringConsts = live->literals;
     usesAlloc = false;
     growsArrays = false;
     usesDeferList = false;
@@ -165,6 +169,33 @@ std::string WasmCodegen::generate(const IrProgram& source) {
         globalTypes.set(storage.initGlobal, IrTypes::boolean());
     }
 
+    // Dispatch entries precede the append-only closure slots.
+    std::string dispatch;
+    std::string bodies;
+    int32_t slots = 0;
+    if (live) {
+        for (const auto* f : funcs) {
+            if (f->name == "main") continue;
+            std::string id = str(slots++);
+            std::string type = "$__live_type." + id;
+            std::string signature, params, args;
+            for (size_t i = 0; i < f->params.size(); ++i) {
+                auto t = wasmType(f->params[i].second);
+                auto name = "$a" + str((long long)i);
+                signature += " (param " + t + ")";
+                params += " (param " + name + " " + t + ")";
+                args += " (local.get " + name + ")";
+            }
+            std::string result = hasFunctionResult(f->returnType) ? cat({" (result ", wasmType(f->returnType), ")"}) : "";
+            live->layout.push_back(f->name + signature + result);
+            dispatch += "  (type " + type + " (func" + signature + result + "))\n";
+            dispatch += "  (func $" + f->name + params + result + "\n    (call $__live_poll)\n"
+                        "    (call_indirect (type " + type + ")" + args + " (i32.const " + id + ")))\n";
+            bodies += " $__live_body." + f->name;
+        }
+        if (!patch) live->tableSize = slots;
+    }
+
     // Emit function bodies first (interns strings, sets runtime flags).
     std::string funcText;
     for (const IrFunction* f : funcs) funcText += emitFunction(*f);
@@ -210,6 +241,11 @@ std::string WasmCodegen::generate(const IrProgram& source) {
 
     std::string sb;
     sb += "(module\n";
+    if (live) {
+        sb += R"(  (import "live" "poll" (func $__live_poll))
+  (import "live" "delay" (func $__live_delay (param i32)))
+)";
+    }
     sb += "  (import \"env\" \"print_i32\" (func $print_i32 (param i32)))\n";
     sb += "  (import \"env\" \"print_i64\" (func $print_i64 (param i64)))\n";
     sb += "  (import \"env\" \"print_f64\" (func $print_f64 (param f64)))\n";
@@ -290,9 +326,13 @@ std::string WasmCodegen::generate(const IrProgram& source) {
     }
     // A module can call through a callable parameter without creating a
     // lambda itself; `call_indirect` still needs a table to name.
-    if (!closureTypes.empty()) sb += "  (table " + str((long long)closureFunctions.size()) + " funcref)\n";
+    if (live) {
+        sb += dispatch;
+        sb += "  (table (export \"__live_table\") " + str(live->tableSize + (int32_t)closureFunctions.size()) + " funcref)\n";
+        if (slots) sb += "  (elem (i32.const 0)" + bodies + ")\n";
+    } else if (!closureTypes.empty()) sb += "  (table " + str((long long)closureFunctions.size()) + " funcref)\n";
     if (!closureFunctions.empty()) {
-        std::string elements = "  (elem (i32.const 0) ";
+        std::string elements = "  (elem (i32.const " + str(closureFunctions.front().index) + ") ";
         for (size_t i = 0; i < closureFunctions.size(); i++) {
             if (i > 0) elements += " ";
             elements += "$__closure_" + str(closureFunctions[i].index);
@@ -300,16 +340,37 @@ std::string WasmCodegen::generate(const IrProgram& source) {
         elements += ")\n";
         sb += elements + "\n";
     }
-    sb += "  (memory (export \"memory\") 16)\n";
+
     // The correctly rounded routines' tables sit after the string constants,
     // below the heap.
     RoundedMath::WasmRuntime roundedMath;
     if (!roundedMathUsed.empty()) {
-        int32_t address = alignTo(constCursor, 8);
+        // The runtime's read-only tables are shared by all generations.
+        int32_t address = patch ? live->mathAddress : alignTo(constCursor, 8);
         roundedMath = RoundedMath::wasmRuntime(roundedMathUsed, address);
-        constCursor = address + roundedMath.size;
+        if (live) {
+            live->mathAddress = address;
+            live->layout.push_back(roundedMath.data);
+        }
+        if (patch) roundedMath.data.clear();
+        else constCursor = address + roundedMath.size;
     }
-    sb += wasmHeapGlobals(alignTo(constCursor, 8));
+    int32_t heap = alignTo(constCursor, 8);
+    int32_t pages = 16;
+    if (live) {
+        // Leave at least one Wasm page for new literals before the free
+        // lists. Exhausting it requires a fresh instance, never a heap move.
+        constexpr int32_t page = 65536;
+        if (!patch) live->heapBase = alignTo(heap + page, page);
+        heap = live->heapBase;
+        pages = std::max(pages, heap / page + 1);
+        if (!patch) live->initialEnd = constCursor;
+        live->literals = stringConsts;
+        live->tableSize += (int32_t)closureFunctions.size();
+        for (const auto& [key, _] : elementKinds) live->layout.push_back(key);
+    }
+    sb += "  (memory (export \"memory\") " + str(pages) + ")\n";
+    sb += wasmHeapGlobals(heap);
     for (const auto& [name, type] : globalTypes) {
         sb += cat({"  (global $", name, " (mut ", wasmType(type), ") ", wasmZero(type), ")\n"});
     }
@@ -366,10 +427,16 @@ std::string WasmCodegen::generate(const IrProgram& source) {
     sb += wasmStringIntrinsics();
     sb += globalInitText;
     sb += funcText;
-    if (!globals.empty()) sb += "  (start $__init_globals)\n";
+    if (!globals.empty() && !patch) {
+        sb += live ? "  (export \"__live_init\" (func $__init_globals))\n" : "  (start $__init_globals)\n";
+    }
     for (const auto& [literal, offset] : stringConsts) {
+        // Replaying the immutable suffix also covers an earlier patch
+        // rejected by the host. A literal always has the same address.
+        if (patch && offset < live->initialEnd) continue;
         sb += cat({"  (data (i32.const ", str(offset), ") \"", dataBytes(literal), "\")\n"});
     }
+    if (live) live->cursor = constCursor;
     sb += roundedMath.data;
     for (const IrFunction* f : funcs) {
         std::string function = f == mainWithArguments ? "__main_entry" : f->name;
@@ -458,7 +525,9 @@ std::string WasmCodegen::emitFunction(const IrFunction& func) {
     }
     std::string body = out;
 
-    std::string sig = "  (func $" + func.name;
+    std::string sig = "  (func $";
+    if (live && func.name != "main") sig += "__live_body.";
+    sig += func.name;
     for (const IrParam& p : func.params) sig += cat({" (param $", p.first, " ", wasmType(p.second), ")"});
     if (hasFunctionResult(func.returnType)) sig += cat({" (result ", wasmType(func.returnType), ")"});
     sig += "\n";

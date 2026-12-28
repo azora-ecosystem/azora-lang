@@ -14,6 +14,7 @@
 #include "driver/project_commands.h"
 #include "driver/test_run.h"
 #include "driver/toolchain.h"
+#include "driver/watch.h"
 
 #include <unistd.h>
 
@@ -104,12 +105,6 @@ bool sameOrBelow(const std::string& path, const std::string& root) {
 
 // -- Compilation units --------------------------------------------------------------------------
 
-/** The entry module's text, separate from every sibling `.az` file, each an importable library module. */
-struct SourceCompilation {
-    std::string source;
-    std::vector<LibrarySource> libraries;
-};
-
 bool isRegexSpace(char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\x0B' || c == '\f' || c == '\r'; }
 bool isWordChar(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'; }
 
@@ -180,10 +175,9 @@ std::optional<std::string> sourceRootOf(const std::string& entryPath, const std:
     return current;
 }
 
-SourceCompilation resolveCompilation(const std::string& entryPath) {
-    std::string entrySource = readText(entryPath);
-    std::optional<std::string> sourceDir = sourceRootOf(entryPath, entrySource);
-    if (!sourceDir) return SourceCompilation{entrySource, {}};
+std::vector<std::string> siblingsOf(const std::string& entryPath, const std::string& entrySource,
+                                    const std::optional<std::string>& sourceDir) {
+    if (!sourceDir) return {};
 
     // A file under the active `std/` package is already one of the standard library's
     // modules: its siblings are not fed back as libraries.
@@ -192,7 +186,7 @@ SourceCompilation resolveCompilation(const std::string& entryPath) {
     std::optional<std::string> entry = canonicalPath(entryPath);
     bool isStdModule = moduleName && (*moduleName == "std" || startsWith(*moduleName, "std."));
     bool isInsideStdRoot = stdRoot && entry && sameOrBelow(*entry, *stdRoot);
-    if (isStdModule && isInsideStdRoot) return SourceCompilation{entrySource, {}};
+    if (isStdModule && isInsideStdRoot) return {};
 
     // Every `.az` file in the source directory and below it, except the entry and any `main.az`.
     std::string entryAbsolute = absolutePath(entryPath);
@@ -203,6 +197,14 @@ SourceCompilation resolveCompilation(const std::string& entryPath) {
     std::stable_sort(siblings.begin(), siblings.end(),
                      [](const std::string& a, const std::string& b) { return compareUtf16(nameOf(a), nameOf(b)) < 0; });
 
+    return siblings;
+}
+
+SourceCompilation resolveCompilation(const std::string& entryPath) {
+    std::string entrySource = readText(entryPath);
+    auto sourceDir = sourceRootOf(entryPath, entrySource);
+    if (!sourceDir) return {entrySource, {}};
+    auto siblings = siblingsOf(entryPath, entrySource, sourceDir);
     std::string prefix = *sourceDir == "/" ? "/" : *sourceDir + "/";
     std::vector<LibrarySource> libraries;
     for (const std::string& sibling : siblings) libraries.push_back(LibrarySource{removePrefix(sibling, prefix), readText(sibling), true});
@@ -376,16 +378,35 @@ int runFile(const std::vector<std::string>& args) {
     std::string filePath = *named;
     if (!pathExists(filePath)) exitWith(ExitStatus::USAGE, "File not found: " + filePath);
 
-    SourceCompilation unit = resolveCompilation(filePath);
     std::vector<std::string> programArgs;
     auto endOptions = std::find(args.begin(), args.end(), "--");
     bool warningsAsErrors = std::find(args.begin(), endOptions, "--warnings-as-errors") != endOptions;
+    bool watch = std::find(args.begin(), endOptions, "--watch") != endOptions;
     bool forwarded = false;
     for (auto it = named + 1; it != args.end(); ++it) {
         if (!forwarded && (*it == "--warnings-as-errors" || startsWith(*it, "--trace-level=") || startsWith(*it, "--trace-sink="))) continue;
-        if (*it == "--") forwarded = true;
+        if (watch && !forwarded && (*it == "--watch" || *it == "--llvm" || *it == "--native" || *it == "--wasm" || *it == "--browser" ||
+                                    startsWith(*it, "--target="))) continue;
+        if (!forwarded && *it == "--") {
+            forwarded = true;
+            if (watch) continue;
+        }
         programArgs.push_back(*it);
     }
+    if (watch) {
+        auto entry = absolutePath(filePath);
+        WatchRun run{entry, currentDirectory(), programArgs, parseDefines({args.begin(), endOptions}), true, warningsAsErrors};
+        run.configure({args.begin(), endOptions});
+        run.files = [entry] {
+            auto source = readText(entry);
+            auto paths = siblingsOf(entry, source, sourceRootOf(entry, source));
+            paths.push_back(entry);
+            return paths;
+        };
+        run.read = [entry] { return resolveCompilation(entry); };
+        return run.run();
+    }
+    SourceCompilation unit = resolveCompilation(filePath);
     Arena arena;
     Compiler compiler(unit.libraries);
     compiler.targets = {false, false};  // interpreted

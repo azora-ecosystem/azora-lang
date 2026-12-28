@@ -652,6 +652,11 @@ struct ModuleAssembler {
     const Node& module;
     std::deque<Node>& nodes;
     bool withNames;
+    bool patch = false;
+    std::vector<std::string>* layout = nullptr;
+
+    ModuleAssembler(const Node& module, std::deque<Node>& nodes, bool names)
+        : module(module), nodes(nodes), withNames(names) {}
 
     std::vector<FuncType> types;
     Names typeNames;
@@ -1419,6 +1424,37 @@ std::string ModuleAssembler::output(const std::vector<std::string>& bodies) {
         imports.byte(0x00);
         imports.u32(func.type);
     }
+    size_t definedCount = funcs.size() - importCount;
+    if (layout) {
+        auto stateImport = [&](const std::string& field, int32_t kind) {
+            ++importCount;
+            imports.name("state");
+            imports.name(field);
+            imports.byte(kind);
+        };
+        if (!memory || !table || start) fail(module, "live modules need memory, a table and no automatic start");
+        if (patch) {
+            stateImport("__live_table", 1);
+            imports.byte(0x70);
+            writeLimits(imports, *table);
+            stateImport("memory", 2);
+            writeLimits(imports, *memory);
+        }
+        std::vector<std::string> names(globals.size());
+        for (const auto& [name, index] : globalNames) names[index] = name;
+        for (size_t i = 0; i < globals.size(); ++i) {
+            auto& g = globals[i];
+            auto field = "__live_global." + std::to_string(i);
+            layout->push_back(field + names[i] + ":" + std::to_string(g.type) + (g.mutable_ ? " mut" : ""));
+            if (patch) {
+                stateImport(field, 3);
+                imports.byte(g.type);
+                imports.byte(g.mutable_ ? 1 : 0);
+            } else {
+                exports.push_back(Export{field, 3, std::to_string(i), module.line});
+            }
+        }
+    }
     // A section that is a vector: its length, then its [items].
     auto vectorSection = [&](int32_t id, size_t count, const ByteSink& items) {
         if (count == 0) return;
@@ -1428,15 +1464,15 @@ std::string ModuleAssembler::output(const std::vector<std::string>& bodies) {
         out.section(id, section);
     };
     vectorSection(2, importCount, imports);
-    vectorSection(3, funcs.size() - importCount, defined);
+    vectorSection(3, definedCount, defined);
 
-    if (table) {
+    if (table && !patch) {
         ByteSink items;
         items.byte(0x70);
         writeLimits(items, *table);
         vectorSection(4, 1, items);
     }
-    if (memory) {
+    if (memory && !patch) {
         ByteSink items;
         writeLimits(items, *memory);
         vectorSection(5, 1, items);
@@ -1448,7 +1484,7 @@ std::string ModuleAssembler::output(const std::vector<std::string>& bodies) {
         globalItems.byte(globals[i].mutable_ ? 1 : 0);
         globalItems.bytes(globalInits[i]);
     }
-    vectorSection(6, globals.size(), globalItems);
+    if (!patch) vectorSection(6, globals.size(), globalItems);
 
     ByteSink exportItems;
     for (const Export& item : exports) {
@@ -1532,7 +1568,17 @@ std::string WasmAssembler::assemble(std::string_view wat, bool names) {
     std::deque<Node> nodes;
     const Node* root = Reader(wat, nodes).document();
     if (!headIs(root, "module")) fail(*root, "expected (module …)");
-    return ModuleAssembler{*root, nodes, names, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, nullptr, false}.assemble();
+    return ModuleAssembler(*root, nodes, names).assemble();
+}
+
+std::string WasmAssembler::assembleLive(std::string_view wat, bool patch, std::vector<std::string>& layout) {
+    std::deque<Node> nodes;
+    const Node* root = Reader(wat, nodes).document();
+    if (!headIs(root, "module")) fail(*root, "expected (module …)");
+    ModuleAssembler assembler(*root, nodes, true);
+    assembler.patch = patch;
+    assembler.layout = &layout;
+    return assembler.assemble();
 }
 
 }  // namespace azora

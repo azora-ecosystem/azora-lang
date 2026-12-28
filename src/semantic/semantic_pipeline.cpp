@@ -48,7 +48,7 @@ bool hasHardErrors(const std::vector<std::string>& errors) {
 }  // namespace
 
 SemanticResult analyze(Arena& arena, const Program& program, const OrderedMap<std::string, std::string>& defines, Stop stopAfter,
-                       const UserCode* userCode, bool retainSemanticFacts) {
+                       const UserCode* userCode, bool retainSemanticFacts, bool keepRuntimeCalls) {
     SemanticResult result;
     result.table = std::make_shared<SymbolTable>();
     SymbolTable& table = *result.table;
@@ -121,6 +121,7 @@ SemanticResult analyze(Arena& arena, const Program& program, const OrderedMap<st
     while (iteration < MAX_CTFE_ITERATIONS) {
         iteration++;
         CtfeEvaluator ctfe(arena, table);
+        ctfe.keepRuntimeCalls = keepRuntimeCalls;
         ctfe.seedConstants = topLevelConstants;
         ctfe.seedConstantTypes = topLevelCtfe.topLevelConstantTypes;
         CtfeEvaluator::CtfeResult ctfeResult = ctfe.evaluate(currentProgram);

@@ -800,10 +800,11 @@ std::optional<std::string> LlvmCodegen::osIntrinsicBody(const IrTopLevelExtern& 
     bool monotonic = item.name == "azoraTimeMonotonicNanoseconds";
     if (item.params.empty() && (monotonic || item.name == "azoraTimeUnixNanoseconds")) {
 #ifdef __APPLE__
-        const char* steady = "6";
+        bool darwin = targetTriple.empty() || contains(targetTriple, "-apple-");
 #else
-        const char* steady = "1";
+        bool darwin = contains(targetTriple, "-apple-");
 #endif
+        const char* steady = darwin ? "6" : "1";
         usesClock = true;
         return "define weak i64 @" + item.name + "() {\nentry:\n  %t = alloca { i64, i64 }\n  %r = call i32 @clock_gettime(i32 " +
                (monotonic ? steady : "0") +

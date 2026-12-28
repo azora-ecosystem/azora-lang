@@ -760,7 +760,10 @@ CtfeEvaluator::Exprs CtfeEvaluator::foldCall(const ExprCall& call, const Expr& e
     // A call of constants is worked out here, at the types its parameters state.
     // Where a local has the function's name only its type says which of the two is called, so run-time code makes the call.
     bool allConst = std::all_of(newArgs.begin(), newArgs.end(), [&](const Expr& a) { return isConstant(a); });
-    if (allConst && (compileTimeDepth > 0 || !enclosingNames.contains(call.callee))) {
+    // Inline declarations still specialize at their call sites. In watch mode
+    // a normal call with literal (or zero) arguments must also reach dispatch.
+    bool mayFold = !keepRuntimeCalls || compileTimeDepth > 0 || functionNamed(program, call.callee, true);
+    if (allConst && mayFold && (compileTimeDepth > 0 || !enclosingNames.contains(call.callee))) {
         Expr value = tryEvalCall(call.callee, newArgs, program, call.line, call.typeArgs);
         // `func limit(): Long? = 5`: `5` alone does not say it is a `Long`, so run-time code makes the call.
         if (value && losesOptionalWidth(call.callee, value, program)) value = Expr{};

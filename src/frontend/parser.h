@@ -114,6 +114,9 @@ struct Parser {
 
     /** The token stream, mutable so a fragment macro can splice into it. */
     std::vector<Token> tokens;
+    /** Optional watch-mode record of the tokens outside parsed function bodies. */
+    std::vector<std::string>* declarations = nullptr;
+    int32_t declarationStart = 0;
 
     /** Compile-time type functions are declarations, but never runtime top-level items. */
     std::vector<TypeFunctionDecl> typeFunctions;
@@ -346,7 +349,8 @@ struct Parser {
     std::optional<std::string> declaredTopLevelName(const TopLevel& item);
     bool isScopeBlockAhead();
     std::vector<TopLevel> parseScopeBlock();
-    Program parse();
+    void recordDeclarations(int32_t end);
+    Program parse(std::vector<std::string>* outsideBodies = nullptr);
     std::optional<TokenType> namespaceKeywordAhead();
     bool isScopeNamespaceAhead();
     std::vector<TopLevel> parseScopeNamespace(const std::string& outerPrefix = "");

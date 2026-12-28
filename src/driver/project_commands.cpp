@@ -11,6 +11,7 @@
 #include "driver/run_commands.h"
 #include "driver/test_run.h"
 #include "driver/toolchain.h"
+#include "driver/watch.h"
 #include "packages/package_host.h"
 #include "packages/resolver.h"
 #include "packages/vendor.h"
@@ -130,7 +131,8 @@ void refuseCrossTarget(const std::vector<std::string>& args) {
     }
 }
 
-std::vector<BuildPlan> plansFor(const std::string& dir, const std::vector<std::string>& args, bool testing = false) {
+std::vector<BuildPlan> plansFor(const std::string& dir, const std::vector<std::string>& args, bool testing = false,
+                                PackageResolver::Resolution* watched = nullptr) {
     std::optional<std::string> profile;
     std::vector<std::string> features;
     for (size_t i = 0; i < args.size(); i++) {
@@ -162,6 +164,7 @@ std::vector<BuildPlan> plansFor(const std::string& dir, const std::vector<std::s
             const Manifest& manifest = resolution.project;
             const auto* selected = manifest.profiles.get(name);
             if (!selected) throw PackageError{manifest.file + ": unknown profile '" + name + "'"};
+            if (watched) *watched = resolution;
             BuildPlan plan = BuildPlan::of(resolution);
             plan.release = selected->release;
             plan.warningsAsErrors = has(args, "--warnings-as-errors");
@@ -223,7 +226,7 @@ std::string clang() {
     stop("building needs clang (set AZORA_CLANG, or install the platform's C toolchain)");
 }
 
-std::vector<std::string> linkArguments(const BuildPlan& plan) {
+std::vector<std::string> linkArguments(const BuildPlan& plan, bool includeSystem = true) {
 #ifndef __APPLE__
     if (!plan.frameworks.empty()) stop(plan.name + " requires macOS frameworks: " + join(plan.frameworks.items, ", "));
 #endif
@@ -233,7 +236,7 @@ std::vector<std::string> linkArguments(const BuildPlan& plan) {
         link.push_back(framework);
     }
     for (const std::string& lib : plan.libs) link.push_back("-l" + lib);
-    for (const std::string& flag : systemLinkFlags()) link.push_back(flag);
+    if (includeSystem) for (const std::string& flag : systemLinkFlags()) link.push_back(flag);
     return link;
 }
 
@@ -475,11 +478,33 @@ int run(const std::vector<std::string>& args) {
     auto split = std::find(args.begin(), args.end(), "--");
     std::vector<std::string> own(args.begin(), split);
     std::vector<std::string> programArgs(split == args.end() ? split : split + 1, args.end());
-    refuseCrossTarget(own);
-    std::vector<BuildPlan> plans = plansFor(projectDir(own), own);
+    bool watch = has(own, "--watch");
+    if (!watch) refuseCrossTarget(own);
+    PackageResolver::Resolution resolved;
+    std::vector<BuildPlan> plans = plansFor(projectDir(own), own, false, watch ? &resolved : nullptr);
     if (plans.size() != 1) stop("a workspace has no program to run; run one of its projects with --project <dir>");
     const BuildPlan& plan = plans.front();
     if (plan.isPackage) stop("'" + plan.name + "' is a package, which has no program to run; 'azora test' runs its tests");
+    if (watch) {
+        WatchRun run{*plan.entryPath, plan.projectDir, programArgs, plan.defines, plan.release, plan.warningsAsErrors};
+        run.configure(own);
+        if (run.backend == WatchBackend::Llvm) run.linkArguments = linkArguments(plan, false);
+        else if (!plan.cSources.empty() || !plan.libs.empty() || !plan.frameworks.empty())
+            stop("native dependencies require --watch --llvm", ExitStatus::USAGE);
+        run.files = [&] {
+            auto paths = PackageHost::azoraSources(Paths::join(plan.projectDir, resolved.project.unit()->src));
+            for (const auto& package : resolved.packages) {
+                auto sources = PackageHost::azoraSources(package.srcDir);
+                paths.insert(paths.end(), sources.begin(), sources.end());
+            }
+            return paths;
+        };
+        run.read = [&] {
+            auto current = BuildPlan::of(resolved);
+            return SourceCompilation{current.ownSources.get(*current.entryPath)->source, current.librariesFor(*current.entryPath)};
+        };
+        return run.run();
+    }
     std::optional<std::string> executable = link(plan, true);
     if (!executable) return 1;
     std::vector<std::string> command{*executable};

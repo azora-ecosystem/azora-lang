@@ -153,6 +153,9 @@ std::string WasmCodegen::emitCallValue(const IrExprCall& expr, bool cellResult) 
         }
     }
     if (expr.name == Intrinsics::NULL_COALESCE) return emitNullCoalesce(expr);
+    if (expr.name == "__delay" && live) {
+        return wrapCallResult(expr.type, "(call $__live_delay " + emitAs(single(expr.args), IrTypes::intType()) + ")");
+    }
     if (expr.name == "__delay") fail("WebAssembly delay requires a host clock, which this target does not support yet");
     // `a?.b` reaches only the interpreter so far; a call to a symbol that does
     // not exist would fail later, in the assembler, without a name.
@@ -1131,7 +1134,7 @@ std::string WasmCodegen::renderOwnershipDrop(const std::string& name, const IrTy
         body += "      (if (i32.eqz (local.get $refs)) (then\n";
         for (size_t c = 0; c < closureFunctions.size(); c++) {
             ClosureFunction closure = closureFunctions[c];
-            body += "        (if (i32.eq (i32.load offset=4 (local.get $env)) (i32.const " + str(closure.index) + ")) (then\n";
+            body += "        (if (i32.eq (i32.load offset=4 (local.get $env)) (i32.const " + str((long long)c) + ")) (then\n";
             for (size_t i = closure.captures.size(); i-- > 0;) {
                 const ClosureCapture& capture = closure.captures[i];
                 if (capture.byRef) continue;

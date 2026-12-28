@@ -15,6 +15,7 @@
 
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace azora {
 
@@ -27,6 +28,10 @@ namespace WasmAssembler {
 
 /** The binary module [wat] describes, with a `name` section when [names]. Throws WasmAssemblyError. */
 std::string assemble(std::string_view wat, bool names = true);
+
+/** Export the initial instance's global cells, or import those same cells,
+ * memory and table in a patch. Record the layout for compatibility checks. */
+std::string assembleLive(std::string_view wat, bool patch, std::vector<std::string>& layout);
 
 }  // namespace WasmAssembler
 }  // namespace azora
