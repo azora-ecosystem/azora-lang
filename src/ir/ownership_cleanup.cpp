@@ -2485,7 +2485,10 @@ struct Body {
                     IrType element;
                     if (const IrTypePointer* p = irAs<IrTypePointer>(bufferType)) element = p->slot();
                     else if (const IrTypeArray* a = irAs<IrTypeArray>(bufferType)) element = a->element;
-                    if (!drop || !element || !irIs<IrTypeAny>(element) || !purePlace(buffer->target) || !ownValue(s.value)) {
+                    // TextCleanup retains a text initializer before the old slot is taken,
+                    // including a literal, interpolation or a read of that same slot.
+                    if (!drop || !element || !irIs<IrTypeAny>(element) || !purePlace(buffer->target) ||
+                        (!ownValue(s.value) && !holdsText(s.value))) {
                         result.push_back(stmt);
                         break;
                     }

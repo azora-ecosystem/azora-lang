@@ -1,0 +1,15 @@
+import std.io
+pack Store<T> { var slots: T^  var size: Int = 0 }
+func main() { unsafe {
+    var numbers: Store<Int> = .(alloc^ .() * 2, 2)
+    numbers.slots[1] = 4
+    var names: Store<String> = .(alloc^ .() * 2, 2)
+    names.slots[1] = "n${numbers.slots[1]}"
+    names.slots[1] = names.slots[1]
+    names.slots[0] = names.slots[1]
+    names.slots[1] = "changed"
+    println("${names.slots[0]}")
+    names.slots[0] = "n${numbers.slots[1] + 1}"
+    names.slots[0] = "done"
+    println("${names.slots[1]}")
+} }
