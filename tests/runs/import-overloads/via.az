@@ -1,0 +1,4 @@
+module via
+import one
+import two
+exposed func both(): Int = pick("x") + pick(1)

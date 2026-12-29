@@ -679,13 +679,15 @@ OrderedMap<std::string, TopLevel> StdlibInjector::itemsImportedBy(
                 }
                 Provider& first = known->second;
                 if (same(*visible.get(name), declaration)) {
+                    if (clashes && seed.named && !first.named) clashes->remove(name);
                     first.named = first.named || seed.named;
                 } else if (seed.named && !first.named) {
                     visible.set(name, declaration);
                     first = {module, true};
                     if (clashes) clashes->remove(name);
                 } else if (clashes && seed.named == first.named && std::find(seed.through.begin(), seed.through.end(), first.module) == seed.through.end()) {
-                    if (!clashes->contains(name)) clashes->set(name, {first.module, module, seed.named});
+                    Clash& clash = clashes->getOrPut(name, {first.module, module, seed.named});
+                    if (module != clash.first && module != clash.second && !contains(clash.further, module)) clash.further.push_back(module);
                 }
             }
         }

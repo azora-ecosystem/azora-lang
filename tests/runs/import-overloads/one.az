@@ -1,0 +1,5 @@
+module one
+exposed func size(): Int = 1
+exposed func pick(n: Int): Int = n + 1
+exposed fin limit: Int = 3
+exposed func count(): Int = 3

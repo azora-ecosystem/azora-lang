@@ -511,6 +511,10 @@ IrType TypeResolver::resolveExprInner(const Expr& expr) {
 }
 
 IrType TypeResolver::resolveIdentifier(const ExprIdentifier& expr) {
+    if (const auto* group = program ? program->importedChoices.get(expr.name) : nullptr) {
+        errors.push_back("line " + str(expr.line) + ": " + group->diagnostic);
+        return {};
+    }
     checkNotMoved(expr.name, expr.line);
     checkHeldBorrow(expr.name, expr.line);
     checkShownStillThere(expr.name, expr.line);

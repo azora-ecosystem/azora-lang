@@ -8,6 +8,7 @@
 #include "base/failure.h"
 #include "base/text.h"
 #include "frontend/ast_util.h"
+#include "frontend/ast_rewriter.h"
 #include "ir/mangling.h"
 #include "semantic/collection_arguments.h"
 #include "semantic/member_types.h"
@@ -578,6 +579,55 @@ IrType TypeResolver::resolveNamedClosure(const VariableSymbol& v, const std::str
 
 /** Calls whose callee names a function. */
 IrType TypeResolver::resolveFunctionCall(ExprCall& expr) {
+    if (const auto* group = program ? program->importedChoices.get(expr.callee) : nullptr) {
+        // Probe the normal argument checker on separate nodes and scopes.
+        // Defaults, labels, literal widths and generic inference follow the
+        // same rules as a named import. Only the selected call can move a value.
+        std::vector<std::pair<std::string, std::string>> matches;
+        for (const auto& candidate : group->candidates) {
+            const auto* symbol = table.lookupFunction(candidate.second);
+            if (!symbol) {
+                errors.push_back("line " + str(expr.line) + ": " + group->diagnostic);
+                return {};
+            }
+            if (expr.typeArgs.size() > symbol->typeParams.size()) continue;
+            SymbolTable scope = table;
+            TypeResolver trial(arena, scope);
+            trial.program = program;
+            trial.currentReceiverType = currentReceiverType;
+            trial.currentModule = currentModule;
+            trial.currentFuncTypeParams = currentFuncTypeParams;
+            trial.contextualValues = contextualValues;
+            // Applicability is determined by the arguments. The real call
+            // below still checks permission to use unsafe or test-only code.
+            trial.unsafeContext = true;
+            trial.testContext = true;
+            trial.reactiveContext = reactiveContext;
+            trial.asyncContext = asyncContext;
+            AstRewriter copy(arena);
+            ExprCall& call = cast<ExprCall>(copy.expr(Expr(&expr)));
+            call.callee = candidate.second;
+            if (auto expected = expectedCallResults.find(&expr); expected != expectedCallResults.end()) {
+                trial.expectedCallResults[&call] = expected->second;
+            }
+            if (trial.resolveFunctionCall(call) && trial.errors.empty()) matches.push_back(candidate);
+        }
+        if (matches.empty()) {
+            errors.push_back("line " + str(expr.line) + ": no imported overload of '" + group->spelling + "' accepts these arguments");
+            return {};
+        }
+        if (matches.size() != 1) {
+            std::string message = group->diagnostic;
+            if (group->candidates.size() > 2) {
+                std::vector<std::string> modules;
+                for (const auto& match : matches) modules.push_back("'" + match.first + "'");
+                message = "'" + group->spelling + "' is ambiguous: matching declarations in " + join(modules, ", ");
+            }
+            errors.push_back("line " + str(expr.line) + ": " + message);
+            return {};
+        }
+        expr.callee = matches.front().second;
+    }
     const FunctionSymbol* func = table.lookupFunction(expr.callee);
     IrType selectedArgument;
     if (!func && contains(expr.callee, "__") && expr.args.size() == 1) {

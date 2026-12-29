@@ -1,0 +1,2 @@
+module third
+exposed func pick(x: Bool): Int = 8

@@ -106,6 +106,7 @@ struct StdlibInjector {
         std::string second;
         /** Both are imported by that name; otherwise both come with their modules. */
         bool named = false;
+        std::vector<std::string> further;
     };
     using Clashes = OrderedMap<std::string, Clash>;
     /** What one import brings, by the module that declares it. */
@@ -177,6 +178,8 @@ struct StdlibInjector {
     /** What one injection reaches. */
     struct Walk {
         OrderedSet<std::string> reachable;
+        OrderedMap<std::string, ImportedChoices> choices;
+        DeclarationRenamer::Names fileChoices;
         std::optional<std::string> ownModule;
         OrderedMap<std::string, TopLevel> injected;
         OrderedSet<std::string> enumerated;
@@ -201,6 +204,7 @@ struct StdlibInjector {
     /** A block of the program's source that imports, and what its imports bind there. */
     struct BodyImportBlock {
         std::vector<StmtImport*> imports;
+        Clashes clashes;
         OrderedMap<std::string, TopLevel> bindings;
         BlockTypeLevel typeLevel;
         /** Bound names the block uses → the identity each resolved to. */
@@ -366,13 +370,14 @@ struct StdlibInjector {
     std::vector<std::string> itemIdentities(const TopLevel& item);
     const OrderedMap<std::string, std::vector<std::string>>& staticMembersByOwner();
     Program inject(const Program& program, const OrderedSet<std::string>& roots = {}, const std::vector<std::pair<std::string, std::string>>& rootDeclarations = {});
+    std::optional<std::string> importChoice(const std::string& name, const Clashes& clashes, Walk& walk, std::vector<Ref>& next);
     void walkAdd(Walk& walk, const std::string& key, const TopLevel& item, const std::optional<std::string>& module, std::vector<Ref>& next);
     void enumeratedDecorators(const std::vector<TopLevel>& items, OrderedSet<std::string>& into);
     std::vector<StdlibInjector::Ref> enumeratedDeclarations(const Program& program, Walk& walk);
     void bindLibraryBlockImports(const TopLevel& item, const std::string& module, Walk& walk, std::vector<Ref>& next);
     StdlibInjector::Identified identifiedDeclarations(Walk& walk, const OrderedMap<std::string, TopLevel>& visible, const OrderedSet<std::string>& shadowed, const OrderedSet<std::string>& foreignSymbols);
     std::vector<std::pair<TopLevel, std::vector<StdlibInjector::BodyImportBlock>>> bodyImportBlocks( const Program& program);
-    std::vector<StdlibInjector::Ref> seedBodyImports( const std::vector<std::pair<TopLevel, std::vector<BodyImportBlock>>>& blocks, Walk& walk);
+    std::vector<StdlibInjector::Ref> seedBodyImports( std::vector<std::pair<TopLevel, std::vector<BodyImportBlock>>>& blocks, Walk& walk);
     std::vector<TopLevel> rewriteBodyImports( const Program& program, const std::vector<std::pair<TopLevel, std::vector<BodyImportBlock>>>& blocks, const std::unordered_map<std::string, std::string>& hidden, const OrderedMap<std::string, std::string>& movedNames);
     void attachStaticMembersForType(const std::string& typeName, const std::optional<std::string>& module, Walk& walk, std::vector<Ref>& next);
     const OrderedSet<std::string>& memberNamesUsedBy(const std::string& module);

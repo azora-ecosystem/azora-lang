@@ -171,8 +171,10 @@ What chooses, the nearest first:
 not choose. A library file is held to this where a program uses the declaration that writes the
 name.
 
-- ⬜ **Functions and values are not refused yet.** Of two functions of one name from two whole
-  modules, the first import's is still taken.
+The same rules apply to values and functions. For a call, the argument list can also select
+a single matching function. If both modules provide `size()`, a call to `size()` is ambiguous.
+If one provides `pick(n: Int)` and the other `pick(s: String)`, both `pick(4)` and
+`pick("text")` can be used in the same file.
 
 - ⬜ **Only `confined` is enforced today.** `exposed`, `ambient`, `resident` axis are
   parsed and recorded on the declaration, and nothing yet compares them against

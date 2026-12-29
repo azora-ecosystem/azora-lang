@@ -176,7 +176,8 @@ Program StdlibInjector::inject(const Program& program, const OrderedSet<std::str
     OrderedSet<std::string> reachable = reachableModules(program);
 
     OrderedMap<std::string, TopLevel> visible = idx.implicitRootItems;
-    for (const auto& [name, item] : importedItems(program).entries) visible.set(name, item);
+    Clashes fileClashes;
+    for (const auto& [name, item] : importedItems(program, &fileClashes).entries) visible.set(name, item);
 
     OrderedSet<std::string> referenced;
     // What the program's items name, in the order first named.
@@ -253,6 +254,12 @@ Program StdlibInjector::inject(const Program& program, const OrderedSet<std::str
                 else if (const TopLevel* any = idx.items.get(name)) item = *any;
             }
             if (item) {
+                const Clashes& clashes = scopeModule ? libraryClashes.at(*scopeModule) : fileClashes;
+                if (auto group = importChoice(name, clashes, walk, next)) {
+                    if (scopeModule) walk.bindings.getOrPut(*scopeModule, {}).set(name, *group);
+                    else walk.fileChoices.set(name, *group);
+                    continue;
+                }
                 std::optional<std::string> module = declaringModule(*item, name);
                 std::string key = identityKey(module, name);
                 if (scopeModule) walk.bindings.getOrPut(*scopeModule, {}).set(name, key);
@@ -358,7 +365,7 @@ Program StdlibInjector::inject(const Program& program, const OrderedSet<std::str
         return program;
     }
     // Where the program means the compiler function a foreign symbol moved, it names it as moved.
-    DeclarationRenamer::Names movedNames;
+    DeclarationRenamer::Names movedNames = walk.fileChoices;
     if (!foreignSymbols.empty()) {
         OrderedSet<std::string> ownForeign;
         for (const TopLevel& item : program.items) {
@@ -425,6 +432,13 @@ Program StdlibInjector::inject(const Program& program, const OrderedSet<std::str
         return program;
     }
     Program out = program;
+    for (auto& [group, choice] : walk.choices.entries) {
+        for (auto& [module, identity] : choice.candidates) {
+            auto hidden = identified.hidden.find(identityKey(module, choice.spelling));
+            if (hidden != identified.hidden.end()) identity = hidden->second;
+        }
+        out.importedChoices.set(group, choice);
+    }
     std::vector<TopLevel> added = declarations;
     append(added, externDeclarations);
     append(added, alwaysDeclarations);
@@ -444,6 +458,30 @@ Program StdlibInjector::inject(const Program& program, const OrderedSet<std::str
 // ---------------------------------------------------------------------------
 // The dependency walk
 // ---------------------------------------------------------------------------
+
+/** Keep competing value declarations separate. Only a use in this scope
+ * selects among them, after ordinary shadowing and argument typing. */
+std::optional<std::string> StdlibInjector::importChoice(const std::string& name, const Clashes& clashes, Walk& walk,
+                                                        std::vector<Ref>& next) {
+    const Clash* clash = clashes.get(name);
+    if (!clash) return std::nullopt;
+    std::vector<std::string> modules{clash->first, clash->second};
+    append(modules, clash->further);
+    for (const auto& module : modules) {
+        const auto& item = *index().modules.get(module)->get(name);
+        if (!is<TopLevelFunc>(item) && !is<TopLevelFinDecl>(item) && !is<TopLevelLetDecl>(item) && !is<TopLevelVarDecl>(item)) return std::nullopt;
+    }
+    std::string group = "__azora_import_" + join(modules, "|") + "__" + name;
+    if (walk.choices.contains(group)) return group;
+    ImportedChoices choice{name, ambiguityMessage(name, *clash)};
+    for (const auto& module : modules) choice.candidates.emplace_back(module, name);
+    walk.choices.set(group, choice);
+    for (const auto& module : modules) {
+        std::string key = identityKey(module, name);
+        if (!walk.injected.contains(key)) walkAdd(walk, key, *index().modules.get(module)->get(name), module, next);
+    }
+    return group;
+}
 
 /** Records an injected declaration and queues what it names. */
 void StdlibInjector::walkAdd(Walk& walk, const std::string& key, const TopLevel& item,
@@ -519,7 +557,8 @@ void StdlibInjector::bindLibraryBlockImports(const TopLevel& item, const std::st
     forEachImportingBlock(item, [&](const std::vector<StmtImport*>& imports, const std::vector<Stmt>& body) {
         std::vector<ImportRequest> requests;
         for (StmtImport* import : imports) append(requests, importRequests(*import->use));
-        OrderedMap<std::string, TopLevel> bindings = libraryImportBindings(requests);
+        Clashes clashes;
+        OrderedMap<std::string, TopLevel> bindings = libraryImportBindings(requests, &clashes);
         BlockTypeLevel typeLevel = blockTypeLevel(typeLevelImportedBy(requests, [](const std::string&) { return true; }));
         append(walk.blockTypeFunctions, typeLevel.functions);
         append(walk.blockTypeMacros, typeLevel.macros);
@@ -537,6 +576,10 @@ void StdlibInjector::bindLibraryBlockImports(const TopLevel& item, const std::st
         for (const std::string& name : names.items) {
             const TopLevel* bound = bindings.get(name);
             if (bound == nullptr) continue;
+            if (auto group = importChoice(name, clashes, walk, next)) {
+                used.set(name, *group);
+                continue;
+            }
             TopLevel declaration = *bound;
             std::optional<std::string> home = declaringModule(declaration, name);
             std::string key = identityKey(home, name);
@@ -565,7 +608,7 @@ StdlibInjector::Identified StdlibInjector::identifiedDeclarations(Walk& walk, co
                                                                   const OrderedSet<std::string>& foreignSymbols) {
     std::unordered_set<std::string> nameable;
     for (const auto& [name, item] : visible.entries) {
-        if (shadowed.contains(name)) continue;
+        if (shadowed.contains(name) || walk.fileChoices.contains(name)) continue;
         if (std::optional<std::string> module = declaringModule(item, name)) nameable.insert(identityKey(module, name));
     }
     std::unordered_map<std::string, std::string> hidden;
@@ -589,6 +632,8 @@ StdlibInjector::Identified StdlibInjector::identifiedDeclarations(Walk& walk, co
         hidden[key] = identity;
         renames.getOrPut(module, {}).set(name, identity);
     }
+    // A group has an identity of its own until the resolver sees the call's arguments.
+    for (const auto& [group, choice] : walk.choices.entries) hidden.emplace(group, group);
     // A module's own declarations come first, as in its scope.
     for (const auto& [module, used] : walk.bindings.entries) {
         OrderedMap<std::string, std::string>& names = renames.getOrPut(module, {});
@@ -689,7 +734,7 @@ std::vector<std::pair<TopLevel, std::vector<StdlibInjector::BodyImportBlock>>> S
             for (StmtImport* import : imports) append(requests, importRequests(*import->use));
             BodyImportBlock block;
             block.imports = imports;
-            block.bindings = itemsImportedBy(requests, nullptr);
+            block.bindings = itemsImportedBy(requests, nullptr, &block.clashes);
             block.typeLevel = blockTypeLevel(typeLevelImportedBy(requests, nullptr));
             OrderedSet<std::string> names;
             for (const Stmt& s : body) collectNamesFromStmt(s, names);
@@ -708,11 +753,15 @@ std::vector<std::pair<TopLevel, std::vector<StdlibInjector::BodyImportBlock>>> S
 
 /** What a block's imports bind and the block uses enters the walk as the program's own references would. */
 std::vector<StdlibInjector::Ref> StdlibInjector::seedBodyImports(
-    const std::vector<std::pair<TopLevel, std::vector<BodyImportBlock>>>& blocks, Walk& walk) {
+    std::vector<std::pair<TopLevel, std::vector<BodyImportBlock>>>& blocks, Walk& walk) {
     std::vector<Ref> next;
-    for (const auto& [item, list] : blocks) {
-        for (const BodyImportBlock& block : list) {
-            for (const auto& [name, key] : block.used.entries) {
+    for (auto& [item, list] : blocks) {
+        for (BodyImportBlock& block : list) {
+            for (auto& [name, key] : block.used.entries) {
+                if (auto group = importChoice(name, block.clashes, walk, next)) {
+                    key = *group;
+                    continue;
+                }
                 if (walk.injected.contains(key)) continue;
                 TopLevel declaration = *block.bindings.get(name);
                 std::optional<std::string> module = declaringModule(declaration, name);
@@ -748,7 +797,9 @@ std::vector<TopLevel> StdlibInjector::rewriteBodyImports(
     DeclarationRenamer renamer(arena, movedNames, std::move(bound));
     std::vector<TopLevel> out;
     for (const TopLevel& item : program.items) {
-        bool importing = !movedNames.empty();
+        // Declarations already injected were resolved in their own module.
+        auto name = declaredNameOf(item);
+        bool importing = !movedNames.empty() && !(name && program.injectedNames.contains(*name));
         for (const auto& [blockItem, list] : blocks) {
             if (same(blockItem, item)) {
                 importing = true;

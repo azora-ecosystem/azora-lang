@@ -1,0 +1,23 @@
+import std.io::println
+import one
+import two
+import third
+import via::both
+
+func local(): Int {
+    import two::size
+    return size()
+}
+
+func main() {
+    fin n = 4
+    println(pick(n))
+    println(pick("text"))
+    println(count())
+    println(count(42))
+    fin limit = 17
+    println(limit)
+    println(pick(true))
+    println(local())
+    println(both())
+}

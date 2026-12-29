@@ -1919,6 +1919,13 @@ struct TestScope {
     Visibility visibility;
 };
 
+/** Resolution metadata for an unqualified reference with multiple providers. */
+struct ImportedChoices {
+    std::string spelling;
+    std::string diagnostic;
+    std::vector<std::pair<std::string, std::string>> candidates;  // module, local identity
+};
+
 struct Program {
     std::optional<std::string> moduleName;
     std::vector<TopLevel> items;
@@ -1941,6 +1948,7 @@ struct Program {
     std::vector<TestScope> testScopes;
     std::vector<Annotation> moduleAnnotations;
     OrderedSet<std::string> injectedNames;
+    OrderedMap<std::string, ImportedChoices> importedChoices;
     std::vector<TopLevelImpl*> tupleTemplates;
     OrderedMap<std::string, std::vector<TypeRef>> tupleShapes;
 };

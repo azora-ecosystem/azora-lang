@@ -45,6 +45,43 @@ sed '/^import local.slot/d' shadow/main.az >missing.az
 expect_status 1 "$azora" check missing.az
 cat out err | grep -q 'std.allocator'
 
+mkdir overloads
+cp "$root/tests/runs/import-overloads/one.az" "$root/tests/runs/import-overloads/two.az" overloads/
+for name in 'size()' 'limit'; do
+    for order in 'one two' 'two one'; do
+        {
+            echo 'import std.io::println'
+            for module in $order; do echo "import $module"; done
+            echo "func main() { println($name) }"
+        } >overloads/main.az
+        expect_status 1 "$azora" run overloads/main.az
+        grep 'is ambiguous' err | grep one | grep -q two
+        test ! -s out
+    done
+done
+cat >overloads/main.az <<'AZ'
+import std.io::println
+import one
+import two::size
+func main() { println(size()) }
+AZ
+expect_status 0 "$azora" run overloads/main.az
+grep -qx '2' out
+
+cat >overloads/via.az <<'AZ'
+module via
+import one
+import two
+exposed func broken(): Int = size()
+AZ
+cat >overloads/main.az <<'AZ'
+import via
+import std.io
+func main() { println(broken()) }
+AZ
+expect_status 1 "$azora" check overloads/main.az
+grep 'via.az:4:.*is ambiguous' err | grep one | grep -q two
+
 mkdir imported
 cat >imported/lib.az <<'AZ'
 module lib
