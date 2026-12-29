@@ -12,4 +12,13 @@ half closed "refused"
 one stroke "refused"
 a stroke at the end "refused"
 a comment more "refused"
+bare keys {"a":1,"b":[1,2]}
+spaces {"a":1,"b":[1,2]}
+manifest {"package":{"name":"std","version":"0.1"},"_x.2-y":[true,false,null]}
+quoted root {"first":1,"true":false}
+bad key "refused"
+bad number "refused"
+joined "refused"
+duplicate "refused"
+unfinished "refused"
 a pack 2.75 left

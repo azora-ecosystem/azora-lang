@@ -28,6 +28,16 @@ func main() {
     show("a stroke at the end", "1 /")
     show("a comment more", "[1, /* 2 */]")
 
+    show("bare keys", "{ a: 1, b: [1, 2] }")
+    show("spaces", "{ \"a\": 1 \"b\": [1 2] }")
+    show("manifest", "package: { name: \"std\"\nversion: \"0.1\" } # keys\n_x.2-y: [true/*gap*/false null]")
+    show("quoted root", "\"first\" : 1 true: false")
+    show("bad key", "{2bad: 1}")
+    show("bad number", "[01]")
+    show("joined", "[truefalse]")
+    show("duplicate", "{a:1 \"a\":2}")
+    show("unfinished", "{a: 1")
+
     fin lane = Lane::ofSerialValue(parseAzon("{ \"width\": 2.75, // metres\n \"name\": \"left\" }") catch .Null) catch Lane()
     println("a pack ${lane.width} ${lane.name}")
 }

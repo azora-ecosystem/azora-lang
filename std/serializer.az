@@ -502,6 +502,9 @@ func encodeSerialValue(
  * the line, and between `/` `*` and `*` `/`. The value tree does not keep them,
  * so a document that is read and written again has none.
  *
+ * Objects accept quoted or bare keys. At the root their braces are optional.
+ * White space or comments may separate entries in place of a comma.
+ *
  * The decoder rejects trailing content, malformed UTF escapes, invalid
  * number grammar, excessive nesting, oversized input, and duplicate keys by
  * default.
@@ -518,7 +521,7 @@ func decodeSerialValue(
     if reader.chars.size > options.maxInputLength {
         return .InputTooLarge
     }
-    fin value = try reader.readValue(0)
+    fin value = try reader.readDocument()
     reader.skipWhitespace()
     if !reader.isAtEnd {
         return .TrailingContent
@@ -645,7 +648,7 @@ impl _SerialReader {
             return try self.readArray(depth + 1)
         }
         if c == '{' {
-            return try self.readObject(depth + 1)
+            return try self.readObject(depth + 1, true)
         }
         if c == 't' {
             try self.readLiteral("true")
@@ -800,6 +803,63 @@ impl _SerialReader {
         return if self.options.reuseTokens then self.token(start, self.index) else self.slice(start)
     }
 
+    func &.startsName(c: Char): Bool {
+        return c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+    }
+
+    func !.readKey(): String ?! SerializationError {
+        if self.isAtEnd then return .UnexpectedEnd
+        if self.chars[self.index] == '"' then return try self.readString()
+        if !self.startsName(self.chars[self.index]) then return .InvalidSyntax
+        fin start = self.index
+        self.index++
+        while !self.isAtEnd {
+            fin c = self.chars[self.index]
+            if !self.startsName(c) && !charIsDigit(c) && c != '-' && c != '.' then break
+            self.index++
+        }
+        return if self.options.reuseTokens then self.token(start, self.index) else self.slice(start)
+    }
+
+    /** A colon after the first key distinguishes an implicit object from a scalar. */
+    func !.readDocument(): SerialValue ?! SerializationError {
+        self.skipWhitespace()
+        if self.isAtEnd then return .UnexpectedEnd
+        fin start = self.index
+        fin c = self.chars[start]
+        if c == '"' || self.startsName(c) {
+            fin first = try self.readKey()
+            self.skipWhitespace()
+            fin implicit = !self.isAtEnd && self.chars[self.index] == ':'
+            if !implicit && c == '"' then return .Text(first)
+            self.index = start
+            if implicit then return try self.readObject(1, false)
+        }
+        return try self.readValue(0)
+    }
+
+    /** Consume a closing delimiter or require a separator before the next entry. */
+    func !.finished(close: Char, braced: Bool): Bool ?! SerializationError {
+        fin start = self.index
+        self.skipWhitespace()
+        if self.isAtEnd {
+            if braced then return .UnexpectedEnd
+            return true
+        }
+        fin c = self.chars[self.index]
+        if braced && c == close {
+            self.index++
+            return true
+        }
+        if c == ',' {
+            self.index++
+            self.skipWhitespace()
+        } else if start == self.index {
+            return .InvalidSyntax
+        }
+        return false
+    }
+
     func !.readArray(depth: Int): SerialValue ?! SerializationError {
         try self.expect('[')
         var values: ArrayList<SerialValue> = .()
@@ -810,20 +870,12 @@ impl _SerialReader {
         }
         loop {
             values.add(try self.readValue(depth))
-            self.skipWhitespace()
-            fin separator = try self.take()
-            if separator == ']' {
-                return SerialValue.Array(take values)
-            }
-            if separator != ',' {
-                return .InvalidSyntax
-            }
-            self.skipWhitespace()
+            if try self.finished(']', true) then return SerialValue.Array(take values)
         }
     }
 
-    func !.readObject(depth: Int): SerialValue ?! SerializationError {
-        try self.expect('{')
+    func !.readObject(depth: Int, braced: Bool): SerialValue ?! SerializationError {
+        if braced then try self.expect('{')
         var fields: ArrayList<SerialField> = .()
         self.skipWhitespace()
         if !self.isAtEnd && self.chars[self.index] == '}' {
@@ -831,11 +883,7 @@ impl _SerialReader {
             return SerialValue.Object(take fields)
         }
         loop {
-            self.skipWhitespace()
-            if self.isAtEnd || self.chars[self.index] != '"' {
-                return .InvalidSyntax
-            }
-            fin name = try self.readString()
+            fin name = try self.readKey()
             self.skipWhitespace()
             try self.expect(':')
             self.skipWhitespace()
@@ -852,15 +900,7 @@ impl _SerialReader {
             }
             fields.add(SerialField(name, take value))
 
-            self.skipWhitespace()
-            fin separator = try self.take()
-            if separator == '}' {
-                return .Object(take fields)
-            }
-            if separator != ',' {
-                return .InvalidSyntax
-            }
-            self.skipWhitespace()
+            if try self.finished('}', braced) then return .Object(take fields)
         }
     }
 }
