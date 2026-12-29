@@ -1,0 +1,17 @@
+import std.io::println
+import std.traits::Clone
+
+pack Work { var n: Int = 0 }
+pack Held derives Clone { var work: Work^ }
+impl Held { dtor .() { println("gone") } }
+
+func main() {
+    unsafe {
+        fin work = alloc^ Work(5)
+        fin held = Held(work)
+        fin other = held.clone()
+        println("${other.work.*.n}")
+        println(other.work == held.work)
+        purge work
+    }
+}

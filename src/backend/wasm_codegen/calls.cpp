@@ -876,8 +876,9 @@ std::string WasmCodegen::isolatedCopyName(const IrType& type) {
  * A deep copy of [type], as LLVM's isolated copy makes one: a pack's bytes
  * with each pack, array or closure it owns copied in turn (a field moved out
  * is null and stays so), and one owner more for each text; an array's length
- * and slots with each owned element copied; a closure's pair, sharing its counted environment. A pointer or
- * spec value a pack owns has no copy here yet, and says so.
+ * and slots with each owned element copied; a closure's pair, sharing its counted environment.
+ * ValueCopies handles owned pointer blocks. As in the drop, a pack with a destructor
+ * manages its own pointers and a weak reference only shares its address.
  */
 std::string WasmCodegen::renderIsolatedCopy(const std::string& name, const IrType& type, bool blockOnly /*= false*/) {
     std::string body = "  (func $" + name +
@@ -939,6 +940,7 @@ std::string WasmCodegen::renderIsolatedCopy(const std::string& name, const IrTyp
             const IrTypeNullable* nullable = irAs<IrTypeNullable>(concrete);
             IrType inner = nullable ? nullable->inner : concrete;
             const IrTypeNamed* innerNamed = irAs<IrTypeNamed>(inner);
+            if (irIs<IrTypePointer>(inner) && (functionParams.count(named.name + "_dtor") || contains(named.name, "Weak"))) continue;
             if (irIs<IrTypePointer>(inner) || (innerNamed && specTables.count(innerNamed->name))) {
                 fail("WebAssembly cannot recursively copy a " + shown(type) + " for 'clone' yet: it owns '" + field.name + ": " +
                      shown(concrete) + "'");
