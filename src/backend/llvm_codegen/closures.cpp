@@ -1219,10 +1219,16 @@ std::string LlvmCodegen::emitBlockLike(const std::string& pointer, const IrType&
 
 void LlvmCodegen::emitConstructionCleanup() {
     std::vector<std::pair<std::string, IrType>> owners = constructionOwners;
+    // Emit only on the failed edge. The successful edge still needs its
+    // pending arguments, including ones the callee could have returned.
+    owners.insert(owners.end(), pendingTemporaries.begin(), pendingTemporaries.end());
     for (size_t i = owners.size(); i-- > 0;) {
         const auto& [value, type] = owners[i];
         std::string raw = value;
-        if (mapType(type) != "i8*") {
+        if (isFlagged(type)) {
+            raw = resultCell(value, type);
+            if (raw.empty()) raw = heldValue(value, irCast<IrTypeNullable>(type));
+        } else if (mapType(type) != "i8*") {
             raw = nextTmp();
             emit("  " + raw + " = bitcast " + mapType(type) + " " + value + " to i8*");
         }
@@ -1418,6 +1424,9 @@ std::string LlvmCodegen::renderDeferredFunction(const std::function<void()>& blo
     Defers savedDefers = defers;
     std::vector<std::pair<std::string, IrType>> savedConstructionOwners = constructionOwners;
     constructionOwners.clear();
+    auto savedPending = std::exchange(pendingTemporaries, {});
+    auto savedLent = std::exchange(lentTexts, {});
+    auto savedReturnable = std::exchange(unlessReturned, {});
     // What encloses the place a closure is written in does not enclose its body.
     std::vector<std::string> savedErrorHandlers = std::move(errorHandlers);
     errorHandlers.clear();
@@ -1445,6 +1454,9 @@ std::string LlvmCodegen::renderDeferredFunction(const std::function<void()>& blo
         currentIsFailable = savedIsFailable;
         defers = std::move(savedDefers);
         constructionOwners = std::move(savedConstructionOwners);
+        pendingTemporaries = std::move(savedPending);
+        lentTexts = std::move(savedLent);
+        unlessReturned = std::move(savedReturnable);
         errorHandlers = std::move(savedErrorHandlers);
         lazyLocals = std::move(savedLazyLocals);
     };

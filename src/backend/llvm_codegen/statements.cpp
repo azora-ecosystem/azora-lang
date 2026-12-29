@@ -429,7 +429,13 @@ std::string LlvmCodegen::emitCatchExpr(const IrExprCatchExpr& expr) {
     std::string type = mapType(expr.type);
 
     errorHandlers.push_back(handler);
+    // A catch inside an argument resumes evaluation of the enclosing call.
+    // Only the values created inside its primary are abandoned on failure.
+    auto outerOwners = std::exchange(constructionOwners, {});
+    auto outerPending = std::exchange(pendingTemporaries, {});
     std::string primary = emitExpr(expr.expr);
+    constructionOwners = std::move(outerOwners);
+    pendingTemporaries = std::move(outerPending);
     errorHandlers.pop_back();
     std::string primaryValue = coerceNumeric(primary, typeOf(expr.expr), expr.type);
     std::string primaryBlock = currentBlock;

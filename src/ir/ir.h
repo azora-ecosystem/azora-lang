@@ -244,6 +244,9 @@ struct IrExprCall {
     bool givesText = false;
     /** The closure it calls may be replaced while it runs: what that captured stays until it is done. Set by OwnershipCleanup, and not part of a dump. */
     bool keepsCallee = false;
+    /** Owned by this expression until control actually enters the callee. */
+    std::vector<bool> transfers;
+    bool transfersAt(size_t i) const { return i < transfers.size() && transfers[i]; }
 };
 struct IrExprArrayLiteral {
     std::vector<IrExpr> elements;

@@ -1995,10 +1995,12 @@ Value Machine::evalExpr(const IrExpr& expr) {
                 } catch (InterpError& error) {
                     if (error.kind != Throwable::Thrown) throw;
                     // Only completed fields exist; the pack's own dtor cannot run before construction succeeds.
-                    std::vector<Value> values;
-                    for (const auto& entry : map->entries) values.push_back(entry.second);
-                    for (size_t i = values.size(); i-- > 0;) {
-                        if (values[i].kind() == ValueKind::Map || values[i].kind() == ValueKind::Pointer) destroyOwned(values[i]);
+                    for (size_t i = map->entries.size(); i-- > 1;) {
+                        const std::string& name = e.fieldNames[i - 1];
+                        if (s && std::any_of(s->fields.begin(), s->fields.end(), [&](const IrField& f) {
+                                return f.name == name && !f.ownsValue;
+                            })) continue;
+                        destroyOwned(map->entries[i].second);
                     }
                     throw;
                 }
@@ -2968,7 +2970,7 @@ Value Machine::evalCall(const IrExprCall& expr) {
         if (state().temporaries.size() > mark) releaseTemporaries(mark, value);
         return value;
     } catch (...) {
-        if (state().temporaries.size() > mark) state().temporaries.resize(mark);
+        releaseTemporaries(mark, Value{});
         throw;
     }
 }
@@ -3014,19 +3016,29 @@ Value Machine::evalCallValue(const IrExprCall& expr) {
     // Arguments, a spread (arr...) spliced into its elements.
     std::vector<Value> args;
     std::vector<LentElement> elements;
-    for (const IrExpr& argExpr : expr.args) {
-        if (const IrExprSpread* spread = as<IrExprSpread>(argExpr)) {
-            Value array = evalExpr(spread->array);
-            if (array.kind() != ValueKind::List) raiseState("spread requires an array, got " + valueText(array));
-            for (const Value& item : array.asList()->items) args.push_back(item);
-        } else {
-            if (std::optional<LentElement> element = lentElement(argExpr, (int32_t)args.size())) {
-                args.push_back(element->list->get(element->at));
-                elements.push_back(std::move(*element));
+    std::vector<size_t> transfers;
+    try {
+        for (size_t i = 0; i < expr.args.size(); i++) {
+            const IrExpr& argExpr = expr.args[i];
+            if (const IrExprSpread* spread = as<IrExprSpread>(argExpr)) {
+                Value array = evalExpr(spread->array);
+                if (array.kind() != ValueKind::List) raiseState("spread requires an array, got " + valueText(array));
+                for (const Value& item : array.asList()->items) args.push_back(item);
             } else {
-                args.push_back(evalExpr(argExpr));
+                if (std::optional<LentElement> element = lentElement(argExpr, (int32_t)args.size())) {
+                    args.push_back(element->list->get(element->at));
+                    elements.push_back(std::move(*element));
+                } else {
+                    args.push_back(evalExpr(argExpr));
+                    if (expr.transfersAt(i)) transfers.push_back(args.size() - 1);
+                }
             }
         }
+    } catch (InterpError& error) {
+        if (error.kind == Throwable::Thrown) {
+            for (auto it = transfers.rbegin(); it != transfers.rend(); ++it) destroyOwned(args[*it]);
+        }
+        throw;
     }
 
     if (Intrinsics::isSimd(expr.name)) return vectorIntrinsic(expr.name, args, expr.type);

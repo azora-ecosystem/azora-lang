@@ -393,6 +393,7 @@ std::string WasmCodegen::emitCallValue(const IrExprCall& expr, bool cellResult) 
     bool readOut = crossesInCell(expr.type) && !(optional && !IrTypes::optionalInCell(optional->inner));
     std::vector<std::string> lentCells;
     std::vector<std::string> lent;
+    size_t owners = unfinished.size();
     size_t texts = lentValues.size();
     size_t returnable = returnableValues.size();
     std::vector<LentPlace> places;
@@ -405,6 +406,15 @@ std::string WasmCodegen::emitCallValue(const IrExprCall& expr, bool cellResult) 
         const IrExprNumCast* view = param ? viewAtErased(arg, *param) : nullptr;
         bool written = param && exclusive != placeParams.end() && exclusive->second.contains((int32_t)i);
         std::string emitted = written ? emitLent(arg, i, *param, places) : emitExpr(view ? view->value : arg);
+        if (expr.transfersAt(i)) {
+            IrType type = typeOf(view ? view->value : arg);
+            if (const auto* optional = irAs<IrTypeNullable>(type)) type = optional->inner;
+            if (isOwnedBlock(type) && wasmType(type) == "i32") {
+                std::string local = newTemp("i32");
+                emitted = "(local.tee " + local + " " + emitted + ")";
+                unfinished.push_back([this, type, local] { return "(call $" + ownershipDropName(type) + " (local.get " + local + "))"; });
+            }
+        }
         if (isLentCell(arg, readOut)) {
             // An erased optional holds the cell's address beside its flag: none when it is absent.
             bool beside = isFlagged(typeOf(arg));
@@ -427,6 +437,7 @@ std::string WasmCodegen::emitCallValue(const IrExprCall& expr, bool cellResult) 
         if (i > 0) args += " ";
         args += emitted;
     }
+    unfinished.resize(owners);
     // Freed before a failure is passed on.
     for (std::string& freed : takeLentValues(texts)) lent.push_back(std::move(freed));
     std::string called = "(call $" + expr.name + (args.empty() ? "" : " " + args) + ")";

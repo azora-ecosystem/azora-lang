@@ -113,6 +113,8 @@ std::string WasmCodegen::emitStructCtor(const IrExprStructCtor& expr) {
     if (fieldsEntry == structs.end()) failWith(FailureKind::NoSuchElement, "Key " + expr.name + " is missing in the map.");
     const std::vector<IrField>& fields = *fieldsEntry->second;
     sb += pad + "(local.set " + t + " (call $__alloc (i32.const " + str(layout.size) + ")))\n";
+    size_t mark = unfinished.size();
+    unfinished.push_back([t] { return "(call $__free (local.get " + t + "))"; });
     for (size_t i = 0; i < expr.args.size(); i++) {
         // A union's single named member initializes its one shared slot.
         if (unions.count(expr.name) && i > 0) break;
@@ -121,7 +123,19 @@ std::string WasmCodegen::emitStructCtor(const IrExprStructCtor& expr) {
         if (slot == nullptr) fail("pack " + expr.name + " has no field '" + name + "'");
         sb += cat({pad, "(", wasmStore(slot->type), " (i32.add (local.get ", t, ") (i32.const ", str(slot->offset), ")) ",
                    emitAs(expr.args[i], slot->type), ")\n"});
+        auto field = std::find_if(fields.begin(), fields.end(), [&](const IrField& f) { return f.name == name; });
+        if (field == fields.end() || !field->ownsValue) continue;
+        IrType type = typeOf(expr.args[i]);
+        if (const auto* optional = irAs<IrTypeNullable>(type)) type = optional->inner;
+        const auto* call = as<IrExprCall>(expr.args[i]);
+        bool block = irIs<IrTypePointer>(type) && call && (call->name == "__take" || call->name == "__alloc" || call->name == "__allocBuffer");
+        if (!block && !isOwnedBlock(type)) continue;
+        unfinished.push_back([this, t, offset = slot->offset, type, block] {
+            std::string drop = block ? "__free" : ownershipDropName(type);
+            return "(call $" + drop + " (i32.load offset=" + str(offset) + " (local.get " + t + ")))";
+        });
     }
+    unfinished.resize(mark);
     sb += pad + "(local.get " + t + "))";
     return sb;
 }

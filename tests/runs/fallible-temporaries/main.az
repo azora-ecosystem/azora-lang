@@ -1,0 +1,30 @@
+import std.io::println
+error Bad { Odd }
+pack Item { var name: String = "" }
+impl Item {
+    func &.read(n: Int): Int ?! Bad { if n % 2 == 1 then return .Odd  return n }
+    dtor .() { println("drop ${self.name}") }
+}
+func name(n: Int): String = "item $n"
+func number(n: Int): Int ?! Bad { if n % 2 == 1 then return .Odd  return n }
+pack Two { var xs: Array<Item>  var n: Int }
+func two(k: Int): Two ?! Bad {
+    var xs: Array<Item> = [Item(name(k))]
+    return Two(take xs, try number(k))
+}
+func read(n: Int): Int ?! Bad { return try Item(name(n)).read(n) }
+func consume(xs: Array<Item>, n: Int): Int = n + xs.size
+func pass(k: Int): Int ?! Bad {
+    var xs: Array<Item> = [Item(name(k))]
+    return consume(take xs, try number(k))
+}
+func main() {
+    println(Item(name(1)).read(1) catch -1)
+    println(read(3) catch -3)
+    println(read(2) catch -2)
+    println(pass(9) catch -9)
+    fin pair = two(5) catch Two([], -5)
+    println(pair.n)
+    fin ok = Two([Item(name(7))], number(7) catch -7)
+    println(ok.n)
+}

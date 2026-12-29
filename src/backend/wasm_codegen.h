@@ -256,6 +256,8 @@ struct WasmCodegen {
     bool usesDescribedSlots = false;
     /** What frees each value made for the operation being written, which has yet to read it (`__temporary`, TextCleanup's `__lentText`). */
     std::vector<std::string> lentValues;
+    /** Completed fields and allocations to release if a later argument fails. */
+    std::vector<std::function<std::string()>> unfinished;
     /** The values given to the call being written for it to hand back (`__temporaryUnlessReturned`): the address of each, and what frees it. */
     std::vector<std::pair<std::string, std::string>> returnableValues;
     bool usesStrEq = false;

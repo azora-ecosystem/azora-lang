@@ -605,6 +605,7 @@ std::string LlvmCodegen::emitCallValue(const IrExprCall& expr) {
         if (auto it = slotParams.find(expr.name); it != slotParams.end()) bySlot = it->second;
     }
     std::vector<std::function<void()>> writeBacks;
+    size_t owners = constructionOwners.size();
     std::string args;
     for (size_t i = 0; i < expr.args.size(); i++) {
         const IrExpr& arg = expr.args[i];
@@ -628,6 +629,7 @@ std::string LlvmCodegen::emitCallValue(const IrExprCall& expr) {
             const IrExpr& given = view ? view->value : arg;
             IrType givenType = typeOf(given);
             std::string emitted = emitExpr(given);
+            if (expr.transfersAt(i) && endsWith(mapType(givenType), "*")) constructionOwners.emplace_back(emitted, givenType);
             if (!native && inlineBytes(givenType) > 0 && throughElement(given) &&
                 std::any_of(expr.args.begin() + (std::ptrdiff_t)i + 1, expr.args.end(), [this](const IrExpr& e) { return runsCode(e); })) {
                 // Lent as it is now: an argument after it may move the array it stands in.
@@ -653,6 +655,7 @@ std::string LlvmCodegen::emitCallValue(const IrExprCall& expr) {
         if (i > 0) args += ", ";
         args += piece;
     }
+    constructionOwners.resize(owners);
     auto returnIt = funcReturnTypes.find(expr.name);
     IrType physicalReturn = returnIt == funcReturnTypes.end() ? expr.type : returnIt->second;
     std::string retType = native ? nativeReturnType(physicalReturn) : mapType(physicalReturn);

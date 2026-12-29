@@ -287,7 +287,13 @@ std::string WasmCodegen::emitCatchExpr(const IrExprCatchExpr& expr) {
     std::string done = "catch_done_" + n;
     std::string handler = "catch_expr_" + n;
     errorHandlers.push_back(handler);
+    auto outerFields = std::exchange(unfinished, {});
+    auto outerLent = std::exchange(lentValues, {});
+    auto outerReturned = std::exchange(returnableValues, {});
     std::string primary = emitAs(expr.expr, expr.type);
+    unfinished = std::move(outerFields);
+    lentValues = std::move(outerLent);
+    returnableValues = std::move(outerReturned);
     errorHandlers.pop_back();
     std::string fallback = emitAs(expr.fallback, expr.type);
     usesVariantDrop = true;
@@ -305,8 +311,12 @@ std::string WasmCodegen::checkedCall(const std::string& value, const IrType& typ
     usesErrorSlot = true;
     std::string scalar = wasmType(type);
     std::string result = newTemp(scalar);
+    std::string cleanup;
+    for (size_t i = returnableValues.size(); i-- > 0;) cleanup += returnableValues[i].second + " ";
+    for (size_t i = lentValues.size(); i-- > 0;) cleanup += lentValues[i] + " ";
+    for (size_t i = unfinished.size(); i-- > 0;) cleanup += unfinished[i]() + " ";
     return cat({"(block (result ", scalar, ") (local.set ", result, " ", value, ") ", "(if (global.get $__azora_failed) (then ",
-                failureExit(), ")) (local.get ", result, "))"});
+                cleanup, failureExit(), ")) (local.get ", result, "))"});
 }
 
 void WasmCodegen::emitReactiveEffect(const IrStmtEffect& effect) {

@@ -2119,6 +2119,11 @@ struct Body {
                 break;
             default: return true;
         }
+        return mayFail(stmt);
+    }
+
+    template<class Node>
+    bool mayFail(const Node& node) const {
         bool fails = false;
         IrRewriting::Rewriter look{arena, {}, {}, {}, {}};
         look.entersEffects = true;
@@ -2130,7 +2135,8 @@ struct Body {
             if (is<IrExprMethodCall>(e) || is<IrExprAwait>(e)) fails = true;
             return fails || is<IrExprLambda>(e) ? e : IrExpr{};
         };
-        look.stmt(stmt);
+        if constexpr (std::is_same_v<Node, IrStmt>) look.stmt(node);
+        else look.expr(node);
         return fails || look.refused;
     }
 
@@ -2672,6 +2678,7 @@ struct Body {
                 // A call through a function value: the closure's own type is all it says.
                 const IrTypeFunction* closure = c.receiver && isClosure(typeOf(c.receiver)) ? irAs<IrTypeFunction>(typeOf(c.receiver)) : nullptr;
                 std::vector<IrExpr> args;
+                std::optional<size_t> lastFallible;
                 for (size_t i = 0; i < c.args.size(); i++) {
                     int32_t at = (int32_t)i;
                     // A closure is lent its `Copy` values, and copies what it keeps.
@@ -2766,6 +2773,19 @@ struct Body {
                     } else {
                         bool looked = parameter && !isClosure(parameter) && !orEmpty(context.retained, c.name).contains(at) && c.name != "async";
                         args.push_back(looked ? holdMade(argument) : argument);
+                    }
+                    if (callee && i + 1 < c.args.size() && !callee->refParams.contains(at) && givenAway(args.back())) {
+                        // Until the last fallible argument the caller is still responsible
+                        // for transfers. Past it no failure edge needs to keep a local.
+                        if (!lastFallible) {
+                            size_t last = c.args.size() - 1;
+                            while (last > i && !mayFail(c.args[last])) --last;
+                            lastFallible = last;
+                        }
+                        if (i < *lastFallible) {
+                            c.transfers.resize(i + 1);
+                            c.transfers[i] = true;
+                        }
                     }
                     if (seenAs && !irEquals(typeOf(args.back()), seenAs)) args.back() = make(arena, IrExprNumCast{args.back(), seenAs});
                 }

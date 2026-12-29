@@ -414,9 +414,12 @@ std::string LlvmCodegen::emitStructCtor(const IrExprStructCtor& expr) {
             IrType argumentType = typeOf(argument);
             const IrTypeNullable* nullable = irAs<IrTypeNullable>(argumentType);
             IrType type = nullable ? nullable->inner : argumentType;
-            const IrTypeNamed* named = irAs<IrTypeNamed>(type);
             const IrExprCall* call = as<IrExprCall>(argument);
-            if ((named && structDefs.contains(named->name)) ||
+            if (field == def.fields.end() || !field->ownsValue) {
+                argVals.emplace_back(value, argumentType);
+                continue;
+            }
+            if (isOwnedBlock(type) ||
                 (irIs<IrTypePointer>(type) && call && (call->name == "__alloc" || call->name == "__allocBuffer" || call->name == "__take"))) {
                 constructionOwners.emplace_back(value, argumentType);
             }

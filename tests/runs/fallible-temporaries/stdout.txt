@@ -1,0 +1,12 @@
+drop item 1
+-1
+drop item 3
+-3
+drop item 2
+2
+drop item 9
+-9
+drop item 5
+-5
+-7
+drop item 7
