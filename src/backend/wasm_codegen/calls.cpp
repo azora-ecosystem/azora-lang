@@ -223,6 +223,16 @@ std::string WasmCodegen::emitCallValue(const IrExprCall& expr, bool cellResult) 
     }
     if (expr.name == "__alloc") return emitPointerAlloc(expr);
     if (expr.name == "__allocBuffer") return emitPointerBufferAlloc(expr);
+    if (expr.name == "__ptrAdd" || expr.name == "__ptrSub" || expr.name == "__ptrDiff") {
+        const IrExpr& base = component(expr.args, 0);
+        const IrExpr& other = component(expr.args, 1);
+        std::string stride = "(i32.const " + str(wasmSize(irCast<IrTypePointer>(typeOf(base)).slot())) + ")";
+        std::string pointer = emitExpr(base);
+        std::string value = emitExpr(other);
+        if (expr.name == "__ptrDiff") return cat({"(i32.div_s (i32.sub ", pointer, " ", value, ") ", stride, ")"});
+        std::string index = coerceWasm(value, typeOf(other), IrTypes::intType());
+        return cat({expr.name == "__ptrAdd" ? "(i32.add " : "(i32.sub ", pointer, " (i32.mul ", index, " ", stride, "))"});
+    }
     if (expr.name == "__deref") {
         const IrExpr& pointer = single(expr.args);
         const IrTypePointer* pointerType = irAs<IrTypePointer>(typeOf(pointer));

@@ -478,6 +478,28 @@ std::string LlvmCodegen::emitCallValue(const IrExprCall& expr) {
     }
     if (expr.name == "__alloc") return emitPointerAlloc(single(expr.args), expr.type);
     if (expr.name == "__allocBuffer") return emitPointerBufferAlloc(expr);
+    if (expr.name == "__ptrAdd" || expr.name == "__ptrSub" || expr.name == "__ptrDiff") {
+        const IrExpr& base = at(expr.args, 0);
+        const IrExpr& other = at(expr.args, 1);
+        std::string stride = str(sizeOfScalar(irCast<IrTypePointer>(typeOf(base)).slot()));
+        std::string pointer = emitExpr(base);
+        std::string value = emitExpr(other);
+        std::string bytes = nextTmp(), result = nextTmp();
+        if (expr.name == "__ptrDiff") {
+            std::string left = nextTmp(), right = nextTmp(), slots = nextTmp();
+            emit("  " + left + " = ptrtoint i8* " + pointer + " to i64");
+            emit("  " + right + " = ptrtoint i8* " + value + " to i64");
+            emit("  " + bytes + " = sub i64 " + left + ", " + right);
+            emit("  " + slots + " = sdiv i64 " + bytes + ", " + stride);
+            emit("  " + result + " = trunc i64 " + slots + " to i32");
+        } else {
+            std::string index = coerceNumeric(value, typeOf(other), IrTypes::intType());
+            std::string wide = widenToI64(index, IrTypes::intType());
+            emit("  " + bytes + " = mul i64 " + wide + ", " + (expr.name == "__ptrSub" ? "-" : "") + stride);
+            emit("  " + result + " = getelementptr i8, i8* " + pointer + ", i64 " + bytes);
+        }
+        return result;
+    }
     if (expr.name == "__deref") return emitPointerDeref(single(expr.args), expr.type);
     if (expr.name == "__derefAssign") {
         emitPointerAssign(at(expr.args, 0), at(expr.args, 1));

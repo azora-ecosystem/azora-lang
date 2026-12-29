@@ -1,0 +1,17 @@
+import std.io::println
+func main() {
+    unsafe {
+        fin p: Int^ = alloc^ 5
+        fin q = p + 3
+        println(q - p)
+        println(p - q)
+        println((q - 3).*)
+        purge p
+        var data: Long^ = alloc^ .() * 5
+        data[3] = 9000000000
+        fin offset: Long = 2
+        fin at = offset + data
+        println("${at[1]} ${(at - 1) - data}")
+        purge data
+    }
+}
