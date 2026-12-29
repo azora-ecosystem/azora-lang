@@ -33,6 +33,14 @@ func main() { println(read(Storage<Int>(17))) }
 AZ
 expect_status 0 "$azora" run shadow/main.az
 grep -qx '17' out
+for option in --llvm --native --wasm --browser --target=host; do
+    expect_status 2 "$azora" run "$option" shadow/main.az
+    grep -q 'requires --watch' err
+    test ! -s out
+    expect_status 2 "$azora" run shadow/main.az "$option"
+    expect_status 0 "$azora" run shadow/main.az -- "$option"
+    grep -qx '17' out
+done
 sed '/^import local.slot/d' shadow/main.az >missing.az
 expect_status 1 "$azora" check missing.az
 cat out err | grep -q 'std.allocator'

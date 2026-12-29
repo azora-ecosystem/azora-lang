@@ -689,7 +689,15 @@ int run(const std::vector<std::string>& args) {
     } else if (command == "run" || command == "test") {
         if (command == "test") return runTests(std::move(rest));
         auto split = std::find(rest.begin(), rest.end(), "--");
-        if (std::find(rest.begin(), split, "--watch") != split) {
+        if (std::find(rest.begin(), split, "--watch") == split) {
+            for (auto it = rest.begin(); it != split; ++it) {
+                if (*it == "--llvm" || *it == "--native" || *it == "--wasm" || *it == "--browser" ||
+                    *it == "--target" || startsWith(*it, "--target=")) {
+                    printError("run " + *it + " requires --watch");
+                    return ExitStatus::USAGE;
+                }
+            }
+        } else {
             bool native = false, wasm = false, target = false;
             for (auto it = rest.begin(); it != split; ++it) {
                 native |= *it == "--llvm" || *it == "--native";
