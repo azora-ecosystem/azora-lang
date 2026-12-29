@@ -185,6 +185,27 @@ bool IrGenerator::comparedByValue(const IrType& type) {
     }
 }
 
+/** Whether a value of [type] is held erased, or an optional one is. */
+bool IrGenerator::heldErased(const IrType& type) {
+    const IrTypeNullable* n = irAs<IrTypeNullable>(type);
+    return irIs<IrTypeAny>(n ? n->inner : type);
+}
+
+/**
+ * Whether `==` on [type], [written] so, calls or walks something: it is no
+ * number, truth value, character, text or plain case, which the backends
+ * compare. A type parameter's values are compared as its descriptor says.
+ */
+bool IrGenerator::comparedApart(const IrType& type, const TypeRef& written) {
+    if (heldErased(type)) {
+        std::optional<std::string> param = describedParam(written);
+        return param && dropSources.contains(*param);
+    }
+    if (irIs<IrTypeNullable>(type) || irIs<IrTypeTuple>(type) || irIs<IrTypeArray>(type)) return true;
+    const IrTypeNamed* n = irAs<IrTypeNamed>(type);
+    return n && (table.lookupSlot(n->name) || declaresEqual(*n));
+}
+
 /** Whether [type] mentions a type the code here cannot name: `Any`, or one of its own type parameters. */
 bool IrGenerator::dropUnknown(const IrType& type) {
     switch (type.kind()) {
@@ -593,8 +614,11 @@ std::vector<std::string> IrGenerator::heldTypeParams(const FuncDecl& func, const
 }
 
 /** The type parameter in scope [operand] is declared to hold a value of (`T` or `T?`), or none. */
-std::optional<std::string> IrGenerator::describedParam(const Expr& operand) {
-    TypeRef ref = stripRef(declaredRefOf(operand));
+std::optional<std::string> IrGenerator::describedParam(const Expr& operand) { return describedParam(declaredRefOf(operand)); }
+
+/** The type parameter in scope [written] names (`T` or `T?`), or none. */
+std::optional<std::string> IrGenerator::describedParam(const TypeRef& written) {
+    TypeRef ref = stripRef(written);
     if (const TypeRefNullable* n = as<TypeRefNullable>(ref)) ref = stripRef(n->inner);
     const TypeRefNamed* n = as<TypeRefNamed>(ref);
     if (!n || !n->args.empty() || !scopeTypeParams.contains(n->name)) return std::nullopt;
@@ -608,15 +632,11 @@ std::optional<std::string> IrGenerator::describedParam(const Expr& operand) {
  * not of the same one, or no descriptor says which type it is.
  */
 IrExpr IrGenerator::describedEqual(const Expr& left, const Expr& right, const IrExpr& l, const IrExpr& r) {
-    auto erased = [](const IrExpr& value) {
-        const IrTypeNullable* n = irAs<IrTypeNullable>(typeOf(value));
-        return irIs<IrTypeAny>(n ? n->inner : typeOf(value));
-    };
     auto isNull = [](const IrExpr& value) {
         const IrExprVar* v = as<IrExprVar>(value);
         return v && v->name == "__null";
     };
-    if (!erased(l) || !erased(r) || isNull(l) || isNull(r)) return IrExpr{};
+    if (!heldErased(typeOf(l)) || !heldErased(typeOf(r)) || isNull(l) || isNull(r)) return IrExpr{};
     std::optional<std::string> param = describedParam(left);
     std::optional<std::string> other = describedParam(right);
     // An erased value no declaration tells the type of can only be of the one type parameter there is.

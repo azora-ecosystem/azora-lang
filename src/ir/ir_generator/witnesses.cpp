@@ -26,7 +26,14 @@ VariableSymbol variable(const std::string& name, const IrType& type, bool mutabl
     return v;
 }
 
-const char* kindText(IrGenerator::StructuralKind kind) { return kind == IrGenerator::StructuralKind::EQUAL ? "EQUAL" : "HASH"; }
+const char* kindText(IrGenerator::StructuralKind kind) {
+    switch (kind) {
+        case IrGenerator::StructuralKind::EQUAL: return "equal";
+        case IrGenerator::StructuralKind::HASH: return "hash";
+        case IrGenerator::StructuralKind::FIND: return "find";
+    }
+    return "";
+}
 
 }  // namespace
 
@@ -128,8 +135,7 @@ bool IrGenerator::isStructural(const IrType& type) { return irIs<IrTypeTuple>(ty
 IrExpr IrGenerator::structuralCall(StructuralKind kind, const IrType& type, const std::vector<IrExpr>& args, const IrType& result) {
     std::string key = std::string(kindText(kind)) + ":" + typeKey(type);
     if (!structuralHelpers.contains(key)) {
-        std::string lower = kind == StructuralKind::EQUAL ? "equal" : "hash";
-        structuralHelpers.set(key, StructuralHelper{"__structural_" + lower + "_" + std::to_string(structuralHelpers.size()), kind, type});
+        structuralHelpers.set(key, StructuralHelper{std::string("__structural_") + kindText(kind) + "_" + std::to_string(structuralHelpers.size()), kind, type});
     }
     return call(structuralHelpers.get(key)->name, args, result);
 }
@@ -1372,6 +1378,38 @@ IrTopLevel IrGenerator::structuralFunction(const StructuralHelper& helper) {
         }
         // Both are borrowed: comparing reads, it never takes.
         IrFunction f{helper.name, {{left, type}, {right, type}}, IrTypes::boolean(), std::move(body)};
+        f.refParams.add(0);
+        f.refParams.add(1);
+        return make(arena, IrTopLevelFunc{std::move(f)});
+    }
+    if (helper.kind == StructuralKind::FIND) {
+        // The index of the first element that equals the one looked for, -1 where there is none.
+        const IrType& element = irCast<IrTypeArray>(type).element;
+        std::string all = local("__all", type);
+        std::string one = local("__one", element);
+        std::string index = local("__index", IrTypes::intType(), true);
+        IrExpr at = var(index, IrTypes::intType());
+        IrExpr size = make(arena, IrExprMember{var(all, type), "size", IrTypes::intType()});
+        IrExpr found = make(arena, IrExprIndex{var(all, type), at, element});
+        std::vector<std::pair<std::string, IrType>> params{{all, type}, {one, element}};
+        std::vector<IrStmt> loop;
+        IrExpr same;
+        if (heldErased(element)) {
+            // The caller says which type the elements are of, as it does to compare two of them.
+            params.emplace_back(local("__descriptor", IrTypes::intType()), IrTypes::intType());
+            const char* dispatch = irIs<IrTypeNullable>(element) ? "__witness_same_optional" : "__witness_same";
+            same = witnessCall(dispatch, {var(params.back().first, IrTypes::intType()), found, var(one, element)}, IrTypes::boolean());
+        } else {
+            same = equalAs(loop, element, found, var(one, element), "__part");
+        }
+        loop.push_back(make(arena, IrStmtIf{same, {make(arena, IrStmtReturn{at})}, std::nullopt}));
+        loop.push_back(make(arena, IrStmtAssignment{index, make(arena, IrExprBinary{at, IrBinaryOp::ADD, intLit(1, IrTypes::intType()), IrTypes::intType()})}));
+        std::vector<IrStmt> body{
+            make(arena, IrStmtVarDecl{index, IrTypes::intType(), intLit(0, IrTypes::intType())}),
+            make(arena, IrStmtWhile{make(arena, IrExprBinary{at, IrBinaryOp::LT, size, IrTypes::boolean()}), std::move(loop)}),
+            make(arena, IrStmtReturn{intLit(-1, IrTypes::intType())}),
+        };
+        IrFunction f{helper.name, std::move(params), IrTypes::intType(), std::move(body)};
         f.refParams.add(0);
         f.refParams.add(1);
         return make(arena, IrTopLevelFunc{std::move(f)});

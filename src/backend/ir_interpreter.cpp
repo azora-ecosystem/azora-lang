@@ -3136,7 +3136,17 @@ Value Machine::evalCallValue(const IrExprCall& expr) {
         return longValue((int64_t)(a.index - b.index));
     }
     if (name == "__isolated") return deepCopy(arg(args, 0));
-    if (name == "__blockCopy") return listValue(std::vector<Value>(arg(args, 0).asList()->items));
+    if (name == "__blockCopy" || name == "__blockLike") {
+        if (arg(args, 0).kind() != ValueKind::Pointer) return listValue(std::vector<Value>(arg(args, 0).asList()->items));
+        const Pointer& pointer = *arg(args, 0).asPointer();
+        auto copy = std::make_shared<Pointer>();
+        copy->buffer = std::make_shared<ValueList>();
+        copy->buffer->items = pointer.buffer->items;
+        if (name == "__blockLike") copy->buffer->items.assign(pointer.buffer->items.size(), Value{});
+        copy->index = pointer.index;
+        return allocated(copy);
+    }
+    if (name == "__blockSlots") return longValue((int64_t)expectPointer(arg(args, 0))->buffer->items.size());
     if (name == "__cellResult") return arg(args, 0);
     // A heap cell the interpreter never made: nothing to give up.
     if (name == "__dropCell") return unitValue();
@@ -3747,15 +3757,7 @@ Value Machine::deepCopy(const Value& value) {
             for (const auto& [key, item] : value.asMap()->entries) copy->put(key, deepCopy(item));
             return mapValue(copy);
         }
-        case ValueKind::Pointer: {
-            const Pointer& pointer = *value.asPointer();
-            auto buffer = std::make_shared<ValueList>();
-            for (const Value& item : pointer.buffer->items) buffer->items.push_back(deepCopy(item));
-            auto copy = std::make_shared<Pointer>();
-            copy->buffer = buffer;
-            copy->index = pointer.index;
-            return allocated(copy);
-        }
+        // A pointer a pack owns is copied with its block by the program (see ValueCopies); any other leads where it did.
         default: return value;
     }
 }

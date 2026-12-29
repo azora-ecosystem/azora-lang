@@ -62,10 +62,16 @@ error SerializationError {
     UnexpectedType
     MaxDepthExceeded
     InputTooLarge
+    /** A text that is no case of the enum it is read as. */
+    UnknownCase
 }
 
 /**
  * Marks a pack for compiler-generated value-tree and AZON codecs.
+ *
+ * A field holds a primitive, a case of an enum, another pack marked so, or an
+ * `Array`, `List` or `Map<String, …>` of these. A case is written by its name,
+ * so a file stays readable when a case is added or its value changes.
  *
  * Use `AzonSerializable` when only the text form is part of a type's public
  * contract. Configuration is immutable compile-time metadata and can be
@@ -492,6 +498,10 @@ func encodeSerialValue(
 /**
  * Decodes one complete AZON document.
  *
+ * Comments may stand wherever white space may: from `//` or `#` to the end of
+ * the line, and between `/` `*` and `*` `/`. The value tree does not keep them,
+ * so a document that is read and written again has none.
+ *
  * The decoder rejects trailing content, malformed UTF escapes, invalid
  * number grammar, excessive nesting, oversized input, and duplicate keys by
  * default.
@@ -573,14 +583,34 @@ impl _SerialReader {
         return text
     }
 
+    /** Moves past white space and comments. */
     func !.skipWhitespace(): Unit {
         while !self.isAtEnd {
             fin c = self.chars[self.index]
-            if c != ' ' && c != '\n' && c != '\r' && c != '\t' {
+            if c == ' ' || c == '\n' || c == '\r' || c == '\t' {
+                self.index++
+            } else if (c != '/' && c != '#') || !self.skipComment() {
                 return
             }
-            self.index++
         }
+    }
+
+    /** Moves past the comment that starts here, and says whether one does. One that is never closed is no comment. */
+    func !.skipComment(): Bool {
+        fin first = self.chars[self.index]
+        fin second = if self.index + 1 < self.chars.size then self.chars[self.index + 1] else ' '
+        if first == '#' || second == '/' {
+            while !self.isAtEnd && self.chars[self.index] != '\n' then self.index++
+            return true
+        }
+        if second != '*' then return false
+        for at: Int in self.index + 2..<self.chars.size - 1 {
+            if self.chars[at] == '*' && self.chars[at + 1] == '/' {
+                self.index = at + 2
+                return true
+            }
+        }
+        return false
     }
 
     func !.take(): Char ?! SerializationError {

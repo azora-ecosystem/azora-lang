@@ -1555,6 +1555,17 @@ Automatically derive when:
 - fieldwise cloning produces an independent valid value;
 - custom invariants do not require a manual implementation.
 
+A raw pointer in a pack counts as `Clone`, for the pack owns the block its `T^`
+leads to: the block is freed with the pack. A derived copy therefore has a block
+of its own, with as many slots, holding copies of what the first one's hold, and
+its pointer differs from the original's. The same goes for a pack that writes
+`derives Copy` over a pointer: each implicit copy allocates. Two packs that
+should lead to the same block hold it through a counted owner (§18), or an index
+into storage somebody else owns. No block is copied where the pack does not own
+one: behind the pointers of a pack that writes a `dtor`, which settles what
+becomes of them and should write its `clone` too, and behind the pointers in an
+array. See `tests/runs/pointer-clones`.
+
 `Clone` is the permissive one and `Copy` the strict one, and the difference is
 the point of the model. A field that is a list or a buffer does not block
 `Clone` - a deep copy duplicates the whole value. It does block `Copy`, because

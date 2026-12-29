@@ -163,8 +163,8 @@ struct IrGenerator {
     enum class DropKind : uint8_t { None, Purge, Cell };
 
     /** What a generated structural helper does to its value. */
-    enum class StructuralKind : uint8_t { EQUAL, HASH };
-    /** A generated `==` or `hash` for one tuple, array or optional type, or `==` for one variant enum. */
+    enum class StructuralKind : uint8_t { EQUAL, HASH, FIND };
+    /** A generated `==` or `hash` for one tuple, array or optional type, `==` for one variant enum, or `indexOf` for one array type. */
     struct StructuralHelper {
         std::string name;
         StructuralKind kind = StructuralKind::EQUAL;
@@ -333,6 +333,8 @@ struct IrGenerator {
     bool declaresEqual(const IrTypeNamed& type);
     bool comparable(const IrType& type);
     bool comparedByValue(const IrType& type);
+    static bool heldErased(const IrType& type);
+    bool comparedApart(const IrType& type, const TypeRef& written);
     bool dropUnknown(const IrType& type);
     IrExpr dropDescriptor(const IrType& type);
     bool implemented(const std::string& spec);
@@ -356,6 +358,7 @@ struct IrGenerator {
     std::vector<std::string> droppedArguments(const std::string& typeName, const FuncDecl& method, const FunctionSymbol& symbol);
     std::vector<std::string> heldTypeParams(const FuncDecl& func, const FunctionSymbol& symbol, const OrderedMap<std::string, IrExpr>& drops);
     std::optional<std::string> describedParam(const Expr& operand);
+    std::optional<std::string> describedParam(const TypeRef& written);
     IrExpr describedEqual(const Expr& left, const Expr& right, const IrExpr& l, const IrExpr& r);
     IrTopLevel sameDispatch(bool optional);
     IrTopLevel dropDispatch();

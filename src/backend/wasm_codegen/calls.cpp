@@ -207,9 +207,19 @@ std::string WasmCodegen::emitCallValue(const IrExprCall& expr, bool cellResult) 
     if (expr.name == "__blockCopy") {
         const IrExpr& array = single(expr.args);
         usesAlloc = true;
+        if (irIs<IrTypePointer>(typeOf(array))) return emitBlockLike(emitExpr(array), true);
         std::string name = "__azora_clone_" + str((long long)isolatedCopies.size());
         std::string copy = isolatedCopies.getOrPut(BLOCK_ONLY + shown(typeOf(array)), {name, typeOf(array)}).first;
         return "(call $" + copy + " " + emitExpr(array) + ")";
+    }
+    // A block with as many slots as the pointer's, which knows what they hold; they are empty.
+    if (expr.name == "__blockLike") return emitBlockLike(emitExpr(single(expr.args)), false);
+    // How many slots the block behind a pointer has room for; those it was not made with are empty.
+    if (expr.name == "__blockSlots") {
+        const IrExpr& pointer = single(expr.args);
+        usesAlloc = true;
+        std::string bytes = "(call $__block_bytes " + emitExpr(pointer) + ")";
+        return cat({"(i32.div_u ", bytes, " (i32.const ", str(wasmSize(irCast<IrTypePointer>(typeOf(pointer)).slot())), "))"});
     }
     if (expr.name == "__alloc") return emitPointerAlloc(expr);
     if (expr.name == "__allocBuffer") return emitPointerBufferAlloc(expr);
@@ -732,6 +742,17 @@ std::string WasmCodegen::emitPointerAlloc(const IrExprCall& expr) {
     return cat({"(block (result i32) (local.set ", slot, " ", coerceWasm(value, valueType, pointee), ") ", "(local.set ", block,
                 " ", allocateBuffer("(i32.const 1)", valueType, pointee), ") (", wasmStore(pointee), " (local.get ", block,
                 ") (local.get ", slot, ")) ", "(local.get ", block, "))"});
+}
+
+/** Another block like the one behind [pointer], which is there: of its size, freed alike; [filled] with the same, else empty. */
+std::string WasmCodegen::emitBlockLike(const std::string& pointer, bool filled) {
+    std::string first = newTemp("i32");
+    std::string block = newTemp("i32");
+    std::string read = "(local.get " + first + ")";
+    std::string bytes = "(call $__block_bytes " + read + ")";
+    std::string filling = filled ? cat({"(memory.copy (local.get ", block, ") ", read, " ", bytes, ") "}) : "";
+    return cat({"(block (result i32) (local.set ", first, " ", pointer, ") (local.set ", block, " (call $__holds_as (call $__alloc ", bytes, ") ", read,
+                ")) ", filling, "(local.get ", block, "))"});
 }
 
 /** `alloc .() * count` - `count` zeroed elements; a negative or oversized count traps. */

@@ -1,0 +1,4 @@
+module two
+exposed pack Net { var a: Int = 2  var b: Int = 20 }
+exposed enum Kind { Wire  Pipe }
+exposed func fresh(): Net = .()

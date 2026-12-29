@@ -351,6 +351,8 @@ std::string LlvmCodegen::emitMethodCallValue(const IrExprMethodCall& expr) {
             return emitArrayEmptyCheck(expr.target, true);
         } else if (n == "contains") {
             if (expr.args.size() == 1) return emitArrayContains(expr.target, expr.args[0], arrayType->element);
+        } else if (n == "indexOf") {
+            if (expr.args.size() == 1) return emitArrayContains(expr.target, expr.args[0], arrayType->element, true);
         } else if (n == "remove") {
             if (expr.args.size() == 1) return emitArrayRemoveAt(expr.target, expr.args[0], arrayType->element, false);
         } else if (n == "insert") {
@@ -1408,7 +1410,8 @@ void LlvmCodegen::emitArrayInsert(const IrExpr& target, const IrExpr& indexExpr,
     emitHold(place, grown);
 }
 
-std::string LlvmCodegen::emitArrayContains(const IrExpr& target, const IrExpr& needleExpr, const IrType& elemType) {
+/** Whether an element equals [needleExpr], or its [position]: the first one's index, -1 where there is none. */
+std::string LlvmCodegen::emitArrayContains(const IrExpr& target, const IrExpr& needleExpr, const IrType& elemType, bool position) {
     std::string et = mapType(elemType);
     std::string raw = emitExpr(target);
     std::string len = emitArrayLengthI64(raw);
@@ -1456,6 +1459,11 @@ std::string LlvmCodegen::emitArrayContains(const IrExpr& target, const IrExpr& n
     emitTerminator("  br label %" + condLabel);
 
     startBlock(foundLabel);
+    std::string found = "true";
+    if (position) {
+        found = nextTmp();
+        emit("  " + found + " = trunc i64 " + idx + " to i32");
+    }
     emitTerminator("  br label %" + endLabel);
 
     startBlock(missLabel);
@@ -1463,7 +1471,8 @@ std::string LlvmCodegen::emitArrayContains(const IrExpr& target, const IrExpr& n
 
     startBlock(endLabel);
     std::string result = nextTmp();
-    emit("  " + result + " = phi i1 [ true, %" + foundLabel + " ], [ false, %" + missLabel + " ]");
+    emit("  " + result + " = phi " + (position ? "i32" : "i1") + " [ " + found + ", %" + foundLabel + " ], [ " + (position ? "-1" : "false") + ", %" +
+         missLabel + " ]");
     return result;
 }
 

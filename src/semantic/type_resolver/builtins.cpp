@@ -79,6 +79,13 @@ IrType TypeResolver::resolveStringMethod(const std::string& name, const std::vec
     return IrType{};
 }
 
+/** Whether [value] can be looked for in [array], whose elements are compared with it by their `==`: errors say why not. */
+bool TypeResolver::resolveLookup(const Expr& value, const IrTypeArray& array, int32_t line) {
+    size_t before = errors.size();
+    if (!resolveElement(value, array.element, "look for", "in an array", line) || errors.size() > before) return false;
+    return (bool)resolveBinaryType(TokenType::EQUAL_EQUAL, array.element, array.element, line);
+}
+
 /** The type of [value], put into a collection of [element]: one it cannot hold is refused. [verb] and [into] say how. */
 IrType TypeResolver::resolveElement(const Expr& value, const IrType& element, const char* verb, const char* into, int32_t line) {
     seedExpectedValue(value, element);
@@ -149,21 +156,13 @@ IrType TypeResolver::resolveArrayMethod(const std::string& name, const std::vect
         }
         return IrTypes::unit();
     }
-    if (name == "contains") {
+    if (name == "contains" || name == "indexOf") {
         if (args.size() != 1) {
-            errors.push_back("line " + str(line) + ": 'contains' expects 1 argument");
+            errors.push_back("line " + str(line) + ": '" + name + "' expects 1 argument");
             return IrType{};
         }
-        if (!resolveExpr(args[0])) return IrType{};
-        return IrTypes::boolean();
-    }
-    if (name == "indexOf") {
-        if (args.size() != 1) {
-            errors.push_back("line " + str(line) + ": 'indexOf' expects 1 argument");
-            return IrType{};
-        }
-        if (!resolveExpr(args[0])) return IrType{};
-        return IrTypes::intType();
+        if (!resolveLookup(args[0], arrType, line)) return IrType{};
+        return name == "contains" ? IrTypes::boolean() : IrTypes::intType();
     }
     // A member declared as a property on the aggregate is read without
     // parentheses, so say that rather than "no method".

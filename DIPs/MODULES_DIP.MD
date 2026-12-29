@@ -145,6 +145,35 @@ import exclusion 'x' is written more than once
 write 'import a.b::{*, without x}'
 ```
 
+### 2.3 Two modules that declare the same name
+
+Two imported modules may each declare a type `Net`. Importing both is fine; writing `Net` is
+refused until the file says which one it means, and the message names both modules:
+
+```azora
+import one
+import two
+
+func main() {
+    fin net: Net = .()   // 'Net' is ambiguous: 'one' and 'two' both declare it
+}
+```
+
+What chooses, the nearest first:
+
+- the file's own declaration of that name;
+- an import in the block that writes the name;
+- an import by name, `import two::Net`, wherever it stands among the whole-module imports;
+- what a module declares itself, before what it passes on with `exposed import`;
+- what a file imports, before what every file sees.
+
+`import one::{*, without Net}` leaves one of the two out. Two imports by name of the same name do
+not choose. A library file is held to this where a program uses the declaration that writes the
+name.
+
+- ⬜ **Functions and values are not refused yet.** Of two functions of one name from two whole
+  modules, the first import's is still taken.
+
 - ⬜ **Only `confined` is enforced today.** `exposed`, `ambient`, `resident` axis are
   parsed and recorded on the declaration, and nothing yet compares them against
   the importing file's folder - the module system is where that check belongs

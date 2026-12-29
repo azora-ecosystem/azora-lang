@@ -4,7 +4,7 @@
 // or an array whose parts are plain data, packs and arrays by copying blocks.
 // Everything else has a part only the program knows how to copy: which case a
 // value of a variant enum is, which pack a spec's value is, what a pack's own
-// `clone` does. Such a copy is a function made here, one for each type a program
+// `clone` does, how many values the block behind a pack's pointer holds. Such a copy is a function made here, one for each type a program
 // copies, so that every backend makes the same copy.
 //
 // Behind a spec's value the type arguments of a generic pack are not known where

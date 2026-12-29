@@ -1,0 +1,15 @@
+before and after {"width":3}
+between {"a":1,"b":[1,2]}
+nothing but []
+in a row true
+in text "a // b # c /* d */"
+after a number [1,2,3]
+to the end 7
+only a comment "refused"
+never closed "refused"
+never closed at the end "refused"
+half closed "refused"
+one stroke "refused"
+a stroke at the end "refused"
+a comment more "refused"
+a pack 2.75 left

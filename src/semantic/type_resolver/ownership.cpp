@@ -69,17 +69,13 @@ void TypeResolver::checkByValueTransfer(const Expr& arg, const IrType& argType, 
         }
         return;
     }
-    // An array literal owns its elements, and a tuple has one owner as an array has.
+    // An array literal owns its elements: they were judged with it, for one that nobody keeps owns them too, but for
+    // tuples, which own the parts they are written with only where they are kept. A tuple has one owner as an array has.
     if (const ExprArrayLiteral* literal = as<ExprArrayLiteral>(value); literal && irIs<IrTypeArray>(argType)) {
-        if (irCast<IrTypeArray>(argType).lent) return;
-        const IrType& element = irCast<IrTypeArray>(argType).element;
-        const IrTypeNullable* optional = irAs<IrTypeNullable>(element);
-        const IrType& held = optional ? optional->inner : element;
-        const IrTypeNamed* named = irAs<IrTypeNamed>(held);
-        // Elements of a spec are judged where each is given its view.
-        bool owned = ownedTuple(element) || irIs<IrTypeArray>(held) || (named && table.lookupStruct(named->name));
+        const IrTypeArray& array = irCast<IrTypeArray>(argType);
+        if (array.lent || !ownedTuple(array.element)) return;
         for (const Expr& e : literal->elements) {
-            if (owned && !placeTypeParam(e)) checkByValueTransfer(e, element, line, true);
+            if (!placeTypeParam(e)) checkByValueTransfer(e, array.element, line, true);
         }
         return;
     }

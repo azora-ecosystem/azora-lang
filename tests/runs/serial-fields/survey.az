@@ -1,0 +1,8 @@
+module survey
+import std.serializer
+
+/** Neither the names nor the values of its cases are seen by who imports only [Mark]. */
+exposed enum Tone { Light  Dark }
+
+@Serializable
+exposed pack Mark { var tone: Tone = .Dark  var x: Double = 0.0 }

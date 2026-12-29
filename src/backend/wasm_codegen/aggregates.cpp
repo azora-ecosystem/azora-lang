@@ -236,7 +236,8 @@ std::optional<std::string> WasmCodegen::arrayMethod(const IrExprMethodCall& expr
         std::string length = "(i32.load " + emitExpr(expr.target) + ")";
         return op == "isEmpty" ? "(i32.eqz " + length + ")" : "(i32.ne " + length + " (i32.const 0))";
     }
-    bool search = op == "contains";
+    bool position = op == "indexOf";
+    bool search = op == "contains" || position;
     if (!search && !grow && !transfer && op != "remove" && op != "clear") return std::nullopt;
 
     usesAlloc = true;
@@ -272,7 +273,9 @@ std::optional<std::string> WasmCodegen::arrayMethod(const IrExprMethodCall& expr
         set(current, "(" + wasmLoad(slot) + " " + at + ")");
         code += "(br_if $done_" + id + " " + same + ") ";
         set(index, "(i32.add " + get(index) + " (i32.const 1))");
-        return code + "(br $search_" + id + "))) (i32.lt_u " + get(index) + " " + get(count) + "))";
+        code += "(br $search_" + id + "))) ";
+        std::string found = "(i32.lt_u " + get(index) + " " + get(count) + ")";
+        return code + (position ? "(select " + get(index) + " (i32.const -1) " + found + ")" : found) + ")";
     }
     std::string after = "(i32.add " + at + " " + width + ")";
     std::string tail = "(i32.mul (i32.sub " + get(count) + " " + get(index) + ") " + width + ")";

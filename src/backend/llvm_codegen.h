@@ -542,6 +542,8 @@ struct LlvmCodegen {
     IrType ownershipFieldType(const IrTopLevelStruct& def, int32_t index, const IrTypeNamed& referring);
     void qualifyConcreteOwnership(const std::string& value, const IrType& type, int32_t depth = 0);
     void inheritPointerDrop(const std::string& value, const std::string& previous);
+    std::string emitBlockSlots(const std::string& pointer);
+    std::string emitBlockLike(const std::string& pointer, const IrType& slot, bool filled);
     void emitConstructionCleanup();
     std::string emitHeapAlloc(const std::string& size);
     std::string emitLambdaTaskSpawn(const IrExprLambda& lambda, const IrType& resultType, const std::string& prefix);
@@ -600,7 +602,7 @@ struct LlvmCodegen {
     void emitHold(const GrowingPlace& place, const std::string& grown);
     void emitArrayAdd(const IrExpr& target, const IrExpr& valueExpr, const IrType& elemType);
     void emitArrayInsert(const IrExpr& target, const IrExpr& indexExpr, const IrExpr& valueExpr, const IrType& elemType);
-    std::string emitArrayContains(const IrExpr& target, const IrExpr& needleExpr, const IrType& elemType);
+    std::string emitArrayContains(const IrExpr& target, const IrExpr& needleExpr, const IrType& elemType, bool position = false);
     std::string emitArrayElementEq(const IrType& type, const std::string& llvmType, const std::string& left, const std::string& right);
     std::string emitArrayElemPtr(const IrExpr& target, const IrExpr& index, const IrType& elemType);
     std::string emitIndexRead(const IrExprIndex& expr);

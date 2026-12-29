@@ -1182,6 +1182,41 @@ void LlvmCodegen::inheritPointerDrop(const std::string& value, const std::string
     startBlock(done);
 }
 
+/** How many slots the block behind [pointer], which is there, was made with: its header says. */
+std::string LlvmCodegen::emitBlockSlots(const std::string& pointer) {
+    std::string raw = nextTmp();
+    std::string slot = nextTmp();
+    std::string word = nextTmp();
+    std::string count = nextTmp();
+    emit("  " + raw + " = getelementptr i8, i8* " + pointer + ", i64 -8");
+    emit("  " + slot + " = bitcast i8* " + raw + " to i64*");
+    emit("  " + word + " = load i64, i64* " + slot);
+    emit("  " + count + " = and i64 " + word + ", 1099511627775");
+    return count;
+}
+
+/** Another block like the one behind [pointer], which is there: as many slots of type [slot], freed alike; [filled] with the same, else empty. */
+std::string LlvmCodegen::emitBlockLike(const std::string& pointer, const IrType& slot, bool filled) {
+    std::string count = emitBlockSlots(pointer);
+    std::string width = str(sizeOfScalar(slot));
+    std::string block;
+    if (filled) {
+        std::string bytes = nextTmp();
+        emit("  " + bytes + " = mul i64 " + count + ", " + width);
+        block = emitHeapAlloc(bytes);
+        usesMemcpy = true;
+        emit("  " + nextTmp() + " = call i8* @memcpy(i8* " + block + ", i8* " + pointer + ", i64 " + bytes + ")");
+    } else {
+        usesAllocatorRuntime = true;
+        usesZeroedAlloc = true;
+        block = nextTmp();
+        emit("  " + block + " = call i8* @__azora_alloc_zeroed(i64 " + count + ", i64 " + width + ")");
+    }
+    emit("  call void @__azora_set_drop(i8* " + block + ", void (i8*, i64)* null, i64 " + count + ")");
+    inheritPointerDrop(block, pointer);
+    return block;
+}
+
 void LlvmCodegen::emitConstructionCleanup() {
     std::vector<std::pair<std::string, IrType>> owners = constructionOwners;
     for (size_t i = owners.size(); i-- > 0;) {

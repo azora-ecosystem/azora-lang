@@ -1,0 +1,79 @@
+/**
+ * What a field of a `@Serializable` pack may hold beside primitives: a case of an enum, with a value or without one, and
+ * arrays, lists and maps of enums and of packs that are `@Serializable` themselves. A case is written by its name.
+ */
+import std.container.list
+import std.container.map
+import std.io
+import std.serializer
+import survey::Mark
+
+enum Kind: Int { Road(10)  Rail(20) }
+/** Its cases are named like failures of the decoder. */
+enum Side { UnknownCase  Left  UnexpectedType }
+
+@Serializable
+pack Stop { var name: String = ""  var at: Double = 0.0  var sides: Array<Side> = [] }
+
+@Serializable
+pack Way {
+    var name: String
+    var kind: Kind = .Road
+    var other: Kind?
+    var side: Side = Side.Left
+    var stops: Array<Stop> = []
+    var heights: Array<Double> = []
+    var marks: List<Mark> = []
+    var ends: Map<String, Stop> = [:]
+    var kinds: Map<String, Kind> = [:]
+    var first: Stop = .()
+}
+
+@Serializable(ignoreUnknownFields: true, encodeDefaults: false)
+pack Brief { var kind: Kind = .Rail  var side: Side = .Left }
+
+/** One that holds others of its own kind. */
+@Serializable
+pack Branch { var name: String = ""  var parts: Array<Branch> = [] }
+
+func readWay(text: String): String {
+    fin empty = Way("", other: null)
+    fin options = serializerOptions()
+    fin way = empty.fromAzon(text, options) catch Way("refused", other: null)
+    return "${way.name} ${way.kind} ${way.kind.value} ${way.stops.size} ${way.stops.size > 0 && way.stops[0].name == "a"}"
+}
+
+func roundTrip() {
+    var marks: MutableList<Mark> = []
+    marks.add(Mark(.Light, 1.5))
+    marks.add(.())
+    var ends: MutableMap<String, Stop> = [:]
+    ends.put("from", Stop("f", 0.5, [.Left]))
+    var kinds: MutableMap<String, Kind> = [:]
+    kinds.put("now", .Rail)
+    fin way = Way("w", .Rail, .Road, .UnexpectedType, [Stop("a", 1.0, [.UnknownCase, .Left]), Stop("b", 2.0, [])], [1.5, 2.5],
+                  take marks, take ends, take kinds, Stop("first", 9.0, []))
+    fin text = way.toAzon(way, serializerOptions()) catch "failed"
+    println(text)
+    fin back = way.fromAzon(text, serializerOptions()) catch Way("bad", other: null)
+    println((back.toAzon(back, serializerOptions()) catch "failed") == text)
+    println("${back.kind} ${back.other} ${back.side} ${back.stops[0].sides[1]} ${back.stops[1].at} ${back.heights[1]} ${back.marks[0].x}")
+    // What was read is its own.
+    println("${way.stops[0].name} ${back.stops.size} ${back.first.name}")
+}
+
+func main() {
+    roundTrip()
+    println(readWay("{ \"name\": \"n\", \"other\": null }"))
+    println(readWay("{ \"name\": \"n\", \"other\": \"Rail\", \"kind\": \"Rail\", \"stops\": [{ \"name\": \"a\" }, {}] }"))
+    println(readWay("{ \"name\": \"n\", \"other\": null, \"kind\": \"Canal\" }"))
+    println(readWay("{ \"name\": \"n\", \"other\": null, \"kind\": 10 }"))
+    println(readWay("{ \"name\": \"n\", \"other\": null, \"stops\": [{ \"name\": \"a\" }, 3] }"))
+    println(readWay("{ \"name\": \"n\", \"other\": null, \"stops\": {} }"))
+    fin brief = Brief()
+    println(brief.toAzon(brief, serializerOptions()) catch "failed")
+    fin changed = Brief(.Road, .Left)
+    println(changed.toAzon(changed, serializerOptions()) catch "failed")
+    fin tree = Branch("a", [Branch("b", [Branch("c", [])]), Branch("d", [])])
+    println(tree.toAzon(tree, serializerOptions()) catch "failed")
+}

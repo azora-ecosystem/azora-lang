@@ -1,0 +1,22 @@
+entities 1 -1 2
+after one is gone 2 1
+values
+needle
+1
+values
+needle
+-1
+empty -1
+ids 1 2 -1
+points 1 -1
+bytes 1
+packs 1 -1
+their own equality 1
+cases 1 -1
+sides 1
+perhaps 1 2
+pairs 1 false
+rows 1 -1
+optional packs 1 true false
+contains true false true true
+in true true false true

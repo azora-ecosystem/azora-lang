@@ -59,6 +59,11 @@ deepinline prop<...T> promote: Type where T.size >= 2 && T is Number {
  * else. A type whose duplication needs saying writes its own `clone`, and
  * that one wins.
  *
+ * What a pack owns is duplicated with it, and that takes in the block a raw
+ * pointer in it leads to: the clone's pointer leads to a block of its own. Only
+ * a pack that writes its `dtor` keeps the address, for that says what becomes
+ * of the block.
+ *
  * The result is `Self`: a clone of a `T` is a `T`, and an `impl` need not
  * repeat that.
  */

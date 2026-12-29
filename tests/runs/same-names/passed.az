@@ -1,0 +1,8 @@
+module passed
+import std.io
+import relay
+
+exposed func showPassed() {
+    fin net: Net = .()
+    println("passed ${net.a}")
+}

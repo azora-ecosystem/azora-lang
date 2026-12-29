@@ -421,8 +421,10 @@ IrType TypeResolver::resolveExprInner(const Expr& expr) {
             return IrType{};
         case ExprKind::InCheck: {
             const ExprInCheck& check = cast<ExprInCheck>(expr);
-            if (!resolveExpr(check.value)) return IrType{};
-            if (!resolveExpr(check.collection)) return IrType{};
+            IrType collection = resolveExpr(check.collection);
+            if (!collection) return IrType{};
+            const IrTypeArray* array = irAs<IrTypeArray>(collection);
+            if (array ? !resolveLookup(check.value, *array, check.line) : !resolveExpr(check.value)) return IrType{};
             return IrTypes::boolean();
         }
         case ExprKind::NullCoalesce: {

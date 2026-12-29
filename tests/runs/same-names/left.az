@@ -1,0 +1,10 @@
+module left
+import std.io
+import two
+import one::{*, without (Net, Kind)}
+
+exposed func showLeft() {
+    fin net: Net = .()
+    fin only: Only = .()
+    println("left ${net.b} ${only.a}")
+}

@@ -23,6 +23,11 @@ const char* const STANDARD_MAP = "LinkedHashMap";
 
 bool isAnyType(const IrType& type) { return irIs<IrTypeAny>(type); }
 
+Expr ungrouped(Expr value) {
+    while (const ExprGrouping* grouping = as<ExprGrouping>(value)) value = grouping->expr;
+    return value;
+}
+
 }  // namespace
 
 IrType TypeResolver::resolveArrayLiteral(ExprArrayLiteral& expr) {
@@ -40,10 +45,12 @@ IrType TypeResolver::resolveArrayLiteral(ExprArrayLiteral& expr) {
         errors.push_back("line " + str(expr.line) + ": cannot infer element type of empty sequence literal; provide Array<T> or another collection context");
         return IrType{};
     }
+    std::vector<IrType> given;
     for (const Expr& value : expr.elements) {
         if (element) seedExpectedValue(value, element);
         IrType own = resolveExpr(value);
         if (!own) return IrType{};
+        given.push_back(own);
         if (!element) {
             // Inner literal lengths describe values, not distinct element types.
             if (const IrTypeArray* array = irAs<IrTypeArray>(own)) {
@@ -64,9 +71,47 @@ IrType TypeResolver::resolveArrayLiteral(ExprArrayLiteral& expr) {
             return IrType{};
         }
     }
-    IrType resolved = make(arena, IrTypeArray{element, (int64_t)expr.elements.size(), target ? target->lent : std::nullopt});
+    std::optional<RefKind> lent = target ? target->lent : std::nullopt;
+    if (!lent) lent = judgeElements(expr, element, given, !expected);
+    IrType resolved = make(arena, IrTypeArray{element, (int64_t)expr.elements.size(), lent});
     expr.contextualType = typeRefOf(arena, resolved);
     return resolved;
+}
+
+std::optional<RefKind> TypeResolver::judgeElements(const ExprArrayLiteral& expr, const IrType& element, const std::vector<IrType>& given, bool free) {
+    const IrTypeNullable* optional = irAs<IrTypeNullable>(element);
+    const IrType& held = optional ? optional->inner : element;
+    const IrTypeNamed* named = irAs<IrTypeNamed>(held);
+    bool view = named && table.lookupSpec(named->name);
+    // Tuples are judged where the array is kept.
+    if (!irIs<IrTypeArray>(held) && !view && !(named && (table.lookupStruct(named->name) || table.lookupSlot(named->name)))) return std::nullopt;
+    std::optional<RefKind> shown;
+    Expr owned;
+    for (const Expr& e : expr.elements) {
+        const ExprIsolated* written = copiedByValue(element) ? nullptr : as<ExprIsolated>(ungrouped(e));
+        if (!written || !isBorrow(written->op)) {
+            owned = e;
+        } else if (shown != RefKind::BORROWED) {
+            shown = written->op == OwnershipOp::BORROW ? RefKind::MUTABLE : RefKind::BORROWED;
+        }
+    }
+    if (shown && owned) {
+        errors.push_back("line " + str(lineOf(owned)) + ": an array owns every element or shows every one where it is; borrow this one too, or give the others with 'take' or '.clone()'");
+    }
+    if (shown) return shown;
+    for (size_t i = 0; i < expr.elements.size(); i++) {
+        const Expr& e = expr.elements[i];
+        size_t before = errors.size();
+        // What is given to a spec is a pack, or another view of one.
+        checkHeldByLiteral(e, view ? given[i] : element);
+        if (errors.size() == before) continue;
+        // A literal is resolved again once more is known of it, and says this once.
+        bool known = std::any_of(errors.begin(), errors.end() - 1, [&](const std::string& said) { return startsWith(said, errors.back()); });
+        std::optional<std::string> place = free ? ownedPlaceSpelling(ungrouped(e)) : std::nullopt;
+        if (known) errors.pop_back();
+        else if (place) errors.back() += ", or show every element where it is, as with '" + *place + ".&'";
+    }
+    return std::nullopt;
 }
 
 bool TypeResolver::integerLiteralFits(int64_t value, const IrTypeInteger& type) {
@@ -112,6 +157,13 @@ IrType TypeResolver::resolveFactoryLiteral(ExprArrayLiteral& expr, const IrType&
 void TypeResolver::checkHeldByLiteral(const Expr& element, const IrType& type) {
     // A generic function never destroys a value of its own type parameter, so the collection is its one owner.
     if (placeTypeParam(element)) return;
+    const ExprIsolated* written = as<ExprIsolated>(ungrouped(element));
+    if (written && isBorrow(written->op) && !copiedByValue(type)) {
+        std::string place = borrowSpelling(written->value);
+        errors.push_back("line " + str(lineOf(element)) + ": cannot store a borrow of '" + place + "' in a collection, which owns its elements; transfer ownership with 'take " +
+                         place + "', or create an independent value with '" + place + ".clone()'");
+        return;
+    }
     checkByValueTransfer(element, type, lineOf(element), true);
 }
 

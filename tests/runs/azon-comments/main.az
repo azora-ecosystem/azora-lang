@@ -1,0 +1,33 @@
+import std.azon::{parseAzon, writeAzon}
+import std.io::println
+import std.serializer
+
+/** A document may say in comments what its numbers mean: from `//` or `#` to the end of the line, or closed. */
+@Serializable
+pack Lane { var width: Double = 3.5  var name: String = "" }
+
+func show(what: String, text: String) {
+    fin options = serializerOptions()
+    fin tree = parseAzon(text, options) catch .Text("refused")
+    println("$what ${writeAzon(tree) catch "not written"}")
+}
+
+func main() {
+    show("before and after", "// a lane\n{ \"width\": 3 } // the end")
+    show("between", "{ // open\n \"a\" /* name */ : /* value */ 1, # next\n \"b\": [ 1, /* two */ 2 // three\n ] /* close */ }")
+    show("nothing but", "[ // none\n ]")
+    show("in a row", "/* one */ // two\n # three\n /**/ /***/ /* / * */ true")
+    show("in text", "\"a // b # c /* d */\"")
+    show("after a number", "[1//one\n,2/**/,3#three\n]")
+    show("to the end", "7 // seven")
+    show("only a comment", "// nothing here")
+    show("never closed", "{ /* \"a\": 1 }")
+    show("never closed at the end", "1 /*")
+    show("half closed", "1 /*/")
+    show("one stroke", "[1 / 2]")
+    show("a stroke at the end", "1 /")
+    show("a comment more", "[1, /* 2 */]")
+
+    fin lane = Lane::ofSerialValue(parseAzon("{ \"width\": 2.75, // metres\n \"name\": \"left\" }") catch .Null) catch Lane()
+    println("a pack ${lane.width} ${lane.name}")
+}

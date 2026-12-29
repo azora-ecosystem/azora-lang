@@ -1,0 +1,4 @@
+module one
+exposed pack Net { var a: Int = 1 }
+exposed pack Only { var a: Int = 10 }
+exposed enum Kind { Road  Rail }

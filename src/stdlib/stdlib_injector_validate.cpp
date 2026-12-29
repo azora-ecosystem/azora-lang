@@ -86,8 +86,8 @@ std::vector<std::string> StdlibInjector::validateImports(const Program& program)
                 }
                 if (without.empty()) continue;
                 OrderedSet<std::string> available;
-                for (const auto& [name, declaration] : itemsVisibleFromImport(path, std::string("*")).entries) {
-                    available.add(substringAfterLast(name, "__"));
+                for (const auto& [module, items] : itemsVisibleFromImport(path, std::string("*"))) {
+                    for (const auto& [name, declaration] : items.entries) available.add(substringAfterLast(name, "__"));
                 }
                 for (const std::string& module : modulesForPath(path)) {
                     if (const std::vector<TypeFunctionDecl>* functions = index().typeFunctionsByModule.get(module)) {
@@ -391,7 +391,10 @@ std::vector<UnresolvedContractAccess> StdlibInjector::unresolvedContracts(const 
 TypeAccessValidation StdlibInjector::validateTypeAccess(const Program& program) {
     TypeAccessCheck check{*this, program};
     for (const auto& [name, item] : index().implicitRootItems.entries) check.visible.insert(nodeIdentity(item));
-    for (const auto& [name, item] : importedItems(program).entries) check.visible.insert(nodeIdentity(item));
+    Clashes clashes;
+    for (const auto& [name, item] : importedItems(program, &clashes).entries) check.visible.insert(nodeIdentity(item));
+    check.clashes = typeClashes(clashes);
+    for (const std::string& name : userDeclaredNames(program).items) check.clashes.remove(name);
     for (const TopLevel& item : program.items) {
         std::optional<std::string> name = typeDeclarationName(item);
         if (name && !program.scopeTypeNamespaces.contains(*name)) check.localGlobalTypes.add(*name);
@@ -405,107 +408,63 @@ TypeAccessValidation StdlibInjector::validateTypeAccess(const Program& program) 
                 if (const std::string* scope = program.scopeTypeNamespaces.get(*typeName)) currentScope = *scope;
             }
         }
-        switch (item.kind()) {
-            case TopLevelKind::Func: check.function(cast<TopLevelFunc>(item).decl, currentScope); break;
-            case TopLevelKind::FinDecl: {
-                const TopLevelFinDecl& d = cast<TopLevelFinDecl>(item);
-                if (d.type) check.type(d.type, d.line, none, currentScope);
-                check.expression(d.initializer, none, currentScope);
-                break;
-            }
-            case TopLevelKind::LetDecl: {
-                const TopLevelLetDecl& d = cast<TopLevelLetDecl>(item);
-                if (d.type) check.type(d.type, d.line, none, currentScope);
-                check.expression(d.initializer, none, currentScope);
-                break;
-            }
-            case TopLevelKind::VarDecl: {
-                const TopLevelVarDecl& d = cast<TopLevelVarDecl>(item);
-                if (d.type) check.type(d.type, d.line, none, currentScope);
-                check.expression(d.initializer, none, currentScope);
-                break;
-            }
-            case TopLevelKind::Test: check.block(cast<TopLevelTest>(item).body, none, currentScope); break;
-            case TopLevelKind::Pack: {
-                const TopLevelPack& p = cast<TopLevelPack>(item);
-                for (const Annotation& a : p.annotations) check.appliedAnnotation(a, currentScope);
-                if (p.nameMacro) check.expression(p.nameMacro, none, currentScope);
-                OrderedSet<std::string> typeParams;
-                for (const std::string& t : p.typeParams) typeParams.add(t);
-                for (const PackField& f : p.fields) {
-                    for (const Annotation& a : f.annotations) check.appliedAnnotation(a, currentScope);
-                    check.type(f.type, p.line, typeParams, currentScope);
-                    if (f.default_) check.expression(f.default_, typeParams, currentScope);
-                }
-                break;
-            }
-            case TopLevelKind::Solo: {
-                const TopLevelSolo& s = cast<TopLevelSolo>(item);
-                for (const PackField& f : s.fields) {
-                    check.type(f.type, s.line, none, currentScope);
-                    if (f.default_) check.expression(f.default_, none, currentScope);
-                }
-                for (const FuncDecl& m : s.methods) check.function(m, currentScope);
-                break;
-            }
-            case TopLevelKind::Impl: {
-                const TopLevelImpl& impl = cast<TopLevelImpl>(item);
-                for (const Annotation& a : impl.annotations) check.appliedAnnotation(a, currentScope);
-                if (impl.traitName) {
-                    check.scopeSymbol(*impl.traitName, impl.traitQualifier, impl.line, currentScope, "spec or decorator", "");
-                }
-                OrderedSet<std::string> typeParams;
-                for (const std::string& t : impl.typeParams) typeParams.add(t);
-                for (const TypeRef& t : impl.traitArgs) check.type(t, impl.line, typeParams, currentScope);
-                for (const Expr& e : impl.decoratorArgs) check.expression(e, typeParams, currentScope);
-                for (const auto& [name, value] : impl.decoratorNamedArgs) check.expression(value, typeParams, currentScope);
-                for (const FuncDecl& m : impl.methods) check.function(m, currentScope, impl.typeParams);
-                break;
-            }
-            case TopLevelKind::Spec:
-                for (const FuncDecl& m : cast<TopLevelSpec>(item).methods) check.function(m, currentScope, cast<TopLevelSpec>(item).typeParams);
-                break;
-            case TopLevelKind::Deco: {
-                const TopLevelDeco& deco = cast<TopLevelDeco>(item);
-                for (const Annotation& a : deco.annotations) check.appliedAnnotation(a, currentScope);
-                for (const PackField& f : deco.fields) check.type(f.type, deco.line, none, currentScope);
-                break;
-            }
-            case TopLevelKind::Slot: {
-                const TopLevelSlot& slot = cast<TopLevelSlot>(item);
-                for (const SlotVariant& variant : slot.variants) {
-                    for (const TypeRef& t : variant.payloadTypes) check.type(t, slot.line, none, currentScope);
-                }
-                break;
-            }
-            case TopLevelKind::TypeAlias: {
-                const TopLevelTypeAlias& alias = cast<TopLevelTypeAlias>(item);
-                OrderedSet<std::string> typeParams;
-                for (const std::string& t : alias.typeParams) typeParams.add(t);
-                check.type(alias.type, alias.line, typeParams, currentScope);
-                break;
-            }
-            case TopLevelKind::Bridge: {
-                const TopLevelBridge& bridge = cast<TopLevelBridge>(item);
-                for (const BridgeSig& signature : bridge.funcs) {
-                    OrderedSet<std::string> typeParams;
-                    for (const std::string& t : signature.typeParams) typeParams.add(t);
-                    if (signature.nameMacro) check.expression(signature.nameMacro, typeParams, currentScope);
-                    for (const Param& p : signature.params) check.type(p.type, signature.line, typeParams, currentScope);
-                    check.type(signature.returnType, signature.line, typeParams, currentScope);
-                }
-                for (const BridgeValue& value : bridge.values) {
-                    if (value.nameMacro) check.expression(value.nameMacro, none, currentScope);
-                    check.type(value.type, value.line, none, currentScope);
-                    check.expression(value.initializer, none, currentScope);
-                }
-                break;
-            }
-            default:
-                break;
+        check.declaration(item, currentScope);
+    }
+    for (const auto& [name, clash, line] : check.ambiguous) check.errors.add("line " + str(line) + ": " + ambiguityMessage(name, clash));
+    return TypeAccessValidation{check.errors.items, check.unresolved};
+}
+
+/** Those of [clashes] in which a type takes part. */
+StdlibInjector::Clashes StdlibInjector::typeClashes(const Clashes& clashes) {
+    Clashes out;
+    for (const auto& [name, clash] : clashes.entries) {
+        const TopLevel* first = index().modules.get(clash.first)->get(name);
+        const TopLevel* second = index().modules.get(clash.second)->get(name);
+        // One of a named scope is written with the scope's name.
+        const std::vector<ScopeTypeExport>* scoped = index().scopeTypesByShortName.get(name);
+        bool inScope = scoped && std::any_of(scoped->begin(), scoped->end(), [&](const ScopeTypeExport& e) { return same(e.declaration, *first) || same(e.declaration, *second); });
+        if (!inScope && (typeDeclarationName(*first) || typeDeclarationName(*second))) out.set(name, clash);
+    }
+    return out;
+}
+
+/** That nothing says which module's [name] is meant, and how to say it. */
+std::string StdlibInjector::ambiguityMessage(const std::string& name, const Clash& clash) {
+    std::string shown = replaceAll(name, "__", "::");
+    std::string both = "'" + shown + "' is ambiguous: '" + clash.first + "' and '" + clash.second + "' both declare it";
+    if (clash.named) return both + ", and both are imported by name; keep one of the two imports";
+    return both + "; import the one meant by name, as in 'import " + clash.first + "::" + shown + "', or leave the other out, as in 'import " + clash.second +
+           "::{*, without " + substringAfterLast(name, "__") + "}'";
+}
+
+/**
+ * Refuses each name that a library declaration of [walk] uses and two of its
+ * module's imports bring: a library is not compiled by itself, so this is
+ * where its files are checked for it.
+ */
+std::vector<std::string> StdlibInjector::libraryClashErrors(const Walk& walk) {
+    std::vector<std::string> out;
+    std::unordered_map<std::string, Clashes> ofModule;
+    for (const auto& [key, item] : walk.injected.entries) {
+        auto declaring = walk.moduleOf.find(key);
+        if (declaring == walk.moduleOf.end() || !declaring->second) continue;
+        const std::string& module = *declaring->second;
+        auto known = ofModule.find(module);
+        if (known == ofModule.end()) {
+            libraryScope(module);
+            known = ofModule.emplace(module, typeClashes(libraryClashes.at(module))).first;
+        }
+        const OrderedSet<std::string>& names = walk.namesOf.at(key);
+        if (std::none_of(known->second.entries.begin(), known->second.entries.end(), [&](const auto& clash) { return names.contains(clash.first); })) continue;
+        const Program none;
+        TypeAccessCheck check{*this, none};
+        check.clashes = known->second;
+        check.declaration(item, itemScope(item));
+        for (const auto& [name, clash, line] : check.ambiguous) {
+            out.push_back("module '" + module + "', line " + str(line) + ": " + ambiguityMessage(name, clash));
         }
     }
-    return TypeAccessValidation{check.errors.items, check.unresolved};
+    return out;
 }
 
 /** `impl pack Name` declares `Name` only where no other `Name` is in sight. */
@@ -586,6 +545,150 @@ const void* StdlibInjector::nodeIdentity(const TopLevel& item) {
         item.v);
 }
 
+void StdlibInjector::TypeAccessCheck::use(const std::string& name, int32_t line) {
+    if (clashes.empty()) return;
+    for (std::string at = name;; at = substringBeforeLast(at, "__")) {
+        if (const Clash* clash = clashes.get(at)) {
+            for (const auto& [known, modules, where] : ambiguous) {
+                if (known == at && where == line) return;
+            }
+            ambiguous.push_back({at, *clash, line});
+            return;
+        }
+        if (!contains(at, "__")) return;
+    }
+}
+
+void StdlibInjector::TypeAccessCheck::named(const Expr& clause, int32_t line) {
+    if (clashes.empty()) return;
+    OrderedSet<std::string> names;
+    injector.collectNamesFromExpr(clause, names);
+    for (const std::string& name : names.items) use(name, line);
+}
+
+void StdlibInjector::TypeAccessCheck::declaration(const TopLevel& item, const std::optional<std::string>& currentScope) {
+    const OrderedSet<std::string> none;
+    auto clause = [&](const Expr& where, int32_t line) {
+        if (where) named(where, line);
+    };
+    switch (item.kind()) {
+        case TopLevelKind::Func: function(cast<TopLevelFunc>(item).decl, currentScope); break;
+        case TopLevelKind::FinDecl: {
+            const TopLevelFinDecl& d = cast<TopLevelFinDecl>(item);
+            if (d.type) type(d.type, d.line, none, currentScope);
+            expression(d.initializer, none, currentScope);
+            break;
+        }
+        case TopLevelKind::LetDecl: {
+            const TopLevelLetDecl& d = cast<TopLevelLetDecl>(item);
+            if (d.type) type(d.type, d.line, none, currentScope);
+            expression(d.initializer, none, currentScope);
+            break;
+        }
+        case TopLevelKind::VarDecl: {
+            const TopLevelVarDecl& d = cast<TopLevelVarDecl>(item);
+            if (d.type) type(d.type, d.line, none, currentScope);
+            expression(d.initializer, none, currentScope);
+            break;
+        }
+        case TopLevelKind::Test: block(cast<TopLevelTest>(item).body, none, currentScope); break;
+        case TopLevelKind::Pack: {
+            const TopLevelPack& p = cast<TopLevelPack>(item);
+            for (const Annotation& a : p.annotations) appliedAnnotation(a, currentScope);
+            if (p.nameMacro) expression(p.nameMacro, none, currentScope);
+            for (const auto& [param, enumName] : p.constEnums.entries) use(enumName, p.line);
+            clause(p.whereClause, p.line);
+            OrderedSet<std::string> typeParams;
+            for (const std::string& t : p.typeParams) typeParams.add(t);
+            for (const PackField& f : p.fields) {
+                for (const Annotation& a : f.annotations) appliedAnnotation(a, currentScope);
+                type(f.type, p.line, typeParams, currentScope);
+                if (f.default_) expression(f.default_, typeParams, currentScope);
+            }
+            break;
+        }
+        case TopLevelKind::Solo: {
+            const TopLevelSolo& s = cast<TopLevelSolo>(item);
+            for (const PackField& f : s.fields) {
+                type(f.type, s.line, none, currentScope);
+                if (f.default_) expression(f.default_, none, currentScope);
+            }
+            for (const FuncDecl& m : s.methods) function(m, currentScope);
+            break;
+        }
+        case TopLevelKind::Impl: {
+            const TopLevelImpl& impl = cast<TopLevelImpl>(item);
+            for (const Annotation& a : impl.annotations) appliedAnnotation(a, currentScope);
+            use(impl.typeName, impl.line);
+            clause(impl.whereClause, impl.line);
+            if (impl.traitName) {
+                scopeSymbol(*impl.traitName, impl.traitQualifier, impl.line, currentScope, "spec or decorator", "");
+            }
+            OrderedSet<std::string> typeParams;
+            for (const std::string& t : impl.typeParams) typeParams.add(t);
+            for (const TypeRef& t : impl.traitArgs) type(t, impl.line, typeParams, currentScope);
+            for (const Expr& e : impl.decoratorArgs) expression(e, typeParams, currentScope);
+            for (const auto& [name, value] : impl.decoratorNamedArgs) expression(value, typeParams, currentScope);
+            for (const FuncDecl& m : impl.methods) function(m, currentScope, impl.typeParams);
+            break;
+        }
+        case TopLevelKind::Spec:
+            clause(cast<TopLevelSpec>(item).whereClause, cast<TopLevelSpec>(item).line);
+            for (const FuncDecl& m : cast<TopLevelSpec>(item).methods) function(m, currentScope, cast<TopLevelSpec>(item).typeParams);
+            break;
+        case TopLevelKind::Deco: {
+            const TopLevelDeco& deco = cast<TopLevelDeco>(item);
+            for (const Annotation& a : deco.annotations) appliedAnnotation(a, currentScope);
+            for (const PackField& f : deco.fields) type(f.type, deco.line, none, currentScope);
+            break;
+        }
+        case TopLevelKind::Slot: {
+            const TopLevelSlot& slot = cast<TopLevelSlot>(item);
+            clause(slot.whereClause, slot.line);
+            for (const SlotVariant& variant : slot.variants) {
+                for (const TypeRef& t : variant.payloadTypes) type(t, slot.line, none, currentScope);
+            }
+            break;
+        }
+        case TopLevelKind::Enum: clause(cast<TopLevelEnum>(item).whereClause, cast<TopLevelEnum>(item).line); break;
+        case TopLevelKind::Fail: clause(cast<TopLevelFail>(item).whereClause, cast<TopLevelFail>(item).line); break;
+        case TopLevelKind::Graph: {
+            const TopLevelGraph& graph = cast<TopLevelGraph>(item);
+            for (const std::string& included : graph.included) use(included, graph.line);
+            for (const GraphReg& entry : graph.registrations) {
+                use(entry.typeName, graph.line);
+                for (const std::string& spec : entry.bindSpecs) use(spec, graph.line);
+            }
+            break;
+        }
+        case TopLevelKind::TypeAlias: {
+            const TopLevelTypeAlias& alias = cast<TopLevelTypeAlias>(item);
+            OrderedSet<std::string> typeParams;
+            for (const std::string& t : alias.typeParams) typeParams.add(t);
+            type(alias.type, alias.line, typeParams, currentScope);
+            break;
+        }
+        case TopLevelKind::Bridge: {
+            const TopLevelBridge& bridge = cast<TopLevelBridge>(item);
+            for (const BridgeSig& signature : bridge.funcs) {
+                OrderedSet<std::string> typeParams;
+                for (const std::string& t : signature.typeParams) typeParams.add(t);
+                if (signature.nameMacro) expression(signature.nameMacro, typeParams, currentScope);
+                for (const Param& p : signature.params) type(p.type, signature.line, typeParams, currentScope);
+                type(signature.returnType, signature.line, typeParams, currentScope);
+            }
+            for (const BridgeValue& value : bridge.values) {
+                if (value.nameMacro) expression(value.nameMacro, none, currentScope);
+                type(value.type, value.line, none, currentScope);
+                expression(value.initializer, none, currentScope);
+            }
+            break;
+        }
+        default:
+            break;
+    }
+}
+
 void StdlibInjector::TypeAccessCheck::testType(const std::string& name, int32_t line) {
     if (forTests || !program.testScopeTypes.contains(name)) return;
     errors.add("line " + str(line) + ": " + onlyForTests(name, program.testScopeMembers.get(name)->reach));
@@ -594,6 +697,7 @@ void StdlibInjector::TypeAccessCheck::testType(const std::string& name, int32_t 
 void StdlibInjector::TypeAccessCheck::scopeSymbol(const std::string& name, const std::optional<std::string>& qualifier,
                                                   int32_t line, const std::optional<std::string>& currentScope,
                                                   const std::string& kind, const std::string& sigil) {
+    if (!qualifier) use(name, line);
     auto sourceName = [&](const std::optional<std::string>& scope, const std::string& symbol) {
         return sigil + (scope ? *scope + "::" : std::string()) + symbol;
     };
@@ -640,6 +744,7 @@ void StdlibInjector::TypeAccessCheck::appliedAnnotation(const Annotation& annota
 }
 
 void StdlibInjector::TypeAccessCheck::errorSet(const std::string& name, int32_t line) {
+    use(name, line);
     // One of a scope is written with the scope's name, and looked up there.
     if (contains(name, "__")) return;
     auto isSet = [](const TopLevel& item) {
@@ -670,7 +775,10 @@ void StdlibInjector::TypeAccessCheck::type(const TypeRef& ref, int32_t line, con
     switch (ref.kind()) {
         case TypeRefKind::Named: {
             const TypeRefNamed& named = cast<TypeRefNamed>(ref);
-            if (!typeParams.contains(named.name)) testType(named.name, line);
+            if (!typeParams.contains(named.name)) {
+                testType(named.name, line);
+                if (!named.synthesized && !named.qualifier) use(TypeFunctionCall::isCall(named) ? TypeFunctionCall::name(named) : named.name, named.line > 0 ? named.line : line);
+            }
             // A synthesized reference was produced by the compiler; source-level
             // rules do not apply. An array is the compiler's own type.
             if (!named.synthesized && !TypeFunctionCall::isCall(named) && !typeParams.contains(named.name) &&
@@ -786,6 +894,7 @@ void StdlibInjector::TypeAccessCheck::function(const FuncDecl& func, const std::
         if (p.defaultValue) expression(p.defaultValue, typeParams, currentScope);
     }
     annotation(func.returnType, func.line, typeParams, currentScope);
+    if (func.whereClause) named(func.whereClause, func.line);
     block(func.body, typeParams, currentScope);
 }
 
@@ -797,11 +906,13 @@ void StdlibInjector::TypeAccessCheck::expression(const Expr& expr, const Ordered
         case ExprKind::Unary: ex(cast<ExprUnary>(expr).operand); return;
         case ExprKind::Identifier:
             testType(substringBefore(cast<ExprIdentifier>(expr).name, "__"), expr.line());
+            use(cast<ExprIdentifier>(expr).name, expr.line());
             for (const TypeRef& t : cast<ExprIdentifier>(expr).ownerArgs) type(t, expr.line(), typeParams, currentScope);
             return;
         case ExprKind::Call: {
             const ExprCall& call = cast<ExprCall>(expr);
             testType(substringBefore(call.callee, "__"), call.line);
+            use(call.callee, call.line);
             for (const TypeRef& t : call.typeArgs) type(t, call.line, typeParams, currentScope);
             for (const Expr& a : call.args) ex(a);
             if (call.receiver) ex(call.receiver);
@@ -852,6 +963,7 @@ void StdlibInjector::TypeAccessCheck::expression(const Expr& expr, const Ordered
             return;
         case ExprKind::IsCheck:
             ex(cast<ExprIsCheck>(expr).expr);
+            use(cast<ExprIsCheck>(expr).typeName, expr.line());
             for (const TypeRef& t : cast<ExprIsCheck>(expr).typeArgs) type(t, expr.line(), typeParams, currentScope);
             return;
         case ExprKind::MapLit:
@@ -860,6 +972,12 @@ void StdlibInjector::TypeAccessCheck::expression(const Expr& expr, const Ordered
                 ex(value);
             }
             return;
+        case ExprKind::Inject: use(cast<ExprInject>(expr).typeName, expr.line()); return;
+        case ExprKind::InCheck: ex(cast<ExprInCheck>(expr).value); ex(cast<ExprInCheck>(expr).collection); return;
+        case ExprKind::IncDec: ex(cast<ExprIncDec>(expr).target); return;
+        case ExprKind::MapEntryArg: ex(cast<ExprMapEntryArg>(expr).key); ex(cast<ExprMapEntryArg>(expr).value); return;
+        case ExprKind::Seal: ex(cast<ExprSeal>(expr).value); return;
+        case ExprKind::InlineForArgs: ex(cast<ExprInlineForArgs>(expr).iterable); ex(cast<ExprInlineForArgs>(expr).body); return;
         case ExprKind::Alloc: ex(cast<ExprAlloc>(expr).value); return;
         case ExprKind::Deref: ex(cast<ExprDeref>(expr).target); return;
         case ExprKind::Isolated: ex(cast<ExprIsolated>(expr).value); return;
@@ -898,16 +1016,25 @@ void StdlibInjector::TypeAccessCheck::block(const std::vector<Stmt>& body, const
         }
     }
     std::unordered_set<const void*> outer = visible;
+    Clashes outerClashes = clashes;
     if (anyImport) {
-        for (const auto& [name, item] : injector.itemsImportedBy(requests, nullptr).entries) visible.insert(nodeIdentity(item));
+        Clashes here;
+        for (const auto& [name, item] : injector.itemsImportedBy(requests, nullptr, &here).entries) {
+            visible.insert(nodeIdentity(item));
+            // What the block imports hides what the file does.
+            clashes.remove(name);
+        }
+        for (const auto& [name, clash] : injector.typeClashes(here).entries) clashes.set(name, clash);
     }
     try {
         for (const Stmt& s : body) statement(s, typeParams, currentScope);
     } catch (...) {
         visible = std::move(outer);
+        clashes = std::move(outerClashes);
         throw;
     }
     visible = std::move(outer);
+    clashes = std::move(outerClashes);
 }
 
 void StdlibInjector::TypeAccessCheck::statement(const Stmt& stmt, const OrderedSet<std::string>& typeParams,

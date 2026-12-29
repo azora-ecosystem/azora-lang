@@ -1,0 +1,110 @@
+/**
+ * A pack without a `dtor` owns the block a `T^` in it leads to: the block goes when the pack goes. So a copy of the pack,
+ * written as `.clone()` or made where a `Copy` one is used by value, has a block of its own with copies of what is in it.
+ */
+import std.io
+import std.traits::{Clone, Copy}
+
+pack Work { var n: Int = 0 }
+
+pack Task derives (Copy, Clone) { var work: Work^  var id: Int = 0 }
+
+pack Bag { var name: String = ""  var numbers: Array<Int> = [] }
+
+pack Rows derives Clone { var bags: Bag^  var counts: Long^  var names: String^ }
+
+pack Maybe derives Clone { var at: Float^?  var id: Int = 0 }
+
+/** Holds others of its own kind. */
+pack Node derives Clone { var n: Int = 0  var next: Node^ = null }
+
+pack Store<T> derives Clone { var slots: T^  var size: Int = 0 }
+
+func arrays() {
+    unsafe {
+        var tasks: Array<Task> = []
+        tasks.add(.(alloc^ Work(5), 1))
+        fin copy = tasks.clone()
+        fin one = tasks[0]
+        println("${copy[0].work == tasks[0].work} ${one.work == tasks[0].work} ${copy[0].id}")
+        tasks[0].work.^.n = 9
+        println("${tasks[0].work.^.n} ${copy[0].work.^.n} ${one.work.^.n}")
+    }
+}
+
+func buffers() {
+    unsafe {
+        var rows: Rows = .(alloc^ .() * 3, alloc^ .() * 4, alloc^ .() * 2)
+        rows.bags[1] = Bag("one", [1, 2])
+        rows.counts[3] = 5000000000
+        rows.names[0] = "name ${rows.counts[3]}"
+        var two = rows.clone()
+        two.bags[1].name = "two"
+        two.bags[1].numbers.add(3)
+        two.counts[3] = 8
+        println("${rows.bags[1].name} ${rows.bags[1].numbers.size} ${rows.counts[3]} ${rows.names[0]}")
+        println("${two.bags[1].name} ${two.bags[1].numbers.size} ${two.counts[3]} ${two.names[0]}")
+    }
+}
+
+func missing() {
+    unsafe {
+        fin none: Maybe = .(null, 1)
+        fin copy = none.clone()
+        println("${copy.at == null} ${copy.id}")
+        fin some: Maybe = .(alloc^ 2.5, 2)
+        fin other = some.clone()
+        println("${other.at == null} ${other.at == some.at} ${other.id}")
+    }
+}
+
+func chain() {
+    unsafe {
+        fin first: Node = .(1, alloc^ Node(2, alloc^ Node(3, null)))
+        fin two = first.clone()
+        println("${two.n} ${two.next == first.next}")
+        if two.next != null {
+            two.next.^.n = 7
+            println("${two.next.^.n} ${first.next.^.n} ${two.next.^.next == null} ${two.next.^.next == first.next.^.next}")
+        }
+    }
+}
+
+func generic() {
+    unsafe {
+        var bags: Store<Bag> = .(alloc^ .() * 2, 2)
+        bags.slots[0] = Bag("first", [1])
+        var other = bags.clone()
+        other.slots[0].numbers.add(2)
+        println("${bags.slots[0].numbers.size} ${other.slots[0].numbers.size} ${other.slots[0].name} ${other.size}")
+        var numbers: Store<Int> = .(alloc^ .() * 2, 2)
+        numbers.slots[1] = 4
+        var more = numbers.clone()
+        more.slots[1] = 5
+        println("${numbers.slots[1]} ${more.slots[1]}")
+        var names: Store<String> = .(alloc^ .() * 2, 2)
+        names.slots[1] = "n${more.slots[1]}"
+        fin same = names.clone()
+        println("${names.slots[1]} ${same.slots[1]}")
+    }
+}
+
+/** An array owns no block its pointers lead to: they lead where they did in a copy of it. */
+func shared() {
+    unsafe {
+        fin task: Task = .(alloc^ Work(5), 1)
+        var all: Array<Work^> = []
+        all.add(task.work)
+        fin copy = all.clone()
+        println("${copy[0] == all[0]} ${copy[0].^.n}")
+    }
+}
+
+func main() {
+    arrays()
+    buffers()
+    missing()
+    chain()
+    generic()
+    shared()
+}

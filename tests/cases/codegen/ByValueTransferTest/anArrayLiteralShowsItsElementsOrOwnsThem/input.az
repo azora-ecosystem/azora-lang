@@ -1,0 +1,9 @@
+import std.io
+
+/** Written as borrows the elements stay where they are; beside one that is owned they are refused. */
+func main() {
+    var now: Array<Int> = [4]
+    var old: Array<Int> = [1, 2, 3]
+    for list in [now.&, old.&] { println(list.size) }
+    for list in [now.&, [5]] { println(list.size) }
+}

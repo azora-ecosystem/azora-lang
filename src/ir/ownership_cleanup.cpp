@@ -2281,6 +2281,7 @@ struct Body {
                 if (until == Until::Statement) letGo(kept, *frame, result);
                 continue;
             }
+            stmt = throughLent(stmt, result);
             switch (stmt.kind()) {
                 case IrStmtKind::Return: {
                     const IrStmtReturn& s = cast<IrStmtReturn>(stmt);
@@ -3257,6 +3258,46 @@ struct Body {
         const IrExprMethodCall* m = as<IrExprMethodCall>(value);
         const IrFunction* function = m ? context.implementer(typeOf(m->target), m->name) : nullptr;
         return function && context.returnsBorrow(function->name);
+    }
+
+    /**
+     * [place], reached through what a call lends, read from a local that keeps
+     * the borrow and is declared into [out]: the call is made once, however
+     * often the place is looked at.
+     */
+    IrExpr throughLent(const IrExpr& place, std::vector<IrStmt>& out) {
+        if (const IrExprMember* m = as<IrExprMember>(place)) {
+            IrExpr target = throughLent(m->target, out);
+            if (same(target, m->target)) return place;
+            IrExprMember c = *m;
+            c.target = target;
+            return make(arena, std::move(c));
+        }
+        if (const IrExprIndex* i = as<IrExprIndex>(place)) {
+            IrExpr target = throughLent(i->target, out);
+            if (same(target, i->target)) return place;
+            return make(arena, IrExprIndex{target, i->index, i->type});
+        }
+        if (!lentByCall(place)) return place;
+        std::string name = "__lent_place_" + std::to_string(temporary++);
+        IrType type = typeOf(place);
+        out.push_back(make(arena, IrStmtFinDecl{name, type, place}));
+        return make(arena, IrExprVar{name, type});
+    }
+
+    /** `all.first().item = …`, `all.first().row[i] = …`: [stmt] writing to a place its local leads to, so what the place held can go. */
+    IrStmt throughLent(const IrStmt& stmt, std::vector<IrStmt>& out) {
+        if (const IrStmtMemberAssign* m = as<IrStmtMemberAssign>(stmt)) {
+            IrStmtMemberAssign c = *m;
+            c.target = throughLent(m->target, out);
+            return same(c.target, m->target) ? stmt : IrStmt(make(arena, std::move(c)));
+        }
+        if (const IrStmtIndexAssign* i = as<IrStmtIndexAssign>(stmt)) {
+            IrStmtIndexAssign c = *i;
+            c.target = throughLent(i->target, out);
+            return same(c.target, i->target) ? stmt : IrStmt(make(arena, std::move(c)));
+        }
+        return stmt;
     }
 
     /** A local, a field, an element or a part of a tuple: what holds a value goes on holding it when it is read. */

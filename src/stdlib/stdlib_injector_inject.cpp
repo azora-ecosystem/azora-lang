@@ -279,6 +279,8 @@ Program StdlibInjector::inject(const Program& program, const OrderedSet<std::str
         auto module = walk.moduleOf.find(key);
         if (!is<TopLevelImpl>(item) && module != walk.moduleOf.end() && module->second) injectedDeclarations.add(key);
     }
+    ambiguousUses = {};
+    for (const std::string& error : libraryClashErrors(walk)) ambiguousUses.add(error);
     // What blocks import at the type level, the program's and the libraries'.
     std::vector<const BlockTypeLevel*> blockTypeLevels;
     for (const auto& [item, blocks] : bodyImports) {

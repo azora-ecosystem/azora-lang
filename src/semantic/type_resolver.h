@@ -537,6 +537,7 @@ struct TypeResolver {
     IrType resolveStringMethod(const std::string& name, const std::vector<Expr>& args, int32_t line);
     IrType resolveArrayMethod(const std::string& name, const std::vector<Expr>& args, const IrTypeArray& arrType, int32_t line);
     IrType resolveBuiltinMethod(const Expr& receiver, const IrType& receiverType, const std::string& name, const std::vector<Expr>& args, int32_t line);
+    bool resolveLookup(const Expr& value, const IrTypeArray& array, int32_t line);
     IrType resolveElement(const Expr& value, const IrType& element, const char* verb, const char* into, int32_t line);
     IrType resolveSetMethod(const std::string& name, const std::vector<Expr>& args, const IrTypeSet& set, int32_t line);
     IrType resolveMapMethod(const std::string& name, const std::vector<Expr>& args, const IrTypeMap& map, int32_t line);
@@ -747,6 +748,13 @@ struct TypeResolver {
     IrType resolveLambda(const ExprLambda& expr);
     // literals.cpp
     IrType resolveArrayLiteral(ExprArrayLiteral& expr);
+    /**
+     * Whose the elements of [expr], an array of [element], are. An array owns them, so each is given away or made for it -
+     * also one that is only looped over or asked something, for it destroys them when it goes. Written as borrows (`[a.&, b.&]`)
+     * they stay where they are, and the answer is how. [given]: the elements' own types. [free]: nothing around the literal
+     * says what it holds.
+     */
+    std::optional<RefKind> judgeElements(const ExprArrayLiteral& expr, const IrType& element, const std::vector<IrType>& given, bool free);
     bool integerLiteralFits(int64_t value, const IrTypeInteger& type);
     IrType resolveFactoryLiteral(ExprArrayLiteral& expr, const IrType& target);
     /** Asks an [element] of a literal that builds a collection to be given away: the collection owns it. */

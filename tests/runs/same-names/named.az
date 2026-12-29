@@ -1,0 +1,11 @@
+module named
+import std.io
+import one
+import two
+import two::Net
+
+/** An import by name comes before what whole modules bring, wherever it stands. */
+exposed func showNamed() {
+    fin net: Net = .()
+    println("named ${net.a} ${net.b}")
+}

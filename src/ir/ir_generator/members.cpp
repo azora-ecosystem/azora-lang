@@ -793,8 +793,17 @@ IrExpr IrGenerator::lowerMethodCall(const ExprMethodCall& expr) {
     // What a collection is given is held as its element: `reals.add(1)` adds 1.0.
     const IrTypeSet* set = irAs<IrTypeSet>(typeOf(target));
     if (IrType element = array ? array->element : set ? set->element : IrType{}; element && !args.empty()) {
-        bool given = expr.name == "add" || expr.name == "insert" || expr.name == "contains" || (set && expr.name == "remove");
+        bool given = expr.name == "add" || expr.name == "insert" || expr.name == "contains" || expr.name == "indexOf" || (set && expr.name == "remove");
         if (given) args.back() = coerceToFloat(args.back(), element);
+    }
+    // Elements that their bits do not tell apart are compared by their own `==`.
+    if (array && args.size() == 1 && (expr.name == "contains" || expr.name == "indexOf") && comparedApart(array->element, held)) {
+        IrExpr one = irIs<IrTypeNullable>(array->element) ? intoNullable(args[0], array->element) : args[0];
+        std::vector<IrExpr> given{target, one};
+        if (heldErased(array->element)) given.push_back(*dropSources.get(*describedParam(held)));
+        IrExpr at = structuralCall(StructuralKind::FIND, typeOf(target), given, IrTypes::intType());
+        if (expr.name == "indexOf") return at;
+        return make(arena, IrExprBinary{at, IrBinaryOp::GTE, make(arena, IrExprIntLiteral{0, IrTypes::intType()}), IrTypes::boolean()});
     }
     return make(arena, IrExprMethodCall{target, expr.name, std::move(args), builtinMethodReturnType(typeOf(target), expr.name)});
 }

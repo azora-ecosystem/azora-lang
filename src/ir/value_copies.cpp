@@ -39,6 +39,8 @@ struct Copier {
     OrderedMap<std::string, IrSpecTable*> specs;
     /** The members `clone` a pack writes itself, by the pack's name. */
     OrderedMap<std::string, const IrFunction*> cloners;
+    /** The packs that write a `dtor`, which says what becomes of the blocks their pointers lead to. */
+    OrderedSet<std::string> destroyed;
 
     /** The function that copies each type, by its key; one is added before its body is made, for a type may hold itself. */
     OrderedMap<std::string, std::string> names;
@@ -76,6 +78,10 @@ struct Copier {
                 for (const IrType& e : tuple.elements) elements.push_back(substituted(e, params, args));
                 return make(arena, IrTypeTuple{std::move(elements), tuple.lent});
             }
+            case IrTypeKind::Pointer: {
+                const IrTypePointer& pointer = irCast<IrTypePointer>(type);
+                return make(arena, IrTypePointer{substituted(pointer.inner, params, args), pointer.mutable_, pointer.stored});
+            }
             default: return type;
         }
     }
@@ -103,6 +109,8 @@ struct Copier {
             mentioned(nullable->inner, found);
         } else if (const IrTypeTuple* tuple = irAs<IrTypeTuple>(type)) {
             for (const IrType& e : tuple->elements) mentioned(e, found);
+        } else if (const IrTypePointer* pointer = irAs<IrTypePointer>(type)) {
+            mentioned(pointer->inner, found);
         }
     }
 
@@ -129,6 +137,20 @@ struct Copier {
             }
             default: return false;
         }
+    }
+
+    /** The pointer a [type] is, or may be; none where it is something else. */
+    static const IrTypePointer* pointerIn(const IrType& type) {
+        const IrTypeNullable* optional = irAs<IrTypeNullable>(type);
+        return irAs<IrTypePointer>(optional ? optional->inner : type);
+    }
+
+    /**
+     * Whether the block the pointer in [field] leads to is [pack]'s own, freed with it: a copy has another one then. A pack's
+     * `dtor` settles that itself, and a weak reference owns nothing (as the backends' drops have it).
+     */
+    bool ownsBlock(const IrTopLevelStruct& pack, const IrField& field) const {
+        return field.ownsValue && pointerIn(field.type) && !destroyed.contains(pack.name) && !contains(pack.name, "Weak");
     }
 
     /** Whether the backends cannot copy a [type] by themselves; [cloning]: each part by its own `clone`, not bit by bit. */
@@ -161,6 +183,7 @@ struct Copier {
                 for (size_t i = 0; i < (*pack)->fields.size(); i++) {
                     const IrField& field = (*pack)->fields[i];
                     if (!field.ownsValue) continue;
+                    if (ownsBlock(**pack, field)) return true;
                     IrType part = held(field.ownershipType, field.type, (*pack)->typeParams, args);
                     // What an erased slot holds is no part the backends know of.
                     if (needs(part, cloning, within) || irIs<IrTypeTuple>(part) || (owns(part) && !irEquals(part, field.type))) return true;
@@ -237,6 +260,12 @@ struct Copier {
         IrType stored = typeOf(value);
         // A number wider than its erased slot is in a cell: read as what it is and stored again, the copy has a cell of its own.
         if (!owns(type)) return inCell(type, stored) ? cast_(cast_(value, type), stored) : value;
+        return copyOwned(value, type, cloning);
+    }
+
+    /** The same for a [type] that is a block of its own, or a pointer to one. */
+    IrExpr copyOwned(const IrExpr& value, const IrType& type, bool cloning) {
+        IrType stored = typeOf(value);
         if (unnamed(type)) return cast_(call(CLONE, {witnessOf(kindOf(irCast<IrTypeNamed>(type).name)), cast_(value, IrTypes::any())}, IrTypes::any()), stored);
         OrderedSet<std::string> open;
         mentioned(type, open);
@@ -261,7 +290,7 @@ struct Copier {
         }
         IrExpr value = var("value", stored);
         // A part that was moved out is null, and its copy is too.
-        bool optional = irIs<IrTypeNullable>(stored) || irIs<IrTypeAny>(stored);
+        bool optional = irIs<IrTypeNullable>(stored) || irIs<IrTypeAny>(stored) || irIs<IrTypePointer>(stored);
         IrExpr asked = optional ? value : cast_(value, make(arena, IrTypeNullable{stored}));
         IrExpr absent = make(arena, IrExprBinary{asked, IrBinaryOp::EQ, var("__null", IrTypes::any()), IrTypes::boolean()});
         Stmts body{make(arena, IrStmtIf{absent, {answer(value, stored)}, std::nullopt})};
@@ -276,6 +305,10 @@ struct Copier {
     /** Adds to [body] the code that answers a copy of [value], which holds a [type] and is there. */
     void fill(Stmts& body, const IrExpr& value, const IrType& type, bool cloning) {
         IrType stored = typeOf(value);
+        if (const IrTypePointer* pointer = pointerIn(type)) {
+            fillBlock(body, value, *pointer, stored, cloning);
+            return;
+        }
         if (irIs<IrTypeArray>(type)) {
             fillArray(body, irIs<IrTypeArray>(stored) ? value : cast_(value, spoken(type)), type, stored, cloning);
             return;
@@ -356,6 +389,31 @@ struct Copier {
         body.push_back(answer(items, stored));
     }
 
+    /** What a pointer leads to: a block with as many slots, and in each a copy of what the first one's holds. */
+    void fillBlock(Stmts& body, const IrExpr& value, const IrTypePointer& type, const IrType& stored, bool cloning) {
+        const IrTypePointer& known = *pointerIn(stored);
+        IrType block(const_cast<IrTypePointer*>(&known));
+        const IrType& slot = known.slot();
+        IrExpr first = cast_(value, block);
+        bool text = irIs<IrTypeString>(type.inner);
+        if (!owns(type.inner) && !text && !inCell(type.inner, slot)) {
+            body.push_back(answer(call("__blockCopy", {first}, block), stored));
+            return;
+        }
+        IrType number = IrTypes::intType();
+        IrExpr items = var("items", block);
+        IrExpr index = var("index", number);
+        IrExpr at = make(arena, IrExprIndex{first, index, slot});
+        IrExpr part = text ? cast_(call("__isolated", {cast_(at, type.inner)}, type.inner), slot) : copy(at, type.inner, cloning);
+        Stmts loop{make(arena, IrStmtIndexAssign{items, index, part}),
+                   make(arena, IrStmtAssignment{"index", make(arena, IrExprBinary{index, IrBinaryOp::ADD, whole(1), number})})};
+        body.push_back(make(arena, IrStmtVarDecl{"items", block, call("__blockLike", {first}, block)}));
+        body.push_back(make(arena, IrStmtVarDecl{"slots", number, call("__blockSlots", {first}, number)}));
+        body.push_back(make(arena, IrStmtVarDecl{"index", number, whole(0)}));
+        body.push_back(make(arena, IrStmtWhile{make(arena, IrExprBinary{index, IrBinaryOp::LT, var("slots", number), IrTypes::boolean()}), std::move(loop)}));
+        body.push_back(answer(items, stored));
+    }
+
     /** A variant enum's value: the case it is, built again from copies of its payloads. */
     void fillCases(Stmts& body, const IrExpr& value, const IrTypeNamed& type, const IrVariantShape& shape, const IrType& stored, bool cloning) {
         std::vector<IrWhenBranch> branches;
@@ -395,6 +453,10 @@ struct Copier {
             IrExpr read = make(arena, IrExprMember{value, field.name, field.type});
             fields.push_back(field.name);
             IrType part = held(field.ownershipType, field.type, pack.typeParams, args);
+            if (ownsBlock(pack, field)) {
+                parts.push_back(copyOwned(read, part, cloning));
+                continue;
+            }
             if (field.ownsValue && inCell(part, field.type)) {
                 // Given as what it is, it is put in a cell of the copy's own.
                 parts.push_back(irIs<IrTypeAny>(field.type) ? IrExpr(make(arena, IrExprMember{value, field.name, part})) : cast_(read, part));
@@ -503,7 +565,7 @@ struct Copier {
 Lowered lower(Arena& arena, const IrProgram& program, const std::function<bool(const IrType&)>& copied, const Facts& facts) {
     Lowered lowered{program, false};
     IrProgram& out = lowered.program;
-    Copier copier{arena, copied, facts, program.described, {}, {}, {}, {}, {}, {}, {}, false, program.ownsTuples};
+    Copier copier{arena, copied, facts, program.described, {}, {}, {}, {}, {}, {}, {}, {}, false, program.ownsTuples};
     const IrFunction* dispatcher = nullptr;
     for (const IrTopLevel& item : program.items) {
         if (const IrTopLevelStruct* s = as<IrTopLevelStruct>(item)) copier.packs.set(s->name, s);
@@ -512,6 +574,7 @@ Lowered lower(Arena& arena, const IrProgram& program, const std::function<bool(c
     for (IrSpecTable& table : out.specTables) copier.specs.set(table.specName, &table);
     for (const IrFunction* f : program.functions()) {
         if (f->name == CLONE) dispatcher = f;
+        if (endsWith(f->name, "_dtor")) copier.destroyed.add(f->name.substr(0, f->name.size() - 5));
         if (f->params.empty() || !endsWith(f->name, "_clone")) continue;
         const IrTypeNamed* self = irAs<IrTypeNamed>(f->params[0].second);
         if (self && f->name == self->name + "_clone") copier.cloners.set(self->name, f);

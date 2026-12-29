@@ -347,6 +347,7 @@ FrontendResult Compiler::frontend(Arena& arena, const SourceUnit& unit, bool deb
     Program initiallyInjected = ScopeQualifiedImplTargets::resolve(
         arena, SpecDefaults::apply(arena, CallbackImplNormalizer::normalize(
                                               arena, SpecAliases::expand(arena, libraries->inject(parsed, exports, rootDeclarations)))));
+    if (!libraries->ambiguousUses.empty()) return failed(libraries->ambiguousUses.items);
     // Uses written by name are read now, while every call is still the call that was written.
     StabilityIndex writtenIndex = StabilityIndex::of(initiallyInjected);
     std::vector<StabilityUse> writtenUses = WrittenUses::collect(initiallyInjected, *userCode, writtenIndex);

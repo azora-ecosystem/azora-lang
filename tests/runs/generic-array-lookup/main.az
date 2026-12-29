@@ -1,0 +1,35 @@
+import std.io::println
+import std.traits::PartialEqual
+
+/**
+ * Generic code looks for a value by the `==` of the type it was called with:
+ * its caller tells it which that is, as it does to compare two values.
+ */
+pack Task { var id: Long  var title: String = "" }
+impl PartialEqual for Task { oper== &.(rhs: Self&): Bool = self.id == rhs.id }
+
+variant enum Shape {
+    Dot
+    Circle(radius: Double)
+}
+
+func<T> place(all: Array<T>&, one: T&): Int = all.indexOf(one)
+
+pack Pile<T: PartialEqual> { var things: Array<T> = [] }
+impl Pile<T> {
+    func &.holds(one: T): Bool = one in self.things
+    func &.at(one: T&): Int = self.things.indexOf(one)
+}
+
+func main() {
+    fin tasks: Array<Task> = [.(4, "one"), .(5, "two")]
+    println("packs ${place(tasks, Task(5))} ${place(tasks, Task(7))}")
+    fin ids: Array<Long> = [3, -1]
+    println("numbers ${place(ids, -1)} ${place(ids, 4)}")
+    fin names: Array<String> = ["a", "b-${ids.size}"]
+    println("text ${place(names, "b-2")} ${place(names, "b")}")
+    fin shapes: Array<Shape> = [.Dot, .Circle(2.0)]
+    println("cases ${place(shapes, Shape.Circle(2.0))} ${place(shapes, Shape.Circle(1.0))}")
+    fin pile: Pile<Task> = .([.(1), .(2, "two")])
+    println("in a pack ${pile.holds(.(2))} ${pile.holds(.(3))} ${pile.at(Task(1))}")
+}

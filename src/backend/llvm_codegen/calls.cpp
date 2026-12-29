@@ -447,11 +447,23 @@ std::string LlvmCodegen::emitCallValue(const IrExprCall& expr) {
     if (expr.name == "__blockCopy") {
         const IrExpr& array = single(expr.args);
         std::string value = emitExpr(array);
+        if (const IrTypePointer* pointer = irAs<IrTypePointer>(typeOf(array))) return emitBlockLike(value, pointer->slot(), true);
         const IrType& element = irCast<IrTypeArray>(typeOf(array)).element;
         std::string copy = isolatedArrayCopy(value, element, false);
         // What a type parameter's values are destroyed by, only the first array says.
         if (irIs<IrTypeAny>(element)) inheritPointerDrop(copy, value);
         return copy;
+    }
+    // A block with as many slots as the pointer's, which knows what they hold; they are empty.
+    if (expr.name == "__blockLike") {
+        const IrExpr& pointer = single(expr.args);
+        return emitBlockLike(emitExpr(pointer), irCast<IrTypePointer>(typeOf(pointer)).slot(), false);
+    }
+    // How many slots the block behind a pointer was made with.
+    if (expr.name == "__blockSlots") {
+        std::string slots = nextTmp();
+        emit("  " + slots + " = trunc i64 " + emitBlockSlots(emitExpr(single(expr.args))) + " to i32");
+        return slots;
     }
     if (expr.name == "__inject") return emitInject(expr);
     if (expr.name == "__panic") {

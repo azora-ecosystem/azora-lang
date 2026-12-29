@@ -1,0 +1,30 @@
+/**
+ * Two modules may each declare a `Net`. A file that imports both says which one it means: by name, by leaving the other
+ * out, in a block, or by declaring its own. Without that it is refused (tests/unit/ambiguous_import_test.cpp). A name
+ * that is not written needs no choice.
+ */
+import std.io
+import one
+import two
+import named
+import passed
+import left
+
+/** This file's own comes before both. */
+enum Kind { Mine }
+
+func block() {
+    import one::Net
+    fin net: Net = .()
+    println("block ${net.a}")
+}
+
+func main() {
+    showNamed()
+    showPassed()
+    showLeft()
+    block()
+    fin made = fresh()
+    fin only: Only = .()
+    println("made ${made.b} ${only.a} ${Kind.Mine == .Mine}")
+}

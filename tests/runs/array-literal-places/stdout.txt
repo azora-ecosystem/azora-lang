@@ -1,0 +1,26 @@
+shown 3 33
+shown 4 46
+asked 2 12
+named 24
+box 1
+box 2
+held 5
+after 12 13 10 11 5
+given 3
+given 4
+given 5
+asked 2 6
+after 13
+shown 3 33
+shown 4 46
+asked 2 12
+named 24
+box 1
+box 2
+held 5
+after 12 13 10 11 5
+given 3
+given 4
+given 5
+asked 2 6
+after 13

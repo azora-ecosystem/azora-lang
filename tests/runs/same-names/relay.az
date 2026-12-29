@@ -1,0 +1,4 @@
+module relay
+exposed import two
+/** What a module declares comes before what it passes on. */
+exposed pack Net { var a: Int = 3 }

@@ -955,6 +955,13 @@ not build.
 Primitives, `String`, `Char`, `Bool`, pointers and enums are unaffected: they
 get their conformance in §10.1 and compare as they always have.
 
+Looking for a value in an array asks the same question. `xs.contains(x)`,
+`xs.indexOf(x)` and `x in xs` compare the elements with `x` by the element
+type's own `==`, on every backend, so `x` is read as an element (`.Left in
+sides`, `all.indexOf(.(2, 1))`), a value the array cannot hold is refused, and
+so is an element type without an `==`. `indexOf` answers with the place of the
+first equal element, or -1.
+
 ### Migration
 
 Any pack currently compared with `==` and relying on the backend's accidental

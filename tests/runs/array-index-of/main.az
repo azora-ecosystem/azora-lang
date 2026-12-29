@@ -1,0 +1,73 @@
+import std.io::println
+import std.traits::{Clone, Copy, Equal, PartialEqual}
+
+/** `xs.indexOf(x)` is the place of the first element equal to `x`, or -1. */
+pack Entity derives (Copy, Clone, Equal) {
+    var index: UInt = 0
+    var generation: UInt = 0
+}
+
+pack Named derives Equal { var name: String  var size: Int = 0 }
+
+/** Two of the same number are the same task, whatever they are called. */
+pack Task { var id: Long  var title: String = "" }
+impl PartialEqual for Task { oper== &.(rhs: Self&): Bool = self.id == rhs.id }
+
+variant enum Shape {
+    Dot
+    Circle(radius: Double)
+}
+
+enum Side { Left, Right }
+
+func values(n: Int): Array<String> {
+    println("values")
+    return ["first", "item-$n", "last"]
+}
+
+func needle(n: Int): String {
+    println("needle")
+    return "item-$n"
+}
+
+func main() {
+    var all: Array<Entity> = [.(1, 1), .(2, 1)]
+    all.add(.(3, 2))
+    all.add(.(2, 1))
+    println("entities ${all.indexOf(Entity(2, 1))} ${all.indexOf(.(3, 1))} ${all.indexOf(all[2])}")
+    fin first = all.indexOf(.(2, 1))
+    all.removeAt(first)
+    println("after one is gone ${all.indexOf(.(2, 1))} ${all.indexOf(.(3, 2))}")
+
+    println(values(17).indexOf(needle(17)))
+    println(values(17).indexOf(needle(18)))
+    fin empty: Array<String> = []
+    println("empty ${empty.indexOf("a")}")
+    fin ids: Array<Long> = [0, 5000000000, -1]
+    println("ids ${ids.indexOf(5000000000)} ${ids.indexOf(-1)} ${ids.indexOf(7)}")
+    fin points: Array<Double> = [0.25, 1.5]
+    println("points ${points.indexOf(1.5)} ${points.indexOf(2)}")
+    fin bytes: Array<Byte> = [3, 4]
+    println("bytes ${bytes.indexOf(4)}")
+
+    fin named: Array<Named> = [.("a", 1), .("b", 2)]
+    println("packs ${named.indexOf(.("b", 2))} ${named.indexOf(.("b", 1))}")
+    fin tasks: Array<Task> = [.(4, "one"), .(5, "two")]
+    println("their own equality ${tasks.indexOf(.(5))}")
+    fin shapes: Array<Shape> = [.Dot, .Circle(2.0)]
+    println("cases ${shapes.indexOf(.Circle(2.0))} ${shapes.indexOf(.Circle(1.0))}")
+    fin sides: Array<Side> = [.Left, .Right]
+    println("sides ${sides.indexOf(.Right)}")
+    fin perhaps: Array<Int?> = [1, null, 3]
+    println("perhaps ${perhaps.indexOf(null)} ${perhaps.indexOf(3)}")
+    fin pairs: Array<(Int, String)> = [(1, "a"), (2, "b")]
+    println("pairs ${pairs.indexOf((2, "b"))} ${pairs.contains((2, "c"))}")
+    fin rows: Array<Array<Int>> = [[1], [1, 2]]
+    println("rows ${rows.indexOf([1, 2])} ${rows.indexOf([2])}")
+    fin maybe: Array<Task?> = [null, .(6)]
+    println("optional packs ${maybe.indexOf(.(6))} ${maybe.contains(null)} ${maybe.contains(.(7))}")
+
+    // `contains` and `in` ask the same question.
+    println("contains ${all.contains(.(3, 2))} ${all.contains(.(3, 1))} ${tasks.contains(.(4))} ${named.contains(.("a", 1))}")
+    println("in ${Entity(3, 2) in all} ${.Right in sides} ${.(9, "one") in tasks} ${.Dot in shapes}")
+}

@@ -26,6 +26,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -98,6 +99,17 @@ struct StdlibInjector {
         std::optional<std::string> selected;
         OrderedSet<std::string> without;
     };
+
+    /** Two modules that each declare what a file imports under one name. */
+    struct Clash {
+        std::string first;
+        std::string second;
+        /** Both are imported by that name; otherwise both come with their modules. */
+        bool named = false;
+    };
+    using Clashes = OrderedMap<std::string, Clash>;
+    /** What one import brings, by the module that declares it. */
+    using ModuleItems = std::vector<std::pair<std::string, OrderedMap<std::string, TopLevel>>>;
 
     struct Index {
         /** Library root module names, derived from loaded modules (for example "std"). */
@@ -212,6 +224,17 @@ struct StdlibInjector {
         bool forTests = false;
         OrderedSet<std::string> errors;
         std::vector<UnresolvedTypeAccess> unresolved;
+        /** The names two imports bring here, of which at least one is a type. */
+        Clashes clashes;
+        /** Where each of [clashes] is named: its name, the modules, and the line. */
+        std::vector<std::tuple<std::string, Clash, int32_t>> ambiguous;
+
+        /** Notes a use of [name] when two imports bring it, for `Owner__member` one of its owner. */
+        void use(const std::string& name, int32_t line);
+        /** Notes what a `where` clause names. */
+        void named(const Expr& clause, int32_t line);
+        /** Checks everything [item] names. */
+        void declaration(const TopLevel& item, const std::optional<std::string>& currentScope);
 
         /** Refuses [name], a type of a `test scope`, anywhere but in what is written for tests. */
         void testType(const std::string& name, int32_t line);
@@ -250,6 +273,8 @@ struct StdlibInjector {
 
     /** Names a program declares that it is not given to compile here (package interfaces). */
     OrderedSet<std::string> shadowedByProgram;
+    /** What the library declarations inject() brought in name without saying which of two modules' they mean. */
+    OrderedSet<std::string> ambiguousUses;
     /** Symbols that program's foreign bridges link to. */
     OrderedSet<std::string> foreignToProgram;
     /** Every library declaration (not an `impl`) any inject() brought in, as `module::name`. */
@@ -260,6 +285,8 @@ struct StdlibInjector {
     // Lazily built state and caches.
     std::unique_ptr<Index> indexStorage;
     std::unordered_map<std::string, OrderedMap<std::string, TopLevel>> libraryScopes;
+    /** Which names of a module's scope two of its imports bring. */
+    std::unordered_map<std::string, Clashes> libraryClashes;
     std::optional<OrderedMap<std::string, std::vector<std::string>>> staticMembersStorage;
     std::unordered_map<std::string, OrderedSet<std::string>> moduleMemberNames;
     /** Set while memberNamesUsedBy() walks a module; receives `x?.name` member names. */
@@ -289,8 +316,8 @@ struct StdlibInjector {
     std::optional<std::string> typeDeclarationName(const TopLevel& item);
     std::optional<std::string> itemScope(const TopLevel& item);
     StdlibInjector::Index buildIndex();
-    OrderedMap<std::string, TopLevel> importedItems(const Program& program);
-    OrderedMap<std::string, TopLevel> itemsImportedBy( const std::vector<ImportRequest>& requests, const std::function<bool(const std::string&)>& isImportable);
+    OrderedMap<std::string, TopLevel> importedItems(const Program& program, Clashes* clashes = nullptr);
+    OrderedMap<std::string, TopLevel> itemsImportedBy( const std::vector<ImportRequest>& requests, const std::function<bool(const std::string&)>& isImportable, Clashes* clashes = nullptr);
     OrderedSet<std::string> reachableModules(const Program& program);
     OrderedSet<std::string> modulesReachedBy(const std::vector<ImportRequest>& requests);
     std::vector<std::string> modulesForPath(const std::string& path);
@@ -301,9 +328,9 @@ struct StdlibInjector {
     std::optional<std::pair<std::string, std::string>> selectedTypeLevelPath(const std::string& path);
     StdlibInjector::BlockTypeLevel blockTypeLevel(const TypeLevelImports& imported);
     bool isExternallyImportable(const std::string& module);
-    OrderedMap<std::string, TopLevel> itemsVisibleFromImport( const std::string& path, const std::optional<std::string>& selected, const std::function<bool(const std::string&)>& isImportable = nullptr);
+    StdlibInjector::ModuleItems itemsVisibleFromImport( const std::string& path, const std::optional<std::string>& selected, const std::function<bool(const std::string&)>& isImportable = nullptr);
     const OrderedMap<std::string, TopLevel>& libraryScope(const std::string& module);
-    OrderedMap<std::string, TopLevel> libraryImportBindings(const std::vector<ImportRequest>& requests);
+    OrderedMap<std::string, TopLevel> libraryImportBindings(const std::vector<ImportRequest>& requests, Clashes* clashes = nullptr);
     std::optional<std::string> declaringModule(const TopLevel& item, const std::string& name);
     std::optional<std::string> providerOf(const std::string& module, const std::string& name, const std::function<bool(const std::string&)>& declares);
     std::optional<std::pair<std::string, std::string>> resolveSelectedLibraryPath(const std::string& path);
@@ -321,6 +348,9 @@ struct StdlibInjector {
     OrderedSet<std::string> reachableImportPaths(const Program& program);
     std::vector<UnresolvedContractAccess> unresolvedContracts(const Program& program);
     TypeAccessValidation validateTypeAccess(const Program& program);
+    StdlibInjector::Clashes typeClashes(const Clashes& clashes);
+    std::string ambiguityMessage(const std::string& name, const Clash& clash);
+    std::vector<std::string> libraryClashErrors(const Walk& walk);
     std::vector<std::string> validateImplPackDeclarations(const Program& program);
     std::vector<std::string> validatePrivateAccess(const Program& program);
     bool isPrivateName(const std::string& name);

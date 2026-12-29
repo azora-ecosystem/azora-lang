@@ -1,0 +1,13 @@
+{"name":"w","kind":"Rail","other":"Road","side":"UnexpectedType","stops":[{"name":"a","at":1.0,"sides":["UnknownCase","Left"]},{"name":"b","at":2.0,"sides":[]}],"heights":[1.5,2.5],"marks":[{"tone":"Light","x":1.5},{"tone":"Dark","x":0.0}],"ends":{"from":{"name":"f","at":0.5,"sides":["Left"]}},"kinds":{"now":"Rail"},"first":{"name":"first","at":9.0,"sides":[]}}
+true
+Kind.Rail Kind.Road Side.UnexpectedType Side.Left 2.0 2.5 1.5
+a 2 first
+n Kind.Road 10 0 false
+n Kind.Rail 20 2 true
+refused Kind.Road 10 0 false
+refused Kind.Road 10 0 false
+refused Kind.Road 10 0 false
+refused Kind.Road 10 0 false
+{}
+{"kind":"Road"}
+{"name":"a","parts":[{"name":"b","parts":[{"name":"c","parts":[]}]},{"name":"d","parts":[]}]}

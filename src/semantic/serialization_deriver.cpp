@@ -30,6 +30,7 @@ bool isPrimitive(const std::string& name) {
     return integerTypes().contains(name) || floatingTypes().contains(name) || name == "String" || name == "Bool" || name == "Char";
 }
 
+/** What generated code calls, and which types of the program have a codec of their own. */
 struct Helpers {
     std::string provider;
     std::string conversionProvider;
@@ -37,6 +38,24 @@ struct Helpers {
     std::string conversionModule;
     /** The module declaring the list type generated code builds. */
     std::string listModule;
+    /** The enums, whose cases are written by name. */
+    OrderedMap<std::string, const TopLevelEnum*> enums;
+    /** The packs a codec is derived for. */
+    OrderedSet<std::string> packs;
+
+    /** Whether one value of [type] can be written: a primitive, a case of an enum, or a pack that has a codec. */
+    bool supports(const TypeRef& type) const {
+        TypeRefNamed* named = as<TypeRefNamed>(type);
+        return named && named->args.empty() && (isPrimitive(named->name) || enums.contains(named->name) || packs.contains(named->name));
+    }
+    bool isEnum(const TypeRef& type) const {
+        TypeRefNamed* named = as<TypeRefNamed>(type);
+        return named && named->args.empty() && enums.contains(named->name);
+    }
+    bool isPack(const TypeRef& type) const {
+        TypeRefNamed* named = as<TypeRefNamed>(type);
+        return named && named->args.empty() && packs.contains(named->name);
+    }
 };
 
 struct Roles {
@@ -246,8 +265,20 @@ std::optional<std::string> renderExpr(const Expr& expr) {
     }
 }
 
-bool comparesByValue(const TypeRef& type) {
-    if (TypeRefNullable* n = as<TypeRefNullable>(type)) return comparesByValue(n->inner);
+/** The default [value] of a field of [type], which names what `.Case` and `.(…)` leave to it. */
+std::optional<std::string> renderDefault(const Expr& value, const TypeRef& type) {
+    const ExprInferredMember* inferred = as<ExprInferredMember>(value);
+    TypeRefNamed* named = as<TypeRefNamed>(type);
+    if (!inferred || !named || !named->args.empty()) return renderExpr(value);
+    if (!inferred->ctorArgs) return named->name + "." + inferred->name;
+    std::optional<std::string> args = renderList(*inferred->ctorArgs, "(", ")");
+    if (!args) return std::nullopt;
+    return named->name + *args;
+}
+
+bool comparesByValue(const TypeRef& type, const Helpers& helpers) {
+    if (TypeRefNullable* n = as<TypeRefNullable>(type)) return comparesByValue(n->inner, helpers);
+    if (helpers.isEnum(type)) return true;
     if (TypeRefNamed* named = as<TypeRefNamed>(type)) {
         return named->args.empty() && (named->name == "String" || named->name == "Bool" || named->name == "Char" ||
                                        integerTypes().contains(named->name) || floatingTypes().contains(named->name));
@@ -258,7 +289,7 @@ bool comparesByValue(const TypeRef& type) {
 bool isCollection(const TypeRef& type) {
     TypeRefNamed* named = as<TypeRefNamed>(type);
     if (named == nullptr) return false;
-    return ((named->name == "List" || named->name == "Set") && named->args.size() == 1) ||
+    return ((named->name == "List" || named->name == "Set" || named->name == "Array") && named->args.size() == 1) ||
            (named->name == "Map" && named->args.size() == 2);
 }
 
@@ -277,9 +308,9 @@ std::string encodeExpr(const std::string& value, const TypeRef& type, const Help
     return "try " + value + ".toSerialValue(" + value + ")";
 }
 
-std::string decodeExpr(const std::string& raw, const TypeRef& type, const std::string& receiverValue, const Helpers& helpers) {
+std::string decodeExpr(const std::string& raw, const TypeRef& type, const Helpers& helpers) {
     if (TypeRefNullable* nullable = as<TypeRefNullable>(type)) {
-        return "if " + raw + " == SerialValue.Null { null } else { " + decodeExpr(raw, nullable->inner, receiverValue, helpers) + " }";
+        return "if " + raw + " == SerialValue.Null { null } else { " + decodeExpr(raw, nullable->inner, helpers) + " }";
     }
     const TypeRefNamed& named = cast<TypeRefNamed>(type);
     if (named.name == "String") return "try " + qualifiedName(helpers.provider, "serialAsText") + "(" + raw + ")";
@@ -289,7 +320,7 @@ std::string decodeExpr(const std::string& raw, const TypeRef& type, const std::s
     if (floatingTypes().contains(named.name)) {
         return "try " + qualifiedName(helpers.provider, "serialAsReal") + "(" + raw + ") as " + named.name;
     }
-    return "try " + receiverValue + ".fromSerialValue(" + raw + ")";
+    return "try " + named.name + "::ofSerialValue(" + raw + ")";
 }
 
 struct Source {
@@ -317,10 +348,10 @@ std::string appendEncodedField(Source& out, const FieldPlan& plan, const Helpers
         out.line("        }");
         return "SerialValue.Object(take " + fieldsName + ")";
     }
-    if ((type->name != "List" && type->name != "Set") || type->args.size() != 1) {
+    if (!isCollection(field.type)) {
         return encodeExpr("value." + field.name, field.type, helpers);
     }
-    // Walked rather than indexed: a `Set` declares no subscript.
+    // Walked rather than indexed: a `Set` declares no subscript, and a pack in an array is only shown.
     const TypeRef& element = type->args[0];
     std::string valuesName = "__encoded_" + field.name;
     std::string elementName = "__element_" + field.name;
@@ -331,6 +362,22 @@ std::string appendEncodedField(Source& out, const FieldPlan& plan, const Helpers
     return "SerialValue.Array(take " + valuesName + ")";
 }
 
+/** Whether the decoder found [field], whose position among the object's fields it notes. */
+std::string foundExpr(const std::string& field) { return "__at_" + field + " >= 0"; }
+
+/** The raw value of [field] where it was found: a view into the caller's tree. */
+std::string rawExpr(const std::string& field, const Helpers& helpers) {
+    return qualifiedName(helpers.provider, "serialFieldAt") + "(__serialFields, __at_" + field + ").value";
+}
+
+/** Reads one element into a variable: were it read as an argument, its failure would come between what the call is given. */
+void appendDecodedElement(Source& out, const std::string& value, const TypeRef& type) {
+    out.line("                                var __element: " + renderType(type) + " = " + value);
+}
+
+/** The element just read, given away. */
+std::string elementExpr(const TypeRef& type, const Helpers& helpers) { return helpers.isPack(type) ? "take __element" : "__element"; }
+
 void appendDecodedCollection(Source& out, const FieldPlan& plan, const Helpers& helpers) {
     const PackField& field = *plan.field;
     const TypeRefNamed& type = cast<TypeRefNamed>(field.type);
@@ -340,16 +387,16 @@ void appendDecodedCollection(Source& out, const FieldPlan& plan, const Helpers& 
         const TypeRef& valueType = type.args[1];
         std::string fieldsName = "__map_fields_" + field.name;
         out.line("                var " + decodedName + ": Mutable" + renderType(field.type) + " = [:]");
-        out.line("                if __seen_" + field.name + " {");
-        out.line("                    when __raw_" + field.name + " {");
+        out.line("                if " + foundExpr(field.name) + " {");
+        out.line("                    when " + rawExpr(field.name, helpers) + " {");
         out.line("                        SerialValue.Object(" + fieldsName + ") {");
         out.line("                            var " + indexName + " = 0");
         out.line("                            while " + indexName + " < " + fieldsName + ".size {");
         std::string fieldName = "__map_field_" + field.name;
         out.line("                                fin " + fieldName + " = " + qualifiedName(helpers.provider, "serialFieldAt") + "(" +
                  fieldsName + ", " + indexName + ")");
-        out.line("                                " + decodedName + ".put(" + fieldName + ".name, " +
-                 decodeExpr(fieldName + ".value", valueType, "self." + field.name, helpers) + ")");
+        appendDecodedElement(out, decodeExpr(fieldName + ".value", valueType, helpers), valueType);
+        out.line("                                " + decodedName + ".put(" + fieldName + ".name, " + elementExpr(valueType, helpers) + ")");
         out.line("                                " + indexName + " += 1");
         out.line("                            }");
         out.line("                        }");
@@ -360,15 +407,16 @@ void appendDecodedCollection(Source& out, const FieldPlan& plan, const Helpers& 
     }
     const TypeRef& element = single(type.args);
     std::string valuesName = "__values_" + field.name;
-    // The field's own spec, mutable, built by its literal.
-    out.line("                var " + decodedName + ": Mutable" + renderType(field.type) + " = []");
-    out.line("                if __seen_" + field.name + " {");
-    out.line("                    when __raw_" + field.name + " {");
+    // The field's own spec, mutable, built by its literal; an array grows as it is.
+    out.line("                var " + decodedName + ": " + (type.name == "Array" ? "" : "Mutable") + renderType(field.type) + " = []");
+    out.line("                if " + foundExpr(field.name) + " {");
+    out.line("                    when " + rawExpr(field.name, helpers) + " {");
     out.line("                        SerialValue.Array(" + valuesName + ") {");
     out.line("                            var " + indexName + " = 0");
     out.line("                            while " + indexName + " < " + valuesName + ".size {");
     std::string rawElement = qualifiedName(helpers.provider, "serialValueAt") + "(" + valuesName + ", " + indexName + ")";
-    out.line("                                " + decodedName + ".add(" + decodeExpr(rawElement, element, "self." + field.name, helpers) + ")");
+    appendDecodedElement(out, decodeExpr(rawElement, element, helpers), element);
+    out.line("                                " + decodedName + ".add(" + elementExpr(element, helpers) + ")");
     out.line("                                " + indexName + " += 1");
     out.line("                            }");
     out.line("                        }");
@@ -400,7 +448,7 @@ std::string generateImpl(const TopLevelPack& pack, const std::vector<FieldPlan>&
     for (const FieldPlan& plan : fields) {
         if (plan.ignored) continue;
         std::string encoded = appendEncodedField(out, plan, helpers);
-        if (!encodeDefaults && plan.defaultSource && !plan.required && comparesByValue(plan.field->type)) {
+        if (!encodeDefaults && plan.defaultSource && !plan.required && comparesByValue(plan.field->type, helpers)) {
             out.line("        if value." + plan.field->name + " != " + *plan.defaultSource + " {");
             out.line("            __serialFields.add(SerialField(" + quote(plan.wireName) + ", " + encoded + "))");
             out.line("        }");
@@ -412,15 +460,18 @@ std::string generateImpl(const TopLevelPack& pack, const std::vector<FieldPlan>&
     out.line("    }");
     out.line();
     out.line("    func &.fromSerialValue(value: SerialValue&): " + pack.name + " ?! SerializationError {");
+    out.line("        return try " + pack.name + "::ofSerialValue(value)");
+    out.line("    }");
+    out.line();
+    // Needs no value to be called on, so an array can be read before it holds one.
+    out.line("    func ofSerialValue(value: SerialValue&): " + pack.name + " ?! SerializationError {");
     out.line("        when value {");
     out.line("            SerialValue.Object(__serialFields) {");
     std::vector<const FieldPlan*> active;
     for (const FieldPlan& plan : fields) {
         if (plan.ignored) continue;
         active.push_back(&plan);
-        out.line("                var __seen_" + plan.field->name + " = false");
-        // Raw fields are views into the caller's tree: an explicit borrow.
-        out.line("                var __raw_" + plan.field->name + ": SerialValue& = value");
+        out.line("                var __at_" + plan.field->name + " = -1");
     }
     out.line("                var __serialIndex = 0");
     out.line("                while __serialIndex < __serialFields.size {");
@@ -429,9 +480,8 @@ std::string generateImpl(const TopLevelPack& pack, const std::vector<FieldPlan>&
         const FieldPlan& plan = *active[index];
         std::string prefix = index == 0 ? "if" : "else if";
         out.line("                    " + prefix + " __serialField.name == " + quote(plan.wireName) + " {");
-        out.line("                        if __seen_" + plan.field->name + " { return .DuplicateField }");
-        out.line("                        __seen_" + plan.field->name + " = true");
-        out.line("                        __raw_" + plan.field->name + " = __serialField.value");
+        out.line("                        if " + foundExpr(plan.field->name) + " { return .DuplicateField }");
+        out.line("                        __at_" + plan.field->name + " = __serialIndex");
         out.line("                    }");
     }
     if (active.empty()) {
@@ -442,10 +492,18 @@ std::string generateImpl(const TopLevelPack& pack, const std::vector<FieldPlan>&
     out.line("                    __serialIndex += 1");
     out.line("                }");
     for (const FieldPlan* plan : active) {
-        if (plan->required || !plan->field->default_) out.line("                if !__seen_" + plan->field->name + " { return .MissingField }");
+        if (plan->required || !plan->field->default_) out.line("                if __at_" + plan->field->name + " < 0 { return .MissingField }");
     }
     for (const FieldPlan* plan : active) {
-        if (isCollection(plan->field->type)) appendDecodedCollection(out, *plan, helpers);
+        if (isCollection(plan->field->type)) {
+            appendDecodedCollection(out, *plan, helpers);
+            continue;
+        }
+        // Read before the pack is built, while nothing has been given to it: whatever fails here leaves only variables.
+        const std::string& name = plan->field->name;
+        std::string value = decodeExpr(rawExpr(name, helpers), plan->field->type, helpers);
+        if (plan->defaultSource) value = "if " + foundExpr(name) + " { " + value + " } else { " + *plan->defaultSource + " }";
+        out.line("                var __decoded_" + name + ": " + renderType(plan->field->type) + " = " + value);
     }
     out.line("                return " + pack.name + "(");
     for (size_t index = 0; index < fields.size(); index++) {
@@ -455,14 +513,11 @@ std::string generateImpl(const TopLevelPack& pack, const std::vector<FieldPlan>&
         if (plan.ignored) {
             value = *plan.defaultSource;
         } else if (isCollection(plan.field->type) && plan.defaultSource) {
-            value = "if __seen_" + name + " { take __decoded_" + name + " } else { " + *plan.defaultSource + " }";
-        } else if (isCollection(plan.field->type)) {
+            value = "if " + foundExpr(name) + " { take __decoded_" + name + " } else { " + *plan.defaultSource + " }";
+        } else if (isCollection(plan.field->type) || helpers.isPack(plan.field->type)) {
             value = "take __decoded_" + name;
-        } else if (plan.defaultSource) {
-            value = "if __seen_" + name + " { " + decodeExpr("__raw_" + name, plan.field->type, "self." + name, helpers) +
-                    " } else { " + *plan.defaultSource + " }";
         } else {
-            value = decodeExpr("__raw_" + name, plan.field->type, "self." + name, helpers);
+            value = "__decoded_" + name;
         }
         out.text += "                    " + name + ": " + value;
         out.line(index + 1 == fields.size() ? "" : ",");
@@ -473,6 +528,27 @@ std::string generateImpl(const TopLevelPack& pack, const std::vector<FieldPlan>&
     out.line("        }");
     out.line("    }");
     appendTextMethods(out, pack.name, helpers);
+    out.line("}");
+    return out.text;
+}
+
+/** A codec for the cases of [declaration], by name: they stay what they are when a case is added or its value changes. */
+std::string generateEnumImpl(const TopLevelEnum& declaration, const Helpers& helpers) {
+    const std::string& name = declaration.name;
+    Source out;
+    out.line("impl " + name + " {");
+    out.line("    func &.toSerialValue(value: " + name + "&): SerialValue ?! SerializationError {");
+    out.line("        return SerialValue.Text(when value {");
+    for (const std::string& variant : declaration.variants) out.line("            ." + variant + " then " + quote(variant));
+    out.line("        })");
+    out.line("    }");
+    out.line();
+    out.line("    func ofSerialValue(value: SerialValue&): " + name + " ?! SerializationError {");
+    out.line("        fin __name = try " + qualifiedName(helpers.provider, "serialAsText") + "(value)");
+    for (const std::string& variant : declaration.variants) out.line("        if __name == " + quote(variant) + " { return " + name + "." + variant + " }");
+    // Written out, for the enum may have a case of that name.
+    out.line("        return SerializationError.UnknownCase");
+    out.line("    }");
     out.line("}");
     return out.text;
 }
@@ -523,7 +599,7 @@ struct Deriver {
         }
         std::optional<std::string> defaultSource;
         if (field.default_) {
-            defaultSource = renderExpr(field.default_);
+            defaultSource = renderDefault(field.default_, field.type);
             if (!defaultSource) {
                 errors.push_back("line " + str(pack.line) + ": default value for '" + pack.name + "::" + field.name +
                                  "' cannot be used by generated serialization");
@@ -532,45 +608,64 @@ struct Deriver {
         return FieldPlan{&field, configuredName.empty() ? field.name : configuredName, ignored, required, defaultSource};
     }
 
-    void validateSupportedType(const TypeRef& type, const std::string& owner, const std::string& field,
-                               const OrderedSet<std::string>& serializablePacks, int32_t line) {
+    void validateSupportedType(const TypeRef& type, const std::string& owner, const std::string& field, const Helpers& helpers, int32_t line) {
         std::string where = "'" + owner + "::" + field + "'";
+        auto isPrimitiveType = [](const TypeRef& ref) {
+            TypeRefNamed* named = as<TypeRefNamed>(ref);
+            return named && named->args.empty() && isPrimitive(named->name);
+        };
+        auto refuse = [&](const std::string& what) { errors.push_back("line " + str(line) + ": " + what); };
         if (TypeRefNamed* named = as<TypeRefNamed>(type)) {
-            if ((named->name == "List" || named->name == "Set") && named->args.size() == 1) {
-                TypeRefNamed* element = as<TypeRefNamed>(named->args[0]);
-                if (element == nullptr || !element->args.empty() || !isPrimitive(element->name)) {
-                    errors.push_back("line " + str(line) + ": generated serializer supports only primitive elements in " + where +
-                                     " of type " + renderType(type));
+            if ((named->name == "List" || named->name == "Array") && named->args.size() == 1) {
+                if (!helpers.supports(named->args[0])) {
+                    refuse("generated serializer supports only elements that are primitive, an enum or a serializable pack in " + where + " of type " + renderType(type));
                 }
+            } else if (named->name == "Set" && named->args.size() == 1) {
+                if (!isPrimitiveType(named->args[0])) refuse("generated serializer supports only primitive elements in " + where + " of type " + renderType(type));
             } else if (named->name == "Map" && named->args.size() == 2) {
                 TypeRefNamed* key = as<TypeRefNamed>(named->args[0]);
-                TypeRefNamed* value = as<TypeRefNamed>(named->args[1]);
                 if (key == nullptr || key->name != "String" || !key->args.empty()) {
-                    errors.push_back("line " + str(line) + ": generated serializer requires String keys in " + where + " of type " +
-                                     renderType(type));
+                    refuse("generated serializer requires String keys in " + where + " of type " + renderType(type));
                 }
-                if (value == nullptr || !value->args.empty() || !isPrimitive(value->name)) {
-                    errors.push_back("line " + str(line) + ": generated serializer supports only primitive map values in " + where +
-                                     " of type " + renderType(type));
+                if (!helpers.supports(named->args[1])) {
+                    refuse("generated serializer supports only map values that are primitive, an enum or a serializable pack in " + where + " of type " +
+                           renderType(type));
                 }
             } else if (!named->args.empty()) {
-                errors.push_back("line " + str(line) + ": generated serializer does not yet support generic field " + where +
-                                 " of type " + renderType(type));
-            } else if (isPrimitive(named->name) || serializablePacks.contains(named->name)) {
-                // supported
-            } else {
-                errors.push_back("line " + str(line) + ": field " + where + " has non-serializable type '" + named->name + "'");
+                refuse("generated serializer does not yet support generic field " + where + " of type " + renderType(type));
+            } else if (!helpers.supports(type)) {
+                refuse("field " + where + " has non-serializable type '" + named->name + "'");
             }
         } else if (TypeRefNullable* nullable = as<TypeRefNullable>(type)) {
-            TypeRefNamed* inner = as<TypeRefNamed>(nullable->inner);
-            if (inner == nullptr || !inner->args.empty() || !isPrimitive(inner->name)) {
-                errors.push_back("line " + str(line) + ": generated serializer supports only nullable primitive field " + where +
-                                 ", got " + renderType(type));
+            if (!isPrimitiveType(nullable->inner) && !helpers.isEnum(nullable->inner)) {
+                refuse("generated serializer supports only a nullable primitive or enum field " + where + ", got " + renderType(type));
             }
         } else {
-            errors.push_back("line " + str(line) + ": generated serializer does not yet support field " + where + " of type " +
-                             renderType(type));
+            refuse("generated serializer does not yet support field " + where + " of type " + renderType(type));
         }
+    }
+
+    /** Notes the enums a value of [type] holds. */
+    static void collectEnums(const TypeRef& type, const Helpers& helpers, OrderedSet<std::string>& into) {
+        if (TypeRefNullable* nullable = as<TypeRefNullable>(type)) return collectEnums(nullable->inner, helpers, into);
+        TypeRefNamed* named = as<TypeRefNamed>(type);
+        if (!named) return;
+        if (helpers.isEnum(type)) into.add(named->name);
+        for (const TypeRef& argument : named->args) collectEnums(argument, helpers, into);
+    }
+
+    /** The first of [names] that an `impl` already gives [type]. */
+    std::optional<std::string> collision(const std::string& type, std::initializer_list<const char*> names) {
+        OrderedSet<std::string> existing;
+        for (const TopLevel& item : program.items) {
+            TopLevelImpl* impl = as<TopLevelImpl>(item);
+            if (impl == nullptr || impl->typeName != type) continue;
+            for (const FuncDecl& m : impl->methods) existing.add(m.name);
+        }
+        for (const char* name : names) {
+            if (existing.contains(name)) return name;
+        }
+        return std::nullopt;
     }
 };
 
@@ -644,10 +739,25 @@ Result derive(Arena& arena, const Program& program) {
     for (const TopLevel& item : program.items) {
         if (TopLevelPack* pack = as<TopLevelPack>(item)) packs.push_back(pack);
     }
-    OrderedSet<std::string> serializablePacks;
     for (const TopLevelPack* pack : packs) {
-        if (deriver.appliedAny(pack->name, roots)) serializablePacks.add(pack->name);
+        if (deriver.appliedAny(pack->name, roots)) roles.helpers.packs.add(pack->name);
     }
+    for (const TopLevel& item : program.items) {
+        TopLevelEnum* declaration = as<TopLevelEnum>(item);
+        if (declaration && declaration->typeParams.empty()) roles.helpers.enums.set(declaration->name, declaration);
+    }
+    // A codec is written once, however many packs hold the enum.
+    OrderedSet<std::string> usedEnums;
+    auto generate = [&](const std::string& source, const std::string& name, int32_t line) {
+        try {
+            Parser parser(arena, Lexer(source).tokenize(), nullptr, nullptr, true);
+            Program parsed = parser.parse();
+            generated.insert(generated.end(), parsed.items.begin(), parsed.items.end());
+        } catch (const CompileFailure& e) {
+            if (e.kind != FailureKind::IllegalState) throw;
+            errors.push_back("line " + str(line) + ": failed to derive serializer for '" + name + "': " + e.message);
+        }
+    };
     for (const TopLevelPack* packPtr : packs) {
         const TopLevelPack& pack = *packPtr;
         size_t errorCountBeforePack = errors.size();
@@ -698,37 +808,26 @@ Result derive(Arena& arena, const Program& program) {
             }
         }
         for (const FieldPlan& f : fields) {
-            if (!f.ignored) deriver.validateSupportedType(f.field->type, pack.name, f.field->name, serializablePacks, pack.line);
+            if (!f.ignored) deriver.validateSupportedType(f.field->type, pack.name, f.field->name, roles.helpers, pack.line);
         }
         if (errors.size() != errorCountBeforePack) continue;
 
-        OrderedSet<std::string> existing;
-        for (const TopLevel& item : program.items) {
-            TopLevelImpl* impl = as<TopLevelImpl>(item);
-            if (impl == nullptr || impl->typeName != pack.name) continue;
-            for (const FuncDecl& m : impl->methods) existing.add(m.name);
-        }
-        std::optional<std::string> collision;
-        for (const char* name : {"toSerialValue", "fromSerialValue", "toAzon", "fromAzon"}) {
-            if (existing.contains(name)) {
-                collision = name;
-                break;
-            }
-        }
-        if (collision) {
-            errors.push_back("line " + str(pack.line) + ": generated serializer for '" + pack.name +
-                             "' conflicts with existing method '" + *collision + "'");
+        if (std::optional<std::string> name = deriver.collision(pack.name, {"toSerialValue", "fromSerialValue", "ofSerialValue", "toAzon", "fromAzon"})) {
+            errors.push_back("line " + str(pack.line) + ": generated serializer for '" + pack.name + "' conflicts with existing method '" + *name + "'");
             continue;
         }
-        std::string source = generateImpl(pack, fields, ignoreUnknown, encodeDefaults, roles.helpers);
-        try {
-            Parser parser(arena, Lexer(source).tokenize(), nullptr, nullptr, true);
-            Program parsed = parser.parse();
-            generated.insert(generated.end(), parsed.items.begin(), parsed.items.end());
-        } catch (const CompileFailure& e) {
-            if (e.kind != FailureKind::IllegalState) throw;
-            errors.push_back("line " + str(pack.line) + ": failed to derive serializer for '" + pack.name + "': " + e.message);
+        for (const FieldPlan& f : fields) {
+            if (!f.ignored) Deriver::collectEnums(f.field->type, roles.helpers, usedEnums);
         }
+        generate(generateImpl(pack, fields, ignoreUnknown, encodeDefaults, roles.helpers), pack.name, pack.line);
+    }
+    for (const std::string& name : usedEnums.items) {
+        const TopLevelEnum& declaration = **roles.helpers.enums.get(name);
+        if (std::optional<std::string> existing = deriver.collision(name, {"toSerialValue", "ofSerialValue"})) {
+            errors.push_back("line " + str(declaration.line) + ": generated serializer for '" + name + "' conflicts with existing method '" + *existing + "'");
+            continue;
+        }
+        generate(generateEnumImpl(declaration, roles.helpers), name, declaration.line);
     }
     if (!errors.empty()) return Result{program, distinct(errors)};
     // The generated bodies build their collections with `List`, so the module declaring it travels with them.

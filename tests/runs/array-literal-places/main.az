@@ -1,0 +1,63 @@
+/**
+ * What an array literal does with the places written in it. It owns its elements and destroys them when it goes, so a
+ * place is given to it, copied for it, or shown where it is. Shown ones are still their owner's afterwards.
+ */
+import std.io
+import std.traits
+
+pack Box { var xs: Array<Int> }
+variant enum Held { Rows(Array<Int>)  None }
+
+func made(n: Int): Array<Int> {
+    var xs: Array<Int> = .() * n
+    for i: Int in 0..<n { xs[i] = i + 10 }
+    return take xs
+}
+
+func total(xs: Array<Int>&): Int {
+    var sum: Int = 0
+    for x: Int in xs { sum += x }
+    return sum
+}
+
+func rows(h: Held&): Int = when h {
+    .Rows(xs) then xs.size
+    .None then 0
+}
+
+func sizes(all: Array<Array<Int>>&): Int {
+    var sum: Int = 0
+    for one in all { sum += one.size }
+    return sum
+}
+
+func shown() {
+    var now: Array<Int> = made(3)
+    var old: Array<Int> = made(4)
+    for list in [now.&, old.&] { println("shown ${list.size} ${total(list)}") }
+    println("asked ${[now.&, old.&].size} ${[now.&, old.&][1][2]}")
+    fin both = [now.&, old.&]
+    println("named ${both[0][1] + both[1][3]}")
+    var a: Box = Box(made(1))
+    var b: Box = Box(made(2))
+    for box in [a.&, b.&] { println("box ${box.xs.size}") }
+    var held: Held = .Rows(made(5))
+    for h in [held.&] { println("held ${rows(h)}") }
+    // Every one is still its owner's.
+    println("after ${now[2]} ${old[3]} ${a.xs[0]} ${b.xs[1]} ${rows(held)}")
+}
+
+func given() {
+    var now: Array<Int> = made(3)
+    var old: Array<Int> = made(4)
+    for list in [take now, old.clone(), made(5)] { println("given ${list.size}") }
+    println("asked ${[old.clone(), made(1)].size} ${sizes([old.clone(), made(2)])}")
+    println("after ${old[3]}")
+}
+
+func main() {
+    for i: Int in 0..<2 {
+        shown()
+        given()
+    }
+}

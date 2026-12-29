@@ -1,0 +1,45 @@
+import std.io
+import std.container.list
+/**
+ * A place reached through what a call lends: `held.at().item = …` asks the call
+ * once, and the value the place held goes, as it does behind a named borrow.
+ */
+pack Item { var n: Int = 0 }
+impl Item { dtor .() { println("  gone ${self.n}") } }
+pack Outer { var item: Item  var row: Array<Item> = [] }
+pack Deep { var outer: Outer }
+pack Holder<T> { var one: T }
+impl Holder<T> { func !.at(): T! { println("  at")  return self.one.! } }
+pack Plain { var one: Outer }
+impl Plain { func !.at(): Outer! { println("  at")  return self.one.! } }
+func<T> first(all: ArrayList<T>!): T! { return all[0].! }
+func<T> through(one: T!): T! { return one }
+func made(n: Int): Item { println("  made $n")  return Item(n) }
+
+func main() {
+    var held: Holder<Outer> = .(Outer(Item(1), [Item(2), Item(3)]))
+    println("a field")
+    held.at().item = made(4)
+    println("a row")
+    held.at().row = [Item(5), Item(6)]
+    println("an element")
+    held.at().row[1] = made(7)
+    println("plain")
+    var plain: Plain = .(Outer(Item(10)))
+    plain.at().item = made(11)
+    println("a list")
+    var all: ArrayList<Outer> = .()
+    all.add(.(Item(20)))
+    first(all.!).item = made(21)
+    println("deeper")
+    var deep: Holder<Deep> = .(Deep(Outer(Item(30), [Item(31)])))
+    deep.at().outer.item = made(32)
+    through(deep.one.outer.!).item = made(33)
+    println("an element's field")
+    var rows: Holder<Array<Outer>> = .([Outer(Item(40))])
+    rows.at()[0].item = made(41)
+    println("a borrow with a name")
+    let there = held.at()
+    there.item = made(8)
+    println("the ends")
+}

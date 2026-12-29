@@ -177,7 +177,14 @@ the ones with the `__` prefix.
 
 `__isolated` is the one shared by two surfaces: `.clone()` lowers to it when the
 type's `Clone` conformance has no written member, and implicit `Copy`
-duplication uses the same call.
+duplication uses the same call. A pack with a pointer is copied by a function the
+compiler makes for it, which asks for the block behind the pointer:
+
+| name            | meaning                                                                |
+|-----------------|------------------------------------------------------------------------|
+| `__blockCopy`   | another block with the same slots (an array's, or behind a pointer)     |
+| `__blockLike`   | a block with as many slots, empty, which knows what they hold           |
+| `__blockSlots`  | how many slots the block behind a pointer has                           |
 
 ### 3.2 Control and values
 

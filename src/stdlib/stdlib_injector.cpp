@@ -606,7 +606,7 @@ StdlibInjector::Index StdlibInjector::buildIndex() {
 // ---------------------------------------------------------------------------
 
 /** Declarations made visible by the program's imports and the always-on modules' re-exports. */
-OrderedMap<std::string, TopLevel> StdlibInjector::importedItems(const Program& program) {
+OrderedMap<std::string, TopLevel> StdlibInjector::importedItems(const Program& program, Clashes* clashes /*= nullptr*/) {
     std::vector<ImportRequest> seeds;
     for (const TopLevel& item : program.items) {
         if (TopLevelUseImport* use = as<TopLevelUseImport>(item)) {
@@ -614,37 +614,78 @@ OrderedMap<std::string, TopLevel> StdlibInjector::importedItems(const Program& p
             seeds.insert(seeds.end(), requests.begin(), requests.end());
         }
     }
+    OrderedMap<std::string, TopLevel> visible = itemsImportedBy(seeds, nullptr, clashes);
+    std::vector<ImportRequest> always;
     for (const std::string& module : index().alwaysOnModules) {
         if (const std::vector<ImportRequest>* exported = index().exportedImportsByModule.get(module)) {
-            seeds.insert(seeds.end(), exported->begin(), exported->end());
+            always.insert(always.end(), exported->begin(), exported->end());
         }
     }
-    return itemsImportedBy(seeds, nullptr);
+    // What every file sees gives way to what this one imports.
+    for (const auto& [name, declaration] : itemsImportedBy(always, nullptr).entries) {
+        if (!visible.contains(name)) visible.set(name, declaration);
+    }
+    return visible;
 }
 
 /**
  * What [requests] make nameable, expanded through the imported modules'
- * re-exports. [isImportable] null means isExternallyImportable.
+ * re-exports. [isImportable] null means isExternallyImportable. An import of
+ * one declaration comes before what whole modules bring, and what a module
+ * declares before what it re-exports; where neither chooses between two
+ * modules, the first one's declaration is kept and [clashes] is told.
  */
 OrderedMap<std::string, TopLevel> StdlibInjector::itemsImportedBy(
-    const std::vector<ImportRequest>& requests, const std::function<bool(const std::string&)>& isImportable) {
+    const std::vector<ImportRequest>& requests, const std::function<bool(const std::string&)>& isImportable, Clashes* clashes /*= nullptr*/) {
+    struct Seed {
+        ImportRequest request;
+        /** The import names one declaration, which comes before what a whole module brings. */
+        bool named;
+        /** The modules that pass this import on; what one of them declares itself comes first. */
+        std::vector<std::string> through;
+    };
+    struct Provider {
+        std::string module;
+        bool named;
+    };
     OrderedMap<std::string, TopLevel> visible;
-    std::deque<ImportRequest> seeds(requests.begin(), requests.end());
+    std::unordered_map<std::string, Provider> providers;
+    std::deque<Seed> seeds;
+    for (const ImportRequest& request : requests) seeds.push_back({request, !request.selected && !index().modules.contains(request.path), {}});
     std::unordered_set<std::string> visited;
     while (!seeds.empty()) {
-        ImportRequest request = std::move(seeds.front());
+        Seed seed = std::move(seeds.front());
+        const ImportRequest& request = seed.request;
         seeds.pop_front();
         if (!visited.insert(visitedKey(request)).second) continue;
-        for (const auto& [name, declaration] : itemsVisibleFromImport(request.path, request.selected, isImportable).entries) {
-            if (request.without.contains(name) || request.without.contains(substringAfterLast(name, "__"))) continue;
-            if (!visible.contains(name)) visible.set(name, declaration);
+        for (const auto& [module, items] : itemsVisibleFromImport(request.path, request.selected, isImportable)) {
+            for (const auto& [name, declaration] : items.entries) {
+                if (request.without.contains(name) || request.without.contains(substringAfterLast(name, "__"))) continue;
+                auto known = providers.find(name);
+                if (known == providers.end()) {
+                    visible.set(name, declaration);
+                    providers.emplace(name, Provider{module, seed.named});
+                    continue;
+                }
+                Provider& first = known->second;
+                if (same(*visible.get(name), declaration)) {
+                    first.named = first.named || seed.named;
+                } else if (seed.named && !first.named) {
+                    visible.set(name, declaration);
+                    first = {module, true};
+                    if (clashes) clashes->remove(name);
+                } else if (clashes && seed.named == first.named && std::find(seed.through.begin(), seed.through.end(), first.module) == seed.through.end()) {
+                    if (!clashes->contains(name)) clashes->set(name, {first.module, module, seed.named});
+                }
+            }
         }
         for (const std::string& module : modulesForPath(request.path)) {
             const std::vector<ImportRequest>* reExports = index().exportedImportsByModule.get(module);
             if (reExports == nullptr) continue;
             for (const ImportRequest& reExport : *reExports) {
-                ImportRequest next = reExport;
-                for (const std::string& w : request.without.items) next.without.add(w);
+                Seed next{reExport, false, seed.through};
+                for (const std::string& w : request.without.items) next.request.without.add(w);
+                next.through.push_back(module);
                 seeds.push_back(std::move(next));
             }
         }
@@ -848,52 +889,39 @@ bool StdlibInjector::isExternallyImportable(const std::string& module) {
     return visibility == nullptr || *visibility == ModuleVisibility::PUBLIC;
 }
 
-OrderedMap<std::string, TopLevel> StdlibInjector::itemsVisibleFromImport(
+StdlibInjector::ModuleItems StdlibInjector::itemsVisibleFromImport(
     const std::string& path, const std::optional<std::string>& selected,
     const std::function<bool(const std::string&)>& isImportable /*= nullptr*/) {
     auto importable = [&](const std::string& module) {
         return isImportable ? isImportable(module) : isExternallyImportable(module);
     };
+    auto one = [&](const std::string& module, const std::string& name) {
+        ModuleItems out;
+        const OrderedMap<std::string, TopLevel>* items = importable(module) ? index().modules.get(module) : nullptr;
+        if (const TopLevel* declaration = items ? items->get(name) : nullptr) {
+            OrderedMap<std::string, TopLevel> item;
+            item.set(name, *declaration);
+            out.push_back({module, std::move(item)});
+        }
+        return out;
+    };
     // `import path.*`: the module at `path` (if any) plus every descendant.
     if (selected && *selected == "*") {
-        OrderedMap<std::string, TopLevel> result;
+        ModuleItems out;
         if (importable(path)) {
-            if (const OrderedMap<std::string, TopLevel>* module = index().modules.get(path)) {
-                for (const auto& [name, declaration] : module->entries) {
-                    if (!result.contains(name)) result.set(name, declaration);
-                }
-            }
+            if (const OrderedMap<std::string, TopLevel>* module = index().modules.get(path)) out.push_back({path, *module});
         }
         std::string prefix = path + ".";
         for (const auto& [moduleName, module] : index().modules.entries) {
-            if (!startsWith(moduleName, prefix) || !importable(moduleName)) continue;
-            for (const auto& [name, declaration] : module.entries) {
-                if (!result.contains(name)) result.set(name, declaration);
-            }
+            if (startsWith(moduleName, prefix) && importable(moduleName)) out.push_back({moduleName, module});
         }
-        return result;
+        return out;
     }
-    if (selected) {
-        if (!importable(path)) return {};
-        const OrderedMap<std::string, TopLevel>* module = index().modules.get(path);
-        if (module == nullptr) return {};
-        const TopLevel* declaration = module->get(*selected);
-        if (declaration == nullptr) return {};
-        OrderedMap<std::string, TopLevel> one;
-        one.set(*selected, *declaration);
-        return one;
-    }
+    if (selected) return one(path, *selected);
     // `import path`: an actual module, or a single `module.item` selection.
-    if (const OrderedMap<std::string, TopLevel>* module = index().modules.get(path); module && importable(path)) return *module;
+    if (const OrderedMap<std::string, TopLevel>* module = index().modules.get(path); module && importable(path)) return {{path, *module}};
     std::optional<std::pair<std::string, std::string>> resolved = resolveSelectedLibraryPath(path);
-    if (!resolved) return {};
-    if (!importable(resolved->first)) return {};
-    const OrderedMap<std::string, TopLevel>* module = index().modules.get(resolved->first);
-    const TopLevel* declaration = module ? module->get(resolved->second) : nullptr;
-    if (declaration == nullptr) return {};
-    OrderedMap<std::string, TopLevel> one;
-    one.set(resolved->second, *declaration);
-    return one;
+    return resolved ? one(resolved->first, resolved->second) : ModuleItems{};
 }
 
 /**
@@ -907,9 +935,12 @@ const OrderedMap<std::string, TopLevel>& StdlibInjector::libraryScope(const std:
     if (const OrderedMap<std::string, TopLevel>* own = index().modules.get(module)) scope = *own;
     std::vector<ImportRequest> requests;
     if (const std::vector<ImportRequest>* imports = index().importsOfModule.get(module)) requests = *imports;
-    for (const auto& [name, declaration] : libraryImportBindings(requests).entries) {
-        if (!scope.contains(name)) scope.set(name, declaration);
+    Clashes clashes;
+    for (const auto& [name, declaration] : libraryImportBindings(requests, &clashes).entries) {
+        if (scope.contains(name)) clashes.remove(name);
+        else scope.set(name, declaration);
     }
+    libraryClashes.emplace(module, std::move(clashes));
     for (const auto& [name, declaration] : index().implicitRootItems.entries) {
         if (!scope.contains(name)) scope.set(name, declaration);
     }
@@ -917,8 +948,8 @@ const OrderedMap<std::string, TopLevel>& StdlibInjector::libraryScope(const std:
 }
 
 /** What a library module's imports bind, re-exports included (its own library's confined modules too). */
-OrderedMap<std::string, TopLevel> StdlibInjector::libraryImportBindings(const std::vector<ImportRequest>& requests) {
-    return itemsImportedBy(requests, [](const std::string&) { return true; });
+OrderedMap<std::string, TopLevel> StdlibInjector::libraryImportBindings(const std::vector<ImportRequest>& requests, Clashes* clashes /*= nullptr*/) {
+    return itemsImportedBy(requests, [](const std::string&) { return true; }, clashes);
 }
 
 /** The module that declared [item] under [name]; none for a user declaration. */

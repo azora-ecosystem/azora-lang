@@ -1,0 +1,42 @@
+a field
+  at
+  made 4
+  gone 1
+a row
+  at
+  gone 3
+  gone 2
+an element
+  at
+  made 7
+  gone 6
+plain
+  at
+  made 11
+  gone 10
+a list
+  made 21
+  gone 20
+deeper
+  at
+  made 32
+  gone 30
+  made 33
+  gone 32
+an element's field
+  at
+  made 41
+  gone 40
+a borrow with a name
+  at
+  made 8
+  gone 4
+the ends
+  gone 41
+  gone 31
+  gone 33
+  gone 21
+  gone 11
+  gone 7
+  gone 5
+  gone 8

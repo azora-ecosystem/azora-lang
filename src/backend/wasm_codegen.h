@@ -408,6 +408,7 @@ struct WasmCodegen {
     std::string emitPointerAlloc(const IrExprCall& expr);
     std::string emitPointerBufferAlloc(const IrExprCall& expr);
     std::string allocateBuffer(const std::string& count, const IrType& element, const IrType& slot);
+    std::string emitBlockLike(const std::string& pointer, bool filled);
     int32_t elementKind(const IrType& element, const IrType& slot, bool array);
     std::string emitOwnershipTake(const IrExpr& place);
     std::string emitPurge(const IrExpr& value);

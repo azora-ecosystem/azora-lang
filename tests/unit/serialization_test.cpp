@@ -48,10 +48,13 @@ struct Derived {
         for (const std::string& error : result.errors) errors += error + "\n";
     }
 
-    /** The methods `impl`s give [type]. */
+    /** The methods `impl`s give [type], those that take no receiver included. */
     std::set<std::string> methodsOf(const std::string& type) const {
         std::set<std::string> methods;
         for (const TopLevel& item : result.program.items) {
+            if (const TopLevelFunc* func = as<TopLevelFunc>(item); func && func->decl.name.starts_with(type + "__")) {
+                methods.insert(func->decl.name.substr(type.size() + 2));
+            }
             const TopLevelImpl* impl = as<TopLevelImpl>(item);
             if (impl == nullptr || impl->typeName != type) continue;
             for (const FuncDecl& method : impl->methods) methods.insert(method.name);
@@ -64,7 +67,7 @@ struct Derived {
     std::string errors;
 };
 
-const std::set<std::string> EVERY_METHOD = {"toSerialValue", "fromSerialValue", "toAzon", "fromAzon"};
+const std::set<std::string> EVERY_METHOD = {"toSerialValue", "fromSerialValue", "ofSerialValue", "toAzon", "fromAzon"};
 
 }  // namespace
 
@@ -125,4 +128,24 @@ annot @NeedWire for .Field
 )");
     EXPECT_EQ("", user.errors);
     EXPECT(user.methodsOf("User").count("toSerialValue") == 1);
+}
+
+TEST(aFieldMayHoldCasesAndPacksAndRowsOfThem) {
+    Derived way("enum Kind: Int { Road(1)  Rail(2) }\nenum Side { Left  Right }\n@Serializable pack Stop { var name: String = \"\" }\n"
+                "@Serializable pack Way {\n    var kind: Kind = .Road\n    var other: Side? = null\n    var stops: Array<Stop> = []\n"
+                "    var heights: Array<Double> = []\n    var sides: List<Side> = []\n    var ends: Map<String, Stop> = [:]\n}");
+    EXPECT_EQ("", way.errors);
+    EXPECT(way.methodsOf("Way") == EVERY_METHOD);
+    // One codec for the enum, by the names of its cases.
+    EXPECT(way.methodsOf("Kind") == (std::set<std::string>{"toSerialValue", "ofSerialValue"}));
+    EXPECT(way.methodsOf("Side") == (std::set<std::string>{"toSerialValue", "ofSerialValue"}));
+}
+
+TEST(aRowHoldsOnlyWhatCanBeWritten) {
+    EXPECT_IN("elements that are primitive, an enum or a serializable pack in 'Way::stops' of type Array<Stop>",
+              Derived("pack Stop { var name: String = \"\" }\n@Serializable pack Way { var stops: Array<Stop> = [] }").errors);
+    EXPECT_IN("does not yet support generic field 'Way::one' of type Box<Int>",
+              Derived("pack Box<T> { var one: T }\n@Serializable pack Way { var one: Box<Int> }").errors);
+    EXPECT_IN("generated serializer for 'Kind' conflicts with existing method 'toSerialValue'",
+              Derived("enum Kind { Road }\nimpl Kind { func &.toSerialValue(): Int = 1 }\n@Serializable pack Way { var kind: Kind = .Road }").errors);
 }
