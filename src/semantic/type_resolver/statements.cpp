@@ -249,6 +249,9 @@ void TypeResolver::resolveStmtInner(const Stmt& stmt, const IrType& returnType) 
         case StmtKind::LetDecl: {
             const StmtLetDecl& s = cast<StmtLetDecl>(stmt);
             resolveBinding(s.name, s.type, s.initializer, s.line, false, true, s.lazy);
+            if (startsWith(s.name, "__place_") && lentBorrow(s.initializer)) {
+                if (HeldBorrow* borrow = held.borrows.get(ownerOf(table.lookupVariable(s.name)))) borrow->spelling = borrowSpelling(s.initializer);
+            }
             break;
         }
         case StmtKind::DeepInlineBlock:

@@ -371,6 +371,8 @@ struct TypeResolver {
         std::vector<HeldPlace> places;
         IrType type;
         int32_t scope = 0;
+        /** The original call when a compound assignment saves its receiver. */
+        std::string spelling;
     };
     /** What ended a borrow, as a message goes on after "line 4", and that line. */
     struct EndedBorrow {

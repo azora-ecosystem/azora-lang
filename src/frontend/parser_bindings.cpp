@@ -696,19 +696,35 @@ Expr Parser::whenExprCondition(const Expr& scrutinee, const Expr& pattern, const
 Stmt Parser::parseExprStmt() {
     Token start = peek();
     Expr expr = parseExpr();
-    // The read and the write of an update share one computed index. Save
-    // it before parsing the right operand, which can add statements too.
+    // Read a place from the inside out before parsing the right operand.
+    // The read and write share both a call's borrow and any computed indices.
     auto readOnce = [&](const Expr& place) {
-        ExprIndex* at = as<ExprIndex>(place);
-        if (!at || is<ExprIdentifier>(at->index) || is<ExprIntLiteral>(at->index)) return;
-        StmtFinDecl index;
-        index.name = "__index_" + str(start.line) + "_" + str(start.column);
-        index.initializer = at->index;
-        index.line = at->index.line();
-        index.column = at->index.column();
-        index.synthesized = true;
-        pendingPrelude.push_back(make(arena, index));
-        at->index = make(arena, ExprIdentifier{index.name, index.line, index.column, u16len(index.name)});
+        auto visit = [&](auto& visit, Expr& part) -> void {
+            if (ExprMember* member = as<ExprMember>(part)) return visit(visit, member->target);
+            if (ExprDeref* deref = as<ExprDeref>(part)) return visit(visit, deref->target);
+            if (ExprGrouping* group = as<ExprGrouping>(part)) return visit(visit, group->expr);
+            if (!same(part, place) && (is<ExprCall>(part) || is<ExprMethodCall>(part))) {
+                std::string name = "__place_" + str(start.line) + "_" + str(start.column);
+                pendingPrelude.push_back(make(arena, StmtLetDecl{name, {}, part, part.line(), part.column()}));
+                part = make(arena, ExprIdentifier{name, part.line(), part.column(), u16len(name)});
+                return;
+            }
+            ExprIndex* at = as<ExprIndex>(part);
+            if (!at) return;
+            visit(visit, at->target);
+            if (is<ExprIdentifier>(at->index) || is<ExprIntLiteral>(at->index)) return;
+            StmtFinDecl index;
+            index.name = "__index_" + str(start.line) + "_" + str(start.column);
+            if (!same(part, place)) index.name += "_" + str((long long)pendingPrelude.size());
+            index.initializer = at->index;
+            index.line = at->index.line();
+            index.column = at->index.column();
+            index.synthesized = true;
+            pendingPrelude.push_back(make(arena, index));
+            at->index = make(arena, ExprIdentifier{index.name, index.line, index.column, u16len(index.name)});
+        };
+        Expr root = place;
+        visit(visit, root);
     };
     // `arr[i]++` and `self.count--` as statements keep the assignment desugaring.
     if (ExprIncDec* incDec = as<ExprIncDec>(expr); incDec && !is<ExprIdentifier>(incDec->target)) {

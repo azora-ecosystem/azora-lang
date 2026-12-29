@@ -194,12 +194,13 @@ void TypeResolver::holdBorrow(const std::string& name, std::vector<HeldPlace> pl
 void TypeResolver::checkHeldBorrow(const std::string& name, int32_t line) {
     if (held.borrows.size() == 0) return;
     const VariableSymbol* symbol = ownerOf(table.lookupVariable(name));
-    if (!symbol || !held.borrows.contains(symbol)) return;
+    const HeldBorrow* borrow = symbol ? held.borrows.get(symbol) : nullptr;
+    if (!borrow) return;
     for (HeldUses& uses : held.uses) {
         if (!uses.renewed.contains(symbol) && !uses.lines.contains(symbol)) uses.lines.set(symbol, line);
     }
     if (const EndedBorrow* ended = held.ended.get(symbol)) {
-        reportEnded(name, *ended, line);
+        reportEnded(borrow->spelling.empty() ? name : borrow->spelling, *ended, line);
         // Said once.
         held.borrows.remove(symbol);
     }

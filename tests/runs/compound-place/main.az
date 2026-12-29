@@ -1,0 +1,14 @@
+import std.io::println
+pack Holder { var n: Int = 0  var row: Array<Int> = [2] }
+impl Holder { func !.lent(): Holder! { println("lent")  return self } }
+func index(): Int { println("index")  return 0 }
+func add(): Int { println("add")  return 3 }
+func main() {
+    var held = Holder()
+    held.lent().n += 1
+    println(held.n)
+    held.lent().row[index()] *= add()
+    println(held.row[0])
+    held.lent().n++
+    println(held.n)
+}
