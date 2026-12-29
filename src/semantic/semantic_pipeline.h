@@ -9,6 +9,7 @@
 
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace azora {
@@ -44,6 +45,8 @@ struct SemanticResult {
     /** The per-function effect classifications from EffectChecker. */
     std::vector<EffectChecker::EffectInfo> effects;
     std::vector<std::string> errors;
+    /** The declaration being resolved when each diagnostic was issued. */
+    std::unordered_map<size_t, std::string> errorOwners;
     /** Whether SymbolCollector ran (the table holds the program's declarations). */
     bool collected = false;
     /** How many CTCE iterations ran, as type resolution saw it. */

@@ -296,6 +296,7 @@ std::vector<std::string> TypeResolver::resolve(const Program& source) {
         } else {
             continue;
         }
+        size_t start = errors.size();
         StabilityRecorder::Owner stabilityOwner;
         if (const TopLevelFinDecl* v = as<TopLevelFinDecl>(item)) {
             stabilityOwner = table.stability.enterValue(v->name, v->annotations);
@@ -332,6 +333,7 @@ std::vector<std::string> TypeResolver::resolve(const Program& source) {
                 if (const VariableSymbol* variable = table.lookupVariable(name)) rememberArraySize(*variable, initializer, actual);
             }
         }
+        for (size_t i = start; i < errors.size(); ++i) errorOwners.emplace(i, name);
         table.stability.leave(std::move(stabilityOwner));
     }
     for (const TopLevel& item : source.items) {
@@ -389,6 +391,7 @@ std::vector<std::string> TypeResolver::resolve(const Program& source) {
         if (!pack) continue;
         const StructType* structType = table.lookupStruct(pack->name);
         if (!structType) continue;
+        size_t start = errors.size();
         StabilityRecorder::Owner stabilityOwner = table.stability.enterType(pack->name, pack->annotations);
         table.pushScope();
         // A default may be written in terms of the fields before it.
@@ -430,6 +433,7 @@ std::vector<std::string> TypeResolver::resolve(const Program& source) {
             }
         }
         table.popScope();
+        for (size_t i = start; i < errors.size(); ++i) errorOwners.emplace(i, pack->name);
         table.stability.leave(std::move(stabilityOwner));
     }
     for (const TopLevel& item : source.items) {
@@ -1259,7 +1263,9 @@ void TypeResolver::asDeclared(const std::string& name, const std::function<void(
     bool saved = testContext;
     // A specialization is written for a use, and a test may use anything with a type of its own.
     if (startsWith(name, "__") || (program && program->testScopeMembers.contains(name))) testContext = true;
+    size_t start = errors.size();
     resolve();
+    for (size_t i = start; i < errors.size(); ++i) errorOwners.emplace(i, name);
     testContext = saved;
 }
 

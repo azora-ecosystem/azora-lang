@@ -477,10 +477,31 @@ IrResult Compiler::lower(Arena& arena, const std::string& source, bool release, 
                          bool reportExperimental, InterfaceContext* context) {
     IrResult out;
     SourceUnit unit = memoryUnit(source);
+    auto libraryUnit = [&](const LibrarySource& file) -> const SourceUnit* {
+        if (!out.diagnosticSources.contains(file.path)) {
+            out.diagnosticSources.set(file.path, SourceUnit{file.path, file.path, file.path, file.source, {}, SourceKind::WORKSPACE_LIBRARY});
+        }
+        return out.diagnosticSources.get(file.path);
+    };
     FrontendResult front = frontend(arena, unit, debug, defines, context, targets.llvm || targets.wasm);
     if (!front.program) {
         out.diagnostics = std::move(front.diagnostics);
         out.errors = front.errors;
+        // A library that did not parse has no declarations to identify its
+        // source. Only errors reached by this entry point were reported.
+        if (front.libraries && !front.libraries->skipped.empty() && out.diagnostics.empty()) {
+            for (const auto& error : out.errors) {
+                const SourceUnit* origin = &unit;
+                for (const auto& skipped : front.libraries->skipped) {
+                    if (skipped.message != error) continue;
+                    for (const auto& file : librarySources) {
+                        if (file.path == skipped.path) origin = libraryUnit(file);
+                    }
+                    break;
+                }
+                out.diagnostics.push_back(LegacyDiagnosticAdapter::convert(error, *origin));
+            }
+        }
         return out;
     }
     StdlibInjector& libraries = *front.libraries;
@@ -505,16 +526,22 @@ IrResult Compiler::lower(Arena& arena, const std::string& source, bool release, 
         // occurrence once, in the order the resolver reported it.
         OrderedMap<std::string, std::vector<size_t>> byMessage;
         for (size_t i = issues.size(); i > 0; i--) byMessage.getOrPut(issues[i - 1]->renderedMessage, {}).push_back(i - 1);
-        for (const auto& error : semantic.errors) {
+        for (size_t at = 0; at < semantic.errors.size(); ++at) {
+            const auto& error = semantic.errors[at];
+            const SourceUnit* origin = &unit;
+            if (auto owner = semantic.errorOwners.find(at); owner != semantic.errorOwners.end()) {
+                auto found = libraries.injectedSources.find(owner->second);
+                if (found != libraries.injectedSources.end()) origin = libraryUnit(librarySources.at(found->second));
+            }
             auto* positions = byMessage.get(error);
             if (!positions || positions->empty()) {
-                out.diagnostics.push_back(LegacyDiagnosticAdapter::convert(error, unit));
+                out.diagnostics.push_back(LegacyDiagnosticAdapter::convert(error, *origin));
                 continue;
             }
             size_t i = positions->back();
             positions->pop_back();
             const auto& d = details[i];
-            out.diagnostics.push_back(undefinedSymbolDiagnostic(unit, d.symbol, issues[i]->line, issues[i]->column, issues[i]->length,
+            out.diagnostics.push_back(undefinedSymbolDiagnostic(*origin, d.symbol, issues[i]->line, issues[i]->column, issues[i]->length,
                                                                d.namespace_, d.providerModule, d.candidates));
         }
         return out;
@@ -827,6 +854,7 @@ CompileResult Compiler::compile(Arena& arena, const std::string& source, bool re
     CompileResult result;
     IrResult lowered = lower(arena, source, release, debug, defines, reportExperimental, context);
     if (!lowered.optimizedIr) {
+        result.diagnosticSources = std::move(lowered.diagnosticSources);
         result.diagnostics = std::move(lowered.diagnostics);
         result.errors = lowered.errors;
         return result;

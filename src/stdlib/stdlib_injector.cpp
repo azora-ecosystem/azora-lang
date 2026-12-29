@@ -6,6 +6,7 @@
 #include "base/failure.h"
 #include "base/text.h"
 #include "frontend/ast_util.h"
+#include "ir/mangling.h"
 #include "frontend/lexer.h"
 #include "frontend/macro_expander.h"
 #include "frontend/parser.h"
@@ -158,7 +159,8 @@ std::shared_ptr<StdlibInjector> StdlibInjector::create(const std::vector<Library
     // reported by unusableLibraries() against what the entry reaches.
     std::vector<SkippedSource> skippedSources;
     std::vector<Program> additionalPrograms;
-    for (const LibrarySource& library : additionalSources) {
+    for (size_t i = 0; i < additionalSources.size(); ++i) {
+        const LibrarySource& library = additionalSources[i];
         std::optional<Program> program;
         try {
             Parser parser(injector->arena, Lexer(library.source).tokenize(), &typeListEnv, &enumEnv, false, &listScopes);
@@ -174,6 +176,14 @@ std::shared_ptr<StdlibInjector> StdlibInjector::create(const std::vector<Library
             } catch (const CompileFailure& error) {
                 skippedSources.push_back({library.path, program->moduleName, error.message});
                 continue;
+            }
+        }
+        for (const TopLevel& item : program->items) {
+            if (auto name = injector->declaredNameOf(item)) injector->declarationSources.emplace(injector->identityKey(program->moduleName, *name), i);
+            if (const auto* impl = as<TopLevelImpl>(item)) {
+                for (const auto& method : impl->methods) {
+                    injector->declarationSources.emplace(injector->identityKey(program->moduleName, memberSymbol(impl->typeName, method, false)), i);
+                }
             }
         }
         additionalPrograms.push_back(std::move(*program));

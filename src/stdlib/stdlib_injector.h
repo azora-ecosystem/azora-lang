@@ -281,6 +281,9 @@ struct StdlibInjector {
     OrderedSet<std::string> injectedDeclarations;
     /** `module::name` → the name that declaration has in the program. */
     OrderedMap<std::string, std::string> injectedIdentities;
+    /** Source file indices before and after the injector gives a declaration its local identity. */
+    std::unordered_map<std::string, size_t> declarationSources;
+    std::unordered_map<std::string, size_t> injectedSources;
 
     // Lazily built state and caches.
     std::unique_ptr<Index> indexStorage;

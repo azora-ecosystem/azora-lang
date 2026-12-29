@@ -133,6 +133,8 @@ struct TypeResolver {
     bool inDecoratorFieldDefault = false;
 
     std::vector<std::string> errors;
+    /** The declaration being resolved when each diagnostic was issued. */
+    std::unordered_map<size_t, std::string> errorOwners;
     /** Literal arithmetic and the integer width the place it lands in asked for, by node identity. */
     std::unordered_map<const void*, IrType> literalWidths;
     /** Arithmetic on whole numbers in which only literals are real, by node identity: `count * 0.5`. */

@@ -144,6 +144,7 @@ SemanticResult analyze(Arena& arena, const Program& program, const OrderedMap<st
     // Type resolution + inference, on the CTCE-stabilized AST.
     TypeResolver typeResolver(arena, table);
     std::vector<std::string> typeErrors = typeResolver.resolve(currentProgram);
+    for (const auto& [i, owner] : typeResolver.errorOwners) result.errorOwners.emplace(allErrors.size() + i, owner);
     result.typesReached = true;
     if (!typeResolver.tupleDemands.empty()) {
         // Nothing past this point can be trusted until the shapes exist.

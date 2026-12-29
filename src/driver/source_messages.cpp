@@ -68,9 +68,13 @@ std::vector<std::string> CompileResult::messages(const std::string& path, const 
     if (raw.empty()) return {};
     DisplayLocale locale;
     SourceUnit unit = Compiler::memoryUnit(source);
-    StringLineIndex index(source);
+    StringLineIndex entryIndex(source);
     std::vector<std::string> lines;
     for (size_t i = 0; i < raw.size(); i++) {
+        const SourceUnit* other = i < diagnostics.size() ? diagnosticSources.get(diagnostics[i].primary.span.source) : nullptr;
+        std::optional<StringLineIndex> fileIndex;
+        if (other) fileIndex.emplace(other->text);
+        const auto& index = other ? *fileIndex : entryIndex;
         auto line = LegacyDiagnosticAdapter::sourceLine(raw[i]);
         if (!line || *line < 1 || *line > (int)index.starts.size()) {
             lines.push_back(raw[i]);
@@ -78,7 +82,7 @@ std::vector<std::string> CompileResult::messages(const std::string& path, const 
         }
         auto d = i < diagnostics.size() ? diagnostics[i] : LegacyDiagnosticAdapter::convert(raw[i], unit);
         const auto& span = d.primary.span;
-        if (span.source != unit.id || span.start < 0 || span.endExclusive > (int)index.text.size() || span.endExclusive < span.start) {
+        if ((!other && span.source != unit.id) || span.start < 0 || span.endExclusive > (int)index.text.size() || span.endExclusive < span.start) {
             lines.push_back(raw[i]);
             continue;
         }
@@ -86,7 +90,7 @@ std::vector<std::string> CompileResult::messages(const std::string& path, const 
         // Keep the original text, including remedies that a shorter protocol summary can omit.
         std::string message = removePrefix(removePrefix(raw[i], "warning: "), "line " + str(*line) + ": ");
         if (const auto* legacy = std::get_if<LegacyUnstructuredDiagnostic>(&d.detail)) message = legacy->message;
-        lines.push_back(path + ":" + str(start.line + 1) + ":" + str(start.character + 1) + ": " + severityName(d.severity) +
+        lines.push_back((other ? other->displayPath : path) + ":" + str(start.line + 1) + ":" + str(start.character + 1) + ": " + severityName(d.severity) +
                         ": [" + d.code + "] " + message + excerpt(index, span));
     }
     return lines;

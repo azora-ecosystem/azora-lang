@@ -70,6 +70,8 @@ struct SourceAnalysis {
 
 /** compileLegacy through IR: the lowered and optimized programs, or the Failure's errors. */
 struct IrResult {
+    /** Additional files named by diagnostic spans, retained even on compilation failure. */
+    OrderedMap<std::string, SourceUnit> diagnosticSources;
     /** Diagnostics in error order when the front end has precise spans. */
     std::vector<AzoraDiagnostic> diagnostics;
     /** The analyzed program the IR was generated from. */
@@ -93,6 +95,8 @@ struct CompileTargets {
 
 /** A whole compile: the Failure's errors, or the warnings, the requested targets' text and the IR it came from. */
 struct CompileResult {
+    /** Additional files named by diagnostic spans, retained even on compilation failure. */
+    OrderedMap<std::string, SourceUnit> diagnosticSources;
     std::vector<AzoraDiagnostic> diagnostics;
     /** Human-readable diagnostics for a CLI entry file. Tooling keeps the original messages. */
     std::vector<std::string> messages(const std::string& path, const std::string& source) const;

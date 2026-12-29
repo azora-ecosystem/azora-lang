@@ -45,6 +45,31 @@ sed '/^import local.slot/d' shadow/main.az >missing.az
 expect_status 1 "$azora" check missing.az
 cat out err | grep -q 'std.allocator'
 
+mkdir imported
+cat >imported/lib.az <<'AZ'
+module lib
+exposed func broken(): Int = "text"
+AZ
+cat >imported/main.az <<'AZ'
+import std.io::println
+import lib
+func main() { println(broken()) }
+AZ
+for command in run check; do
+    expect_status 1 "$azora" "$command" imported/main.az
+    grep -q 'lib.az:2:.*return type mismatch' err
+    grep -q '2 | exposed func broken()' err
+    ! grep -q '2 | import lib' err
+done
+
+cat >imported/lib.az <<'AZ'
+module lib
+exposed func broken<T>(x: T): T = x
+AZ
+expect_status 1 "$azora" check imported/main.az
+grep -q 'lib.az:2:.*function type parameters' err
+grep -q '2 | exposed func broken<T>' err
+
 "$azora" new sample
 file=sample/src/main.az
 cat >"$file" <<'AZ'

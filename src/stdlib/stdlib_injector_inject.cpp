@@ -4,6 +4,7 @@
 #include "base/text.h"
 #include "frontend/ast_rewriter.h"
 #include "frontend/ast_util.h"
+#include "ir/mangling.h"
 #include "frontend/scope_access_rewriter.h"
 
 #include <algorithm>
@@ -660,7 +661,17 @@ StdlibInjector::Identified StdlibInjector::identifiedDeclarations(Walk& walk, co
             if (renamer != out.renamers.end()) renamed = renamer->second->item(item);
         }
         if (!is<TopLevelImpl>(item) && module) {
-            if (std::optional<std::string> name = declaredNameOf(renamed)) injectedIdentities.set(key, *name);
+            if (std::optional<std::string> name = declaredNameOf(renamed)) {
+                injectedIdentities.set(key, *name);
+                auto source = declarationSources.find(key);
+                if (source != declarationSources.end()) injectedSources[*name] = source->second;
+            }
+        } else if (const auto* impl = as<TopLevelImpl>(item)) {
+            const auto& local = cast<TopLevelImpl>(renamed);
+            for (const auto& method : impl->methods) {
+                auto source = declarationSources.find(identityKey(impl->declaringModule, memberSymbol(impl->typeName, method, false)));
+                if (source != declarationSources.end()) injectedSources[memberSymbol(local.typeName, method, false)] = source->second;
+            }
         }
         out.declarations.push_back({item, renamed});
     }
