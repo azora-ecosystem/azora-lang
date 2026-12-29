@@ -127,9 +127,9 @@ IrType TypeResolver::resolveMember(const Expr& whole) {
             errors.push_back("line " + str(expr.line) + ": enum '" + targetName->name + "' has no variant '" + expr.name + "'");
             return IrType{};
         }
-        // Error-set variant: `ErrSet.Variant` -> string value "Variant"
+        // A plain error case has its set’s type even though its run-time representation is the case name.
         if (const std::vector<std::string>* errs = table.lookupFail(targetName->name)) {
-            if (contains(*errs, expr.name)) return IrTypes::string();
+            if (contains(*errs, expr.name)) return make(arena, IrTypeNamed{table.canonicalTypeName(targetName->name)});
             errors.push_back("line " + str(expr.line) + ": error-set '" + targetName->name + "' has no variant '" + expr.name + "'");
             return IrType{};
         }

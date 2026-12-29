@@ -26,8 +26,6 @@ struct Context {
     const std::vector<std::string>& sets;
     std::optional<std::string> ok;
     const VariantSets& errorVariants;
-    /** The error sets that are a `variant error`. */
-    const OrderedSet<std::string>& carrying;
     const OrderedSet<std::string>& okVariants;
     std::vector<std::string>& errors;
 
@@ -129,8 +127,9 @@ struct Context {
                              "'" + alsoOk);
             return original;
         }
-        // A case of a `variant error` is a value of it, with data or without: `return .Closed` is `return Fault.Closed`.
-        if (inError && !args && carrying.contains(*inError)) {
+        // The abbreviated throw and a qualified pattern must use the same
+        // case identity, including across separately compiled modules.
+        if (inError && !args) {
             StmtThrow c = t;
             c.value = make(arena, ExprMember{make(arena, ExprIdentifier{*inError, t.line, t.column, u16len(*inError)}), variant, t.line, t.column});
             return make(arena, std::move(c));
@@ -152,7 +151,6 @@ struct Context {
 Result resolve(Arena& arena, const Program& program) {
     VariantSets errorVariants;
     VariantSets valueVariants;
-    OrderedSet<std::string> carrying;
     for (const TopLevel& item : program.items) {
         if (TopLevelFail* fail = as<TopLevelFail>(item)) {
             OrderedSet<std::string> set;
@@ -165,11 +163,10 @@ Result resolve(Arena& arena, const Program& program) {
         } else if (TopLevelSlot* slot = as<TopLevelSlot>(item)) {
             OrderedSet<std::string> set;
             for (const SlotVariant& v : slot->variants) set.add(v.name);
-            if (slot->isError) carrying.add(slot->name);
             (slot->isError ? errorVariants : valueVariants)[slot->name] = std::move(set);
         }
     }
-    if (valueVariants.empty() && carrying.empty()) return Result{program, {}};
+    if (valueVariants.empty() && errorVariants.empty()) return Result{program, {}};
     std::vector<std::string> errors;
     const OrderedSet<std::string> none;
     auto func = [&](const FuncDecl& decl, const std::optional<std::string>& self) -> FuncDecl {
@@ -178,7 +175,7 @@ Result resolve(Arena& arena, const Program& program) {
         std::optional<std::string> ok;
         if (TypeRefNamed* named = as<TypeRefNamed>(failable->ok)) ok = (named->name == "Self" && self) ? *self : named->name;
         auto okSet = ok ? valueVariants.find(*ok) : valueVariants.end();
-        Context context{arena, failable->errSets, ok, errorVariants, carrying, okSet != valueVariants.end() ? okSet->second : none, errors};
+        Context context{arena, failable->errSets, ok, errorVariants, okSet != valueVariants.end() ? okSet->second : none, errors};
         FuncDecl c = decl;
         c.body = context.body(decl.body);
         return c;

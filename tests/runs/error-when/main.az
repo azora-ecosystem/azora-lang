@@ -1,0 +1,15 @@
+import std.io::println
+error Bad { One, Two }
+func reason(why: Bad): String = when why {
+    .One then "one"
+    else "other"
+}
+func code(why: Bad): Int = when why {
+    Bad.One then 1
+    .Two then 2
+}
+func main() {
+    println(reason(Bad.One))
+    println(reason(.Two))
+    println(code(.Two))
+}

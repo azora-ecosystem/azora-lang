@@ -1036,6 +1036,8 @@ void TypeResolver::checkCovers(const std::vector<Expr>& patterns, const IrType& 
             for (const auto& entry : *slot) all.push_back(entry.first);
         } else if (const std::vector<std::string>* variants = table.lookupEnum(named->name)) {
             all = *variants;
+        } else if (const std::vector<std::string>* cases = table.lookupFail(named->name)) {
+            all = *cases;
         }
     }
     std::unordered_set<std::string> covered;

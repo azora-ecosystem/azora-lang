@@ -514,8 +514,7 @@ IrExpr IrGenerator::lowerMember(const ExprMember& expr) {
         }
         // Enum variants retain their nominal identity in IR.
         if (table.lookupEnum(id->name)) return irEnumLiteral(arena, id->name, expr.name);
-        // Error-set variant `ErrSet.Variant` -> string literal "Variant".
-        if (table.lookupFail(id->name)) return make(arena, IrExprStringLiteral{expr.name});
+        if (table.lookupFail(id->name)) return irEnumLiteral(arena, id->name, expr.name);
     }
     IrExpr target = autoDerefMemberTarget(lowerExpr(expr.target), expr.name, false);
     // `key.value` - a valued enum's case value.
