@@ -30,7 +30,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: azora-ecosystem/azora-engine
-          ref: ${{ inputs.engine_ref || 'f0697a21010f051abe38b7a57cf3977c4826e714' }}
+          # df7fcfb migrated to bracket initializers. Later road workers require
+          # atomics and use Engine's LLVM/Emscripten path, not direct Wasm.
+          ref: ${{ inputs.engine_ref || 'a56bfdf8d3da7754b218fdc5b9839ce7a88f7a45' }}
           path: engine
           persist-credentials: false
       - uses: actions/setup-python@v5
