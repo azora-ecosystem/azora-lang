@@ -4,6 +4,7 @@
 #include "base/numbers.h"
 #include "base/text.h"
 #include "frontend/ast_util.h"
+#include "ir/mangling.h"
 #include "semantic/alloc_drop_analyzer.h"
 #include "semantic/bound_checker.h"
 #include "semantic/ctfe_evaluator.h"
@@ -12,10 +13,87 @@
 #include "semantic/symbol_collector.h"
 #include "semantic/type_resolver.h"
 
+#include <algorithm>
+#include <functional>
+#include <unordered_map>
+#include <unordered_set>
+
 namespace azora {
 namespace SemanticPipeline {
 
 namespace {
+
+// A graph is chosen once at the entry point, before any provider is built.
+// Keep the original symbol names and source order, including across imports.
+// With no selection, existing programs and libraries still compose all graphs.
+void selectGraph(Arena& arena, Program& program, std::vector<std::string>& errors) {
+    std::unordered_map<std::string, const TopLevelGraph*> graphs;
+    for (const TopLevel& item : program.items) {
+        if (const auto* graph = as<TopLevelGraph>(item)) {
+            if (!graphs.emplace(graph->name, graph).second) {
+                errors.push_back("line " + str(graph->line) + ": duplicate graph '" + sourceSymbol(graph->name) + "'");
+            }
+        }
+    }
+    if (graphs.empty()) return;
+    std::string selected;
+    for (TopLevel& item : program.items) {
+        const auto* function = as<TopLevelFunc>(item);
+        if (!function || function->decl.name != "main") continue;
+        TopLevelFunc main = *function;
+        std::unordered_set<std::string> locals;
+        for (const auto& param : main.decl.params) locals.insert(param.name);
+        for (Stmt& stmt : main.decl.body) {
+            if (const auto* fin = as<StmtFinDecl>(stmt)) locals.insert(fin->name);
+            if (const auto* var = as<StmtVarDecl>(stmt)) locals.insert(var->name);
+            if (const auto* let = as<StmtLetDecl>(stmt)) locals.insert(let->name);
+            const auto* use = as<StmtUsingContext>(stmt);
+            if (!use || use->values.size() != 1) continue;
+            const auto* value = as<ExprIdentifier>(use->values.front());
+            if (!value || locals.count(value->name) || !graphs.count(value->name)) continue;
+            if (!selected.empty() && selected != value->name) {
+                errors.push_back("line " + str(use->line) + ": cannot select graph '" + sourceSymbol(value->name) +
+                                 "': main already selects graph '" + sourceSymbol(selected) + "'");
+                return;
+            }
+            selected = value->name;
+            // Keep the block's lexical scope without evaluating a contextual receiver.
+            stmt = make(arena, StmtScope{use->body, use->line, use->column});
+        }
+        if (!selected.empty()) item = make(arena, std::move(main));
+    }
+    if (selected.empty()) return;
+
+    std::unordered_set<std::string> included;
+    std::vector<std::string> path;
+    std::function<void(const TopLevelGraph&)> visit = [&](const TopLevelGraph& graph) {
+        if (included.count(graph.name)) return;
+        path.push_back(graph.name);
+        for (const std::string& child : graph.included) {
+            auto found = graphs.find(child);
+            std::string at = "line " + str(graph.line) + ": ";
+            if (found == graphs.end()) {
+                errors.push_back(at + "graph '" + sourceSymbol(graph.name) + "' includes unknown graph '" + sourceSymbol(child) + "'");
+                continue;
+            }
+            auto start = std::find(path.begin(), path.end(), child);
+            if (start != path.end()) {
+                std::string cycle;
+                for (auto i = start; i != path.end(); ++i) cycle += sourceSymbol(*i) + " -> ";
+                errors.push_back(at + "graph inclusion cycle: " + cycle + sourceSymbol(child));
+                continue;
+            }
+            visit(*found->second);
+        }
+        path.pop_back();
+        included.insert(graph.name);
+    };
+    visit(*graphs.at(selected));
+    std::erase_if(program.items, [&](const TopLevel& item) {
+        const auto* graph = as<TopLevelGraph>(item);
+        return graph && !included.count(graph->name);
+    });
+}
 
 // Keep the existing symbol for a single implementation. With several,
 // distinguish every index member by the index, including a write's first
@@ -92,6 +170,8 @@ SemanticResult analyze(Arena& arena, const Program& program, const OrderedMap<st
     currentProgram = topResult.program;
     result.program = currentProgram;
     if (stopAfter == Stop::TopLevel) return result;
+    selectGraph(arena, currentProgram, allErrors);
+    if (hasHardErrors(allErrors)) return result;
     // What `inject` answers is built by functions, checked as any other is.
     currentProgram = Definitions::expand(arena, currentProgram, table.definitions);
     qualifyIndexMembers(arena, currentProgram);

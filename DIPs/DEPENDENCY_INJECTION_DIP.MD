@@ -1,9 +1,8 @@
 # Azora Dependency Injection - DIP
 
 > Status: **partly implemented.** `solo` and `factory` definitions, `binds`,
-> `includes` and `inject` work on every target, checked before the program runs.
-> `scoped` definitions, choosing one graph with `using` and destroying what a graph
-> owns remain proposed. Every section marks which it is.
+> `includes`, static selection with `using` and `inject` work on every target.
+> Scoped definitions and destruction of graph-owned values remain proposed.
 
 A **graph** holds **definitions**; a definition may **bind** to the specs it
 satisfies; a consumer **injects** by naming what it needs rather than how to
@@ -64,8 +63,7 @@ Everything below is what this has to become.
 
 ## 2. Graphs - `graph`
 
-⬜ **Proposed.** `graph` parses and registers today, but its name is discarded
-(§8).
+✅ **Implemented.** Graph names identify the definitions selected in §2.3.
 
 A `graph` is a **graph**: a named group of definitions.
 
@@ -80,24 +78,22 @@ graph NetworkGraph {
 }
 ```
 
-### 2.1 `include` - composition
+### 2.1 `includes` - composition
 
-`include` is contextual rather than reserved, for the same reason `replace` is:
-it is an ordinary word that programs already use as a name - `std/serializer.az`
-has a local called `include` - and reserving it would take that name from every
-program that wants it.
-
-✅ Parsed. A graph may contain another's definitions:
+✅ A graph may include another graph by name or several as a tuple.
+Selection follows inclusions transitively, even across modules. A common
+dependency reached by two paths contributes its definitions once. An unknown
+included graph or a cycle in the selected graph is a compile error.
 
 ```azora
-graph AppGraph include [NetworkGraph, DataGraph, UiGraph] {
+graph AppGraph includes (NetworkGraph, DataGraph, UiGraph) {
     scoped ProfileViewModel(inject Api)
 }
 ```
 
 ### 2.2 `replace` - explicit substitution
 
-✅ Parsed. `replace` is contextual, not reserved (§8).
+⬜ Proposed. Graph substitution is separate from selecting a graph.
 
 ```azora
 graph TestGraph replace AppGraph {
@@ -112,7 +108,7 @@ file happened to load last.
 
 ### 2.3 Selecting a graph statically
 
-⬜ **Proposed.** The entry point declares which graph it runs under:
+✅ The entry point declares which graph the program runs under:
 
 ```azora
 func main() {
@@ -122,13 +118,16 @@ func main() {
 }
 ```
 
-Static rather than an `install AppGraph` statement executed inside `main`. A
-declared graph is known to the compiler, so an unsatisfiable injection is a
-compile error; an installed one is a runtime fact, and every check it could
-support becomes a runtime check.
+Write the selection directly in the body of `main`. Its block scopes local
+variables normally. The graph is fixed for the entire program, including
+functions called from other modules, field defaults and provider arguments.
+Choosing two different graphs in one program is a compile error.
 
-- ✅ `inject` of a type two entries define is an error naming both. Every graph
-  of a program is in effect until one can be selected
+Only the chosen graph and its inclusions contribute entries. A `solo pack`
+without an entry in that set uses its field defaults. Missing, ambiguous and
+cyclic dependencies are checked against the selected definitions. A program
+without a selection keeps all graphs that it brings into the program. Ordinary
+`using value` blocks keep their contextual receiver semantics.
 
 ---
 
@@ -492,10 +491,10 @@ works, and the pool is never starved by construction.
 | `bind`    | ✅ reserved, parsed       | binding a definition to a spec      |
 | `factory` | ✅ reserved, parsed       | the per-resolution lifetime         |
 | `scoped`  | ✅ reserved, parsed       | the per-scope lifetime              |
-| `include` | ✅ **contextual**, parsed | graph composition                   |
+| `includes` | ✅ reserved, implemented  | graph composition                   |
 | `lazy`    | ✅ reserved, implemented  | first-read `fin` and `let` bindings  |
-| `replace` | ✅ **contextual**, parsed | graph substitution                  |
-| `using`   | ✅ reserved               | `using AppGraph { ... }`            |
+| `replace` | ⬜ proposed               | graph substitution                  |
+| `using`   | ✅ reserved, implemented  | `using AppGraph { ... }`            |
 
 `Many<T>` is deliberately **not** a keyword: it is a type in `std.di`, so it can
 grow filtering, qualifiers and conversions without touching the grammar.
@@ -522,11 +521,8 @@ Ordered by how much they block.
 - ✅ `solo` and `factory` lifetimes (§3.2). ⬜ `scoped`, which needs something to
   open a scope
 - ✅ `binds` (§3.4)
-- ⬜ **`include` is parsed and ignored** (§2.1), and `replace` (§2.2) has no
-  keyword. A `graph`'s name is still recorded and never read, so two graphs
-  defining one type collide silently
-- ⬜ **`func main() { using AppGraph { ... } }`** (§2.3) - static selection, so an
-  unsatisfiable injection is a compile error rather than a runtime surprise
+- ✅ Transitive composition via `includes` (§2.1). ⬜ `replace` (§2.2)
+- ✅ **`func main() { using AppGraph { ... } }`** (§2.3) selects one graph statically
 - ✅ A missing definition and an ambiguous one are diagnosed at compile time: the
   checker chooses the definition, and names it by the function that builds it
 - ⬜ **One concurrent attempt, one successful instance** (§6.3) - today's race

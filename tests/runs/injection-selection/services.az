@@ -1,0 +1,22 @@
+module services
+
+exposed spec Endpoint {
+    func &.port(): Int
+}
+
+exposed pack Server {
+    var number: Int
+}
+
+impl Endpoint for Server {
+    func &.port(): Int = self.number
+}
+
+exposed graph Network {
+    solo Server(42) binds Endpoint
+}
+
+exposed graph Remote includes Network {}
+
+// The helper, the entry's arguments and main must all use the same graph.
+exposed func activePort(): Int = inject Endpoint.port()

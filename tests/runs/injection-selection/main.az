@@ -1,0 +1,35 @@
+import services::*
+import std.io::println
+
+solo pack Defaults {
+    var id: Int = 3
+}
+
+pack Request {
+    var port: Int
+    var id: Int
+}
+
+graph Unrelated {
+    solo Server(9000) binds Endpoint
+    solo Defaults(0)
+    solo Request(0, 0)
+}
+
+graph Client includes Network {
+    factory Request(inject Endpoint.port(), inject Defaults.id)
+}
+
+// Network appears twice in the transitive closure, and supplies one instance.
+graph AppGraph includes (Remote, Client) {}
+
+func main() {
+    using AppGraph {
+        println(activePort())
+        inject Server.number += 1
+        var first = inject Request
+        first.id = 7
+        fin second = inject Request
+        println("${activePort()} ${first.port} ${first.id} ${second.id}")
+    }
+}

@@ -2121,12 +2121,12 @@ generation. Every form the parser accepts:
   memory natively. The program keeps it: it is lent, as what a function
   returning `Db!` answers is, a `Copy` one is copied where it is stored, and
   taking or replacing it is refused (`everyInjectionHasOneAnswer`)
-- 🟨 *(2026-12-26)* `includes` brings a graph another module declares into the
-  program. ⬜ Every graph a program holds is in effect, included or not, and
-  `replace` has no keyword
-- ⬜ `func main() { using AppGraph { ... } }` - static graph selection. An
-  unsatisfiable injection is a compile error since 2026-12-26, over all the graphs
-  a program holds
+- ✅ `includes` composes graphs across modules, including transitive and
+  shared dependencies. ⬜ `replace` has no keyword
+- ✅ `func main() { using AppGraph { ... } }` selects one graph and its
+  inclusions for the entire program before injection checking. Without a
+  selection, all graphs in the program participate as before.
+  `tests/runs/injection-selection`, `staticGraphSelection`
 - ✅ *(2026-12-26)* Missing and ambiguous definitions are diagnosed at compile
   time: `nothing answers 'inject Db'`, `'inject Db' has 2 answers: …` naming
   both. The definition an `inject` means is chosen by the checker and named by

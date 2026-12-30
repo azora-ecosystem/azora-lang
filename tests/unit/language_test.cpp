@@ -761,6 +761,31 @@ TEST(everyInjectionHasOneAnswer) {
     EXPECT_EQ("", errors("graph App { factory File([1]) }\nfunc keep(f: File) { }\nfunc main() { var f = inject File\nkeep(take f)\nf = inject File\nkeep(inject File) }"));
 }
 
+TEST(staticGraphSelection) {
+    auto errors = [&](const std::string& code) {
+        Arena own;
+        CompileResult result = Compiler().compile(own, "import std.io\npack Db { var n: Int }\n" + code, false);
+        std::string messages;
+        for (const std::string& error : result.errors) messages += error + "\n";
+        return messages;
+    };
+    const std::string use = "\nfunc main() { using App { println(inject Db.n) } }";
+    const std::string other = "graph Other { solo Db(2) }\n";
+    EXPECT_EQ("", errors(other + "graph App { factory Db(1) }" + use));
+    EXPECT_EQ("", errors("graph Other { solo Db(inject Db.n) }\ngraph App { solo Db(1) }" + use));
+    EXPECT_IN("nothing answers 'inject Db'", errors(other + "graph App {}" + use));
+    EXPECT_IN("nothing answers 'inject Db'", errors(other + "graph App {}\nfunc ask(): Int = inject Db.n\nfunc main() { using App { println(ask()) } }"));
+    EXPECT_IN("'inject Db' has 2 answers", errors(other + "graph App includes Other { solo Db(1) }" + use));
+    EXPECT_IN("'Db' cannot be built: it injects itself", errors(other + "graph App { solo Db(inject Db.n) }" + use));
+    EXPECT_IN("includes unknown graph 'Gone'", errors("graph App includes Gone {}" + use));
+    EXPECT_IN("graph inclusion cycle: App -> Inner -> App", errors("graph App includes Inner {}\ngraph Inner includes App {}" + use));
+    EXPECT_IN("main already selects graph 'Other'", errors(other + "graph App {}\nfunc main() { using Other {}\nusing App {} }"));
+    EXPECT_IN("duplicate graph 'App'", errors("graph App {}\ngraph App {}" + use));
+    // The block remains a scope. An ordinary context receiver still introduces a value.
+    EXPECT_EQ("", errors("graph App { solo Db(3) }\nfunc main() { fin outer = 1\nusing App { fin inner = inject Db.n\nprintln(inner) }\nprintln(outer) }"));
+    EXPECT_EQ("", errors("graph App { solo Db(3) }\nfunc main() { fin db = Db(4)\nusing db { println(inject Db.n) } }"));
+}
+
 // What `as?` finds is its owner's: it is lent, as by a function that answers a `T&?`, and a spec's value is asked rather than read as a pack.
 TEST(aCheckedCastLendsWhatItFinds) {
     auto errors = [&](const std::string& code) {
