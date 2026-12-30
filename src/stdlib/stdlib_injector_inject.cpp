@@ -13,6 +13,14 @@ namespace azora {
 
 namespace {
 
+// Injection runs again after macro expansion. A receiver method has no
+// top-level name in injectedNames, but retains the module that wrote it.
+// That module's file and block imports were bound by identifiedDeclarations.
+bool libraryImpl(const Program& program, const TopLevel& item) {
+    const auto* impl = as<TopLevelImpl>(item);
+    return impl && impl->declaringModule && impl->declaringModule != program.moduleName;
+}
+
 const OrderedSet<std::string>& implicitCollectionTypes() {
     static const OrderedSet<std::string> names{"List", "MutableList", "Set", "MutableSet", "Map", "MutableMap"};
     return names;
@@ -728,6 +736,7 @@ std::vector<std::pair<TopLevel, std::vector<StdlibInjector::BodyImportBlock>>> S
     const Program& program) {
     std::vector<std::pair<TopLevel, std::vector<BodyImportBlock>>> blocks;
     for (const TopLevel& item : program.items) {
+        if (libraryImpl(program, item)) continue;
         std::vector<BodyImportBlock> found;
         forEachImportingBlock(item, [&](const std::vector<StmtImport*>& imports, const std::vector<Stmt>& body) {
             std::vector<ImportRequest> requests;
@@ -799,7 +808,7 @@ std::vector<TopLevel> StdlibInjector::rewriteBodyImports(
     for (const TopLevel& item : program.items) {
         // Declarations already injected were resolved in their own module.
         auto name = declaredNameOf(item);
-        bool importing = !movedNames.empty() && !(name && program.injectedNames.contains(*name));
+        bool importing = !movedNames.empty() && !libraryImpl(program, item) && !(name && program.injectedNames.contains(*name));
         for (const auto& [blockItem, list] : blocks) {
             if (same(blockItem, item)) {
                 importing = true;

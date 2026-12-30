@@ -1,0 +1,10 @@
+module kit.lamp
+import std.math
+pack Lamp { var level: Double = 0.0 }
+func Lamp!.brighten(by1: Double) { self.level += clamp(by1, 0.0, 0.1) }
+impl Lamp {
+    func !.dim() {
+        import std.math::clamp
+        self.level = clamp(self.level, 0.0, 0.05)
+    }
+}

@@ -1,0 +1,10 @@
+import kit
+import std.math
+import std.io
+func main() {
+    var lamp: Lamp = .()
+    lamp.brighten(0.5)
+    println("${lamp.level}")
+    lamp.dim()
+    println("${lamp.level}")
+}

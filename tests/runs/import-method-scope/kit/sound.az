@@ -1,0 +1,2 @@
+module kit.sound
+func clamp(value: Double, lo: Double, hi: Double): Double = lo
