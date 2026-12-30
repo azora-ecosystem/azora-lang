@@ -104,7 +104,25 @@ inline constexpr const char* wasm = R"JS(
 const fs = require('node:fs')
 const { performance } = require('node:perf_hooks')
 let stopping = false
-const host = azoraHost(text => fs.writeSync(1, text), {
+const byte = Buffer.alloc(1)
+function output(fd, text) {
+    const bytes = Buffer.from(text)
+    for (let offset = 0; offset < bytes.length;) {
+        const n = fs.writeSync(fd, bytes, offset, bytes.length - offset)
+        if (!n) throw new Error('short stream write')
+        offset += n
+    }
+}
+const host = azoraHost(text => output(1, text), {
+    readByte() {
+        try { return fs.readSync(0, byte, 0, 1, null) ? byte[0] : -1 } catch { return -2 }
+    },
+    writeByte(channel, value) {
+        if (channel !== 1 && channel !== 2) return 0
+        byte[0] = value
+        try { return +(fs.writeSync(channel, byte) === 1) } catch { return 0 }
+    },
+    writeError: text => output(2, text),
     __azora_watch_stopping() { poll(); return stopping }
 }, process.argv.slice(3))
 const dir = process.argv[2]

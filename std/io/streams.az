@@ -1,0 +1,158 @@
+/*
+ * Copyright 2026 AzoraLabs
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/**
+ * @file std/io/streams.az
+ *
+ * Standard streams belong to the process. A Reader or Writer is a handle
+ * to a stream, so copying the handle never duplicates or closes it.
+ */
+module std.io
+
+/** Raw input returns bytes 0 through 255, -1 at EOF, and -2 on failure. */
+@Experimental(since: "0.1")
+bridge func _ioReadByte(): Int
+@Experimental(since: "0.1")
+bridge func _ioWriteByte(channel: Int, value: Int): Bool
+@Experimental(since: "0.1")
+bridge func _ioWrite(channel: Int, text: String): Bool
+@Experimental(since: "0.1")
+bridge func _ioFlush(channel: Int): Bool
+
+/** End of input is a normal result. Invalid UTF-8 is a text read failure. */
+@Experimental(since: "0.1")
+error StreamError { ReadFailed, WriteFailed, InvalidUtf8, InvalidCount, InvalidByte }
+
+/** A reader on standard input. */
+@Experimental(since: "0.1")
+pack Reader {}
+
+/** A writer on standard output (1) or standard error (2). */
+@Experimental(since: "0.1")
+pack Writer { fin channel: Int }
+
+@Experimental(since: "0.1")
+bridge (.C, .WebAssembly) {
+    fin "azoraStandardInput" stdin: Reader = Reader()
+    fin "azoraStandardOutput" stdout: Writer = Writer(1)
+    fin "azoraStandardError" stderr: Writer = Writer(2)
+}
+
+@Experimental(since: "0.1")
+impl Reader {
+    /** One unsigned byte as an Int, or -1 at end of input. */
+    func &.readByte(): Int ?! StreamError {
+        fin byte = _ioReadByte()
+        if byte < -1 then return .ReadFailed
+        return byte
+    }
+
+    /** At most count bytes. A short read ends at EOF. */
+    func &.readBytes(count: Int): Array<Byte> ?! StreamError {
+        if count < 0 then return .InvalidCount
+        var bytes = Array<Byte>()
+        while bytes.size < count {
+            fin byte = try self.readByte()
+            if byte == -1 then break
+            bytes.add(byte as Byte)
+        }
+        return bytes
+    }
+
+    /** Read one line without LF or CRLF. Null means EOF before any input. */
+    func &.readLine(): String? ?! StreamError = try _readStream(self, true)
+
+    /** Read the remaining UTF-8 text, preserving line endings. */
+    func &.readText(): String ?! StreamError {
+        fin text = try _readStream(self, false)
+        return text ?? ""
+    }
+}
+
+/** Decode one Unicode scalar without reading past it. NUL needs a byte stream. */
+func _streamScalar(reader: Reader&, first: Int): Char ?! StreamError {
+    if first == 0 then return .InvalidUtf8
+    if first < 128 then return chr(first)
+    if first < 194 || first > 244 then return .InvalidUtf8
+    var extra = 1
+    var code = first - 192
+    var minimum = 128
+    if first >= 240 {
+        extra = 3
+        code = first - 240
+        minimum = 65536
+    } else if first >= 224 {
+        extra = 2
+        code = first - 224
+        minimum = 2048
+    }
+    while extra > 0 {
+        fin next = try reader.readByte()
+        if next < 128 || next >= 192 then return .InvalidUtf8
+        code = code * 64 + next - 128
+        extra--
+    }
+    if code < minimum || code > 1114111 || (code >= 55296 && code <= 57343) then return .InvalidUtf8
+    return chr(code)
+}
+
+func _readStream(reader: Reader&, line: Bool): String? ?! StreamError {
+    var chars = Array<Char>()
+    var carriage = false
+    loop {
+        fin first = try reader.readByte()
+        if line && first == 10 then return fromChars(chars)
+        if carriage { chars.add('\r') }
+        if first == -1 {
+            if line && chars.size == 0 then return null
+            return fromChars(chars)
+        }
+        carriage = line && first == 13
+        if !carriage { chars.add(try _streamScalar(reader, first)) }
+    }
+}
+
+@Experimental(since: "0.1")
+impl Writer {
+    /** Write an unsigned byte, including NUL. */
+    func &.writeByte(value: Int): Unit ?! StreamError {
+        if value < 0 || value > 255 then return .InvalidByte
+        if !_ioWriteByte(self.channel, value) then return .WriteFailed
+    }
+
+    /** Write all the bytes in order, preserving their bit patterns. */
+    func &.writeBytes(bytes: Array<Byte>&): Unit ?! StreamError {
+        for byte: Byte in bytes {
+            try self.writeByte((byte as Int) & 255)
+        }
+    }
+
+    /** Write UTF-8 text without a line ending. */
+    func &.write(text: String): Unit ?! StreamError {
+        if !_ioWrite(self.channel, text) then return .WriteFailed
+    }
+
+    /** Write UTF-8 text followed by LF. */
+    func &.writeLine(text: String): Unit ?! StreamError {
+        try self.write(text)
+        try self.writeByte(10)
+    }
+
+    /** Send buffered output to the host. */
+    func &.flush(): Unit ?! StreamError {
+        if !_ioFlush(self.channel) then return .WriteFailed
+    }
+}

@@ -590,7 +590,7 @@ std::string LlvmCodegen::generate(const IrProgram& source) {
     if (usesTrunc) declare("declare double @trunc(double)");
     if (usesAbort) {
         declare("declare void @abort() noreturn");
-        declare("declare i32 @fflush(i8*)");
+        if (!intrinsicDeclarations.contains(runtimeDeclaration("declare i32 @fflush(i8*)"))) declare("declare i32 @fflush(i8*)");
     }
     if (usesMalloc) declare("declare i8* @malloc(i64)");
     if (usesFree) declare("declare void @free(i8*)");

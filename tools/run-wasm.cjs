@@ -4,7 +4,31 @@ const fs = require('fs')
 const validate = process.argv[2] === '--validate'
 const [wasm, host, foreign, ...args] = process.argv.slice(validate ? 3 : 2)
 let memory = null
-const provided = { heapPages: () => memory.buffer.byteLength / 65536 }
+// Synchronous writes keep print, byte writes and flush ordered on pipes.
+const output = (fd, data) => {
+  const bytes = Buffer.from(data)
+  let offset = 0
+  while (offset < bytes.length) {
+    const n = fs.writeSync(fd, bytes, offset, bytes.length - offset)
+    if (!n) throw new Error('short stream write')
+    offset += n
+  }
+}
+const byte = Buffer.alloc(1)
+const provided = {
+  heapPages: () => memory.buffer.byteLength / 65536,
+  readByte() {
+    try { return fs.readSync(0, byte, 0, 1, null) ? byte[0] : -1 } catch { return -2 }
+  },
+  writeByte(channel, value) {
+    if (channel !== 1 && channel !== 2) return 0
+    try {
+      output(channel, [value])
+      return 1
+    } catch { return 0 }
+  },
+  writeError: text => output(2, text),
+}
 if (foreign) Object.assign(provided, eval(fs.readFileSync(foreign, 'utf8'))(() => memory))
 const requested = new Set()
 const services = validate ? new Proxy(provided, {
@@ -13,7 +37,7 @@ const services = validate ? new Proxy(provided, {
     return target[name]
   }
 }) : provided
-const created = eval(fs.readFileSync(host, 'utf8'))((text) => process.stdout.write(text), services, args)
+const created = eval(fs.readFileSync(host, 'utf8'))((text) => output(1, text), services, args)
 const bytes = fs.readFileSync(wasm)
 if (validate) {
   const compiled = new WebAssembly.Module(bytes)

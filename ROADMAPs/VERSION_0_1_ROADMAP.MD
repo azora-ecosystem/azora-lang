@@ -2318,8 +2318,14 @@ are calling, and a fix does not need a compiler release.
 - ✅ `sortBy`'s key function is typed `(T) -> T` and cannot express a key of
   another type. Now `sortBy<T, K>(arr, key: (T) -> K) where K: Order` - stable,
   O(n log n), keys computed once per element rather than once per comparison
-- ⬜ `std.io` - streams, stdin/stdout/stderr, readers and writers (currently
-  minimal)
+- ✅ `std.io` - `stdin` reads bytes, lines (LF or CRLF) and remaining UTF-8 text.
+  `stdout` and `stderr` write bytes, text and lines, and flush separately.
+  `readLine()` distinguishes an empty line from EOF (`null`). Use byte operations
+  for binary data including NUL. The Wasm runner supplies synchronous input and
+  output. Other hosts can supply `readByte` (0..255, -1 EOF, -2 failure),
+  `writeByte(channel, byte)`, `writeError(text)` and `flush(channel)`.
+  Byte writes and flush return a success flag. Channels 1 and 2 are stdout
+  and stderr. An unavailable input service reports `StreamError.ReadFailed`.
 - ✅ `std.filesystem` - files, directories, paths, metadata. `Path` as a value
   with a pure algebra (`join`, `parent`, `fileName`, `stem`, `extension`,
   `isAbsolute`, `normalized`, `withExtension`); `readText`/`readBytes`,

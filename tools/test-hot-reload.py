@@ -22,13 +22,13 @@ def save(path, text):
 
 
 @contextmanager
-def watch(directory, *args):
+def watch(directory, *args, stdin=None):
     target = os.environ.get("AZORA_TEST_LLVM_TARGET")
     options = args[:args.index("--")] if "--" in args else args
     if target and "--llvm" in options:
         args = ("--target=" + target, *args)
     with subprocess.Popen([azora, "run", *args], cwd=directory, text=True,
-                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as child:
+                          stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as child:
         lines = Queue()
         recent = deque(maxlen=30)
 
@@ -117,6 +117,27 @@ def frame(expect, label):
     assert total == 17 and local == n, (n, total, local)
     assert (a, b, c) == (n, n + 20, n + 40), (n, a, b, c)
     return n
+
+
+# The live Node host has a reload channel of its own. Standard input and
+# standard error must still belong to the watched program.
+with TemporaryDirectory() as work:
+    entry = Path(work) / "streams.az"
+    save(entry, """import std.io
+func echo(): Unit ?! StreamError {
+    fin line = try stdin.readLine()
+    try stderr.writeLine(line ?? "EOF")
+    try stdout.writeByte(65)
+    try stdout.writeLine("BC")
+    try stdout.flush()
+}
+func main() { echo() catch println("stream error") }
+""")
+    data = Path(work) / "input.txt"
+    data.write_bytes("stream 🌿\n".encode())
+    with data.open() as stream, watch(work, entry.name, "--watch", "--wasm", stdin=stream) as expect:
+        expect("^stream 🌿$")
+        expect("^ABC$")
 
 
 for flag, backend in (("--llvm", "LLVM"), ("--wasm", "Wasm")):

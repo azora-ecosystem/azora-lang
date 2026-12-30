@@ -126,7 +126,7 @@ bridge func processId(): Int
  *
  * Output is captured, not streamed: the result is the whole of what the
  * command wrote. A command that produces output indefinitely will therefore
- * not return - streaming belongs to `std.io`'s readers, once those exist.
+ * not return - streaming belongs to `std.io`'s readers.
  *
  * `stderr` is folded into `stdout` in the order the two were written.
  * Splitting them would lose that interleaving permanently, and a build log

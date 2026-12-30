@@ -115,6 +115,12 @@ std::string decode(std::string_view literal) {
 
 /** The JavaScript of each printing import the host implements itself. */
 const char* printing(std::string_view name) {
+    if (name == "_ioReadByte") return "provided.readByte || (() => -2)";
+    if (name == "_ioWriteByte") return "provided.writeByte || ((channel, byte) => { const send = channel === 1 ? write : channel === 2 ? provided.writeError : null; "
+                                       "if (!send || byte >= 128) return 0; try { send(String.fromCharCode(byte)); return 1 } catch { return 0 } })";
+    if (name == "_ioWrite") return "(channel, p) => { const send = channel === 1 ? write : channel === 2 ? provided.writeError : null; "
+                                   "if (!send) return 0; try { send(text(p)); return 1 } catch { return 0 } }";
+    if (name == "_ioFlush") return "provided.flush || (channel => +(channel === 1 || channel === 2))";
     if (name == "print_i32") return "(x) => write(String(x) + '\\n')";
     if (name == "print_i64") return "(x) => write(x.toString() + '\\n')";
     if (name == "print_f64") return "(x) => write(float(x) + '\\n')";

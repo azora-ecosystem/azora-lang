@@ -285,7 +285,7 @@ struct Pass {
         }
         static const char* const looking[] = {"stringLength", "charAt",    "ord",      "isDigit", "isAlpha", "startsWith", "endsWith",
                                               "contains",     "indexOf",   "toChars",  "substring", "envVar", "hasEnvVar",  "_fsExists",
-                                              "_fsRead",      "_fsWrite",  "_commandParts"};
+                                              "_fsRead",      "_fsWrite",  "_commandParts", "_ioWrite"};
         return std::any_of(std::begin(looking), std::end(looking), [&](const char* name) { return builtin(c, name); });
     }
 

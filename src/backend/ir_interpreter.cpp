@@ -3211,6 +3211,21 @@ Value Machine::evalCallValue(const IrExprCall& expr) {
         return stringValue(expr.args.empty() ? formatValue(value) : formatTyped(value, typeOf(expr.args.front())));
     }
 
+    if (isIntrinsic(name, "_ioReadByte")) {
+        int byte = std::fgetc(stdin);
+        return longValue(byte == EOF ? (std::ferror(stdin) ? -2 : -1) : byte);
+    }
+    if (isIntrinsic(name, "_ioFlush") || isIntrinsic(name, "_ioWriteByte") || isIntrinsic(name, "_ioWrite")) {
+        int64_t channel = expectLong(arg(args, 0));
+        if (channel != 1 && channel != 2) return boolValue(false);
+        FILE* file = channel == 1 ? stdout : stderr;
+        if (isIntrinsic(name, "_ioFlush")) return boolValue(std::fflush(file) == 0);
+        std::string text = isIntrinsic(name, "_ioWriteByte") ? std::string(1, (char)expectLong(arg(args, 1))) : expectString(arg(args, 1));
+        if (channel == 2) return boolValue(std::fwrite(text.data(), 1, text.size(), file) == text.size());
+        write(text, text);
+        return boolValue(!std::ferror(file));
+    }
+
     // std.os: the process and its surroundings.
     if (isIntrinsic(name, "envVar")) return stringValue(osEnvVar(expectString(arg(args, 0))).value_or(""));
     if (isIntrinsic(name, "hasEnvVar")) return boolValue(osEnvVar(expectString(arg(args, 0))).has_value());

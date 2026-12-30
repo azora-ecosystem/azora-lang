@@ -861,6 +861,74 @@ std::optional<std::string> LlvmCodegen::osIntrinsicBody(const IrTopLevelExtern& 
                                                     });
     };
 
+    // Use the same FILE streams as print and println. The standard handles
+    // are CRT functions on Windows and globals on POSIX.
+    if ((symbolDenotes(symbol, "_ioReadByte") && item.params.empty()) ||
+        (symbolDenotes(symbol, "_ioFlush") && item.params.size() == 1) ||
+        ((symbolDenotes(symbol, "_ioWrite") || symbolDenotes(symbol, "_ioWriteByte")) && item.params.size() == 2)) {
+        auto declare = [&](const std::string& declaration) { intrinsicDeclarations.add(runtimeDeclaration(declaration)); };
+        std::vector<std::string> lines;
+        auto stream = [&](int channel, std::string reg) {
+            if (contains(targetTriple, "windows")) {
+                declare("declare i8* @__acrt_iob_func(i32)");
+                lines.push_back(reg + " = call i8* @__acrt_iob_func(i32 " + str(channel) + ")");
+                return;
+            }
+            std::string name = channel == 0 ? "stdin" : channel == 1 ? "stdout" : "stderr";
+            bool darwin = contains(targetTriple, "-apple-");
+#ifdef __APPLE__
+            if (targetTriple.empty()) darwin = true;
+#endif
+            if (darwin) name = "__" + name + "p";
+            intrinsicDeclarations.add("@" + name + " = external global i8*");
+            lines.push_back(reg + " = load i8*, i8** @" + name);
+        };
+        if (local == "ioReadByte") {
+            stream(0, "%input");
+            declare("declare i32 @fgetc(i8*)");
+            declare("declare i32 @ferror(i8*)");
+            lines.push_back("%byte = call i32 @fgetc(i8* %input)");
+            lines.push_back("%ended = icmp eq i32 %byte, -1");
+            lines.push_back("br i1 %ended, label %end, label %data");
+            lines.push_back("data: ret i32 %byte");
+            lines.push_back("end:");
+            lines.push_back("%err = call i32 @ferror(i8* %input)");
+            lines.push_back("%ok = icmp eq i32 %err, 0");
+            lines.push_back("%result = select i1 %ok, i32 -1, i32 -2");
+            lines.push_back("ret i32 %result");
+            return define("i32 @" + symbol + "()", lines);
+        }
+        lines.push_back("%stdout = icmp eq i32 %channel, 1");
+        lines.push_back("%stderr = icmp eq i32 %channel, 2");
+        lines.push_back("%valid = or i1 %stdout, %stderr");
+        lines.push_back("br i1 %valid, label %send, label %invalid");
+        lines.push_back("invalid: ret i1 false");
+        lines.push_back("send:");
+        stream(1, "%normal");
+        stream(2, "%error");
+        lines.push_back("%file = select i1 %stdout, i8* %normal, i8* %error");
+        std::string signature = "zeroext i1 @" + symbol + "(i32 %channel";
+        if (local == "ioFlush") {
+            declare("declare i32 @fflush(i8*)");
+            lines.push_back("%status = call i32 @fflush(i8* %file)");
+            lines.push_back("%ok = icmp eq i32 %status, 0");
+        } else if (local == "ioWriteByte") {
+            signature += ", i32 %byte";
+            declare("declare i32 @fputc(i32, i8*)");
+            lines.push_back("%status = call i32 @fputc(i32 %byte, i8* %file)");
+            lines.push_back("%ok = icmp ne i32 %status, -1");
+        } else {
+            signature += ", i8* %text";
+            usesStrlen = true;
+            declare("declare i64 @fwrite(i8*, i64, i64, i8*)");
+            lines.push_back("%len = call i64 @strlen(i8* %text)");
+            lines.push_back("%sent = call i64 @fwrite(i8* %text, i64 1, i64 %len, i8* %file)");
+            lines.push_back("%ok = icmp eq i64 %sent, %len");
+        }
+        lines.push_back("ret i1 %ok");
+        return define(signature + ")", lines);
+    }
+
     // getenv, with "" for unset; the value is copied.
     if (local == "envVar" && item.params.size() == 1) {
         usesGetenv = true;

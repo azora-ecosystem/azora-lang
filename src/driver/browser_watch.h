@@ -94,9 +94,11 @@ function pageMain() {
     const status = document.querySelector('output')
     const log = document.querySelector('pre')
     let active, misses = 0
-    function write(text) {
+    function write(text, error = false) {
         const scroll = window.innerHeight + scrollY >= document.body.scrollHeight - 4
-        log.append(document.createTextNode(text))
+        const part = error ? document.createElement('strong') : document.createTextNode('')
+        part.textContent = text
+        log.append(part)
         while (log.childNodes.length > 2000) log.firstChild.remove()
         if (scroll) window.scrollTo(0, document.body.scrollHeight)
     }
@@ -121,7 +123,7 @@ function pageMain() {
         }
         worker.onmessage = ({data}) => {
             if (session !== active) return
-            if (data.text !== undefined) write(data.text)
+            if (data.text !== undefined) write(data.text, data.stderr)
             if (data.status) status.textContent = data.status
             if (data.done) finish(data.done)
         }
@@ -206,7 +208,14 @@ function workerMain(args) {
             version = wanted
         }
         const stopping = () => Atomics.load(signal, 0) < 0
-        const host = azoraHost(write, {__azora_watch_stopping() { poll(); return stopping() }}, args)
+        const host = azoraHost(write, {
+            writeError(text) { flush(); postMessage({text, stderr: true}) },
+            flush(channel) {
+                if (channel === 1) flush()
+                return +(channel === 1 || channel === 2)
+            },
+            __azora_watch_stopping() { poll(); return stopping() }
+        }, args)
         host.imports.live = {
             poll,
             delay(ms) {
