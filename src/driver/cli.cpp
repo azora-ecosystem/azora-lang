@@ -15,6 +15,7 @@
 #include "base/numbers.h"
 #include "base/text.h"
 #include "driver/analysis_protocol.h"
+#include "driver/bindgen.h"
 #include "driver/compiler.h"
 #include "driver/package_interface.h"
 #include "driver/project_commands.h"
@@ -540,6 +541,8 @@ std::string helpText() {
 Usage: azora <command> [options]
 
 Commands:
+  bindgen <header.h> [-o file.az] [--module name] [-I dir] [-D name=value]
+                                Generate C bindings (bindgen --help for options)
   doc <path> [-o reference.md]  Generate Markdown from /** ... */ (--check for CI)
     --validate                  Check parameter, generic and return tags
   fmt <path | ->                Format a file or stdin to stdout
@@ -628,6 +631,7 @@ Compile targets:
 }
 
 int run(const std::vector<std::string>& args) {
+    if (!args.empty() && args[0] == "bindgen") return bindgen({args.begin() + 1, args.end()});
     if (!args.empty() && args[0] == "doc") return source::docCommand({args.begin() + 1, args.end()});
     if (!args.empty() && args[0] == "fmt") return source::fmtCommand({args.begin() + 1, args.end()});
     if (!args.empty() && (args[0] == "new" || args[0] == "fetch" || args[0] == "vendor" || args[0] == "build" || args[0] == "add" || args[0] == "remove")) {

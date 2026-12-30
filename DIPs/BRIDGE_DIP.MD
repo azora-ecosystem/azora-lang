@@ -360,9 +360,78 @@ without saying what it means.
   diagnostic that says so
 - ⬜ **Struct layout is not guaranteed.** `bridge pack` has no `repr` control, so
   a type shared with C has no stated layout
-- ⬜ The generator that would make all of this bearable is
-  §7.4's `azora bindgen`: bindings derived from a header rather than
-  transcribed from one
+- ✅ `azora bindgen` derives a native bridge and checks C record layouts (§6.1).
+
+### 6.1 Generating native bindings
+
+```sh
+azora bindgen include/points.h -I include -DWITH_NAME -o points.az \
+    --module points --strip-prefix point_ --rename names.txt
+azora compile llvm main.az -o main.ll
+clang -I include -DWITH_NAME main.ll points.bindgen.c -lpoints -o main
+```
+
+The command uses the host Clang (`AZORA_CLANG` or `clang` on PATH) and its
+C11 preprocessor. Use the same include paths and definitions when compiling
+the companion. With no `-o` the module goes to stdout. The C file is generated
+when there are layout checks or adapters. `--shim path.c` selects its path and
+is required for adapters when generating the module on stdout. The generator
+checks the C source with Clang before writing the outputs.
+
+The header stem supplies the default module. Only the header's own declarations
+are roots. `--only adler32,Z_OK` restricts the selection to those C names plus
+types they use. Included declarations supply type information. The generator
+strips the requested prefix from public names, joins underscore-separated
+words in camel case, and appends `Value` to keywords. An override file contains
+one mapping per line, for example `point_add=sum` or `Point.y=height`.
+A parameter uses the same convention as a field. Names must remain distinct.
+The module carries the original C symbols and signatures. No absolute input
+path, Clang node ID or timestamp goes into the generated files.
+
+| C spelling | Native Azora representation |
+|---|---|
+| `int8_t`, `int16_t`, `int32_t`, `int64_t` | `Byte`, `Short`, `Int`, `Long` |
+| `uint8_t`, `uint16_t`, `uint32_t`, `uint64_t` | `UByte`, `UShort`, `UInt`, `ULong` |
+| `short`, `int`, `long`, `long long` | host-width signed integers, unsigned equivalents for `unsigned` |
+| `size_t`, `uintptr_t` | `USize` |
+| `ptrdiff_t`, `intptr_t` | `ISize` |
+| `float`, `double`, `_Bool`, `void` | `Float`, `Double`, `Bool`, `Unit` |
+| `const char *` input | `String` for NUL-terminated text |
+| `char *` and returned character pointers | pointer to a byte with the host's character signedness |
+| `uint8_t *`, `const uint8_t *` | `UByte^` |
+| `void *`, complete record addresses | `Byte^` |
+| forward-declared `struct Handle *` | `Handle^` with an opaque byte alias |
+| `T a[]` parameter | the pointer Clang adjusts it to |
+| 32-bit enum | `Int` alias and one `fin` per enumerator, retaining explicit numeric values |
+| function pointer input | a fixed-signature callback, given a direct noncapturing lambda |
+| scalar typedef | `typealias` |
+| struct or union value | `pack` or `unsafe union` and a C adapter |
+
+Pointer constness remains in the C signature. Azora has no general const-qualified
+raw pointer. A caller must respect C's lifetime and mutation rules. Addresses
+inside records occupy `USize` slots and carry no ownership. Use raw byte pointers
+for binary data, including buffers with embedded zeroes.
+
+For a by-value parameter, pass a slot holding a pack, such as
+`fin p = alloc^ Point(1, 2)`. For a by-value result, pass a final destination
+slot initialized the same way, then read `destination.*`. The C adapter copies
+values across that boundary using the compiler's own calling convention.
+Release slots with `purge`. The generator calculates offsets, sizes and
+alignments from the Azora scalar layout and emits C static assertions for each
+field and aggregate. Packed or specially aligned layouts that disagree fail
+generation. A pointer to a C record addresses the record bytes directly and
+has a different representation from a slot holding a pack.
+
+Object-like macros become `fin` for signed-64-bit-range integer literals
+(decimal, hexadecimal or octal, optionally parenthesized) and simple string
+literals without escapes or interpolation. Empty defines, expressions,
+function-like macros and aliases are skipped. Bitfields, anonymous members,
+inline aggregate fields, variadics, `va_list` and unsupported callback signatures
+are diagnosed at the declaration. Select a supported subset with `--only`.
+
+`tools/test-bindgen.sh` checks the mapping table, regeneration, diagnostics,
+the C layout checks, a round trip through structs, unions and a callback, and
+an actual system zlib call linked with `-lz`.
 
 ---
 

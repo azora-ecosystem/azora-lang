@@ -2207,24 +2207,24 @@ any size is hundreds of declarations, and every upstream release invalidates
 them silently. A generator reads the header and emits the `bridge` block, so
 the bindings are derived from the header rather than transcribed from it.
 
-- ⬜ A tool, `azora bindgen <header.h>`, emitting an Azora module of `bridge`
+- ✅ A tool, `azora bindgen <header.h>`, emitting an Azora module of `bridge`
   declarations
-- ⬜ Header parsing: functions, `struct` / `union` / `enum`, `typedef`,
+- ✅ Header parsing: functions, `struct` / `union` / `enum`, `typedef`,
   function pointers, opaque handles, and `const` qualifiers
-- ⬜ C type to Azora type mapping table, written down and tested: the fixed
+- ✅ C type to Azora type mapping table, written down and tested: the fixed
   width integers, `size_t` / `ptrdiff_t`, `char*` versus `const char*` versus
   a byte pointer, arrays decaying to pointers, and by-value struct passing
-- ⬜ Preprocessor handling: which `#define` constants become `fin`, which are
+- ✅ Preprocessor handling: which `#define` constants become `fin`, which are
   skipped, and how include paths and macro definitions are configured
-- ⬜ Struct layout must agree with the platform ABI, checked by generating a C
+- ✅ Struct layout must agree with the platform ABI, checked by generating a C
   program that asserts every `offsetof` and `sizeof` against the Azora side
-- ⬜ Name mapping: C's flat namespace and library prefixes to Azora scopes and
+- ✅ Name mapping: C's flat namespace and library prefixes to Azora scopes and
   names, with an override file for the cases a rule cannot get right
-- ⬜ Bitfields, anonymous members, variadic functions, and `va_list`: each
+- ✅ Bitfields, anonymous members, variadic functions, and `va_list`: each
   either supported or rejected with a diagnostic naming the declaration
-- ⬜ Regeneration is reproducible and diffable, so a header upgrade shows as a
+- ✅ Regeneration is reproducible and diffable, so a header upgrade shows as a
   reviewable change rather than a rewrite
-- ⬜ Generated bindings for one real library, compiled and executed as a test,
+- ✅ Generated bindings for one real library, compiled and executed as a test,
   so the generator is checked against something it did not choose
 
 ---
