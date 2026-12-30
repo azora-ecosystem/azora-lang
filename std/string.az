@@ -218,7 +218,7 @@ func strIsNotEmpty(s: String): Bool = stringLength(s) > 0
 func strReverse(s: String): String {
     fin chars: Array<Char> = toChars(s)
     fin len: Int = chars.length
-    var reversed: Array<Char> = .() * len
+    var reversed: Array<Char> = .[len]
     for i: Int in 0..<len then reversed[i] = chars[len - 1 - i]
     return fromChars(reversed)
 }

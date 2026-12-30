@@ -3,7 +3,7 @@ import std.algorithm.sort
 import std.io
 
 func main() {
-    fin empty: Array<Int> = .() * 0
+    fin empty: Array<Int> = .[0]
     println(sort<Int>(empty).size)
     fin one: Array<Int> = [42]
     fin sorted: Array<Int> = sort<Int>(one)

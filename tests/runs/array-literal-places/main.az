@@ -9,7 +9,7 @@ pack Box { var xs: Array<Int> }
 variant enum Held { Rows(Array<Int>)  None }
 
 func made(n: Int): Array<Int> {
-    var xs: Array<Int> = .() * n
+    var xs: Array<Int> = .[n]
     for i: Int in 0..<n { xs[i] = i + 10 }
     return take xs
 }

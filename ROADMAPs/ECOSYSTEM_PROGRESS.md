@@ -532,7 +532,7 @@ Verification:
   command `npm run test:lexer` passes. Published AZLS artifacts were not rebuilt.
 
 Test development exposed an unrelated repeated-construction issue in the
-isolated pipeline (`.(0) * 3` became array-literal multiplication); the storage
+isolated pipeline (`.[0; 3]` became array-literal multiplication); the storage
 regressions use explicit `Array(0, 0, 0)` so they measure exchange. Native borrow
 limitations and the interpreter correction are recorded above. No tests were
 skipped or weakened to certify unsupported ownership semantics.
@@ -856,7 +856,7 @@ The runtime is now a segregated free-list allocator (`WasmCodegen.ALLOCATOR_RUNT
 
 Lowering by operand type:
 
-- `alloc .() * n` computes a checked `n × element width` (8 bytes for Long/Double)
+- `alloc .[n]` computes a checked `n × element width` (8 bytes for Long/Double)
   and yields zeroed memory. A Long count is range-checked before narrowing.
 - `alloc value` stores the value in a block of its width.
 - `alloc array` moves the elements into a buffer of their own instead of aliasing
@@ -903,7 +903,7 @@ allocator defects:
   array's data pointer (`array + 8`), so implementing `free` there first requires
   the same fresh-buffer ownership as WASM.
 - Buffer contents differ by backend: the interpreter fills with null, LLVM uses
-  uninitialized `malloc` memory and WASM zeroes. `alloc .() * n` names a default
+  uninitialized `malloc` memory and WASM zeroes. `alloc .[n]` names a default
   construction, so the three need one defined contract.
 - A pointer's declared type does not reach the `alloc` operand: `var r: Double^ =
   alloc^ 2.5` infers `Float^`, and `alloc^ [3, 4, 5]` gives the literal an `Int`
@@ -1053,7 +1053,7 @@ memory. Three changes make freeing safe:
 - `alloc array` returned `array + 8`, a pointer into the array, which `free`
   cannot release. The elements are now copied into a buffer of their own, like
   WASM; a pointee whose width differs from the array's elements is rejected.
-- `alloc .() * n` used uninitialized `malloc` memory. Once blocks are reused,
+- `alloc .[n]` used uninitialized `malloc` memory. Once blocks are reused,
   such buffers can hold old values, and Map relies on zeroed `occupied` flags.
   Buffers now come from `__azora_alloc_zeroed`, a `calloc` wrapper that aborts on
   a negative count or failed allocation, like `__azora_alloc`.
@@ -2681,7 +2681,7 @@ the same line as the `]`, and a `{` counts only outside parentheses.
   declaration from it (`import lib.vals::describe`). Before, the program saw
   014's `there is no module 'lib.vals.describe'`.
 - Stale fixtures:
-  - `Array::fill<T>(n)` was removed from std on 2026-08-17 and is now `.() * n`
+  - `Array::fill<T>(n)` was removed from std on 2026-08-17 and is now `.[n]`
     (`SortStdlibTest` ×4, `FilesystemStdlibTest` ×1);
   - `FilesystemStdlibTest.metadataReportsKindAndSize` imports the
     `std.time::Instant` it constructs.
@@ -2701,10 +2701,10 @@ The functions are unchanged.
 
 ### Not changed, recorded
 
-- `.() * n` builds an array only in a binding. As a return value or an
-  argument (`return .() * 3` from a function returning `Array<Int>`) it reports
+- `.[n]` builds an array only in a binding. As a return value or an
+  argument (`return .[3]` from a function returning `Array<Int>`) it reports
   `cannot tell what '.' belongs to`. Without `import std.container.array`, even
-  `var a: Array<Int> = .() * 1` reports a misleading
+  `var a: Array<Int> = .[1]` reports a misleading
   `cannot infer element type of empty sequence literal`.
 - The LLVM and WASM generators still carry `Array::fill` lowering that no
   library declaration reaches.
@@ -2958,7 +2958,7 @@ too.
 
 ### 6. Expected types build values
 
-- `return .()` and `return .() * n` never compiled, and neither did
+- `return .()` and `return .[n]` never compiled, and neither did
   `Array<Int>()` or `fin x: Array<Int> = .()`. The owner of an inferred
   construction was read only off a `Named` type, and `Array(…)` dropped its
   type arguments. The whole expected type is now recorded
@@ -3364,7 +3364,7 @@ change reports a heap-use-after-free on the same program. What a `bridge`
 the local freed the array (a native crash at scope exit). The checker asked this
 of packs (`checkByValueTransfer`) but exempted arrays. A construction argument
 naming a local that owns a new array, set or map (bound to a literal, a
-construction, `.() * n`, `take x`, `x.clone()` or a non-borrowing call) is now
+construction, `.[n]`, `take x`, `x.clone()` or a non-borrowing call) is now
 rejected with "transfer ownership with 'take xs', or create an independent
 value with 'xs.clone()'", in a `return` too, as the DIP's own
 `return App(database: take database)` writes it. Bindings that only read a

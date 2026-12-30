@@ -5,18 +5,18 @@
 }
 
 impl Buffer {
-    ctor .() * count {
+    ctor .[count] {
         self.size = count
     }
 
-    ctor .(fill: Int) * count {
+    ctor .[fill: Int; count] {
         self.size = count
         self.fill = fill
     }
 }
                 func main() {
-                    var a: Buffer = .() * 2
-                    var b: Buffer = .(9) * 4
+                    var a: Buffer = .[2]
+                    var b: Buffer = .[9; 4]
                     println(a.size)
                     println(a.fill)
                     println(b.size)

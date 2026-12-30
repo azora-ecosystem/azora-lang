@@ -2,7 +2,7 @@ import std.io
 pack Counter {
     var x: Int = 1
     var runs: Int = 0
-    var buf: Int^ = alloc^ .() * 4
+    var buf: Int^ = alloc^ .[4]
 }
 impl Counter {
     ctor .() {

@@ -9,7 +9,7 @@ impl Item { dtor .() { println("drop ${self.n}") } }
 
 // A container of the program's own, which frees its buffer itself.
 pack Shelf<T> {
-    var slots: T^ = alloc^ .() * 4
+    var slots: T^ = alloc^ .[4]
     var used: Int = 0
 }
 
@@ -20,7 +20,7 @@ impl Shelf<T> {
         self.used += 1
     }
     func !.grow() {
-        var wider: T^ = alloc^ .() * 8
+        var wider: T^ = alloc^ .[8]
         for i: Int in 0..<self.used then wider[i] = take self.slots[i]
         purge self.slots
         self.slots = take wider

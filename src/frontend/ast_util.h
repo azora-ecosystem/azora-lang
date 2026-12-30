@@ -91,7 +91,7 @@ std::string capitalizeFirst(const std::string& name);
 /** [name] with its first unit lower-cased. */
 std::string decapitalizeFirst(const std::string& name);
 
-/** `.(args) * count` - the construction and the count it is repeated by, or none. */
+/** `.[args; count]` - the construction and the count it is repeated by, or none. */
 std::optional<std::pair<Expr, Expr>> asRepeatedConstruction(const ExprBinary& expr);
 
 /** The name given to a contextual receiver that a lambda inherits rather than declares. */

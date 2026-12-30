@@ -8,7 +8,7 @@ pack Wrapper {
     var tag: Array<Int>
 }
 func rowMajor(shape: Array<Int>): Layout {
-    var strides: Array<Int> = .() * shape.size
+    var strides: Array<Int> = .[shape.size]
     var remaining = 24
     for i in 0..<shape.size {
         remaining = remaining / shape[i]

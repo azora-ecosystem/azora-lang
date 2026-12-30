@@ -4,13 +4,13 @@ pack Buf {
     var cap: Int = 0
 }
 impl Buf {
-    ctor .() * count {
-        self.data = alloc^ .() * count
+    ctor .[count] {
+        self.data = alloc^ .[count]
         self.cap = count
     }
 }
 func main() {
-    var b: Buf = .() * 4
+    var b: Buf = .[4]
     b.data.*[1] = 9
     println(b.cap)
     println(b.data.*[1])

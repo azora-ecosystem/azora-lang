@@ -1,6 +1,6 @@
 import std.io
 import std.container.array
 func main() {
-    var x: Array<Int> = .() * 3
+    var x: Array<Int> = .[3]
     println(x.size)
 }

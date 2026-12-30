@@ -1,5 +1,5 @@
 // TypeResolver: : bodies and
-// statements, literal widths of `Byte(4)`, `.(…) * count` repetitions.
+// statements, literal widths of `Byte(4)`, `.[…; count]` repetitions.
 #include "semantic/type_resolver.h"
 
 #include "base/collections.h"
@@ -1117,48 +1117,69 @@ Expr TypeResolver::defaultTraceLevel(int32_t line) {
     return make(arena, std::move(member));
 }
 
-IrType TypeResolver::resolveRepeatedConstruction(const Expr& construct, const Expr& count, int32_t /*line*/) {
-    // `alloc .(…) * count` - `count` slots of what the pointer points at. The
-    // slot type was settled when the expectation was seeded, so it is read
-    // back rather than derived again from a context that is gone.
-    if (const ExprAlloc* alloc = as<ExprAlloc>(construct)) {
-        IrType countType = resolveExpr(count);
-        if (!countType) return IrType{};
-        if (!irEquals(countType, IrTypes::intType()) && !irEquals(countType, IrTypes::longType())) return IrType{};
-        IrType element = repeatedElementType(alloc->value);
-        if (!element) return IrType{};
-        const ExprInferredMember* member = as<ExprInferredMember>(alloc->value);
-        return make(arena, IrTypePointer{element, alloc->mutable_, member ? table.lookupBufferSlots(*member) : IrType{}});
-    }
-    const ExprCall* call = nullptr;
-    if (const ExprCall* c = as<ExprCall>(construct)) {
-        call = c;
-    } else if (const ExprInferredMember* member = as<ExprInferredMember>(construct)) {
-        call = table.inferredConstructionCall(arena, *member);
-        if (!call) return IrType{};
-    } else {
+IrType TypeResolver::resolveRepeatedConstruction(const Expr& construct, const Expr& count, int32_t line) {
+    auto reject = [&](const std::string& message) {
+        errors.push_back("line " + str(line) + ": " + message);
         return IrType{};
-    }
-    const StructType* structType = table.lookupStruct(call->callee);
-    if (!structType) return IrType{};
-    // Every test below is a guard, not a diagnostic. `Type(a) * b` is also how
-    // a user-declared `oper*` between two values reads, so anything that does
-    // not fit a repetition has to fall back to being one - silently, or a
-    // legitimate multiplication would be reported as a malformed repetition.
+    };
     IrType countType = resolveExpr(count);
     if (!countType) return IrType{};
-    if (!irEquals(countType, IrTypes::intType()) && !irEquals(countType, IrTypes::longType())) return IrType{};
-    if (structType->name == "Array") {
-        // An array repetition fills its slots with the element default, so
-        // there is nothing for arguments to say.
-        if (!call->args.empty()) return IrType{};
-        IrType element = call->typeArgs.empty() ? IrTypes::any() : IrTypes::resolve(arena, call->typeArgs.front());
-        return make(arena, IrTypeArray{element, std::nullopt});
+    if (!irEquals(countType, IrTypes::intType()) && !irEquals(countType, IrTypes::longType()))
+        return reject("the repetition count must be an Int or Long, got " + shown(countType));
+
+    const ExprAlloc* alloc = as<ExprAlloc>(construct);
+    const ExprInferredMember& head = cast<ExprInferredMember>(alloc ? alloc->value : construct);
+    const ExprCall* call = table.inferredConstructionCall(arena, head);
+    if (!call) return reject("'.[…]' needs an expected collection or buffer type");
+    auto check = [&](const Expr& argument, const IrType& expected) {
+        IrType actual = resolveContextualArgument(argument, expected);
+        if (!actual) return false;
+        if (!isCompatible(expected, adoptLiteralType(argument, actual, expected))) {
+            reject("expected " + shown(expected) + " in repeated construction, got " + shown(actual));
+            return false;
+        }
+        checkHeldByLiteral(argument, actual);
+        return true;
+    };
+    IrType element;
+    IrType result;
+    if (alloc) {
+        element = repeatedElementType(alloc->value);
+        result = make(arena, IrTypePointer{element, alloc->mutable_, table.lookupBufferSlots(head)});
+    } else if (call->callee == Intrinsics::ARRAY) {
+        element = call->typeArgs.empty() ? IrTypes::any() : IrTypes::resolve(arena, call->typeArgs.front());
+        result = make(arena, IrTypeArray{element, std::nullopt});
+    } else {
+        IrTypeNamed owner{call->callee};
+        for (const TypeRef& arg : call->typeArgs) owner.args.push_back(IrTypes::resolve(arena, arg));
+        result = make(arena, owner);
+        // Prefer a declared repeated constructor. A list spec can also build
+        // its concrete representation from the same slots as a literal.
+        std::string symbol = ctorFactorySymbol(call->callee, (int)call->args.size() + 1, true);
+        if (const FunctionSymbol* factory = table.lookupFunction(symbol)) {
+            if (!factoryConstraintHolds(owner, *factory, line)) return IrType{};
+            FunctionSymbol typed = instantiateMember(arena, table, owner, *factory);
+            for (size_t i = 0; i < call->args.size(); i++) {
+                if (!check(call->args[i], typed.params.at(i).second)) return IrType{};
+            }
+            return result;
+        }
+        const FunctionSymbol* factory = table.lookupTypeStatic(owner.name, BRACKET_CONSTRUCTOR);
+        if (!factory) return reject("no repeated constructor of '" + toString(result) + "' takes these arguments");
+        if (!factoryConstraintHolds(owner, *factory, line)) return IrType{};
+        element = literalFactoryTypes(arena, table, owner, *factory).first;
     }
-    // The written arguments, plus the count the repetition supplies.
-    if (!table.lookupFunction(ctorFactorySymbol(call->callee, (int)call->args.size() + 1, true))) return IrType{};
-    for (const Expr& argument : call->args) resolveExpr(argument);
-    return make(arena, IrTypeNamed{call->callee});
+    if (call->args.empty()) return result;
+    Expr value = call->args.front();
+    if (call->args.size() > 1) {
+        const TypeRefNamed* type = as<TypeRefNamed>(typeRefOf(arena, element));
+        if (!type || !table.lookupStruct(type->name)) return reject("these arguments need an element constructor");
+        value = make(arena, ExprCall{type->name, call->args, line, head.column, head.length, type->args});
+    }
+    if (is<ExprIsolated>(value) && cast<ExprIsolated>(value).op == OwnershipOp::TAKE)
+        return reject("cannot repeat an ownership transfer; construct a fresh element instead");
+    if (!check(value, element)) return IrType{};
+    return result;
 }
 
 IrType TypeResolver::bufferPointerType(const Expr& target) {

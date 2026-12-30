@@ -263,7 +263,7 @@ struct LlvmCodegen {
     bool usesUtf8 = false;
     bool usesFree = false;
     bool usesCalloc = false;
-    /** `alloc .() * n` reached codegen: emit the zeroing buffer allocator. */
+    /** `alloc .[n]` reached codegen: emit the zeroing buffer allocator. */
     bool usesZeroedAlloc = false;
     bool usesAllocatorRuntime = false;
     bool usesTaskRuntime = false;

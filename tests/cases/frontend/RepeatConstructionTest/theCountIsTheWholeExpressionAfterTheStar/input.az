@@ -1,3 +1,0 @@
-func f() {
-var r: Array<Int> = .() * a.size + b.size
-}

@@ -4,7 +4,7 @@ import std.io
 
 func main() {
     fin count = 50
-    var values: Array<Int> = .() * count
+    var values: Array<Int> = .[count]
     for i in 0..<count {
         values[i] = (count - i) * 7 % 31
     }

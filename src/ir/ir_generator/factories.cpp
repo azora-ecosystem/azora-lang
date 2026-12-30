@@ -94,42 +94,105 @@ IrType IrGenerator::repeatedElementType(const Expr& construct) {
     return IrTypes::any();
 }
 
-/** `.(args) * count` - `count` values built by the same construction, or none when the left side names no type. */
+/** Lower .[args; count] through a declared ctor or through array/buffer slots. */
 IrExpr IrGenerator::lowerRepeatedConstruction(const Expr& construct, const Expr& count) {
-    // `alloc .(…) * count` - a buffer of `count` slots.
-    if (const ExprAlloc* alloc = as<ExprAlloc>(construct)) {
-        IrType element = repeatedElementType(alloc->value);
-        if (!element) return IrExpr{};
-        const ExprInferredMember* member = as<ExprInferredMember>(alloc->value);
-        return call("__allocBuffer", {lowerExpr(count)},
-                    make(arena, IrTypePointer{element, alloc->mutable_, member ? table.lookupBufferSlots(*member) : IrType{}}));
+    const ExprAlloc* alloc = as<ExprAlloc>(construct);
+    const ExprInferredMember& head = cast<ExprInferredMember>(alloc ? alloc->value : construct);
+    const ExprCall& init = *table.inferredConstructionCall(arena, head);
+    IrExpr length = lowerExpr(count);
+    // Collection sizes are Int on every backend. Check a wider count once
+    // before narrowing it. A raw buffer already checks its own full width.
+    if (irEquals(typeOf(length), IrTypes::longType()) && (!alloc || !init.args.empty())) {
+        IrType wide = IrTypes::longType();
+        IrExpr n = var("n", wide);
+        IrExpr positive = make(arena, IrExprBinary{n, IrBinaryOp::GTE, make(arena, IrExprIntLiteral{0, wide}), IrTypes::boolean()});
+        IrExpr fits = make(arena, IrExprBinary{n, IrBinaryOp::LTE, make(arena, IrExprIntLiteral{INT32_MAX, wide}), IrTypes::boolean()});
+        IrExpr valid = make(arena, IrExprBinary{positive, IrBinaryOp::AND, fits, IrTypes::boolean()});
+        std::string name = "__repeat_size_" + std::to_string(generatedFillFunctions.size());
+        generatedFillFunctions.push_back(IrFunction{name, {{"n", wide}}, IrTypes::intType(),
+            {make(arena, IrStmtAssert{valid, make(arena, IrExprStringLiteral{"repetition count out of range"})}),
+             make(arena, IrStmtReturn{make(arena, IrExprNumCast{n, IrTypes::intType()})})}});
+        length = call(name, {length}, IrTypes::intType());
     }
-    const ExprCall* callExpr = nullptr;
-    if (const ExprCall* c = as<ExprCall>(construct)) callExpr = c;
-    else if (const ExprInferredMember* m = as<ExprInferredMember>(construct)) callExpr = table.inferredConstructionCall(arena, *m);
-    if (!callExpr) return IrExpr{};
-    const StructType* structType = table.lookupStruct(callExpr->callee);
-    if (!structType) return IrExpr{};
-    IrExpr loweredCount = lowerExpr(count);
-    if (structType->name == "Array") {
-        // `var xs: Array<Int> = .() * 4` writes the element on the declaration, not on the call.
-        std::vector<TypeRef> written = constructionArgs("Array", callExpr->typeArgs, std::nullopt);
-        TypeRef elementRef = written.empty() ? TypeRef{} : written[0];
-        // A type parameter's slot is as wide as generic code reads and writes it.
-        IrType element = elementRef ? resolveType(elementRef, scopeTypeParams) : IrTypes::any();
-        std::vector<IrExpr> args{loweredCount};
-        if (IrExpr described = describedElements(elementRef)) args.push_back(described);
-        return call(Intrinsics::ARRAY_FILL, std::move(args), make(arena, IrTypeArray{element, std::nullopt}));
+    IrType element, storage;
+    const FunctionSymbol* literal = nullptr;
+    IrTypeNamed owner{init.callee};
+    // Generic destinations supply the element descriptor erased from the inferred call.
+    std::vector<TypeRef> written = constructionArgs(init.callee, init.typeArgs, std::nullopt);
+    for (const TypeRef& arg : written) owner.args.push_back(resolveType(arg, scopeTypeParams));
+    if (alloc) {
+        element = repeatedElementType(alloc->value);
+        storage = make(arena, IrTypePointer{element, alloc->mutable_, table.lookupBufferSlots(head)});
+    } else if (init.callee == Intrinsics::ARRAY) {
+        element = owner.args.empty() ? IrTypes::any() : owner.args.front();
+        storage = make(arena, IrTypeArray{element, std::nullopt});
+    } else {
+        std::string factory = ctorFactorySymbol(init.callee, (int)init.args.size() + 1, true);
+        if (table.lookupFunction(factory)) {
+            std::vector<IrExpr> args;
+            if (IrExpr self = boundedSelf(init.callee, init.typeArgs, init.line)) args.push_back(self);
+            for (const Expr& a : init.args) args.push_back(lowerKept(a));
+            args.push_back(length);
+            return call(factory, std::move(args), make(arena, owner));
+        }
+        literal = table.lookupTypeStatic(owner.name, BRACKET_CONSTRUCTOR);
+        element = literalFactoryTypes(arena, table, owner, *literal).first;
+        storage = literal->params.front().second;
     }
-    std::vector<IrExpr> args;
-    for (const Expr& a : callExpr->args) args.push_back(lowerExpr(a));
-    std::string factory = ctorFactorySymbol(callExpr->callee, (int)args.size() + 1, true);
-    if (!table.lookupFunction(factory)) return IrExpr{};
-    std::vector<IrExpr> all;
-    if (IrExpr self = boundedSelf(callExpr->callee, callExpr->typeArgs, callExpr->line)) all.push_back(self);
-    all.insert(all.end(), args.begin(), args.end());
-    all.push_back(loweredCount);
-    return call(factory, std::move(all), named(callExpr->callee));
+    auto allocate = [&](IrExpr n) {
+        if (alloc) return call("__allocBuffer", {n}, storage);
+        std::vector<IrExpr> args{n};
+        if (!literal && !written.empty()) {
+            if (IrExpr described = describedElements(written.front())) args.push_back(described);
+        }
+        return call(Intrinsics::ARRAY_FILL, std::move(args), storage);
+    };
+    IrExpr slots;
+    if (init.args.empty() && !literal) {
+        slots = allocate(length);
+    } else {
+        // Lift the loop into an expression-sized helper. The count runs once,
+        // and each iteration constructs a fresh element, even for owned packs.
+        IrExpr value;
+        if (init.args.empty()) value = defaultValueForType(element);
+        else if (init.args.size() == 1) value = coerceToFloat(lowerKept(init.args.front()), element);
+        else {
+            const TypeRefNamed& type = cast<TypeRefNamed>(typeRefOf(arena, element));
+            value = lowerCall(ExprCall{type.name, init.args, head.line, head.column, head.length, type.args});
+        }
+        if (literal) value = seenAsBound(value, irCast<IrTypeArray>(storage).element, element);
+        IrType number = IrTypes::intType();
+        IrExpr n = var("__repeat_count", number);
+        IrExpr at = var("__repeat_at", number);
+        IrExpr result = var("__repeat_slots", storage);
+        IrExpr buffer = allocate(n);
+        IrExpr more = make(arena, IrExprBinary{at, IrBinaryOp::LT, n, IrTypes::boolean()});
+        IrExpr next = make(arena, IrExprBinary{at, IrBinaryOp::ADD, make(arena, IrExprIntLiteral{1}), number});
+        std::vector<IrStmt> each{make(arena, IrStmtIndexAssign{result, at, value}),
+                                 make(arena, IrStmtAssignment{"__repeat_at", next})};
+        std::string name = "__repeat_" + currentTraceOwner.value_or("module") + "_" + std::to_string(generatedFillFunctions.size());
+        IrFunction fill{name, {{"__repeat_count", number}}, storage,
+                        {make(arena, IrStmtVarDecl{"__repeat_slots", storage, buffer}),
+                         make(arena, IrStmtVarDecl{"__repeat_at", number, make(arena, IrExprIntLiteral{0})}),
+                         make(arena, IrStmtWhile{more, std::move(each)}), make(arena, IrStmtReturn{result})}};
+        std::vector<IrExpr> args{length};
+        OrderedMap<std::string, IrType> captures;
+        collectTraceCaptures(value, captures);
+        collectTraceCaptures(buffer, captures);
+        for (const auto& [key, type] : captures) {
+            if (key == "__repeat_count" || key == "__null") continue;
+            fill.refParams.add((int32_t)args.size());
+            fill.params.emplace_back(key, type);
+            args.push_back(var(key, type));
+        }
+        generatedFillFunctions.push_back(std::move(fill));
+        slots = call(name, std::move(args), storage);
+    }
+    if (!literal) return slots;
+    std::vector<IrExpr> args{slots};
+    for (const IrExpr& d : factoryDescriptorArgs(literal->name, owner, init.line)) args.push_back(d);
+    for (const IrExpr& d : factoryDropArgs(literal->name, owner)) args.push_back(d);
+    return call(literal->name, std::move(args), make(arena, owner));
 }
 
 /**

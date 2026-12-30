@@ -1,8 +1,8 @@
 import std.io
 pack Table<V> {
-    var keys: Int^ = alloc^ .() * 8
-    var values: V^ = alloc^ .() * 8
-    var buckets: Int^ = alloc^ .() * 8
+    var keys: Int^ = alloc^ .[8]
+    var values: V^ = alloc^ .[8]
+    var buckets: Int^ = alloc^ .[8]
     var size: Int = 0
 }
 impl Table<V> {

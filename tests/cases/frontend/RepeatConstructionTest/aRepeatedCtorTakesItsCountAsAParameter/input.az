@@ -1,5 +1,5 @@
 impl ArrayList<T> {
-    ctor .() * count {
+    ctor .[count] {
         self._size = count
     }
 }

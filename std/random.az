@@ -80,7 +80,7 @@ impl Random {
  */
 @Experimental(since: "0.1")
 func<T> shuffle(arr: Array<T>&, rng: Random!): Array<T> where T: Clone {
-    var result: Array<T> = .() * arr.size
+    var result: Array<T> = .[arr.size]
     var i = 0
     while i < arr.size {
         result[i] = arr[i].clone()
@@ -103,7 +103,7 @@ func<T> sample(arr: Array<T>&, count: Int, rng: Random!): Array<T> where T: Clon
     var shuffled: Array<T> = shuffle<T>(arr, rng)
     var limit: Int = count
     if limit > shuffled.size { limit = shuffled.size }
-    var result: Array<T> = .() * limit
+    var result: Array<T> = .[limit]
     for i in 0..<limit then result[i] = take shuffled[i]
     return result
 }

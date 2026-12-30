@@ -26,7 +26,7 @@ func main() {
     // The runtime's own calls: growing, filling and copying arrays.
     var sizes: Array<Int> = []
     for i: Int in 0..<3 then sizes.add(i)
-    var counts: Array<Int> = .() * 4
+    var counts: Array<Int> = .[4]
     var copy = counts.clone()
     copy[0] = 9
     println("${sizes.size} ${counts[0]} ${copy[0]}")

@@ -5,16 +5,16 @@ pack Buffer {
 }
 
 impl Buffer {
-    ctor .() * count {
+    ctor .[count] {
         self.size = count
     }
 
-    ctor .(fill: Int) * count {
+    ctor .[fill: Int; count] {
         self.size = count
         self.fill = fill
     }
 }
 func main() {
-    var b: Buffer = .() * 7
+    var b: Buffer = .[7]
     println(b.size)
 }

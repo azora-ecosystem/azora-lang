@@ -596,7 +596,7 @@ void IrGenerator::collectTraceCaptures(const IrExpr& expr, OrderedMap<std::strin
     switch (expr.kind()) {
         case IrExprKind::Var: {
             const IrExprVar& v = cast<IrExprVar>(expr);
-            if (v.name != "level" && !captures.contains(v.name)) captures.set(v.name, v.type);
+            if (!captures.contains(v.name)) captures.set(v.name, v.type);
             break;
         }
         case IrExprKind::Unary: ex(cast<IrExprUnary>(expr).operand); break;
@@ -668,6 +668,7 @@ IrStmt IrGenerator::liftTrace(const IrExpr& level, const IrExpr& displayLevel, c
     std::vector<IrParam> captureParams;
     std::vector<IrExpr> captureArgs;
     for (const auto& [name, type] : captures) {
+        if (name == "level") continue;
         std::string paramName = "__capture_" + name;
         bodyExpr = replaceExpr(bodyExpr, var(name, type), var(paramName, type));
         captureParams.emplace_back(paramName, type);

@@ -65,6 +65,40 @@ Expr Parser::parsePrimary() {
         return make(arena, ExprInferredMember{.name = name.lexeme, .line = tok.line, .column = tok.column,
                                               .length = u16len(name.lexeme) + 1});
     }
+    // A single expression without a semicolon is the count. Otherwise the
+    // arguments precede the semicolon and the count ends at the closing ']'.
+    if (tok.type == TokenType::DOT && peekNextIs(TokenType::L_BRACKET)) {
+        advance();
+        advance();
+        return withinExpressionDelimiterExpr([&]() -> Expr {
+            skipNewlines();
+            std::vector<Expr> args;
+            Expr count;
+            while (true) {
+                if (check(TokenType::R_BRACKET) || check(TokenType::SEMICOLON))
+                    fail("Expected an expression in '.[count]' or '.[args; count]' at line " + str(peek().line));
+                Expr value = parseExpr();
+                skipNewlines();
+                if (args.empty() && check(TokenType::R_BRACKET)) {
+                    count = value;
+                    break;
+                }
+                args.push_back(value);
+                if (match(TokenType::SEMICOLON)) {
+                    skipNewlines();
+                    if (check(TokenType::R_BRACKET)) fail("Expected a count after ';' at line " + str(peek().line));
+                    count = parseExpr();
+                    skipNewlines();
+                    break;
+                }
+                consume(TokenType::COMMA, "Expected ',' between arguments or ';' before the repetition count");
+                skipNewlines();
+            }
+            consume(TokenType::R_BRACKET, "Expected ']' after the repetition count");
+            Expr head = make(arena, ExprInferredMember{.line = tok.line, .column = tok.column, .length = 2, .ctorArgs = std::move(args)});
+            return make(arena, ExprBinary{head, TokenType::REPEAT, count, tok.line, tok.column, 2});
+        });
+    }
     // `.(args)` - the expected type's constructor, unnamed.
     if (tok.type == TokenType::DOT && peekNextIs(TokenType::L_PAREN)) {
         advance();

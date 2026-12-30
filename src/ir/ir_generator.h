@@ -69,6 +69,7 @@ struct IrGenerator {
     std::vector<TypeFunctionDecl> typeFunctions;
     std::unordered_map<std::string, const FuncDecl*> functionDecls;
     std::vector<IrFunction> generatedTraceFunctions;
+    std::vector<IrFunction> generatedFillFunctions;
     /** The display helpers rendered() wrote, by name. */
     OrderedMap<std::string, IrFunction> generatedRenderFunctions;
     std::string traceLevel = "debug";

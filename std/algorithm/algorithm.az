@@ -33,7 +33,7 @@ import std.traits::Order
  */
 @Experimental(since: "0.1")
 func<T: Order> mergeSort(arr: Array<T>&): Array<T> where T: Clone {
-    var copy: Array<T> = .() * arr.size
+    var copy: Array<T> = .[arr.size]
     for i: Int in 0..<arr.size then copy[i] = arr[i].clone()
     return _mergeSortOwned(take copy)
 }
@@ -42,8 +42,8 @@ func<T: Order> mergeSort(arr: Array<T>&): Array<T> where T: Clone {
 func<T: Order> _mergeSortOwned(arr: Array<T>): Array<T> {
     if arr.size <= 1 then return take arr
     var mid: Int = arr.size / 2
-    var left: Array<T> = .() * mid
-    var right: Array<T> = .() * arr.size - mid
+    var left: Array<T> = .[mid]
+    var right: Array<T> = .[arr.size - mid]
     for i: Int in 0..<mid then left[i] = take arr[i]
     for j: Int in 0..<arr.size - mid then right[j] = take arr[mid + j]
     var sortedLeft: Array<T> = _mergeSortOwned(take left)
@@ -56,7 +56,7 @@ func<T: Order> _mergeSortOwned(arr: Array<T>): Array<T> {
  */
 @Experimental(since: "0.1")
 func<T: Order> merge(a: Array<T>&, b: Array<T>&): Array<T> where T: Clone {
-    var result: Array<T> = .() * a.size + b.size
+    var result: Array<T> = .[a.size + b.size]
     var ri: Int = 0
     var ai: Int = 0
     var bi: Int = 0
@@ -68,7 +68,7 @@ func<T: Order> merge(a: Array<T>&, b: Array<T>&): Array<T> where T: Clone {
 
 /** Merges two sorted arrays it owns, moving their elements. */
 func<T: Order> _mergeOwned(a: Array<T>, b: Array<T>): Array<T> {
-    var result: Array<T> = .() * a.size + b.size
+    var result: Array<T> = .[a.size + b.size]
     var ri: Int = 0
     var ai: Int = 0
     var bi: Int = 0
@@ -100,19 +100,19 @@ out {
     assert it.size == arr.size panic "sortBy must preserve length"
 } scope {
     fin count = arr.size
-    var result: Array<T> = .() * count
+    var result: Array<T> = .[count]
     for i: Int in 0..<count then result[i] = arr[i].clone()
     if count <= 1 then return result
 
     // Keys are computed once per element rather than once per comparison:
     // a key function may be arbitrarily expensive, and a comparison sort
     // asks O(n log n) times.
-    var keys: Array<K> = .() * count
+    var keys: Array<K> = .[count]
     for i: Int in 0..<count then keys[i] = key(result[i])
 
     var width: Int = 1
-    var scratch: Array<T> = .() * count
-    var scratchKeys: Array<K> = .() * count
+    var scratch: Array<T> = .[count]
+    var scratchKeys: Array<K> = .[count]
     while width < count {
         // Stepped by hand, a whole merge window at a time: a `for` would visit
         // every index and merge overlapping windows.
@@ -157,8 +157,8 @@ out {
  */
 @Experimental(since: "0.1")
 func<T> groupBy(arr: Array<T>&, key: (T) -> T): Array<T> where T: Clone {
-    var keys: Array<T> = .() * arr.size
-    var groups: Array<T> = .() * arr.size
+    var keys: Array<T> = .[arr.size]
+    var groups: Array<T> = .[arr.size]
     var keyCount: Int = 0
     for i: Int in 0..<arr.size {
         var k: T = key(arr[i])
@@ -174,7 +174,7 @@ func<T> groupBy(arr: Array<T>&, key: (T) -> T): Array<T> where T: Clone {
         }
     }
     // Trim groups to actual count
-    var trimmed: Array<T> = .() * keyCount
+    var trimmed: Array<T> = .[keyCount]
     for ti: Int in 0..<keyCount then trimmed[ti] = take groups[ti]
     return trimmed
 }
@@ -184,7 +184,7 @@ func<T> groupBy(arr: Array<T>&, key: (T) -> T): Array<T> where T: Clone {
  */
 @Experimental(since: "0.1")
 func<T> interleave(a: Array<T>&, b: Array<T>&): Array<T> where T: Clone {
-    var result: Array<T> = .() * a.size + b.size
+    var result: Array<T> = .[a.size + b.size]
     var ri: Int = 0
     var maxLen: Int = a.size
     if b.size > maxLen then maxLen = b.size
@@ -201,11 +201,11 @@ func<T> interleave(a: Array<T>&, b: Array<T>&): Array<T> where T: Clone {
 @Experimental(since: "0.1")
 func<T> windows(arr: Array<T>&, size: Int): Array<T> where T: Clone {
     fin count: Int = if arr.size >= size then arr.size - size + 1 else 0
-    var result: Array<T> = .() * count
+    var result: Array<T> = .[count]
     var ri: Int = 0
     var i: Int = 0
     while i + size <= arr.size {
-        var w: Array<T> = .() * size
+        var w: Array<T> = .[size]
         for j: Int in 0..<size then w[j] = arr[i + j].clone()
         result[ri++] = take w
         i++
@@ -219,7 +219,7 @@ func<T> windows(arr: Array<T>&, size: Int): Array<T> where T: Clone {
 @Experimental(since: "0.1")
 func<T> evens(arr: Array<T>&): Array<T> where T: Clone {
     fin count: Int = (arr.size + 1) / 2
-    var result: Array<T> = .() * count
+    var result: Array<T> = .[count]
     for i: Int in 0..<arr.size by 2 with index then result[index] = arr[i].clone()
     return result
 }
@@ -230,7 +230,7 @@ func<T> evens(arr: Array<T>&): Array<T> where T: Clone {
 @Experimental(since: "0.1")
 func<T> odds(arr: Array<T>&): Array<T> where T: Clone {
     fin count: Int = arr.size / 2
-    var result: Array<T> = .() * count
+    var result: Array<T> = .[count]
     for i: Int in 1..<arr.size by 2 with index then result[index] = arr[i].clone()
     return result
 }

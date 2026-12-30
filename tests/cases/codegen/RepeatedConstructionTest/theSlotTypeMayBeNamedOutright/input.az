@@ -1,6 +1,6 @@
 import std.io
 func main() {
-    var p: Int^ = alloc^ Int^() * 4
+    var p: Int^ = alloc^ .[4]
     p.*[2] = 5
     println(p.*[2])
 }

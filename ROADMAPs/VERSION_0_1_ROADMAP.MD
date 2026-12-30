@@ -357,7 +357,7 @@ Each lets a program be silently wrong. This list must be empty to ship.
   `codegen/ByValueTransferTest/{whatACallMayLendIsNotKept,
   aNameThatOnlyShowsGivesNothingAway,aVarThatShowsHoldsNoNewValue}`.
 - ✅ *(2026-12-24)* **A filled array, and what is moved into generic code, was
-  never destroyed.** `s.xs = .() * n` left behind the array the field held,
+  never destroyed.** `s.xs = .[n]` left behind the array the field held,
   because the pass that frees values did not know that a fill, `[]` of a type
   parameter or a bridge function (`toChars`) makes a new one; so did one lent
   to a call, read from (`made(n).size`) or put in a tuple. An `Array<T>` or a

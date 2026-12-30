@@ -12,10 +12,10 @@ pack Trail { var points: Array<Point> = [] }
 pack Pages<T> { var pages: Array<Array<T>> = [] }
 impl Pages<T> {
     func !.reach(count: Int)
-    scope while self.pages.size << 3 < count then self.pages.add(.() * 8)
-    func !.reachInFront() scope self.pages.insert(0, .() * 8)
-    func !.startOver() scope self.pages = [.() * 8, .() * 8]
-    func !.renew(page: Int) scope self.pages[page] = .() * 8
+    scope while self.pages.size << 3 < count then self.pages.add(.[8])
+    func !.reachInFront() scope self.pages.insert(0, .[8])
+    func !.startOver() scope self.pages = [.[8], .[8]]
+    func !.renew(page: Int) scope self.pages[page] = .[8]
     /** Destroys what is in [cell], if anything is. */
     func !.clear(cell: Int) scope take self.pages[cell >> 3][cell & 7]
     func !.takeFrom(cell: Int): T = take self.pages[cell >> 3][cell & 7]

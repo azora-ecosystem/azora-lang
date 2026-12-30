@@ -494,14 +494,8 @@ Expr Parser::parseInitializer(const TypeRef& expectedType) {
         call.column = dot.column;
         call.length = u16len(named->name);
         call.typeArgs = named->args;
-        Expr callExpr = make(arena, call);
-        // `.() * count` - repetition; everything after the `*` is the count.
-        if (check(TokenType::STAR)) {
-            Token star = advance();
-            Expr count = parseExpr();
-            return make(arena, ExprBinary{callExpr, TokenType::STAR, count, star.line, star.column, u16len(star.lexeme)});
-        }
-        return callExpr;
+        if (check(TokenType::STAR)) fail("Use '.[count]' or '.[args; count]' for repetition at line " + str(dot.line));
+        return make(arena, call);
     }
     fail("Expected '(' after '.' at line " + str(dot.line));
 }

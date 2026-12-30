@@ -1,0 +1,48 @@
+import std.io
+import std.container.list
+
+pack Entry {
+    var name: String
+    var active: Bool
+    var rank: Int
+}
+
+pack Batch { var total: Int = 0 }
+impl Batch {
+    ctor .[name: String, active: Bool, rank: Int; count] {
+        if active then self.total = rank * count
+    }
+}
+
+func main() {
+    fin count = 4
+    fin x: List<Int> = .[count]
+    fin y: List<Int> = .[5; count]
+    println(x.size)
+    println(x[2])
+    println(y.size)
+    println(y[3])
+    fin a: Array<Int> = .[count + 1; count * 2]
+    println(a.size)
+    println(a[6])
+    fin b: Batch = .["a", true, 3; 9]
+    println(b.total)
+    var entries: Array<Entry> = .["a", true, 3; 9]
+    entries[0].rank = 8
+    println(entries[8].rank)
+    println(entries[2].name)
+    fin z: ArrayList<Int> = .[5; count]
+    println(z[2])
+    fin rows: List<Entry> = .["a", true, 3; 9]
+    println(rows[8].rank)
+    fin empty: Array<Int> = .[5; 0]
+    println(empty.size)
+    fin more: MutableList<Int> = .[
+        9;
+        count + 1
+    ]
+    println(more[4])
+    fin wide: Long = 3
+    fin sized: Array<Int> = .[wide]
+    println(sized.size)
+}

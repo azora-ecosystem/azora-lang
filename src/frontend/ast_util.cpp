@@ -186,14 +186,8 @@ std::string decapitalizeFirst(const std::string& name) {
 }
 
 std::optional<std::pair<Expr, Expr>> asRepeatedConstruction(const ExprBinary& expr) {
-    if (expr.op != TokenType::STAR) return std::nullopt;
-    Expr left = expr.left;
-    bool constructs = is<ExprCall>(left) || is<ExprInferredMember>(left);
-    if (ExprAlloc* alloc = as<ExprAlloc>(left)) {
-        constructs = constructs || is<ExprCall>(alloc->value) || is<ExprInferredMember>(alloc->value);
-    }
-    if (!constructs) return std::nullopt;
-    return std::make_pair(left, expr.right);
+    if (expr.op != TokenType::REPEAT) return std::nullopt;
+    return std::make_pair(expr.left, expr.right);
 }
 
 std::string lambdaReceiverName(int32_t line, int32_t column, int32_t index) {

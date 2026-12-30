@@ -60,7 +60,7 @@ pack Pages<T> {
 }
 impl Pages<T> {
     func !.add(value: T) {
-        if self.size % 8 == 0 then self.pages.add(Store<T>(.() * 8))
+        if self.size % 8 == 0 then self.pages.add(Store<T>(.[8]))
         self.pages[self.size / 8].items[self.size % 8] = take value
         self.size++
     }
@@ -110,7 +110,7 @@ func byType() {
     }
     println("${points.size} ${sum}")
     points.clear()
-    var blank: Array<Point> = .() * 3
+    var blank: Array<Point> = .[3]
     blank[2] = Point(8, 9)
     println("${points.size} ${blank.size} ${blank[2].y}")
 }

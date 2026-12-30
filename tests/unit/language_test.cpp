@@ -40,7 +40,7 @@ using Values = std::vector<int64_t>;
 }  // namespace
 
 TEST(aRepeatedConstructorIsNotAPlainOneOfTheSameArity) {
-    // `() * count` and `(initial: Int)` are both one written argument.
+    // `.[count]` and `(initial: Int)` are both one written argument.
     EXPECT(ctorSymbol("Buffer", 1, true, true) != ctorSymbol("Buffer", 1, false, true));
     EXPECT(ctorSymbol("Buffer", 1, true, true) != ctorSymbol("Buffer", 2, true, true));
 }
@@ -110,6 +110,16 @@ std::string refusalOf(const std::string& body) {
 }
 
 }  // namespace
+
+TEST(repetitionRequiresBracketsAndOneCount) {
+    for (const char* old : {".() * 4", ".(5) * 4"})
+        EXPECT_IN(".[args; count]", refusalOfProgram(std::string("func main() { fin x: Array<Int> = ") + old + " }"));
+    for (const char* malformed : {".[]", ".[; 3]", ".[1, 2]", ".[1;]", ".[1; 2; 3]", ".[1,; 3]", ".[1; 2, 3]"})
+        EXPECT(!refusalOfProgram(std::string("func main() { fin x: Array<Int> = ") + malformed + " }").empty());
+    EXPECT_IN("repetition count", refusalOf("xs = .[false]"));
+    EXPECT_IN("expected Int", refusalOf("xs = .[true; 3]"));
+    EXPECT_IN("expected collection", refusalOf("fin unknown = .[4]"));
+}
 
 TEST(compileTimeControlNamesTheSupportedForm) {
     for (const std::string prefix : {"inline ", "deepinline "}) {

@@ -4,7 +4,7 @@ pack Buffer {
 }
 
 impl Buffer {
-    ctor .() * count {
+    ctor .[count] {
         self.size = count
     }
 
@@ -12,7 +12,7 @@ impl Buffer {
         self.size = initial
     }
 
-    ctor .(fill: Int) * count {
+    ctor .[fill: Int; count] {
         self.size = count
         self.fill = fill
     }

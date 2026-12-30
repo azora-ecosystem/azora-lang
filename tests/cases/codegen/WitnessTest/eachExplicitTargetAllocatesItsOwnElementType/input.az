@@ -1,11 +1,11 @@
 pack Mixed {
-    var flags: Bool* = alloc .() * 2
-    var wide: ULong* = alloc .() * 2
+    var flags: Bool* = alloc .[2]
+    var wide: ULong* = alloc .[2]
 }
 impl Mixed {
     func !.fresh(n: Int) {
-        self.flags = alloc .() * n
-        self.wide = alloc .() * n
+        self.flags = alloc .[n]
+        self.wide = alloc .[n]
     }
 }
 func main() {

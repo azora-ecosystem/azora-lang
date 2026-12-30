@@ -284,7 +284,7 @@ impl Pool {
     } scope {
         self.slotSize = slotSize
         self.slotCount = slotCount
-        self.freeStack = alloc^ .() * slotCount
+        self.freeStack = alloc^ .[slotCount]
         self.freeCount = slotCount
         for i: Int in 0..<slotCount then self.freeStack.*[i] = slotCount - 1 - i
     }
@@ -605,8 +605,8 @@ impl Storage<T, A> {
         assert count > 0 panic "An allocator needs at least one slot"
         self.policy = take policy
         self.capacity = count
-        self._values = alloc^ .() * count
-        self._live = alloc^ .() * count
+        self._values = alloc^ .[count]
+        self._live = alloc^ .[count]
         for i: Int in 0..<count then self._live[i] = 0
     }
 

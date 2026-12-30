@@ -7,7 +7,7 @@ func main() {
         println(p - q)
         println((q - 3).*)
         purge p
-        var data: Long^ = alloc^ .() * 5
+        var data: Long^ = alloc^ .[5]
         data[3] = 9000000000
         fin offset: Long = 2
         fin at = offset + data

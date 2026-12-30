@@ -9,7 +9,7 @@ pack Outer {
     var n: Int = 3
 }
 pack Box<T> {
-    var items: T^ = alloc^ .() * 2
+    var items: T^ = alloc^ .[2]
     var tag: Int = 0
 }
 impl Box<T> { ctor .() { self.tag = 99 } }

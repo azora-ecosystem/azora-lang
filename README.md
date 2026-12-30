@@ -169,6 +169,33 @@ variant enum Shape {
 }
 ```
 
+## Repeated initialization
+
+The expected type supplies the collection. Use `.[count]` for zero-initialized
+slots and `.[value; count]` for a fill value. A comma separates constructor
+arguments. The count expression runs once.
+
+```azora
+import std.container.list
+
+pack Entry {
+    var name: String
+    var active: Bool
+    var rank: Int
+}
+
+func main() {
+    fin count = 4
+    fin zeros: List<Int> = .[count]
+    fin fives: List<Int> = .[5; count]
+    fin entries: Array<Entry> = .["a", true, 3; 9]
+}
+```
+
+A pack can declare `ctor .[count]` or `ctor .[fill: T; count]`. Such constructors
+receive an implicit positive `count: Int`. Use `alloc^ .[count]` for a mutable
+buffer. Ordinary construction still uses `.(args)`.
+
 ## Bindings
 
 Two axes: whether the **name** can be rebound, and whether the **value** can be

@@ -171,6 +171,7 @@ static const char* const TOKEN_TYPE_NAMES[TOKEN_TYPE_COUNT] = {
     "SEMICOLON",
     "NEWLINE",
     "EOF",
+    "REPEAT",
 };
 
 const char* tokenTypeName(TokenType type) { return TOKEN_TYPE_NAMES[(int)type]; }

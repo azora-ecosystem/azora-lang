@@ -190,7 +190,7 @@ IrExpr IrGenerator::lowerIncDec(const ExprIncDec& expr) {
 }
 
 IrExpr IrGenerator::lowerBinary(const ExprBinary& expr) {
-    // `.(args) * count` - `count` values built the same way, not a product.
+    // `.[args; count]` - `count` values built the same way, not a product.
     if (std::optional<std::pair<Expr, Expr>> repeated = asRepeatedConstruction(expr)) {
         if (IrExpr built = lowerRepeatedConstruction(repeated->first, repeated->second)) return built;
     }

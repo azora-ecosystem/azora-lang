@@ -1,11 +1,11 @@
 import std.io
 unsafe func main() {
-    var values: Int^ = alloc Int^() * 4
+    var values: Int^ = alloc^ .[4]
     for i in 0..<4 { values[i] = i * 10 }
     println(values[1] + values[3])
     purge values
     fin big: Long = 5000000000
-    var wide: Long^ = alloc Long^() * 3
+    var wide: Long^ = alloc^ .[3]
     wide[2] = big
     wide[0] = 1
     println(wide[0] + wide[2])

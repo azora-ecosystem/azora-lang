@@ -1,8 +1,8 @@
 func main() {
-    let buffer: Int* = alloc .() * 1
-    let keys: Int* = alloc .() * 1
-    let values: Int* = alloc .() * 1
-    let hashes: Int* = alloc .() * 1
+    let buffer: Int* = alloc .[1]
+    let keys: Int* = alloc .[1]
+    let values: Int* = alloc .[1]
+    let hashes: Int* = alloc .[1]
 purge buffer
 purge (keys, values, hashes)
 }

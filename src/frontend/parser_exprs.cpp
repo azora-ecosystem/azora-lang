@@ -374,7 +374,7 @@ Expr Parser::parseUnary() {
         Expr operand = parseUnary();
         return make(arena, ExprTryPropagate{operand, at.line, at.column, u16len(at.lexeme)});
     }
-    // `alloc <expr>` - heap-allocate a single value; `alloc T*() * N` a buffer.
+    // `alloc <expr>` - heap-allocate a single value; `alloc .[n]` a buffer.
     if (check(TokenType::ALLOC)) {
         Token at = advance();
         bool mutableAlloc = false;
@@ -393,14 +393,17 @@ Expr Parser::parseUnary() {
             call.line = typeTok.line;
             call.column = typeTok.column;
             call.length = u16len(typeTok.lexeme);
-            // A trailing `* count` is left to the caller's multiplicative loop.
             return make(arena, ExprAlloc{make(arena, call), at.line, at.column, u16len(at.lexeme), mutableAlloc});
         }
         Expr operand = parseUnary();
+        if (ExprBinary* repeat = as<ExprBinary>(operand); repeat && repeat->op == TokenType::REPEAT) {
+            repeat->left = make(arena, ExprAlloc{repeat->left, at.line, at.column, u16len(at.lexeme), mutableAlloc});
+            return operand;
+        }
         if (ExprIndex* index = as<ExprIndex>(operand); index && is<ExprIdentifier>(index->target)) {
             std::string type = cast<ExprIdentifier>(index->target).name;
             fail("'alloc " + type + "[…]' was removed at line " + str(at.line) +
-                 "; a buffer is a repeated allocation - write 'alloc " + type + "*() * <count>'");
+                 "; write 'alloc .[count]' for a buffer");
         }
         return make(arena, ExprAlloc{operand, at.line, at.column, u16len(at.lexeme), mutableAlloc});
     }

@@ -8,7 +8,7 @@ pack Entry {
 }
 
 func main() {
-    var entries: Array<Entry> = .() * 5
+    var entries: Array<Entry> = .[5]
     entries[0] = Entry("a", 2)
     entries[1] = Entry("b", 1)
     entries[2] = Entry("c", 2)

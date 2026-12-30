@@ -1,6 +1,6 @@
 import std.io
 func dirty(size: Int): Int {
-    var scratch: Array<Int> = .() * size
+    var scratch: Array<Int> = .[size]
     var i = 0
     while i < size {
         scratch[i] = 7 + i
@@ -9,7 +9,7 @@ func dirty(size: Int): Int {
     return scratch[size - 1]
 }
 func dirtyReals(size: Int): Double {
-    var scratch: Array<Double> = .() * size
+    var scratch: Array<Double> = .[size]
     var i = 0
     while i < size {
         scratch[i] = 2.5
@@ -18,7 +18,7 @@ func dirtyReals(size: Int): Double {
     return scratch[0]
 }
 func counted(size: Int): Int {
-    var counts: Array<Int> = .() * size
+    var counts: Array<Int> = .[size]
     var total = 0
     var i = 0
     while i < size {
@@ -29,7 +29,7 @@ func counted(size: Int): Int {
     return total
 }
 func summed(size: Int): Double {
-    var sums: Array<Double> = .() * size
+    var sums: Array<Double> = .[size]
     var total: Double = 0.0
     var i = 0
     while i < size {

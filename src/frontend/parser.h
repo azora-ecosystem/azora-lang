@@ -142,7 +142,7 @@ struct Parser {
     int32_t tupleValueCounter = 0;
     /** Extra receivers parsed by a parenthesized member receiver head. */
     std::vector<Param> pendingMemberContextReceivers;
-    /** What a repeated ctor calls its repetition: `ctor .() * count`. */
+    /** What a repeated ctor calls its repetition: `ctor .[count]`. */
     const std::string REPEAT_COUNT_NAME = "count";
     /** Set whenever a `name@…` macro invocation is parsed; surfaced on Program.usesMacros. */
     bool usedMetaInvoke = false;

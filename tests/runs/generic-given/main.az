@@ -32,7 +32,7 @@ func<T> countDown(n: Int, times: Int): Int = if times == 0 then n else countDown
 func<T> count(xs: Array<T>): Int = countDown<T>(xs.size, 3)
 func<T> countIfAny(xs: Array<T>?): Int = if xs == null then 0 else countDown<T>(1, 3)
 func<T> relay(xs: Array<T>): Int = count<T>(take xs)
-func<T> countFilled(n: Int): Int = count<T>(.() * n)
+func<T> countFilled(n: Int): Int = count<T>(.[n])
 func<T> first(xs: Array<T>): T where T: Copy = xs[0]
 func<T> same(xs: Array<T>): Array<T> = xs
 

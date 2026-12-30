@@ -34,9 +34,10 @@ enum class TokenType : uint8_t {
     DTOR, OUT, EXPOSED, PROTECTED, CONFINED, THREADLOCAL, ANNOT, BIND, PRIM_INT, PRIM_UINT, PRIM_FLOAT,
     L_PAREN, R_PAREN, L_BRACE, R_BRACE, L_BRACKET, R_BRACKET, COMMA, COLON, DOUBLE_COLON, ARROW,
     FAT_ARROW, SEMICOLON, NEWLINE, EOF_,
+    REPEAT,  // Synthetic operator for .[args; count], never a source token.
 };
 
-constexpr int TOKEN_TYPE_COUNT = 168;
+constexpr int TOKEN_TYPE_COUNT = 169;
 
 /** The token type's name, e.g. "IDENTIFIER". */
 const char* tokenTypeName(TokenType type);

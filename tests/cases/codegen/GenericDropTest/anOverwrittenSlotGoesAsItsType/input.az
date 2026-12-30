@@ -10,7 +10,7 @@ pack Pt { var x: Int }
 pack Slots<T> { var data: T^ }
 
 impl Slots<T> {
-    ctor .(count: Int) { self.data = alloc^ .() * count }
+    ctor .(count: Int) { self.data = alloc^ .[count] }
 
     func !.put(at: Int, x: T) { self.data[at] = take x }
 }

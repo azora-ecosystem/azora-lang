@@ -14,14 +14,14 @@ impl Box<T> {
         return self._d.*[index]
     }
 
-    ctor .() * count {
-        let fresh: T^ = alloc^ .() * count
+    ctor .[count] {
+        let fresh: T^ = alloc^ .[count]
         self._d = fresh
         self._n = count
     }
 }
 func main() {
-    var b: Box<Int> = .() * 4
+    var b: Box<Int> = .[4]
     b.put(1, 9)
     println(b.count)
     println(b.at(1))

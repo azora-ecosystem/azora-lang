@@ -806,7 +806,7 @@ OrderedSet<std::string> handedResults(const Functions& functions, const IndexSet
 }
 
 /**
- * What makes a new array without a body that says so: `.() * n`, and a bridge
+ * What makes a new array without a body that says so: `.[n]`, and a bridge
  * function that returns one (`toChars`), unless it returns a borrow.
  */
 OrderedSet<std::string> arrayMakers(const IrProgram& program, const std::function<bool(const std::string&)>& returnsBorrow) {

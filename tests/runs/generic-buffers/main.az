@@ -5,7 +5,7 @@ import std.traits::*
 // `T`: its slots are as wide where the type is known, and read and written so.
 
 pack Buffer<T> {
-    var data: T^ = alloc^ .() * 4
+    var data: T^ = alloc^ .[4]
 }
 
 impl Buffer<T: Copy> {

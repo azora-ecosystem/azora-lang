@@ -1,9 +1,9 @@
 import std.io
 unsafe func main() {
-    var first: Long^ = alloc Long^() * 64
+    var first: Long^ = alloc^ .[64]
     for i in 0..<64 { first[i] = 7 }
     purge first
-    var second: Long^ = alloc Long^() * 64
+    var second: Long^ = alloc^ .[64]
     var sum: Long = 0
     for i in 0..<64 { sum = sum + second[i] }
     println(sum)

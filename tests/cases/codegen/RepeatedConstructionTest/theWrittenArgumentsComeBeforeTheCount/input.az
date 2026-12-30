@@ -5,17 +5,17 @@
 }
 
 impl Buffer {
-    ctor .() * count {
+    ctor .[count] {
         self.size = count
     }
 
-    ctor .(fill: Int) * count {
+    ctor .[fill: Int; count] {
         self.size = count
         self.fill = fill
     }
 }
                 func main() {
-                    var b: Buffer = .(5) * 10
+                    var b: Buffer = .[5; 10]
                     println(b.size)
                     println(b.fill)
                 }

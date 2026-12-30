@@ -34,7 +34,7 @@ func arrays() {
 
 func buffers() {
     unsafe {
-        var rows: Rows = .(alloc^ .() * 3, alloc^ .() * 4, alloc^ .() * 2)
+        var rows: Rows = .(alloc^ .[3], alloc^ .[4], alloc^ .[2])
         rows.bags[1] = Bag("one", [1, 2])
         rows.counts[3] = 5000000000
         rows.names[0] = "name ${rows.counts[3]}"
@@ -72,17 +72,17 @@ func chain() {
 
 func generic() {
     unsafe {
-        var bags: Store<Bag> = .(alloc^ .() * 2, 2)
+        var bags: Store<Bag> = .(alloc^ .[2], 2)
         bags.slots[0] = Bag("first", [1])
         var other = bags.clone()
         other.slots[0].numbers.add(2)
         println("${bags.slots[0].numbers.size} ${other.slots[0].numbers.size} ${other.slots[0].name} ${other.size}")
-        var numbers: Store<Int> = .(alloc^ .() * 2, 2)
+        var numbers: Store<Int> = .(alloc^ .[2], 2)
         numbers.slots[1] = 4
         var more = numbers.clone()
         more.slots[1] = 5
         println("${numbers.slots[1]} ${more.slots[1]}")
-        var names: Store<String> = .(alloc^ .() * 2, 2)
+        var names: Store<String> = .(alloc^ .[2], 2)
         names.slots[1] = "n${more.slots[1]}"
         fin same = names.clone()
         println("${names.slots[1]} ${same.slots[1]}")

@@ -741,10 +741,9 @@ IrType TypeResolver::resolveIncDec(const ExprIncDec& expr) {
 
 IrType TypeResolver::resolveBinary(const Expr& whole) {
     const ExprBinary& expr = cast<ExprBinary>(whole);
-    // `.(args) * count` builds `count` values, so the `*` joins a construction
-    // to a count rather than multiplying two numbers.
+    // `.[args; count]` builds `count` values, with no multiplication involved.
     if (std::optional<std::pair<Expr, Expr>> repeated = asRepeatedConstruction(expr)) {
-        if (IrType built = resolveRepeatedConstruction(repeated->first, repeated->second, expr.line)) return built;
+        return resolveRepeatedConstruction(repeated->first, repeated->second, expr.line);
     }
     // `fin x: Cent = 4_611_686_018_427_387_904 * 8` - literals alone, landing
     // where a width was asked for: each literal is read at it, and so is the

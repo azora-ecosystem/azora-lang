@@ -41,7 +41,7 @@ pack Deque<T> {
     // The ring buffer and its ends are the implementation; `size` and
     // `capacity` are what a caller reads.
     @Experimental(since: "0.1")
-    var data: T^ = alloc^ .() * 8
+    var data: T^ = alloc^ .[8]
     @Experimental(since: "0.1")
     var head: Int = 0
     @Experimental(since: "0.1")
@@ -122,7 +122,7 @@ impl Deque<T> {
     @Experimental(since: "0.1")
     func !._growDeque(): Unit {
         var newCap: Int = self.capacity * 2
-        var newData: T^ = alloc^ .() * newCap
+        var newData: T^ = alloc^ .[newCap]
         for i in 0..<self.size {
             var idx: Int = (self.head + i) % self.capacity
             newData[i] = take self.data[idx]

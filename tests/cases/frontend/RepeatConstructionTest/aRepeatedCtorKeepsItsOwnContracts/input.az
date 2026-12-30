@@ -1,5 +1,5 @@
 impl A {
-    ctor .(fill: Int) * count
+    ctor .[fill: Int; count]
     in {
         assert fill > 0 panic "fill must be positive"
     } scope {

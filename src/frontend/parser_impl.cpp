@@ -455,7 +455,22 @@ TopLevelImpl* Parser::parseImpl(bool isBridge /*= false*/, const std::vector<Ann
                 recv = PropReceiver{"self", selfType(arena), ParamModifier::SHARED, false};
             }
             std::vector<Param> ctorParams;
-            if (match(TokenType::L_PAREN)) {
+            bool repeated = match(TokenType::L_BRACKET);
+            if (repeated) {
+                skipNewlines();
+                if (peekNextIs(TokenType::COLON)) {
+                    ctorParams = parseParams();
+                    consume(TokenType::SEMICOLON, "Expected ';' before 'count' in a repeated ctor");
+                    skipNewlines();
+                }
+                std::string bound = consumeIdentifierLike("Expected 'count' in a repeated ctor");
+                if (bound != REPEAT_COUNT_NAME) {
+                    fail("a repeated ctor binds its repetition as '" + REPEAT_COUNT_NAME + "' at line " +
+                         str(ctorStart.line) + ", not '" + bound + "'");
+                }
+                skipNewlines();
+                consume(TokenType::R_BRACKET, "Expected ']' after 'count' in a repeated ctor");
+            } else if (match(TokenType::L_PAREN)) {
                 if (!check(TokenType::R_PAREN)) ctorParams = parseParams();
                 consume(TokenType::R_PAREN, "Expected ')' after ctor parameters");
             }
@@ -467,16 +482,7 @@ TopLevelImpl* Parser::parseImpl(bool isBridge /*= false*/, const std::vector<Ann
                 // `ctor .(…) ?! E` - fills the value it is a member of, and may fail.
                 ctorReturn = explicitType(parseTypeSuffixes(namedType(arena, "Unit", true)));
             }
-            // `ctor .(…) * count { … }` - the ctor that `.(…) * n` selects.
-            bool repeated = false;
-            if (match(TokenType::STAR)) {
-                std::string bound = consumeIdentifierLike("Expected 'count' after '*' in a ctor declaration");
-                if (bound != REPEAT_COUNT_NAME) {
-                    fail("a repeated ctor binds its repetition as '" + REPEAT_COUNT_NAME + "' at line " +
-                         str(ctorStart.line) + ", not '" + bound + "'");
-                }
-                repeated = true;
-            }
+            if (check(TokenType::STAR)) fail("Declare a repeated ctor as 'ctor .[count]' or 'ctor .[args; count]' at line " + str(ctorStart.line));
             // `where T is Keyed` - decided for the type arguments a construction chooses.
             Expr ctorWhere = withInlineBounds(ctorTypeParams.boundClause, parseWhereClause(), ctorStart.line);
             ContractClauses contracts = parseContractClauses();

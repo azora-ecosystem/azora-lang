@@ -596,6 +596,7 @@ IrProgram IrGenerator::generate(const Program& program) {
     }
     initWitnesses(program);
     generatedTraceFunctions.clear();
+    generatedFillFunctions.clear();
     generatedRenderFunctions.clear();
     traceLambdaIndices.clear();
     knownEnumValues.clear();
@@ -1028,6 +1029,7 @@ IrProgram IrGenerator::generate(const Program& program) {
     // Source order, item for item.
     IrProgram lowered;
     lowered.moduleName = program.moduleName;
+    for (const IrFunction& f : generatedFillFunctions) lowered.items.push_back(func(f));
     for (const IrFunction& f : generatedTraceFunctions) lowered.items.push_back(func(f));
     for (const auto& [n, f] : generatedRenderFunctions) lowered.items.push_back(func(f));
     for (const IrTopLevel& t : items) lowered.items.push_back(t);

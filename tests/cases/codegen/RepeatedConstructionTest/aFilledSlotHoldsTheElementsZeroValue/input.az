@@ -1,11 +1,11 @@
 import std.io
 import std.container.array
 func main() {
-    var counts: Array<Int> = .() * 3
+    var counts: Array<Int> = .[3]
     counts[1] = 5
     println(counts)
-    var flags: Array<Bool> = .() * 2
+    var flags: Array<Bool> = .[2]
     println(flags)
-    var weights: Array<Double> = .() * 1
+    var weights: Array<Double> = .[1]
     println(weights[0])
 }

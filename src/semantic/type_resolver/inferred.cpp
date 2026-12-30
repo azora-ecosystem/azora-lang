@@ -77,10 +77,14 @@ void TypeResolver::seedExpectedValue(const Expr& expr, const IrType& expected) {
             seedExpectedValue(alloc.value, slots ? IrType(make(arena, IrTypeArray{pointee, std::nullopt})) : pointee);
             break;
         }
-        // `.(…) * count` - the expectation belongs to the construction being repeated.
+        // `.[…; count]` - the expectation belongs to the construction being repeated.
         case ExprKind::Binary: {
-            if (std::optional<std::pair<Expr, Expr>> repeated = asRepeatedConstruction(cast<ExprBinary>(expr))) {
+            const ExprBinary& binary = cast<ExprBinary>(expr);
+            if (auto repeated = asRepeatedConstruction(binary)) {
                 seedExpectedValue(repeated->first, expected);
+            } else if (binary.op == TokenType::STAR && is<ExprInferredMember>(binary.left)) {
+                // In `return .(x, y) * scale` the result still identifies the left operand.
+                seedInferredReceiver(binary.left, expected);
             } else if (isLiteralArithmetic(expr) || isRealLiteralArithmetic(expr)) {
                 seedLiteralWidth(expr, expected);
             } else {

@@ -289,7 +289,7 @@ struct SymbolTable {
     /** Whether what is being checked is a default value where it is declared. */
     bool declaresDefaults = false;
     TypeRef lookupInferredConstruction(const ExprInferredMember& member) const;
-    /** `alloc^ .() * n` where a buffer of slots of [stored] is expected (see IrTypePointer::stored), kept by the site of its `.()`. */
+    /** `alloc^ .[n]` where a buffer of slots of [stored] is expected (see IrTypePointer::stored), kept by the site of its `.()`. */
     void defineBufferSlots(const ExprInferredMember& member, const IrType& stored) { bufferSlots[member.site] = stored; }
     IrType lookupBufferSlots(const ExprInferredMember& member) const {
         auto found = bufferSlots.find(member.site);

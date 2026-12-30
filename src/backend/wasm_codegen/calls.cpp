@@ -776,7 +776,7 @@ std::string WasmCodegen::emitBlockLike(const std::string& pointer, bool filled) 
                 ")) ", filling, "(local.get ", block, "))"});
 }
 
-/** `alloc .() * count` - `count` zeroed elements; a negative or oversized count traps. */
+/** `alloc .[count]` - `count` zeroed elements; a negative or oversized count traps. */
 std::string WasmCodegen::emitPointerBufferAlloc(const IrExprCall& expr) {
     usesAlloc = true;
     const IrTypePointer* pointerType = irAs<IrTypePointer>(expr.type);

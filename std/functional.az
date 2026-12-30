@@ -47,7 +47,7 @@ func<T> identity(x: T): T = x
  */
 @Experimental(since: "0.1")
 func<T> map(arr: Array<T>&, f: (T) -> T): Array<T> {
-    var result: Array<T> = .() * arr.size
+    var result: Array<T> = .[arr.size]
     for i: Int in 0..<arr.size then result[i] = f(arr[i])
     return result
 }
@@ -61,10 +61,10 @@ func<T> map(arr: Array<T>&, f: (T) -> T): Array<T> {
  */
 @Experimental(since: "0.1")
 func<T> filter(arr: Array<T>&, pred: (T) -> Bool): Array<T> where T: Clone {
-    var tmp: Array<T> = .() * arr.size
+    var tmp: Array<T> = .[arr.size]
     var count: Int = 0
     for i: Int in 0..<arr.size then if pred(arr[i]) then tmp[count++] = arr[i].clone()
-    var result: Array<T> = .() * count
+    var result: Array<T> = .[count]
     for j: Int in 0..<count then result[j] = take tmp[j]
     return result
 }
@@ -147,7 +147,7 @@ in {
     assert n >= 0 panic "takeFirst count must be non-negative"
 } scope {
     fin len: Int = if n < arr.size then n else arr.size
-    var result: Array<T> = .() * len
+    var result: Array<T> = .[len]
     for i: Int in 0..<len then result[i] = arr[i].clone()
     return result
 }
@@ -165,7 +165,7 @@ in {
     assert n >= 0 panic "purge count must be non-negative"
 } scope {
     fin start = if n < arr.size then n else arr.size
-    var result: Array<T> = .() * arr.size - start
+    var result: Array<T> = .[arr.size - start]
     for i: Int in start..<arr.size with index then result[index] = arr[i].clone()
     return result
 }
@@ -180,7 +180,7 @@ in {
 @Experimental(since: "0.1")
 func<T> zip(a: Array<T>&, b: Array<T>&): Array<T> where T: Clone {
     fin len = if a.size < b.size then a.size else b.size
-    var result: Array<T> = .() * len
+    var result: Array<T> = .[len]
     for i: Int in 0..<len then result[i] = [a[i].clone(), b[i].clone()]
     return result
 }
@@ -197,7 +197,7 @@ func<T> fill(value: T, count: Int): Array<T> where T: Clone
 in {
     assert count >= 0 panic "fill count must be non-negative"
 } scope {
-    var result: Array<T> = .() * count
+    var result: Array<T> = .[count]
     for i: Int in 0..<count then result[i] = value.clone()
     return result
 }
@@ -211,7 +211,7 @@ in {
  */
 @Experimental(since: "0.1")
 func<T> generate(count: Int, f: (T) -> T): Array<T> {
-    var result: Array<T> = .() * count
+    var result: Array<T> = .[count]
     for i: Int in 0..<count then result[i] = f(i)
     return result
 }
@@ -256,7 +256,7 @@ func<T> flatMap(arr: Array<T>&, f: (T) -> Array<T>): Array<T> {
         total += mapped.size
         i++
     }
-    var result: Array<T> = .() * total
+    var result: Array<T> = .[total]
     var ri = 0
     i = 0
     while i < arr.size {
@@ -286,7 +286,7 @@ func<T> fold(arr: Array<T>&, initial: T, f: (T, T) -> T): T {
  */
 @Experimental(since: "0.1")
 func<T> scan(arr: Array<T>&, initial: T, f: (T, T) -> T): Array<T> where T: Clone {
-    var result: Array<T> = .() * arr.size + 1
+    var result: Array<T> = .[arr.size + 1]
     var acc: T = take initial
     result[0] = acc.clone()
     for i: Int in 0..<arr.size {
@@ -302,7 +302,7 @@ func<T> scan(arr: Array<T>&, initial: T, f: (T, T) -> T): Array<T> where T: Clon
  */
 @Experimental(since: "0.1")
 func<T> mapIndexed(arr: Array<T>&, f: (T, T) -> T): Array<T> {
-    var result: Array<T> = .() * arr.size
+    var result: Array<T> = .[arr.size]
     for i: Int in 0..<arr.size { result[i] = f(arr[i], arr[i]) }
     return result
 }
@@ -312,7 +312,7 @@ func<T> mapIndexed(arr: Array<T>&, f: (T, T) -> T): Array<T> {
  */
 @Experimental(since: "0.1")
 func<T> repeatCall(count: Int, f: () -> T): Array<T> {
-    var result: Array<T> = .() * count
+    var result: Array<T> = .[count]
     for i: Int in 0..<count { result[i] = f() }
     return result
 }
@@ -341,8 +341,8 @@ func<T> lastWhere(arr: Array<T>&, pred: (T) -> Bool, default: T): T where T: Clo
  */
 @Experimental(since: "0.1")
 func<T> partition(arr: Array<T>&, pred: (T) -> Bool): Array<T> where T: Clone {
-    var yes: Array<T> = .() * arr.size
-    var no: Array<T> = .() * arr.size
+    var yes: Array<T> = .[arr.size]
+    var no: Array<T> = .[arr.size]
     var yi = 0
     var ni = 0
     for i: Int in 0..<arr.size {
@@ -355,13 +355,13 @@ func<T> partition(arr: Array<T>&, pred: (T) -> Bool): Array<T> where T: Clone {
         }
     }
     // Trim to actual sizes
-    var yTrim: Array<T> = .() * yi
+    var yTrim: Array<T> = .[yi]
     var j = 0
     while j < yi {
         yTrim[j] = take yes[j]
         j++
     }
-    var nTrim: Array<T> = .() * ni
+    var nTrim: Array<T> = .[ni]
     j = 0
     while j < ni {
         nTrim[j] = take no[j]
@@ -376,13 +376,13 @@ func<T> partition(arr: Array<T>&, pred: (T) -> Bool): Array<T> where T: Clone {
 @Experimental(since: "0.1")
 func<T> chunk(arr: Array<T>&, size: Int): Array<T> where T: Clone {
     fin numChunks = (arr.size + size - 1) / size
-    var result: Array<T> = .() * numChunks
+    var result: Array<T> = .[numChunks]
     var ri = 0
     var i = 0
     while i < arr.size {
         fin remaining = arr.size - i
         fin chunkSize = if remaining < size { remaining } else { size }
-        var ch: Array<T> = .() * chunkSize
+        var ch: Array<T> = .[chunkSize]
         for j in 0..<chunkSize {
             ch[j] = arr[i + j].clone()
         }
@@ -405,7 +405,7 @@ func<T> flatten(arr: Array<T>&): Array<T> where T: Clone {
         total += arr[i].size
         i++
     }
-    var result: Array<T> = .() * total
+    var result: Array<T> = .[total]
     var ri = 0
     i = 0
     while i < arr.size {
@@ -424,7 +424,7 @@ func<T> flatten(arr: Array<T>&): Array<T> where T: Clone {
  */
 @Experimental(since: "0.1")
 func<T> distinct(arr: Array<T>&): Array<T> where T: Clone {
-    var tmp: Array<T> = .() * arr.size
+    var tmp: Array<T> = .[arr.size]
     var ri = 0
     for i: Int in 0..<arr.size {
         var found = false
@@ -438,7 +438,7 @@ func<T> distinct(arr: Array<T>&): Array<T> where T: Clone {
             ri++
         }
     }
-    var result: Array<T> = .() * ri
+    var result: Array<T> = .[ri]
     for k: Int in 0..<ri {
         result[k] = take tmp[k]
     }
@@ -452,7 +452,7 @@ func<T> distinct(arr: Array<T>&): Array<T> where T: Clone {
 func<T> slice(arr: Array<T>&, start: Int, end: Int): Array<T> where T: Clone {
     fin actualEnd = if end < arr.size { end } else { arr.size }
     fin len = if actualEnd > start { actualEnd - start } else { 0 }
-    var result: Array<T> = .() * len
+    var result: Array<T> = .[len]
     var index: Int = 0
     for i in start..<actualEnd {
         result[index] = arr[i].clone()

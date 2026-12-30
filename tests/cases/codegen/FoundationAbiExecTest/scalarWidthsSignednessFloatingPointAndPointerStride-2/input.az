@@ -21,7 +21,7 @@ func main() {
     println(echoFloat(Float(3.5)))
     println(echoDouble(6.25))
     println(echoBool(true))
-    let values: Int^ = alloc Int^() * 3
+    let values: Int^ = alloc^ .[3]
     println(writeInts(values))
     println(values[2])
     purge values

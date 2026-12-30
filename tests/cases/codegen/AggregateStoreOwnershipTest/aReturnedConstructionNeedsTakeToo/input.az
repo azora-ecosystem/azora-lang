@@ -3,7 +3,7 @@ import std.container.set::Set
 pack Holder { var xs: Array<Int> }
 pack Tags { var set: Set<Int> }
 func make(): Holder {
-    var xs: Array<Int> = .() * 3
+    var xs: Array<Int> = .[3]
     return Holder(xs)
 }
 func main() { println(make().xs.size) }
