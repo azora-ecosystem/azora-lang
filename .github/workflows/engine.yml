@@ -32,7 +32,7 @@ jobs:
           repository: azora-ecosystem/azora-engine
           # df7fcfb migrated to bracket initializers. Later road workers require
           # atomics and use Engine's LLVM/Emscripten path, not direct Wasm.
-          ref: ${{ inputs.engine_ref || 'a56bfdf8d3da7754b218fdc5b9839ce7a88f7a45' }}
+          ref: ${{ inputs.engine_ref || '5a9d6d9607fe60431503b57b6bef494292462e72' }}
           path: engine
           persist-credentials: false
       - uses: actions/setup-python@v5
