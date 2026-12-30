@@ -1370,7 +1370,7 @@ class TypeResolver(private val table: SymbolTable) {
                 val slots = expr.value is Expr.ArrayLiteral && pointee != null && pointee !is IrType.Array
                 seedExpectedValue(expr.value, if (slots) IrType.Array(pointee!!) else pointee)
             }
-            // `.(…) * count` - the count is a number of its own; the expectation
+            // `.[…; count]` - the count is a number of its own; the expectation
             // belongs to the construction being repeated.
             is Expr.Binary -> {
                 val repeated = asRepeatedConstruction(expr)
@@ -2640,7 +2640,7 @@ class TypeResolver(private val table: SymbolTable) {
     }
 
     /**
-     * `.(args) * count` - the type of `count` values built the same way.
+     * `.[args; count]` - the type of `count` values built the same way.
      *
      * Returns null when the left side does not name a type, which leaves an
      * ordinary `f() * 2` to be multiplication as it always was.
@@ -2651,7 +2651,7 @@ class TypeResolver(private val table: SymbolTable) {
      * same as building one and only the author knows what the count means.
      */
     private fun resolveRepeatedConstruction(construct: Expr, count: Expr, line: Int): IrType? {
-        // `alloc .(…) * count` - `count` slots of what the pointer points at.
+        // `alloc .[…; count]` - `count` slots of what the pointer points at.
         // The slot type was settled when the expectation was seeded, so it is
         // read back rather than derived again from a context that is gone.
         if (construct is Expr.Alloc) {
@@ -2665,26 +2665,24 @@ class TypeResolver(private val table: SymbolTable) {
             is Expr.InferredMember -> table.inferredConstructionCall(construct) ?: return null
             else -> return null
         }
-        val struct = table.lookupStruct(call.callee) ?: return null
-        // Every test below is a guard, not a diagnostic. `Type(a) * b` is also how
-        // a user-declared `oper*` between two values reads, so anything that does
-        // not fit a repetition has to fall back to being one - silently, or a
-        // legitimate multiplication would be reported as a malformed repetition.
         val countType = resolveExpr(count) ?: return null
         if (countType != IrType.Int && countType != IrType.Long) return null
-        if (struct.name == "Array") {
-            // An array repetition fills its slots with the element default, so
-            // there is nothing for arguments to say.
-            if (call.args.isNotEmpty()) return null
-            val element = call.typeArgs.firstOrNull()?.let { IrType.resolve(it, emptySet()) } ?: IrType.Any
-            return IrType.Array(element)
+        val owner = IrType.Named(call.callee, call.typeArgs.map { IrType.resolve(it, emptySet()) })
+        if (table.lookupFunction(ctorFactorySymbol(call.callee, call.args.size + 1, repeated = true)) != null) {
+            call.args.forEach { resolveExpr(it) }
+            return owner
         }
-        // The written arguments, plus the count the repetition supplies.
-        if (table.lookupFunction(ctorFactorySymbol(call.callee, call.args.size + 1, repeated = true)) == null) {
-            return null
+        val factory = table.lookupTypeStatic(owner.name, BRACKET_CONSTRUCTOR)
+        val element = if (owner.name == "Array") owner.args.firstOrNull() ?: IrType.Any
+            else literalFactoryTypes(table, owner, factory ?: return null).first
+        if (call.args.isNotEmpty()) {
+            val value = call.args.singleOrNull() ?: (typeRefOf(element) as? TypeRef.Named)?.let {
+                Expr.Call(it.name, call.args, line, typeArgs = it.args)
+            } ?: return null
+            val actual = resolveContextualArgument(value, element) ?: return null
+            if (!isCompatible(element, actual)) errors.add("line $line: expected $element in repeated construction, got $actual")
         }
-        call.args.forEach { resolveExpr(it) }
-        return IrType.Named(call.callee)
+        return if (owner.name == "Array") IrType.Array(element) else owner
     }
 
     /**
@@ -2903,7 +2901,7 @@ class TypeResolver(private val table: SymbolTable) {
                 targetType
             }
             is Expr.Binary -> {
-                // `.(args) * count` builds `count` values, so the `*` joins a
+                // `.[args; count]` builds `count` values, so the `*` joins a
                 // construction to a count rather than multiplying two numbers.
                 asRepeatedConstruction(expr)?.let { (construct, count) ->
                     resolveRepeatedConstruction(construct, count, expr.line)?.let { return it }

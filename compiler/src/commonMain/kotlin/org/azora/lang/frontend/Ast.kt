@@ -658,7 +658,7 @@ sealed class Expr {
  * Every statement carries source-location metadata for diagnostics.
  */
 /**
- * `.(args) * count` - the construction and the count it is repeated by, or null.
+ * `.[args; count]` - the construction and the count it is repeated by, or null.
  *
  * Only the *shape* is read here. Whether the left side really constructs
  * something - rather than being an ordinary call whose result is multiplied - is
@@ -666,7 +666,7 @@ sealed class Expr {
  * before treating the answer as a repetition.
  */
 fun asRepeatedConstruction(expr: Expr.Binary): Pair<Expr, Expr>? {
-    if (expr.op != TokenType.STAR) return null
+    if (expr.op != TokenType.REPEAT) return null
     val left = expr.left
     val constructs = left is Expr.Call || left is Expr.InferredMember ||
         (left is Expr.Alloc && (left.value is Expr.Call || left.value is Expr.InferredMember))
@@ -2289,7 +2289,7 @@ data class FuncDecl(
      */
     val contextualParams: Int = 0,
     /**
-     * `ctor .(…) * count` - the ctor a repeated construction selects.
+     * `ctor .[…; count]` - the ctor a repeated construction selects.
      *
      * The repetition arrives as a trailing `count` parameter, so without this a
      * repeated ctor is indistinguishable from an ordinary one of the same arity

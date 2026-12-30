@@ -91,15 +91,15 @@ bridge spec Allocator
  * Usage:
  *
  *     var arena = Arena(64 * 1024)
- *     var particles: Double^ = alloc^ .() * 1000 in arena
- *     var transforms: Double^ = alloc^ .() * 1000 in arena
+ *     var particles: Double^ = alloc^ .[1000] in arena
+ *     var transforms: Double^ = alloc^ .[1000] in arena
  *     // ... compute ...
  *     arena.reset()   // all allocations freed at once
  *
  * Or with region blocks:
  *
  *     region(32 * 1024) { alloc ->
- *         var verts: Double^ = alloc^ .() * 600 in alloc
+ *         var verts: Double^ = alloc^ .[600] in alloc
  *     }
  *     // everything freed here
  */
@@ -297,7 +297,7 @@ impl Pool {
     } scope {
         self.slotSize = slotSize
         self.slotCount = slotCount
-        self.freeStack = alloc^ .() * slotCount
+        self.freeStack = alloc^ .[slotCount]
         self.freeCount = slotCount
         for i: Int in 0..<slotCount then self.freeStack.*[i] = slotCount - 1 - i
     }

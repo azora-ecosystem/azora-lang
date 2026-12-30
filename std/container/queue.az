@@ -31,7 +31,7 @@ import std.serializer::Serializable
 @Serializable
 pack Queue<T> {
     @Experimental(since: "0.1")
-    var data: T^ = alloc^ .() * 8
+    var data: T^ = alloc^ .[8]
     var size: Int = 0
     var capacity: Int = 8
 }
@@ -55,7 +55,7 @@ impl Queue<T> {
     @Experimental(since: "0.1")
     func !.growQueue() {
         fin newCap = self.capacity * 2
-        let newData: T^ = alloc^ .() * newCap
+        let newData: T^ = alloc^ .[newCap]
         for i in 0..<self.size {
             newData[i] = take self.data[i]
         }
@@ -113,7 +113,7 @@ impl Queue<T> {
     @Experimental(since: "0.1")
     func !.clear() {
         fin oldData = self.data
-        self.data = alloc^ .() * 8
+        self.data = alloc^ .[8]
         self.size = 0
         self.capacity = 8
         purge oldData

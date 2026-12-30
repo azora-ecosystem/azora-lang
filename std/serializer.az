@@ -536,8 +536,8 @@ impl _SerialReader {
     /** A bounded cache over character ranges of this input. Token text is immutable. */
     func !.token(start: Int, end: Int): String {
         if self.tokens.size == 0 {
-            self.tokenStarts = .() * serialTokenSlots
-            self.tokenLengths = .() * serialTokenSlots
+            self.tokenStarts = .[serialTokenSlots]
+            self.tokenLengths = .[serialTokenSlots]
             for i: Int in 0..<serialTokenSlots then self.tokens.add("")
         }
         fin length = end - start
@@ -556,7 +556,7 @@ impl _SerialReader {
             }
             if same then return self.tokens[slot]
         }
-        var part: Array<Char> = .() * length
+        var part: Array<Char> = .[length]
         for i: Int in 0..<length then part[i] = self.chars[start + i]
         fin text = fromChars(part)
         self.tokenStarts[slot] = start

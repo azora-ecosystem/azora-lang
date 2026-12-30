@@ -87,7 +87,7 @@ inline fin _sortRunLength: Int = 16
 @Experimental(since: "0.1")
 func<T: Order> _mergeSorted(arr: Array<T>&, ascending: Bool): Array<T> {
     fin count = arr.size
-    var source: Array<T> = .() * count
+    var source: Array<T> = .[count]
     for i: Int in 0..<count { source[i] = arr[i] }
     if count <= 1 { return source }
 
@@ -99,7 +99,7 @@ func<T: Order> _mergeSorted(arr: Array<T>&, ascending: Bool): Array<T> {
         start += _sortRunLength
     }
 
-    var scratch: Array<T> = .() * count
+    var scratch: Array<T> = .[count]
     var width: Int = _sortRunLength
     while width < count {
         var lo: Int = 0
@@ -204,7 +204,7 @@ func<T> reverse(arr: Array<T>&): Array<T>
 out {
     assert it.size == arr.size panic "reverse must preserve length"
 } scope {
-    var result: Array<T> = .() * arr.size
+    var result: Array<T> = .[arr.size]
     for i: Int in 0..<arr.size then result[i] = arr[arr.size - 1 - i]
     return result
 }
@@ -220,11 +220,11 @@ out {
 @Experimental(since: "0.1")
 func<T: Order> unique(arr: Array<T>&): Array<T> {
     if arr.size == 0 then return .()
-    var result: Array<T> = .() * arr.size
+    var result: Array<T> = .[arr.size]
     result[0] = arr[0]
     var count: Int = 1
     for i: Int in 1..<arr.size then if arr[i] != arr[i - 1] then result[count++] = arr[i]
-    var trimmed: Array<T> = .() * count
+    var trimmed: Array<T> = .[count]
     for j: Int in 0..<count then trimmed[j] = result[j]
     return trimmed
 }
@@ -243,7 +243,7 @@ in {
     assert i >= 0 && i < arr.size panic "swap index i out of bounds"
     assert j >= 0 && j < arr.size panic "swap index j out of bounds"
 } scope {
-    var result: Array<T> = .() * arr.size
+    var result: Array<T> = .[arr.size]
     for k: Int in 0..<arr.size { result[k] = arr[k] }
     result[i] <> result[j]
     return result
@@ -261,13 +261,13 @@ func<T> rotateLeft(arr: Array<T>&, n: Int): Array<T> {
     if arr.size == 0 then return .()
     fin len: Int = arr.size
     fin shift: Int = ((n % len) + len) % len
-    var result: Array<T> = .() * len
+    var result: Array<T> = .[len]
     for i: Int in 0..<len then result[i] = arr[(i + shift) % len]
     return result
 }
 
 test "sorting orders ascending and preserves length" {
-    var values: Array<Int> = .() * 7
+    var values: Array<Int> = .[7]
     fin input: Array<Int> = [5, 3, 9, 1, 5, 8, 2]
     for i: Int in 0..<7 then values[i] = input[i]
     fin sorted: Array<Int> = sort(values)
@@ -277,7 +277,7 @@ test "sorting orders ascending and preserves length" {
 }
 
 test "sorting descending is the ascending order reversed" {
-    var values: Array<Int> = .() * 5
+    var values: Array<Int> = .[5]
     fin input: Array<Int> = [4, 1, 7, 1, 9]
     for i: Int in 0..<5 then values[i] = input[i]
     fin down: Array<Int> = sortDescending(values)
@@ -288,7 +288,7 @@ test "sorting descending is the ascending order reversed" {
 test "sorting an array longer than one merge run stays sorted" {
     // Longer than _sortRunLength, so the merge passes actually run.
     fin count: Int = 40
-    var values: Array<Int> = .() * count
+    var values: Array<Int> = .[count]
     for i: Int in 0..<count then values[i] = (count - i) * 7 % 31
     fin sorted: Array<Int> = sort(values)
     assert isSorted(sorted) panic "merging must leave the whole array ordered"
@@ -298,14 +298,14 @@ test "sorting an array longer than one merge run stays sorted" {
 test "sorting an empty or single-element array is a no-op" {
     fin empty: Array<Int> = .()
     assert sort(empty).size == 0 panic "an empty array sorts to an empty array"
-    var one: Array<Int> = .() * 1
+    var one: Array<Int> = .[1]
     one[0] = 42
     fin sorted: Array<Int> = sort(one)
     assert sorted.size == 1 && sorted[0] == 42 panic "one element is already sorted"
 }
 
 test "sorting does not modify the original" {
-    var values: Array<Int> = .() * 3
+    var values: Array<Int> = .[3]
     values[0] = 3
     values[1] = 1
     values[2] = 2

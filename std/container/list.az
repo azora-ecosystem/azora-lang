@@ -178,9 +178,9 @@ pack ArrayList<T> {
 // count inserts an in contract, it must be >= 1
 
 impl ArrayList<T> {
-    // this is .() * 7
-    ctor .() * count {
-        self._data = alloc^ .() * count
+    // this is .[7]
+    ctor .[count] {
+        self._data = alloc^ .[count]
         self._size = count
         self._capacity = count
     }
@@ -192,9 +192,9 @@ impl ArrayList<T> {
         self._capacity = args.length
     }
 
-    // this is .(5) * 10
-    ctor .(fill: T) * count {
-        self._data = alloc^ .(fill) * count
+    // this is .[5; 10]
+    ctor .[fill: T; count] {
+        self._data = alloc^ .[fill; count]
         self._size = count
         self._capacity = count
     }
@@ -228,7 +228,7 @@ impl ArrayList<T> {
         assert self._capacity >= 0 panic "List capacity must be non-negative"
         assert self._capacity <= 1073741823 panic "List capacity overflow"
         fin newCap = if self._capacity == 0 then 8 else self._capacity * 2
-        let newData: T^ = alloc^ .() * newCap
+        let newData: T^ = alloc^ .[newCap]
         for i in 0..<self._size {
             newData[i] = take self._data[i]
         }
@@ -440,7 +440,7 @@ impl MutableList<T> for ArrayList<T> {
 
     func !.clear() {
         fin oldData = self._data
-        self._data = alloc^ .() * 8
+        self._data = alloc^ .[8]
         self._size = 0
         self._capacity = 8
         purge oldData

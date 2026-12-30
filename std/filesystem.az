@@ -357,7 +357,7 @@ func readBytes(target: Path): Array<Byte> ?! FileError {
     fin raw: Array<Int> = _fsReadBytes(target.text)
     if raw.size < 1 { return .ReadFailed }
     if raw[0] != 0 { return .ReadFailed }
-    var bytes: Array<Byte> = .() * raw.size - 1
+    var bytes: Array<Byte> = .[raw.size - 1]
     for index: Int in 1..<raw.size { bytes[index - 1] = raw[index] as Byte }
     return bytes
 }
@@ -397,7 +397,7 @@ func listDirectory(target: Path): Array<Path> ?! FileError {
     fin parts: Array<String> = _fsList(target.text)
     if parts.size < 1 { return .ReadFailed }
     if stringLength(parts[0]) > 0 { try _fail(parts[0]) }
-    var entries: Array<Path> = .() * parts.size - 1
+    var entries: Array<Path> = .[parts.size - 1]
     for index: Int in 1..<parts.size { entries[index - 1] = .(parts[index]) }
     return entries
 }

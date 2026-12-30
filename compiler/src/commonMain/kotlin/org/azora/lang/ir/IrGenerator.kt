@@ -2770,7 +2770,7 @@ class IrGenerator(
     /** Collects free runtime values captured by a lifted trace body. */
     private fun collectTraceCaptures(expr: IrExpr, captures: LinkedHashMap<String, IrType>) {
         when (expr) {
-            is IrExpr.Var -> if (expr.name != "level" && expr.name !in captures) {
+            is IrExpr.Var -> if (expr.name !in captures) {
                 captures[expr.name] = expr.type
             }
             is IrExpr.Unary -> collectTraceCaptures(expr.operand, captures)
@@ -2843,6 +2843,7 @@ class IrGenerator(
 
         val captures = linkedMapOf<String, IrType>()
         collectTraceCaptures(bodyExpr, captures)
+        captures.remove("level")
         val captureParams = mutableListOf<Pair<String, IrType>>()
         val captureArgs = mutableListOf<IrExpr>()
         for ((name, type) in captures) {
@@ -3838,7 +3839,7 @@ class IrGenerator(
     }
 
     /**
-     * `.(args) * count` - `count` values built by the same construction.
+     * `.[args; count]` - `count` values built by the same construction.
      *
      * An array is *filled*: `count` slots holding the element default, which is
      * what the `Array_fill` intrinsic every backend already implements does.
@@ -3850,35 +3851,56 @@ class IrGenerator(
      * multiplication it has always been.
      */
     private fun lowerRepeatedConstruction(construct: Expr, count: Expr): IrExpr? {
-        // `alloc .(…) * count` - a buffer of `count` slots. One intrinsic, so
-        // every backend gets the behaviour without a second spelling for it.
-        if (construct is Expr.Alloc) {
-            val element = repeatedElementType(construct.value) ?: return null
-            return IrExpr.Call(
-                "__allocBuffer",
-                listOf(lowerExpr(count)),
-                IrType.Pointer(element, mutable = construct.mutable),
-            )
-        }
-        val call = when (construct) {
-            is Expr.Call -> construct
-            is Expr.InferredMember -> table.inferredConstructionCall(construct) ?: return null
+        val alloc = construct as? Expr.Alloc
+        val head = alloc?.value ?: construct
+        val call = when (head) {
+            is Expr.Call -> head
+            is Expr.InferredMember -> table.inferredConstructionCall(head)
+                ?: if (alloc != null) Expr.Call("Any", head.ctorArgs.orEmpty(), head.line) else return null
             else -> return null
         }
-        val struct = table.lookupStruct(call.callee) ?: return null
-        val loweredCount = lowerExpr(count)
-        if (struct.name == "Array") {
-            // `var xs: Array<Int> = .() * 4` writes the element on the
-            // declaration, not on the call; without it every slot is an `Any`.
-            val elementRef = call.typeArgs.firstOrNull()
-                ?: (stripRef(expectedRef) as? TypeRef.Named)?.takeIf { it.name == "Array" }?.args?.firstOrNull()
-            val element = elementRef?.let { resolveType(it) } ?: IrType.Any
-            return IrExpr.Call(Intrinsics.ARRAY_FILL, listOf(loweredCount), IrType.Array(element))
+        val length = lowerExpr(count)
+        val owner = IrType.Named(call.callee, call.typeArgs.map { resolveType(it) })
+        val ctor = ctorFactorySymbol(call.callee, call.args.size + 1, repeated = true)
+        if (alloc == null && table.lookupFunction(ctor) != null) {
+            val args = listOfNotNull(boundedSelf(call.callee, call.typeArgs, call.line)) + call.args.map { lowerExpr(it) } + length
+            return IrExpr.Call(ctor, args, owner)
         }
-        val args = call.args.map { lowerExpr(it) }
-        val factory = ctorFactorySymbol(call.callee, args.size + 1, repeated = true)
-        if (table.lookupFunction(factory) == null) return null
-        return IrExpr.Call(factory, listOfNotNull(boundedSelf(call.callee, call.typeArgs, call.line)) + args + loweredCount, IrType.Named(call.callee))
+        val factory = if (alloc == null && owner.name != "Array")
+            table.lookupTypeStatic(owner.name, org.azora.lang.frontend.BRACKET_CONSTRUCTOR) else null
+        val element = when {
+            alloc != null -> repeatedElementType(head) ?: IrType.Any
+            factory != null -> literalFactoryTypes(table, owner, factory).first
+            else -> owner.args.firstOrNull() ?: IrType.Any
+        }
+        val storage = if (alloc != null) IrType.Pointer(element, mutable = alloc.mutable)
+            else factory?.params?.single()?.second ?: IrType.Array(element)
+        fun allocate(n: IrExpr) = IrExpr.Call(if (alloc == null) Intrinsics.ARRAY_FILL else "__allocBuffer", listOf(n), storage)
+        if (factory == null && call.args.isEmpty()) return allocate(length)
+        val value = when (call.args.size) {
+            0 -> defaultValueForType(element)
+            1 -> coerceToFloat(lowerExpr(call.args.first()), element)
+            else -> {
+                val type = typeRefOf(element) as TypeRef.Named
+                lowerExpr(Expr.Call(type.name, call.args, head.line, typeArgs = type.args))
+            }
+        }
+        val name = "__repeat_" + generatedTraceFunctions.size
+        val n = IrExpr.Var("__repeat_count", IrType.Int)
+        val index = IrExpr.Var("__repeat_at", IrType.Int)
+        val slots = IrExpr.Var("__repeat_slots", storage)
+        val captures = linkedMapOf<String, IrType>()
+        collectTraceCaptures(value, captures)
+        captures.remove("__null")
+        val loop = listOf(IrStmt.IndexAssign(slots, index, value),
+            IrStmt.Assignment(index.name, IrExpr.Binary(index, IrBinaryOp.ADD, IrExpr.IntLiteral(1), IrType.Int)))
+        generatedTraceFunctions += IrFunction(name, listOf(n.name to IrType.Int) + captures.toList(), storage,
+            listOf(IrStmt.VarDecl(slots.name, storage, allocate(n)), IrStmt.VarDecl(index.name, IrType.Int, IrExpr.IntLiteral(0)),
+                IrStmt.While(IrExpr.Binary(index, IrBinaryOp.LT, n, IrType.Bool), loop), IrStmt.Return(slots)),
+            refParams = (1..captures.size).toSet())
+        val result = IrExpr.Call(name, listOf(length) + captures.map { IrExpr.Var(it.key, it.value) }, storage)
+        return if (factory == null) result else IrExpr.Call(factory.name,
+            listOf(result) + factoryDescriptorArgs(factory.name, owner, call.line), owner)
     }
 
     /**
@@ -4233,7 +4255,7 @@ class IrGenerator(
                 )
             }
             is Expr.Binary -> {
-                // `.(args) * count` - `count` values built the same way, not a
+                // `.[args; count]` - `count` values built the same way, not a
                 // product. The resolver has already said this is a construction.
                 asRepeatedConstruction(expr)?.let { (construct, count) ->
                     lowerRepeatedConstruction(construct, count)?.let { return it }

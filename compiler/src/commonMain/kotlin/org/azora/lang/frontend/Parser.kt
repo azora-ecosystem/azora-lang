@@ -130,7 +130,7 @@ class Parser(
     private var pendingMemberContextReceivers: List<Param> = emptyList()
 
     /**
-     * What a repeated ctor calls its repetition: `ctor .() * count`.
+     * What a repeated ctor calls its repetition: `ctor .[count]`.
      *
      * Fixed rather than chosen, so a reader who knows the form knows the name and
      * every such ctor reads alike.
@@ -3876,7 +3876,20 @@ class Parser(
                     } else {
                         PropReceiver("self", TypeRef.Named("Self"), ParamModifier.SHARED, declared = false) to emptyList<Param>()
                     }
-                    val ctorParams = if (match(TokenType.L_PAREN)) {
+                    val repeated = match(TokenType.L_BRACKET)
+                    val ctorParams = if (repeated) {
+                        skipNewlines()
+                        val args = if (peekNext()?.type == TokenType.COLON) {
+                            val params = parseParams()
+                            consume(TokenType.SEMICOLON, "Expected ';' before count")
+                            skipNewlines()
+                            params
+                        } else emptyList()
+                        if (consumeIdentifierLike("Expected count") != REPEAT_COUNT_NAME) error("Expected count at line ${ctorStart.line}")
+                        skipNewlines()
+                        consume(TokenType.R_BRACKET, "Expected ']' after count")
+                        args
+                    } else if (match(TokenType.L_PAREN)) {
                         val parsed = if (check(TokenType.R_PAREN)) emptyList() else parseParams()
                         consume(TokenType.R_PAREN, "Expected ')' after ctor parameters")
                         parsed
@@ -3895,20 +3908,6 @@ class Parser(
                     } else {
                         TypeAnnotation.Inferred
                     }
-                    // `ctor .(…) * count { … }` - the ctor that `.(…) * n`
-                    // selects. The repetition operand arrives as `count`, and the
-                    // name is fixed rather than chosen so that every such ctor reads
-                    // the same and the body needs no legend.
-                    val repeated = if (match(TokenType.STAR)) {
-                        val bound = consumeIdentifierLike("Expected 'count' after '*' in a ctor declaration")
-                        if (bound != REPEAT_COUNT_NAME) {
-                            error(
-                                "a repeated ctor binds its repetition as '$REPEAT_COUNT_NAME' at " +
-                                    "line ${ctorStart.line}, not '$bound'",
-                            )
-                        }
-                        true
-                    } else false
                     // `where T is Keyed` - decided for the type arguments a
                     // construction (or a `[…]` literal) chooses, as a function's is.
                     val ctorWhere = withInlineBounds(ctorTypeParams.boundClause, parseWhereClause(), ctorStart.line)
@@ -10204,19 +10203,7 @@ class Parser(
             // type once, in the place that already had to say it, so `Array<Int>`
             // must not arrive as a bare `Array`.
             val call = Expr.Call(named.name, args, dot.line, dot.column, named.name.length, typeArgs = named.args)
-            // `.() * count` - repetition. Read here because this path builds the
-            // call itself and returns; without it the `*` would be left to open
-            // the next statement, where it parses as a dereference of the count
-            // and the repetition is silently lost.
-            //
-            // Everything after the `*` is the count: `.() * a.size + b.size` asks
-            // for as many elements as the two together, not for that many arrays
-            // plus a size. The form builds a value rather than multiplying one, so
-            // it does not share multiplication's precedence.
-            if (check(TokenType.STAR)) {
-                val star = advance()
-                return Expr.Binary(call, TokenType.STAR, parseExpr(), star.line, star.column, star.lexeme.length)
-            }
+            if (check(TokenType.STAR)) error("Use '.[count]' or '.[args; count]' for repetition at line ${dot.line}")
             return call
         }
         error("Expected '(' after '.' at line ${dot.line}")
@@ -11534,7 +11521,7 @@ class Parser(
             return Expr.TryPropagate(parseUnary(), at.line, at.column, at.lexeme.length)
         }
         // `alloc <expr>` - heap-allocate a single value (e.g. `alloc P(10)`, `alloc 42`).
-        // A buffer is a repeated allocation: `alloc T*() * N`.
+        // A buffer is a repeated allocation: `alloc .[n]`.
         if (check(TokenType.ALLOC)) {
             val at = advance()
             // `alloc T*(…)` yields a `T*` and `alloc T^(…)` a `T^` - the sigil sits
@@ -11556,16 +11543,16 @@ class Parser(
                 val args = parseCallArgumentList()
                 consume(TokenType.R_PAREN, "Expected ')' after 'alloc ${typeTok.lexeme}*(' arguments")
                 val call = Expr.Call(typeTok.lexeme, args, typeTok.line, typeTok.column, typeTok.lexeme.length)
-                // A trailing `* count` is left to the caller's multiplicative loop,
-                // which is where `alloc .(…) * count` already reads it.
                 return Expr.Alloc(call, at.line, at.column, at.lexeme.length, mutable = mutable)
             }
             val operand = parseUnary()
+            if (operand is Expr.Binary && operand.op == TokenType.REPEAT)
+                return operand.copy(left = Expr.Alloc(operand.left, at.line, at.column, at.lexeme.length, mutable = mutable))
             if (operand is Expr.Index && operand.target is Expr.Identifier) {
                 val type = (operand.target as Expr.Identifier).name
                 error(
                     "'alloc $type[…]' was removed at line ${at.line}; a buffer is a " +
-                        "repeated allocation - write 'alloc $type*() * <count>'",
+                        "repeated allocation - write 'alloc .[count]'",
                 )
             }
             return Expr.Alloc(operand, at.line, at.column, at.lexeme.length, mutable = mutable)
@@ -12385,6 +12372,29 @@ class Parser(
             advance()
             val name = advance()
             return Expr.InferredMember(name.lexeme, tok.line, tok.column, name.lexeme.length + 1)
+        }
+        if (tok.type == TokenType.DOT && peekNext()?.type == TokenType.L_BRACKET) {
+            advance()
+            advance()
+            return withinExpressionDelimiter {
+                skipNewlines()
+                val args = mutableListOf(parseExpr())
+                skipNewlines()
+                while (match(TokenType.COMMA)) {
+                    skipNewlines()
+                    args += parseExpr()
+                    skipNewlines()
+                }
+                val count = if (match(TokenType.SEMICOLON)) {
+                    skipNewlines()
+                    parseExpr()
+                } else if (args.size == 1) args.removeAt(0)
+                else error("Expected ';' before count at line ${tok.line}")
+                skipNewlines()
+                consume(TokenType.R_BRACKET, "Expected ']' after count")
+                val head = Expr.InferredMember("", tok.line, tok.column, 2, ctorArgs = args)
+                Expr.Binary(head, TokenType.REPEAT, count, tok.line, tok.column, 2)
+            }
         }
         // `.(args)` - the expected type's constructor, unnamed.
         if (tok.type == TokenType.DOT && peekNext()?.type == TokenType.L_PAREN) {

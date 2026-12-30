@@ -566,7 +566,7 @@ func replace(value: String, old: String, new: String): String {
             }
         }
     }
-    var result: Array<Char> = .() * (text.size + matches * (to.size - from.size))
+    var result: Array<Char> = .[text.size + matches * (to.size - from.size)]
     var at = 0
     if from.size == 0 {
         for i in 0..<text.size {
@@ -601,7 +601,7 @@ func split(value: String, delim: String): Array<String> {
     fin text = toChars(value)
     fin sep = toChars(delim)
     if sep.size == 0 {
-        var each: Array<String> = .() * (text.size + 2)
+        var each: Array<String> = .[text.size + 2]
         each[0] = ""
         for i in 0..<text.size {
             each[i + 1] = _charsText(text, i, i + 1)
@@ -619,7 +619,7 @@ func split(value: String, delim: String): Array<String> {
             i += 1
         }
     }
-    var parts: Array<String> = .() * count
+    var parts: Array<String> = .[count]
     var start = 0
     var n = 0
     i = 0
@@ -656,7 +656,7 @@ func _copyChars(source: Array<Char>&, target: Array<Char>!, at: Int): Int {
 
 /** Code points [start] to [end] (exclusive) of [chars] as a string. */
 func _charsText(chars: Array<Char>&, start: Int, end: Int): String {
-    var part: Array<Char> = .() * (end - start)
+    var part: Array<Char> = .[end - start]
     for k in start..<end {
         part[k - start] = chars[k]
     }
@@ -714,7 +714,7 @@ func _caseMapped(chars: Array<Char>&, runs: Array<Int>&, keys: Array<Int>&, star
             size += 1
         }
     }
-    var result: Array<Char> = .() * size
+    var result: Array<Char> = .[size]
     var at = 0
     for i in 0..<chars.size {
         fin cp = ord(chars[i])

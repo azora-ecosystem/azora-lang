@@ -198,7 +198,7 @@ enum class TokenType {
     COMMA, COLON, DOUBLE_COLON, ARROW, FAT_ARROW, SEMICOLON,
 
     // Special
-    NEWLINE, EOF
+    NEWLINE, EOF, REPEAT
 }
 
 /**
