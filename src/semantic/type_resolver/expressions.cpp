@@ -449,19 +449,14 @@ IrType TypeResolver::resolveExprInner(const Expr& expr) {
             if (!targetType) return IrType{};
             const IrTypeNullable* nullable = irAs<IrTypeNullable>(targetType);
             IrType inner = nullable ? nullable->inner : targetType;
-            if ((member.name == "length" || member.name == "size") && (irIs<IrTypeArray>(inner) || irIs<IrTypeString>(inner))) {
-                return make(arena, IrTypeNullable{IrTypes::intType()});
-            }
-            if (const IrTypeNamed* named = irAs<IrTypeNamed>(inner)) {
-                const StructType* structType = table.lookupStruct(named->name);
-                const StructField* field = structType ? structType->field(member.name) : nullptr;
-                if (field && !canAccessMember(named->name, member.name, field->visibility)) {
-                    reportInaccessible(member.line, "field", named->name, member.name, field->visibility);
-                    return IrType{};
-                }
-                return make(arena, IrTypeNullable{field ? field->type : IrTypes::any()});
-            }
-            return make(arena, IrTypeNullable{IrTypes::any()});
+            if (auto name = unionNameOf(inner)) requireUnsafeForUnion(*name, member.line);
+            if ((member.name == "isEmpty" || member.name == "isNotEmpty") && (irIs<IrTypeArray>(inner) || irIs<IrTypeString>(inner)))
+                return make(arena, IrTypeNullable{IrTypes::boolean()});
+            Expr read = make(arena, ExprMember{member.target, member.name, member.line, member.column, member.length});
+            IrType field = resolveMemberOf(read, inner);
+            // Chaining a nullable member does not add another layer of optionality.
+            if (!field || irIs<IrTypeNullable>(field)) return field;
+            return make(arena, IrTypeNullable{field});
         }
         case ExprKind::Lambda: return resolveLambda(cast<ExprLambda>(expr));
         // `a[start:stop:step]` -> the target's `slice` method return type (or Any).

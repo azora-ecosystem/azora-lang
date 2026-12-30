@@ -157,9 +157,7 @@ std::string WasmCodegen::emitCallValue(const IrExprCall& expr, bool cellResult) 
         return wrapCallResult(expr.type, "(call $__live_delay " + emitAs(single(expr.args), IrTypes::intType()) + ")");
     }
     if (expr.name == "__delay") fail("WebAssembly delay requires a host clock, which this target does not support yet");
-    // `a?.b` reaches only the interpreter so far; a call to a symbol that does
     // not exist would fail later, in the assembler, without a name.
-    if (expr.name == "__safeMember") fail("WebAssembly cannot lower '?.' (safe member access) yet");
     if (expr.name == "__cellResult") {
         const IrExprCall* inner = as<IrExprCall>(single(expr.args));
         if (inner == nullptr) fail("'__cellResult' wraps a call");

@@ -191,7 +191,6 @@ compiler makes for it, which asks for the block behind the pointer:
 | name              | from                    | meaning                         |
 |-------------------|-------------------------|---------------------------------|
 | `__nullCoalesce`  | `a ?? b`                | first non-null                  |
-| `__safeMember`    | `a?.b`                  | member read that tolerates null |
 | `__isCheck`       | `x is T`                | runtime type test               |
 | `__panic`         | `panic "msg"`           | unrecoverable abort             |
 | `__null`          | internal                | the null sentinel               |

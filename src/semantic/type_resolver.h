@@ -791,6 +791,7 @@ struct TypeResolver {
     // members.cpp
     IrType resolveIndex(const ExprIndex& expr);
     IrType resolveMember(const Expr& whole);
+    IrType resolveMemberOf(const Expr& whole, const IrType& resolvedTarget);
     IrType tuplePart(const Expr& access, const IrTypeTuple& tuple, int32_t index);
     bool canLendTuplePart(const Expr& value, RefKind kind);
     IrType resolveNamedMember(const ExprMember& expr, const IrTypeNamed& named, const IrType& targetType);

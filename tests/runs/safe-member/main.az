@@ -1,0 +1,43 @@
+import std.io
+pack Leaf { var n: Int  var score: Long?  var label: String }
+pack Tree { var child: Leaf? }
+impl Leaf { prop &.twice: Int = self.n * 2 }
+func fresh(x: Int): Tree? = Tree(Leaf(x, 9000000000, "fresh $x"))
+pack Box<T> { var item: T }
+
+func side(present: Bool): Leaf? {
+    println("read")
+    if present then return Leaf(0, 9000000000, "fresh")
+    return null
+}
+func fallback(): Int { println("fallback")  return -1 }
+func show(leaf: Leaf&?) {
+    println(leaf?.n ?? -1)
+    println(leaf?.score ?? -2)
+    println(leaf?.label ?? "missing")
+}
+func main() {
+    var p: Leaf? = Leaf(3, null, "ā🌿")
+    show(p)
+    println(p?.label?.size ?? -1)
+    p = null
+    show(p)
+    println(side(true)?.n ?? fallback())
+    println(side(false)?.n ?? fallback())
+    var tree: Tree? = Tree(Leaf(7, 42, "hello"))
+    println(tree?.child?.n ?? -1)
+    tree = Tree(null)
+    println(tree?.child?.n ?? -1)
+    tree = null
+    println(tree?.child?.n ?? -1)
+    println(fresh(1)?.child?.twice ?? -1)
+    println(fresh(2)?.child?.score ?? -1)
+    println(fresh(3)?.child?.label ?? "oops")
+    var a: Array<Int>? = [1, 2]
+    println(a?.size ?? -1)
+    println(a?.isEmpty ?? true)
+    a = null
+    println(a?.size ?? -1)
+    fin b: Box<Int>? = Box<Int>(27)
+    println(b?.item ?? -1)
+}

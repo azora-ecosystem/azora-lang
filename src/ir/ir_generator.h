@@ -70,6 +70,7 @@ struct IrGenerator {
     std::unordered_map<std::string, const FuncDecl*> functionDecls;
     std::vector<IrFunction> generatedTraceFunctions;
     std::vector<IrFunction> generatedFillFunctions;
+    OrderedMap<std::string, IrFunction> safeMembers;
     /** The display helpers rendered() wrote, by name. */
     OrderedMap<std::string, IrFunction> generatedRenderFunctions;
     std::string traceLevel = "debug";
@@ -444,6 +445,8 @@ struct IrGenerator {
     IrExpr lowerIsolated(const ExprIsolated& expr);
     IrExpr lowerIndex(const ExprIndex& expr);
     IrExpr lowerMember(const ExprMember& expr);
+    IrExpr lowerMemberOf(const ExprMember& expr, const IrExpr& receiver);
+    IrExpr lowerSafeMember(const ExprSafeMember& expr);
     IrExpr lowerMethodCall(const ExprMethodCall& expr);
     IrExpr lowerStringTemplate(const ExprStringTemplate& expr);
     IrExpr lowerLambda(const ExprLambda& expr);

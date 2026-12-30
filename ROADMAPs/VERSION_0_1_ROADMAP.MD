@@ -48,7 +48,7 @@ Hard blockers. `0.1` does not ship with any of these open.
 - ⬜ **No known miscompiles** - §1.1 is empty. *(2026-11-20: 9 open)*
 - ⬜ **Backend parity** - every construct behaves identically on every backend,
   or is a compile error on the ones that cannot express it (§6). *(2026-11-19:
-  no conformance suite yet; float text, `?.`, variants and synchronization
+  no conformance suite yet; float text, variants and synchronization
   still differ or are missing on LLVM or WebAssembly)*
 - ✅ **Every shipped feature has a written DIP**
 - ✅ **A published stability policy** (§11; STABILITY_DIP.MD, 2026-11-07)
@@ -66,7 +66,7 @@ Hard blockers. `0.1` does not ship with any of these open.
 | Tests            | compiler 3,146, AZLS 94 - **0 failing**, 0 skipped     |
 | Standard library | 50 `.az` files                                         |
 | DIPs             | 51 files in `DIPs/`                                    |
-| Backends         | interpreter ✅, LLVM 🟨 (runs under `lli`; links no executable), Wasm 🟨 (refuses variants, `?.`, synchronization) |
+| Backends         | interpreter ✅, LLVM 🟨 (runs under `lli`; links no executable), Wasm 🟨 (refuses variants, synchronization) |
 | Engine smoke     | 8 of 31 packages build (§13, M7)                       |
 | Open in §1.1     | 9                                                      |
 
@@ -1593,7 +1593,8 @@ Each lets a program be silently wrong. This list must be empty to ship.
   (`OptionalNarrowing`), and a narrowed read lowers as `.require()` does,
   without the guard. A write through a narrowed copy (an `Int` lent as `a!`)
   is refused; through a narrowed pack it reaches the optional's value.
-  Still open from this item: `?.` on LLVM and WebAssembly.
+  Safe member access now runs on the interpreter, LLVM and WebAssembly.
+  The receiver is evaluated once and the result is optional (`tests/runs/safe-member`).
   The optional arithmetic found here is covered by §1.2 (#10).
 - ✅ *(2026-11-19: a plain call is a value in a `when` expression, as in a
   statement `when`; `WhenValuePatternExecTest` on every backend)* **A `when`
@@ -2554,7 +2555,8 @@ Several constructs degrade silently; each is a potential miscompile.
   pack 'Shape'`, `cannot lower an anonymous variant value yet`). Explicit, but
   a `variant enum` does not run on WebAssembly at all - including std's
   `Option<T>`
-- ⬜ `?.` and `Set`/`Map` literals are target errors (explicit; to implement)
+- ✅ `?.` on all three targets (#109, `tests/runs/safe-member`)
+- ⬜ `Set`/`Map` literals are target errors
 - ✅ *(2026-12-24)* Call temporaries (packs and arrays lent to a call) were
   never freed (§1.1). `tests/runs/wasm-heap-stays`
 - ⬜ Synchronization (`Atomic`, `Mutex`, `Channel<T>`) is a target error -
@@ -2908,8 +2910,8 @@ tests on each backend, and the full suite stays at zero failures.
    go with it.
 5. ~~A wide literal where nothing types it is checked against `Int`~~ *(done
    2026-12-25, #66)*.
-6. ~~Optionals narrow after `!= null`~~ *(done 2026-11-19, R-9)*; `?.` on
-   LLVM and WebAssembly; `Int? + Int` refused; `as?` from `Any` to an enum.
+6. ~~Optionals narrow after `!= null`~~ *(done 2026-11-19, R-9)*; ~~`?.` on
+   LLVM and WebAssembly~~ *(#109)*; `Int? + Int` refused; `as?` from `Any` to an enum.
 7. ~~`Long(53) ->` in a `when` expression~~ *(done 2026-11-19)*.
 8. The parsed-and-dropped remainder: an `inline prop` alias's written type,
    a type function's visibility, `@name[…]` whatever `name` is.
@@ -2927,7 +2929,7 @@ Exit: §1.1 has no ⬜, and each closed item has a test on every backend.
 - Every remaining silent degradation becomes a target error: WebAssembly's
   `await`, `delay` and `inject` (§6.1). LLVM's print fallbacks are errors, and a
   failed `assert` keeps its message, since 2026-12-26.
-- WebAssembly: variants (and with them std's `Option<T>`), `?.`, `Set`/`Map`
+- WebAssembly: variants (and with them std's `Option<T>`), `Set`/`Map`
   literals, freeing call temporaries.
 - LLVM: linking an executable, not only `.ll` under `lli` (toolchain per
   decision D-1).

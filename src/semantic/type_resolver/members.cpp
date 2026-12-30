@@ -141,8 +141,12 @@ IrType TypeResolver::resolveMember(const Expr& whole) {
             }
         }
     }
-    IrType resolvedTarget = resolveExpr(expr.target);
+    return resolveMemberOf(whole, resolveExpr(expr.target));
+}
+
+IrType TypeResolver::resolveMemberOf(const Expr& whole, const IrType& resolvedTarget) {
     if (!resolvedTarget) return IrType{};
+    const ExprMember& expr = cast<ExprMember>(whole);
     // Auto-deref: member access on a pointer reads through it (`p.v` == `(*p).v`).
     const IrTypePointer* pointer = irAs<IrTypePointer>(resolvedTarget);
     IrType targetType = pointer ? pointer->inner : resolvedTarget;

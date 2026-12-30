@@ -97,8 +97,6 @@ std::string LlvmCodegen::emitCall(const IrExprCall& expr) {
     if (expr.name == Intrinsics::NULL_COALESCE) return emitNullCoalesce(expr);
     if (Intrinsics::isSimd(expr.name)) return emitVectorCall(expr);
     if (expr.name == Intrinsics::BIT_CAST) return emitBitCast(expr);
-    // `a?.b` reaches only the interpreter so far.
-    if (expr.name == "__safeMember") fail("LLVM cannot lower '?.' (safe member access) yet");
     if (expr.name == "__temporary" || expr.name == "__temporaryUnlessReturned") {
         std::string value = emitExpr(single(expr.args));
         pendingTemporaries.emplace_back(value, expr.type);

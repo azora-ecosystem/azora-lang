@@ -78,11 +78,7 @@ IrExpr IrGenerator::lowerExprInner(const Expr& expr) {
             fail("'inline for' argument reached IR generation at line " + std::to_string(cast<ExprInlineForArgs>(expr).line));
         case ExprKind::InCheck: return lowerInCheck(cast<ExprInCheck>(expr));
         case ExprKind::NullCoalesce: return lowerNullCoalesce(cast<ExprNullCoalesce>(expr));
-        case ExprKind::SafeMember: {
-            const ExprSafeMember& e = cast<ExprSafeMember>(expr);
-            IrExpr target = lowerExpr(e.target);
-            return call("__safeMember", {target, make(arena, IrExprStringLiteral{e.name})}, IrTypes::any());
-        }
+        case ExprKind::SafeMember: return lowerSafeMember(cast<ExprSafeMember>(expr));
         case ExprKind::CharLiteral: return make(arena, IrExprCharLiteral{cast<ExprCharLiteral>(expr).value});
         case ExprKind::Identifier: return lowerIdentifier(cast<ExprIdentifier>(expr));
         case ExprKind::UpperScopeAccess: {
@@ -516,7 +512,56 @@ IrExpr IrGenerator::lowerMember(const ExprMember& expr) {
         if (table.lookupEnum(id->name)) return irEnumLiteral(arena, id->name, expr.name);
         if (table.lookupFail(id->name)) return irEnumLiteral(arena, id->name, expr.name);
     }
-    IrExpr target = autoDerefMemberTarget(lowerExpr(expr.target), expr.name, false);
+    return lowerMemberOf(expr, lowerExpr(expr.target));
+}
+
+// Keep the receiver in one borrowed parameter. The guard precedes both the
+// unwrap and the ordinary member read, even when the receiver is a call.
+IrExpr IrGenerator::lowerSafeMember(const ExprSafeMember& expr) {
+    IrExpr target = lowerExpr(expr.target);
+    IrType given = typeOf(target);
+    std::string key = typeKey(given) + "." + expr.name;
+    if (const auto* f = safeMembers.get(key)) return call(f->name, {target}, f->returnType);
+    IrExpr value = var("value", given);
+    std::vector<IrStmt> body;
+    if (const auto* optional = irAs<IrTypeNullable>(given)) {
+        IrExpr none = var("__null", IrTypes::any());
+        IrExpr absent = make(arena, IrExprBinary{value, IrBinaryOp::EQ, none, IrTypes::boolean()});
+        body.push_back(make(arena, IrStmtIf{absent, {make(arena, IrStmtReturn{none})}, std::nullopt}));
+        value = make(arena, IrExprNumCast{value, optional->inner});
+    }
+    IrExpr read;
+    if ((expr.name == "isEmpty" || expr.name == "isNotEmpty") && (irIs<IrTypeArray>(typeOf(value)) || irIs<IrTypeString>(typeOf(value)))) {
+        IrExpr size = make(arena, IrExprMember{value, "size", IrTypes::intType()});
+        read = make(arena, IrExprBinary{size, expr.name == "isEmpty" ? IrBinaryOp::EQ : IrBinaryOp::NEQ,
+                                       make(arena, IrExprIntLiteral{0}), IrTypes::boolean()});
+    } else {
+        read = lowerMemberOf(ExprMember{expr.target, expr.name, expr.line, expr.column, expr.length}, value);
+    }
+    IrType result = typeOf(read);
+    if (!irIs<IrTypeNullable>(result)) result = make(arena, IrTypeNullable{result});
+    body.push_back(make(arena, IrStmtReturn{read}));
+    std::string name = "__safe_member_" + std::to_string(safeMembers.size());
+    IrFunction f{name, {{"value", given}}, result, std::move(body)};
+    f.refParams.add(0);
+    const IrType& inner = irCast<IrTypeNullable>(result).inner;
+    if (is<IrExprMember>(read) && table.castLends(inner)) {
+        FunctionSymbol symbol;
+        symbol.name = name;
+        symbol.params = {{"value", given}};
+        symbol.sharedParams.add(0);
+        symbol.paramNames = {"value"};
+        symbol.paramTypeRefs = {make(arena, TypeRefReference{RefKind::BORROWED, typeRefOf(arena, given)})};
+        symbol.returnType = result;
+        symbol.returnTypeRef = make(arena, TypeRefNullable{make(arena, TypeRefReference{RefKind::BORROWED, typeRefOf(arena, inner)})});
+        table.defineFunction(std::move(symbol));
+    }
+    safeMembers.set(key, std::move(f));
+    return call(name, {target}, result);
+}
+
+IrExpr IrGenerator::lowerMemberOf(const ExprMember& expr, const IrExpr& receiver) {
+    IrExpr target = autoDerefMemberTarget(receiver, expr.name, false);
     // `key.value` - a valued enum's case value.
     if (expr.name == "value") {
         if (const IrTypeNamed* n = irAs<IrTypeNamed>(typeOf(target))) {

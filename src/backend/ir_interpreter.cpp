@@ -3191,34 +3191,6 @@ Value Machine::evalCallValue(const IrExprCall& expr) {
         one->value = instance;
         return instance;
     }
-    if (name == "__safeMember") {
-        Value target = arg(args, 0);
-        std::string fieldName = expectString(arg(args, 1));
-        if (target.isNull()) return Value{};
-        switch (target.kind()) {
-            case ValueKind::List: {
-                const std::shared_ptr<ValueList>& list = target.asList();
-                if (fieldName == "length" || fieldName == "size") return longValue(list->size());
-                if (fieldName == "data") {
-                    auto pointer = std::make_shared<Pointer>();
-                    pointer->buffer = list;
-                    return pointerValue(pointer);
-                }
-                if (fieldName == "isEmpty") return boolValue(list->items.empty());
-                if (fieldName == "isNotEmpty") return boolValue(!list->items.empty());
-                raiseState("no member '" + fieldName + "' on array");
-            }
-            case ValueKind::String: {
-                const std::string& text = target.asString();
-                if (fieldName == "length" || fieldName == "size") return longValue(codePointCount(text));
-                if (fieldName == "isEmpty") return boolValue(text.empty());
-                if (fieldName == "isNotEmpty") return boolValue(!text.empty());
-                raiseState("no member '" + fieldName + "' on string");
-            }
-            case ValueKind::Map: return target.asMap()->getString(fieldName);
-            default: raiseState("no member '" + fieldName + "' on " + valueText(target));
-        }
-    }
     if (name == "__dbg") {
         // A debug build's line marker: a debugger attached here pauses until it returns.
         if (config.debugHost) {
