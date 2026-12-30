@@ -472,7 +472,7 @@ int runTests(std::vector<std::string> args) {
             SourceCompilation unit = resolveCompilation(file);
             Compiler compiler(unit.libraries);
             compiler.warningsAsErrors = warningsAsErrors;
-            compiler.targets = {native && !run.list, false};
+            compiler.targets = run.targets(native);
             result = compiler.compile(arena, unit.source, run.release, false, parseDefines(args));
             if (!result.success && !run.azon) result.errors = result.messages(file, unit.source);
         } catch (const CompileFailure& failure) {

@@ -365,6 +365,22 @@ for backend in '' $backends; do
     grep -q 'failed in a task' out
 done
 if command -v "${AZORA_NODE:-node}" >/dev/null 2>&1; then
+    # The test runner emits Wasm after wrapping tests. Both ways of loading
+    # a test must bring in the core Float and Double formatters before that.
+    mkdir -p reals/src
+    echo 'project: { name: "reals" }' >reals/azora.azon
+    cat >reals/src/main.az <<'AZ'
+func render(small: Float, wide: Double): String = "$small / $wide"
+test "format floating point values" {
+    assert render(Float(12.25), 0.125) == "12.25 / 0.125" panic "incorrect formatting"
+}
+AZ
+    for mode in --debug --release; do
+        expect_status 0 "$azora" test --strict --wasm "$mode" reals/src/main.az
+        grep -q '^1 passed, 0 failed$' out
+        expect_status 0 "$azora" test --strict --wasm "$mode" --project reals
+        grep -q '^1 passed, 0 failed$' out
+    done
     AZORA_NODE="$work/missing" expect_status 1 "$azora" test isolated.az --wasm --filter initial
 fi
 

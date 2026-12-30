@@ -5,6 +5,8 @@
 
 namespace azora {
 
+struct CompileTargets;
+
 struct NativeTests {
     std::vector<std::string> names;
     std::vector<std::string> symbols;
@@ -20,6 +22,7 @@ struct TestRun {
 
     /** Remove runner options before resolving the positional file or project. */
     std::optional<std::string> parse(std::vector<std::string>& args);
+    CompileTargets targets(bool native) const;
     void discover(const std::string& file, const IrProgram& ir);
     std::vector<TestResult> runWasm(const IrProgram& program) const;
     NativeTests selectNative(const IrProgram& ir, const std::string& llvm) const;

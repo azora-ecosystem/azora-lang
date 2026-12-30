@@ -867,7 +867,7 @@ CompileResult Compiler::compile(Arena& arena, const std::string& source, bool re
     result.optimizedIr = lowered.optimizedIr;
     result.exported = lowered.exported;
     // The watch driver generates dispatchable code from the original IR.
-    if (watchDeclarations) return result;
+    if (watchDeclarations || targets.deferCodegen) return result;
     // A feature a backend cannot yet lower degrades only its output. A package
     // build wants LLVM parts only.
     if (targets.wasm && context == nullptr) {

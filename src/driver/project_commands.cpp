@@ -525,7 +525,7 @@ int test(const std::vector<std::string>& args, TestRun& run) {
             Compiler compiler(plan.librariesFor(file));
             compiler.warningsAsErrors = plan.warningsAsErrors;
             compiler.tests = true;
-            compiler.targets = {native && !run.list, false};
+            compiler.targets = run.targets(native);
             CompileResult result = compiler.compile(arena, own.source, plan.release, false, plan.defines);
             if (!result.success) {
                 run.fileError(shown, "compile error", run.azon ? result.errors : result.messages(shown, own.source));

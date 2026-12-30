@@ -91,6 +91,8 @@ struct IrResult {
 struct CompileTargets {
     bool llvm = true;
     bool wasm = false;
+    /** Prepare the target's IR now, but let the caller generate code after adapting it. */
+    bool deferCodegen = false;
 };
 
 /** A whole compile: the Failure's errors, or the warnings, the requested targets' text and the IR it came from. */

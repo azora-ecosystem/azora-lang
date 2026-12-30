@@ -1,6 +1,7 @@
 #include "driver/test_run.h"
 
 #include "base/text.h"
+#include "driver/compiler.h"
 #include "driver/run_commands.h"
 #include "driver/toolchain.h"
 #include "packages/azon.h"
@@ -46,6 +47,12 @@ std::optional<std::string> TestRun::parse(std::vector<std::string>& args) {
     if (release && debug) return "--debug and --release cannot be combined";
     args = std::move(rest);
     return std::nullopt;
+}
+
+CompileTargets TestRun::targets(bool native) const {
+    // runWasm exports the selected tests before emitting the module. Lower
+    // with the same core dependencies as a normal Wasm build, only once.
+    return {.llvm = native && !list, .wasm = wasm && !list, .deferCodegen = wasm};
 }
 
 void TestRun::discover(const std::string& file, const IrProgram& ir) {
