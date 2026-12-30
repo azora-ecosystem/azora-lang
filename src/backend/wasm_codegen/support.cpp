@@ -124,7 +124,10 @@ void WasmCodegen::declareLocal(const std::string& name, const IrType& type) {
 
 /** A fresh local of WebAssembly type [type], returned as its `$` reference. */
 std::string WasmCodegen::newTemp(const std::string& type) {
-    std::string name = "__t" + str(tempCounter++);
+    std::string name;
+    do {
+        name = "__t" + str(tempCounter++);
+    } while (reservedLocals.contains(name) || params.contains(name) || locals.contains(name));
     locals.set(name, type);
     return "$" + name;
 }
@@ -143,12 +146,14 @@ void WasmCodegen::collectDeclaredNames(const std::vector<IrStmt>& stmts, Ordered
         case IrStmtKind::For: {
             const IrStmtFor& s = cast<IrStmtFor>(stmt);
             names.add(s.counter);
+            if (s.indexName) names.add(*s.indexName);
             collectDeclaredNames(s.body, names);
             break;
         }
         case IrStmtKind::ForEach: {
             const IrStmtForEach& s = cast<IrStmtForEach>(stmt);
             names.add(s.elem);
+            if (s.indexName) names.add(*s.indexName);
             collectDeclaredNames(s.body, names);
             break;
         }
@@ -163,7 +168,14 @@ void WasmCodegen::collectDeclaredNames(const std::vector<IrStmt>& stmts, Ordered
         case IrStmtKind::Loop: collectDeclaredNames(cast<IrStmtLoop>(stmt).body, names); break;
         case IrStmtKind::When: {
             const IrStmtWhen& s = cast<IrStmtWhen>(stmt);
-            for (const IrWhenBranch& branch : s.branches) collectDeclaredNames(branch.body, names);
+            for (const IrWhenBranch& branch : s.branches) {
+                for (const auto& pattern : branch.patterns) {
+                    if (const auto* slot = as<IrExprSlotPattern>(pattern)) {
+                        for (const auto& binding : slot->bindings) names.add(binding);
+                    }
+                }
+                collectDeclaredNames(branch.body, names);
+            }
             if (s.elseBranch) collectDeclaredNames(*s.elseBranch, names);
             break;
         }

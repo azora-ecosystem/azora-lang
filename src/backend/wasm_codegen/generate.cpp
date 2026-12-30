@@ -451,6 +451,8 @@ std::string WasmCodegen::emitGlobalInitializer(const std::vector<IrStmt>& global
     locals.clear();
     localIrTypes.clear();
     boxedLocals.clear();
+    reservedLocals.clear();
+    collectDeclaredNames(globals, reservedLocals);
     tempCounter = 0;
     blockCounter = 0;
     loopStack.clear();
@@ -489,6 +491,8 @@ std::string WasmCodegen::emitFunction(const IrFunction& func) {
     blockCounter = 0;
     loopStack.clear();
     labelTargets.clear();
+    reservedLocals.clear();
+    collectDeclaredNames(func.body, reservedLocals);
     params.clear();
     for (const IrParam& p : func.params) params.add(p.first);
     activeReactiveEffects.clear();

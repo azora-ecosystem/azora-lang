@@ -201,6 +201,8 @@ struct WasmCodegen {
     /** The variables of the function a closure in it borrows: they live in memory from where they are declared. */
     OrderedSet<std::string> borrowedLocals;
     OrderedSet<std::string> params;
+    // A shadowed binding such as t can already have an IR name like __t0.
+    OrderedSet<std::string> reservedLocals;
     int32_t tempCounter = 0;
     int32_t blockCounter = 0;
     /** (break label, continue label) of each enclosing loop, innermost last. */

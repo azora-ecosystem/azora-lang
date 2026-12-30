@@ -481,6 +481,9 @@ std::string WasmCodegen::emitClosureFunction(const ClosureFunction& closure) {
     locals.clear();
     localIrTypes.clear();
     boxedLocals.clear();
+    reservedLocals.clear();
+    collectDeclaredNames(lambda.body, reservedLocals);
+    for (const auto& capture : closure.captures) reservedLocals.add(capture.name);
     tempCounter = 0;
     blockCounter = 0;
     loopStack.clear();

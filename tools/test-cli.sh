@@ -381,6 +381,24 @@ AZ
         expect_status 0 "$azora" test --strict --wasm "$mode" --project reals
         grep -q '^1 passed, 0 failed$' out
     done
+    # The first shadowed t becomes __t0. A temporary emitted before the
+    # binding must not occupy the payload's local or change its type.
+    cat >shadowed-slot.az <<'AZ'
+variant enum Hit {
+    At(time: Double)
+    Miss
+}
+test "a shadowed payload keeps its type" {
+    fin t = 0
+    when Hit.At(0.5) {
+        .At(t) { assert t == 0.5 panic "payload" }
+        .Miss() { panic "unexpected" }
+    }
+    assert t == 0 panic "shadow"
+}
+AZ
+    expect_status 0 "$azora" test --strict --wasm shadowed-slot.az
+    grep -q '^1 passed, 0 failed$' out
     AZORA_NODE="$work/missing" expect_status 1 "$azora" test isolated.az --wasm --filter initial
 fi
 
