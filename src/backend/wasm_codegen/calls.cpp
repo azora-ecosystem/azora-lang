@@ -386,9 +386,8 @@ std::string WasmCodegen::emitCallValue(const IrExprCall& expr, bool cellResult) 
     const std::vector<IrType>* declared = declaredEntry == functionParams.end() ? nullptr : &declaredEntry->second;
     auto result = functionResults.find(expr.name);
     IrType physical = result != functionResults.end() ? result->second : expr.type;
-    // The value of a `T?` result that holds a 16-byte one is that cell itself; any other result is read out of its cell.
-    const IrTypeNullable* optional = irIs<IrTypeNullable>(physical) ? irAs<IrTypeNullable>(expr.type) : nullptr;
-    bool readOut = crossesInCell(expr.type) && !(optional && !IrTypes::optionalInCell(optional->inner));
+    // A wide optional copies its payload out before the erased result and loans expire.
+    bool readOut = crossesInCell(expr.type);
     std::vector<std::string> lentCells;
     std::vector<std::string> lent;
     size_t owners = unfinished.size();
@@ -696,7 +695,7 @@ std::string WasmCodegen::unsignedBits(const std::string& value, const IrType& ty
 
 /** A call's result converted from the callee's [physical] return type to the call site's [expected] one. */
 std::string WasmCodegen::callResult(const std::string& call, const IrType& physical, const IrType& expected) {
-    if (hasFunctionResult(physical) && hasFunctionResult(expected)) return coerceWasm(call, physical, expected);
+    if (hasFunctionResult(physical) && hasFunctionResult(expected)) return coerceWasm(keepWide(call, physical), physical, expected);
     return call;
 }
 
@@ -822,7 +821,7 @@ std::string WasmCodegen::emitOwnershipTake(const IrExpr& place) {
         if (tuple == nullptr) return emitExpr(place);
         // A part held as its bits, or in a cell, is only read: the tuple goes on having it.
         const IrType& component = tuple->elements.at((size_t)part->index);
-        if (!tupleMayOwn({component}) || heldInCell(component)) return emitExpr(place);
+        if (!tupleMayOwn({component}) || heldInCell(component) || wideOptional(component)) return emitExpr(place);
         std::string whole = newTemp("i32");
         std::string slot = "(i32.add (local.get " + whole + ") (i32.const " + str(tupleOffsets(tuple->elements).first.at((size_t)part->index)) + "))";
         return cat({"(block (result ", wasmType(placeType), ") (local.set ", whole, " ", emitExpr(part->target), ") (local.set ", result, " ",
@@ -918,14 +917,16 @@ std::string WasmCodegen::renderIsolatedCopy(const std::string& name, const IrTyp
         body += "    (local.set $size (i32.add (i32.const 4) (i32.mul (i32.load (local.get $self)) " + stride + ")))\n";
         body += "    (local.set $copy (call $__array_alloc (i32.load (local.get $self)) " + stride + "))\n";
         body += "    (memory.copy (local.get $copy) (local.get $self) (local.get $size))\n";
-        if (!blockOnly && !array.lent && copiesInIsolation(element)) {
-            std::string copyElement = isolatedCopyName(element);
+        if (!array.lent && (wideOptional(array.element) || (!blockOnly && copiesInIsolation(element)))) {
+            bool wide = wideOptional(array.element);
+            std::string copyElement = wide ? optionalCell(array.element) + "copy" : isolatedCopyName(element);
             body += "    (local.set $i (i32.load (local.get $copy)))\n";
             body += "    (block $end (loop $items (br_if $end (i32.eqz (local.get $i)))\n";
             body += "      (local.set $i (i32.sub (local.get $i) (i32.const 1)))\n";
             body += "      (local.set $value (i32.add (local.get $copy) (i32.add (i32.const 4) (i32.mul (local.get $i) " + stride +
                     "))))\n";
-            body += "      (i32.store (local.get $value) (call $" + copyElement + " (i32.load (local.get $value))))\n";
+            std::string word = wide ? "v128" : "i32";
+            body += "      (" + word + ".store (local.get $value) (call $" + copyElement + " (" + word + ".load (local.get $value))))\n";
             body += "      (br $items)))\n";
         }
         break;
@@ -1182,8 +1183,8 @@ std::string WasmCodegen::renderOwnershipDrop(const std::string& name, const IrTy
                 if (capture.byRef) continue;
                 const IrTypeNullable* nullable = irAs<IrTypeNullable>(capture.type);
                 IrType inner = nullable ? nullable->inner : capture.type;
-                if (!isOwnedBlock(inner)) continue;
-                std::string drop = ownershipDropName(inner);
+                if (!isOwnedBlock(inner) && !wideOptional(capture.type)) continue;
+                std::string drop = wideOptional(capture.type) ? "__free" : ownershipDropName(inner);
                 body += "          (call $" + drop + " (i32.load offset=" + str(capture.offset) + " (local.get $env)))\n";
             }
             body += "        ))\n";
@@ -1203,13 +1204,14 @@ std::string WasmCodegen::renderOwnershipDrop(const std::string& name, const IrTy
         IrType child = nullable ? nullable->inner : array->element;
         std::string body = "  (func $" + name + " (param $self i32) (local $i i32)\n";
         body += "    (if (local.get $self) (then\n";
-        if (!array->lent && isOwnedBlock(child)) {
-            std::string drop = ownershipDropName(child);
+        if (!array->lent && (isOwnedBlock(child) || wideOptional(array->element))) {
+            std::string drop = wideOptional(array->element) ? "__free" : ownershipDropName(child);
             body += "      (local.set $i (i32.load (local.get $self)))\n";
             body += "      (block $end (loop $items (br_if $end (i32.eqz (local.get $i)))\n";
             body += "        (local.set $i (i32.sub (local.get $i) (i32.const 1)))\n";
             body += "        (call $" + drop +
-                    " (i32.load (i32.add (local.get $self) (i32.add (i32.const 4) (i32.mul (local.get $i) (call $__array_stride (local.get $self)))))))\n";
+                    " (i32.load (i32.add (local.get $self) (i32.add (i32.const 4) (i32.mul (local.get $i) " +
+                    arrayStride("$self", array->element) + ")))))\n";
             body += "        (br $items)))\n";
         }
         body += "      (call $__free (local.get $self))))\n  )\n";
@@ -1225,7 +1227,7 @@ std::string WasmCodegen::renderOwnershipDrop(const std::string& name, const IrTy
             const IrTypeNullable* optional = irAs<IrTypeNullable>(types[i]);
             IrType held = optional ? optional->inner : types[i];
             // What a type parameter's part owns is not said here: a cell, or a block without what it holds.
-            bool cell = heldInCell(types[i]) || irIs<IrTypeAny>(types[i]);
+            bool cell = wideOptional(types[i]) || heldInCell(types[i]) || irIs<IrTypeAny>(types[i]);
             if (!cell && !isOwnedBlock(held)) continue;
             // An owned part is at the address its slot holds, whichever type the slot is read as.
             std::string part = "(i32.wrap_i64 (i64.load offset=" + str(offsets[i]) + " (local.get $self)))";

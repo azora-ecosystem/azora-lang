@@ -204,6 +204,11 @@ struct WasmCodegen {
     // A shadowed binding such as t can already have an IR name like __t0.
     OrderedSet<std::string> reservedLocals;
     int32_t tempCounter = 0;
+    std::vector<std::string> wideOwners;
+    std::string keepWide(const std::string& value, const IrType& type);
+    std::string copyWide(const std::string& value, const IrType& type);
+    std::string storeWide(const std::string& address, const std::string& value);
+    std::string finishBody(const IrType& result);
     int32_t blockCounter = 0;
     /** (break label, continue label) of each enclosing loop, innermost last. */
     std::vector<std::pair<std::string, std::string>> loopStack;

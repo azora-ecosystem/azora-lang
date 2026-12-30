@@ -453,6 +453,7 @@ std::string WasmCodegen::emitGlobalInitializer(const std::vector<IrStmt>& global
     boxedLocals.clear();
     reservedLocals.clear();
     collectDeclaredNames(globals, reservedLocals);
+    wideOwners.clear();
     tempCounter = 0;
     blockCounter = 0;
     loopStack.clear();
@@ -466,16 +467,16 @@ std::string WasmCodegen::emitGlobalInitializer(const std::vector<IrStmt>& global
     indent = 2;
     for (const IrStmt& stmt : globals) {
         if (const IrStmtVarDecl* s = as<IrStmtVarDecl>(stmt)) {
-            line(cat({"(global.set $", s->name, " ", emitAs(s->initializer, s->type), ")"}));
+            line(cat({"(global.set $", s->name, " ", copyWide(emitAs(s->initializer, s->type), s->type), ")"}));
         } else if (const IrStmtFinDecl* s = as<IrStmtFinDecl>(stmt)) {
-            line(cat({"(global.set $", s->name, " ", emitAs(s->initializer, s->type), ")"}));
+            line(cat({"(global.set $", s->name, " ", copyWide(emitAs(s->initializer, s->type), s->type), ")"}));
         } else if (const IrStmtLetDecl* s = as<IrStmtLetDecl>(stmt)) {
-            line(cat({"(global.set $", s->name, " ", emitAs(s->initializer, s->type), ")"}));
+            line(cat({"(global.set $", s->name, " ", copyWide(emitAs(s->initializer, s->type), s->type), ")"}));
         } else {
             emitStmt(stmt);
         }
     }
-    std::string body = out;
+    std::string body = finishBody(IrTypes::unit());
     std::string text = "  (func $__init_globals\n";
     for (const auto& [name, type] : locals) text += "    (local $" + name + " " + type + ")\n";
     text += body;
@@ -483,10 +484,25 @@ std::string WasmCodegen::emitGlobalInitializer(const std::vector<IrStmt>& global
     return text;
 }
 
+// Branch every return (including a propagated failure) through one epilogue.
+// The block leaves the result on the stack while its temporary cells are freed.
+std::string WasmCodegen::finishBody(const IrType& result) {
+    if (wideOwners.empty()) return out;
+    std::string body = "    (block $__wide_exit";
+    if (hasFunctionResult(result)) body += " (result " + wasmType(result) + ")";
+    body += "\n" + replaceAll(out, "(return", "(br $__wide_exit") + "    )\n";
+    for (const std::string& owner : wideOwners) {
+        body += "    (call $__free (i32.wrap_i64 " + heldBits("(local.get " + owner + ")") + "))\n";
+    }
+    wideOwners.clear();
+    return body;
+}
+
 std::string WasmCodegen::emitFunction(const IrFunction& func) {
     locals.clear();
     localIrTypes.clear();
     boxedLocals.clear();
+    wideOwners.clear();
     tempCounter = 0;
     blockCounter = 0;
     loopStack.clear();
@@ -527,7 +543,7 @@ std::string WasmCodegen::emitFunction(const IrFunction& func) {
         indent = 2;
         line("unreachable");
     }
-    std::string body = out;
+    std::string body = finishBody(currentReturnType);
 
     std::string sig = "  (func $";
     if (live && func.name != "main") sig += "__live_body.";

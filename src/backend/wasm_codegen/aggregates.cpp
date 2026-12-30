@@ -122,7 +122,7 @@ std::string WasmCodegen::emitStructCtor(const IrExprStructCtor& expr) {
         const FieldSlot* slot = layout.fields.get(name);
         if (slot == nullptr) fail("pack " + expr.name + " has no field '" + name + "'");
         sb += cat({pad, "(", wasmStore(slot->type), " (i32.add (local.get ", t, ") (i32.const ", str(slot->offset), ")) ",
-                   emitAs(expr.args[i], slot->type), ")\n"});
+                   copyWide(emitAs(expr.args[i], slot->type), slot->type), ")\n"});
         auto field = std::find_if(fields.begin(), fields.end(), [&](const IrField& f) { return f.name == name; });
         if (field == fields.end() || !field->ownsValue) continue;
         IrType type = typeOf(expr.args[i]);
@@ -178,7 +178,7 @@ bool WasmCodegen::tupleMayOwn(const std::vector<IrType>& types) {
     return std::any_of(types.begin(), types.end(), [this](const IrType& type) {
         const IrTypeNullable* optional = irAs<IrTypeNullable>(type);
         const IrType& held = optional ? optional->inner : type;
-        return irIs<IrTypeAny>(held) || irIs<IrTypePointer>(held) || isOwnedBlock(held) || heldInCell(type);
+        return irIs<IrTypeAny>(held) || irIs<IrTypePointer>(held) || isOwnedBlock(held) || heldInCell(type) || wideOptional(type);
     });
 }
 
@@ -220,14 +220,14 @@ std::string WasmCodegen::emitTupleLit(const IrExprTupleLit& expr) {
     if (owner) {
         uint64_t owned = expr.owned;
         for (size_t i = 0; i < types.size() && i < IrExprTupleLit::MOST_OWNED; i++) {
-            bool cell = heldInCell(types[i]) || (irIs<IrTypeAny>(types[i]) && crossesInCell(typeOf(expr.elements[i])));
+            bool cell = wideOptional(types[i]) || heldInCell(types[i]) || (irIs<IrTypeAny>(types[i]) && crossesInCell(typeOf(expr.elements[i])));
             if (cell) owned |= (uint64_t)1 << i;
         }
         sb += " (i64.store (i32.add (local.get " + t + ") (i32.const " + str(size) + ")) (i64.const " + std::to_string((int64_t)owned) + "))";
     }
     for (size_t i = 0; i < expr.elements.size(); i++) {
         std::string address = "(i32.add (local.get " + t + ") (i32.const " + str(at(offsets, i)) + "))";
-        std::string value = emitAs(expr.elements[i], types[i]);
+        std::string value = copyWide(emitAs(expr.elements[i], types[i]), types[i]);
         if (fitsErasedSlot(types[i]) || heldInCell(types[i])) {
             sb += " (i64.store " + address + " " + erase(value, types[i]) + ")";
         } else {
@@ -269,7 +269,8 @@ std::optional<std::string> WasmCodegen::arrayMethod(const IrExprMethodCall& expr
     std::string item;
     if (grow || search) {
         item = newTemp(wasmType(slot));
-        set(item, emitAs(expr.args.at(insert ? 1 : 0), slot));
+        std::string value = emitAs(expr.args.at(insert ? 1 : 0), slot);
+        set(item, grow ? copyWide(value, slot) : value);
     }
     set(count, "(i32.load " + get(base) + ")");
     std::string at = elementAddress(base, get(index), width);
@@ -299,6 +300,7 @@ std::optional<std::string> WasmCodegen::arrayMethod(const IrExprMethodCall& expr
         const IrTypeNullable* optional = irAs<IrTypeNullable>(slot);
         const IrType& inner = optional ? optional->inner : slot;
         std::string value = "(i32.load " + address + ")";
+        if (wideOptional(slot)) return "(call $__free " + value + ") ";
         if (isOwnedBlock(inner)) return "(call $" + ownershipDropName(inner) + " " + value + ") ";
         if (irIs<IrTypeAny>(inner)) return "(call $__replaced " + get(base) + " " + value + " (i32.const 0)) ";
         return std::string();
@@ -335,7 +337,7 @@ std::optional<std::string> WasmCodegen::arrayMethod(const IrExprMethodCall& expr
         set(count, shorter);
         code += "(memory.copy " + at + " " + after + " " + tail + ") ";
         code += "(i32.store " + get(base) + " " + get(count) + ") ";
-        if (transfer) return code + coerceWasm(get(item), slot, expr.type) + ")";
+        if (transfer) return code + coerceWasm(keepWide(get(item), slot), slot, expr.type) + ")";
         code += ")) ";
     }
     return code + "(i32.const 0))";
@@ -355,7 +357,7 @@ std::string WasmCodegen::emitArrayLiteral(const IrExprArrayLiteral& expr) {
     sb += pad + "(local.set " + t + " (call $__array_alloc (i32.const " + str(n) + ") (i32.const " + str(stride) + ")))\n";
     for (int32_t i = 0; i < n; i++) {
         sb += cat({pad, "(", wasmStore(element), " (i32.add (local.get ", t, ") (i32.const ", str(4 + i * stride), ")) ",
-                   emitAs(expr.elements[(size_t)i], element), ")\n"});
+                   copyWide(emitAs(expr.elements[(size_t)i], element), element), ")\n"});
     }
     sb += pad + "(local.get " + t + "))";
     return sb;
@@ -388,7 +390,7 @@ std::string WasmCodegen::emitSpreadArrayLiteral(const IrExprArrayLiteral& expr) 
               ") (i32.const 4)) (i32.mul (local.get " + oldLength + ") (i32.const " + str(stride) + ")))\n";
         if (spread == nullptr) {
             std::string stored = coerceWasm("(local.get " + value + ")", typeOf(part), element);
-            sb += cat({"(", wasmStore(element), " ", elementAddress(grown, "(local.get " + oldLength + ")", width), " ", stored, ")\n"});
+            sb += cat({"(", wasmStore(element), " ", elementAddress(grown, "(local.get " + oldLength + ")", width), " ", copyWide(stored, element), ")\n"});
         } else {
             std::string index = newTemp("i32");
             std::string done = index + "_done";
@@ -401,7 +403,7 @@ std::string WasmCodegen::emitSpreadArrayLiteral(const IrExprArrayLiteral& expr) 
             if (TextCleanup::isText(sourceType)) loaded = keptText(loaded);
             std::string stored = coerceWasm(loaded, sourceType, element);
             std::string offset = "(i32.add (local.get " + oldLength + ") (local.get " + index + "))";
-            sb += cat({"(", wasmStore(element), " ", elementAddress(grown, offset, width), " ", stored, ")\n"});
+            sb += cat({"(", wasmStore(element), " ", elementAddress(grown, offset, width), " ", copyWide(stored, element), ")\n"});
             sb += "(local.set " + index + " (i32.add (local.get " + index + ") (i32.const 1)))\n";
             sb += "(br " + loop + ")))\n";
         }
@@ -462,7 +464,7 @@ std::string WasmCodegen::emitClosure(const IrExprLambda& lambda) {
                 // A copy of a lazy value is of the value, not of the promise of one.
                 const IrExpr* initializer = lambda.captureInitializers.get(capture.name);
                 std::string value = emitAs(initializer ? *initializer : IrExpr(make(arena, IrExprVar{capture.name, capture.type})), capture.type);
-                sb += cat({pad, "(", wasmStore(capture.type), " ", address, " ", value, ")\n"});
+                sb += cat({pad, "(", wasmStore(capture.type), " ", address, " ", copyWide(value, capture.type), ")\n"});
             }
         }
     }
@@ -484,6 +486,7 @@ std::string WasmCodegen::emitClosureFunction(const ClosureFunction& closure) {
     reservedLocals.clear();
     collectDeclaredNames(lambda.body, reservedLocals);
     for (const auto& capture : closure.captures) reservedLocals.add(capture.name);
+    wideOwners.clear();
     tempCounter = 0;
     blockCounter = 0;
     loopStack.clear();
@@ -532,7 +535,7 @@ std::string WasmCodegen::emitClosureFunction(const ClosureFunction& closure) {
         std::string deferred = exitCode(false);
         if (!deferred.empty()) line(deferred);
     }
-    std::string body = out;
+    std::string body = finishBody(currentReturnType);
 
     std::string sig = "  (func $__closure_" + str(closure.index);
     for (const IrParam& param : lambda.params) sig += cat({" (param $", param.first, " ", wasmType(param.second), ")"});

@@ -268,12 +268,11 @@ Each lets a program be silently wrong. This list must be empty to ship.
   checks WebAssembly's heap size. Cases: `WideCellOwnershipExecTest`
   (`aKeeperFreesItsCell`, `aCellHandedBackIsFreedOnceRead`,
   `anEmptyOptionalHasNoCellToRead`, `aCellLentToABorrowIsFreed`).
-- ⬜ **WebAssembly's `Cent?` has no cell of its own.** It is the address of a
-  cell plus a flag, so `func<T> maybe(x: T): T?` hands back the very cell it
-  was lent, and nothing frees an optional's cell. Today that leaks (a lent
-  cell is freed after the call only when the result is 16 bytes wide, so it
-  is never freed under a `Cent?` alias); giving `Cent?` its cell, or the
-  16-byte value inline, is a representation change.
+- ✅ **WebAssembly's wide optionals own their cells** (#29). A concrete
+  `Cent?` copies its payload out of an erased result before the call releases
+  the lent cell. Assignment, return and aggregate storage preserve independent
+  copies. Temporary cells are reclaimed on reuse and function exit.
+  `tests/runs/{wide-optionals,wide-optionals-heap}`.
 - ✅ *(2026-12-23)* **An optional whose null is no address lost it in a `T`
   slot, and nothing destroyed a tuple.** `ArrayList<Int?>` read `null` back as
   a value natively and on WebAssembly: `Int?` is a value and a flag, and the

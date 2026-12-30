@@ -33,7 +33,7 @@ std::string WasmCodegen::exitCode(bool failing) {
     std::string code = deferredCode(failing);
     for (const auto& [index, parameter] : lentParameters) {
         if (!code.empty()) code += " ";
-        code += cat({"(global.set $", lentGlobal(index, parameter.second), " ", emitExpr(make(arena, IrExprVar{parameter.first, parameter.second})), ")"});
+        code += cat({"(global.set $", lentGlobal(index, parameter.second), " ", copyWide(emitExpr(make(arena, IrExprVar{parameter.first, parameter.second})), parameter.second), ")"});
     }
     return code;
 }
@@ -81,6 +81,7 @@ std::string WasmCodegen::readPlace(const IrExpr& arg, LentPlace& place) {
 
 std::string WasmCodegen::writePlace(const LentPlace& place, const std::string& value) {
     if (!place.address.empty()) {
+        if (wideOptional(place.stored)) return storeWide("(local.get " + place.address + ")", coerceWasm(value, place.param, place.stored));
         return cat({"(", wasmStore(place.stored), " (local.get ", place.address, ") ", coerceWasm(value, place.param, place.stored), ")"});
     }
     if (place.variable.empty()) fail("WebAssembly cannot write a resized array through a temporary");
@@ -93,7 +94,7 @@ std::string WasmCodegen::takeBack(const std::string& call, const IrType& physica
     if (places.empty()) return call;
     std::string stores;
     for (const LentPlace& place : places) {
-        stores += " " + writePlace(place, "(global.get $" + place.global + ")");
+        stores += " " + writePlace(place, keepWide("(global.get $" + place.global + ")", place.param));
     }
     if (!hasFunctionResult(physical)) return call + stores;
     std::string result = newTemp(wasmType(physical));

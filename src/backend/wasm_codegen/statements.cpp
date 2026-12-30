@@ -66,6 +66,10 @@ void WasmCodegen::emitStmt(const IrStmt& stmt) {
     case IrStmtKind::IndexAssign: {
         const IrStmtIndexAssign& s = cast<IrStmtIndexAssign>(stmt);
         IrType element = elementType(s.target);
+        if (wideOptional(element)) {
+            line(storeWide(elemAddr(s.target, s.index), emitAs(s.value, element)));
+            break;
+        }
         if (irIs<IrTypeArray>(typeOf(s.target)) && TextCleanup::isText(element)) {
             line(storeText(element, elemAddr(s.target, s.index), emitAs(s.value, element)));
             break;
@@ -101,6 +105,10 @@ void WasmCodegen::emitStmt(const IrStmt& stmt) {
     case IrStmtKind::MemberAssign: {
         const IrStmtMemberAssign& s = cast<IrStmtMemberAssign>(stmt);
         FieldSlot field = fieldSlot(s.target, s.name);
+        if (wideOptional(field.type)) {
+            line(storeWide(fieldAddr(s.target, s.name), emitAs(s.value, field.type)));
+            break;
+        }
         if (keepsText(s, field.type)) {
             line(storeText(field.type, fieldAddr(s.target, s.name), emitAs(s.value, field.type)));
             break;
@@ -139,10 +147,10 @@ void WasmCodegen::emitStmt(const IrStmt& stmt) {
             if (!deferred.empty()) line(deferred);
             line("(return)");
         } else if (deferred.empty()) {
-            line("(return " + emitAs(value, currentReturnType) + ")");
+            line("(return " + copyWide(emitAs(value, currentReturnType), currentReturnType) + ")");
         } else {
             std::string result = newTemp(wasmType(currentReturnType));
-            line(cat({"(local.set ", result, " ", emitAs(value, currentReturnType), ")"}));
+            line(cat({"(local.set ", result, " ", copyWide(emitAs(value, currentReturnType), currentReturnType), ")"}));
             line(deferred);
             line("(return (local.get " + result + "))");
         }
@@ -335,7 +343,10 @@ std::string WasmCodegen::storeVariable(const std::string& name, const IrType& ty
         return cat({"(", wasmStore(declared ? *declared : type), " (local.get $", *boxed, ") ", value, ")"});
     }
     const char* storage = alias != nullptr || (globalTypes.contains(target) && !localIrTypes.contains(target)) ? "global" : "local";
-    return cat({"(", storage, ".set $", target, " ", value, ")"});
+    std::string owned = copyWide(value, type);
+    if (storage == std::string_view("local")) owned = keepWide(owned, type);
+    else if (wideOptional(type)) owned = "(call $__wide_optional_replace (global.get $" + target + ") " + owned + ")";
+    return cat({"(", storage, ".set $", target, " ", owned, ")"});
 }
 
 /** The declared type of the storage an assignment to [name] writes. */

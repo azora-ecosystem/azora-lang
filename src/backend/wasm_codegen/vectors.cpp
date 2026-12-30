@@ -100,6 +100,7 @@ bool WasmCodegen::crossesInCell(const IrType& type) { return IrTypes::crossesInC
  */
 // static
 std::optional<IrType> WasmCodegen::cellOf(const IrType& concrete, const IrType& stored) {
+    if (wideOptional(stored)) return irCast<IrTypeNullable>(stored).inner;
     if (irIs<IrTypeAny>(stored)) return crossesInCell(concrete) ? std::optional<IrType>(concrete) : std::nullopt;
     const IrTypeNullable* seen = irAs<IrTypeNullable>(concrete);
     const IrTypeNullable* slot = irAs<IrTypeNullable>(stored);

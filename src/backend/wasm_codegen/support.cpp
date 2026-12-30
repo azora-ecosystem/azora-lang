@@ -675,7 +675,7 @@ std::optional<std::string> WasmCodegen::coerceNullable(const std::string& value,
                        presentNullable(makeOptionalCell(optional, from)) + ") (else " + WASM_ABSENT + ")))";
             }
             // The bits are a cell's address: the erased `T?` and the optional each have a cell of their own.
-            if (irIs<IrTypeAny>(held) && wideOptional(to)) return cat({"(call $", optionalCell(to), "copy ", value, ")"});
+            if (irIs<IrTypeAny>(held) && wideOptional(to)) return keepWide(copyWide(value, to), to);
             if (irIs<IrTypeAny>(inner) && wideOptional(from)) return cat({"(call $", optionalCell(from), "copy ", value, ")"});
             // Erased and concrete code agree on the bits; only a change of
             // number (`Int?` to `Long?`) converts what is held.
@@ -683,8 +683,8 @@ std::optional<std::string> WasmCodegen::coerceNullable(const std::string& value,
             std::string t = newTemp("v128");
             std::string converted =
                 presentNullable(erase(coerceWasm(unerase(heldBits("(local.get " + t + ")"), held), held, inner), inner));
-            return "(block (result v128) (local.set " + t + " " + value + ") " + "(if (result v128) " +
-                   presenceOf("(local.get " + t + ")") + " (then " + converted + ") (else " + WASM_ABSENT + ")))";
+            return keepWide("(block (result v128) (local.set " + t + " " + value + ") (if (result v128) " +
+                            presenceOf("(local.get " + t + ")") + " (then " + converted + ") (else " + WASM_ABSENT + ")))", to);
         }
         if (const IrTypeNullable* nullable = irAs<IrTypeNullable>(from)) {
             // An address-form nullable (`String?`) entering an erased `V?`.
@@ -697,7 +697,7 @@ std::optional<std::string> WasmCodegen::coerceNullable(const std::string& value,
         }
         if (irIs<IrTypeAny>(from) && value == WASM_NULL) return std::string(WASM_ABSENT);
         if (irIs<IrTypeAny>(from) && IrTypes::optionalInCell(to)) return readOptionalCell(value, to);
-        return presentNullable(erase(coerceWasm(value, from, inner), inner));
+        return keepWide(presentNullable(erase(coerceWasm(value, from, inner), inner)), to);
     }
     IrType inner = nullableInner(irCast<IrTypeNullable>(from));
     std::string held = unerase(heldBits(value), inner);
@@ -712,9 +712,31 @@ std::optional<std::string> WasmCodegen::coerceNullable(const std::string& value,
     return coerceWasm(held, inner, to);
 }
 
+// Each evaluation site owns at most one temporary cell in this invocation.
+// Evaluate the new value before retiring the old one (x = f(x)). An escaping
+// value gets its own copy, so neither re-entry nor a loop invalidates it.
+std::string WasmCodegen::keepWide(const std::string& value, const IrType& type) {
+    if (const auto* task = irAs<IrTypeTask>(type)) return keepWide(value, task->result);
+    if (!wideOptional(type)) return value;
+    std::string owner = newTemp("v128");
+    wideOwners.push_back(owner);
+    return cat({"(local.tee ", owner, " (call $", optionalCell(type), "replace (local.get ", owner, ") ", value, "))"});
+}
+
+std::string WasmCodegen::copyWide(const std::string& value, const IrType& type) {
+    if (const auto* task = irAs<IrTypeTask>(type)) return copyWide(value, task->result);
+    if (!wideOptional(type)) return value;
+    return cat({"(call $", optionalCell(type), "copy ", value, ")"});
+}
+
+std::string WasmCodegen::storeWide(const std::string& address, const std::string& value) {
+    usesAlloc = usesWide = usesWideOptionalCell = true;
+    return cat({"(call $__wide_optional_store ", address, " ", value, ")"});
+}
+
 /** The optional of [type] an erased slot holding [slot] holds: null, or what its cell does. */
 std::string WasmCodegen::readOptionalCell(const std::string& slot, const IrType& type) {
-    return cat({"(call $", optionalCell(type), "read ", slot, ")"});
+    return keepWide(cat({"(call $", optionalCell(type), "read ", slot, ")"}), type);
 }
 
 /** The optional [value] of [type] as an erased slot holds it: 0, or the address of a new cell. */

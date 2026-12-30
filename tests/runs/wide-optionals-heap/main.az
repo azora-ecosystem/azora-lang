@@ -1,0 +1,35 @@
+import std.io
+bridge .C { func heapPages(): Int }
+
+pack Slot { var x: Cent? }
+func<T> maybe(x: T): T? = x
+func<T> same(x: T): T = x
+func keep(x: Cent?): Cent? = x
+async func unsigned(x: UCent): UCent? = x
+
+func round(n: Cent): Bool {
+    var slot = Slot(n)
+    fin saved = slot.x
+    slot.x = n + 1
+    var items: Array<Cent?> = [saved, slot.x, null]
+    items[1] = items[0]
+    items[0] = null
+    fin t = (saved, items[1])
+    if t.0 != t.1 || items[0] != null then return false
+    return saved == n && slot.x == n + 1 && same(saved) == n && (await unsigned(n as UCent)) == (n as UCent)
+}
+
+func main() {
+    var right = 0
+    var x: Cent? = null
+    fin pages = heapPages()
+    for i in 0..<100000 {
+        fin n: Cent = (i as Cent) << 80
+        x = maybe(n)
+        fin saved = keep(x)
+        x = null
+        if saved == n && keep(x) == null && round(n) then right++
+    }
+    println(right)
+    println(heapPages() == pages)
+}
