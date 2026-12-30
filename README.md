@@ -858,6 +858,13 @@ to its executable). Each selected test runs in a fresh instance. Use
 `--list` to discover tests without launching a runtime. See the
 [WASM test report](ROADMAPs/WASM_TESTS.md) for backend limitations.
 
+If tests call foreign functions, set `AZORA_WASM_TEST_HOST` to a trusted
+CommonJS file. Node loads it separately for each test. Its factory receives
+a function returning the module's memory after instantiation and returns the
+host services keyed by import name. For example, `module.exports = memory =>
+({ heapPages: () => memory().buffer.byteLength / 65536 })`. Unprovided
+imports still fail when called.
+
 ---
 
 # Testing

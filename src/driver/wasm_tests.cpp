@@ -25,7 +25,9 @@ const bytes = fs.readFileSync(__dirname + '/tests.wasm')
 let output = ''
 let instance
 function run() {
-  const host = azoraHost(chunk => { output = (output + chunk).slice(-4096) }, {}, [])
+  const path = process.env.AZORA_WASM_TEST_HOST
+  const services = path ? require(require('node:path').resolve(path))(() => instance.exports.memory) : {}
+  const host = azoraHost(chunk => { output = (output + chunk).slice(-4096) }, services, [])
   instance = new WebAssembly.Instance(new WebAssembly.Module(bytes), host.imports)
   host.attach(instance)
   const test = instance.exports[process.argv[2]]

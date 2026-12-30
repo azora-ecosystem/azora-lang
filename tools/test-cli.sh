@@ -399,6 +399,15 @@ test "a shadowed payload keeps its type" {
 AZ
     expect_status 0 "$azora" test --strict --wasm shadowed-slot.az
     grep -q '^1 passed, 0 failed$' out
+    cat >hosted.az <<'AZ'
+bridge .C { func countPages(): Int }
+test "uses a host service" { assert countPages() > 0 panic "missing linear memory" }
+AZ
+    echo 'module.exports = memory => ({countPages: () => memory().buffer.byteLength / 65536})' >services.cjs
+    AZORA_WASM_TEST_HOST=./services.cjs expect_status 0 "$azora" test --strict --wasm hosted.az
+    grep -q '^1 passed, 0 failed$' out
+    AZORA_WASM_TEST_HOST= expect_status 1 "$azora" test --strict --wasm hosted.az
+    grep -q "host provides no 'countPages'" out
     AZORA_NODE="$work/missing" expect_status 1 "$azora" test isolated.az --wasm --filter initial
 fi
 
