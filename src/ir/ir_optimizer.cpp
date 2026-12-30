@@ -995,6 +995,16 @@ std::vector<IrStmt> IrOptimizer::eliminateDeadCode(const std::vector<IrStmt>& bo
 
 // -- Pass 4: unused symbol elimination ---------------------------------------------------------
 
+// reach() follows a witness arm only if its descriptor can occur. Every pass
+// that removes callees using that result must also remove the unvisited arms,
+// even when the dispatcher itself is kept as part of the program's own code.
+static bool pruneDescriptorBranches(IrFunction& function, const IrOptimizer::Reach& reached) {
+    return std::erase_if(function.body, [&](const IrStmt& s) {
+        auto descriptor = IrOptimizer::describedBranch(s);
+        return descriptor && !reached.names.contains(IrOptimizer::describedName(*descriptor));
+    }) != 0;
+}
+
 IrProgram IrOptimizer::shakeLibrary(const IrProgram& program) {
     std::vector<std::string> own;
     for (const IrTopLevel& item : program.items) {
@@ -1005,14 +1015,21 @@ IrProgram IrOptimizer::shakeLibrary(const IrProgram& program) {
         }
     }
     for (const std::string& r : exportRoots) own.push_back(r);
-    OrderedSet<std::string> reached = reach(program, own).functions;
+    Reach reached = reach(program, own);
     std::vector<IrTopLevel> items;
     for (const IrTopLevel& item : program.items) {
-        const IrTopLevelFunc* f = as<IrTopLevelFunc>(item);
-        bool own = f && !f->function.isLibrary && !f->function.isCopied;
-        if (!f || own || reached.contains(f->function.name)) items.push_back(item);
+        if (const auto* f = as<IrTopLevelFunc>(item)) {
+            if (!reached.functions.contains(f->function.name)) continue;
+            if (isDescriptorDispatch(f->function)) {
+                IrTopLevelFunc copy = *f;
+                if (pruneDescriptorBranches(copy.function, reached)) {
+                    items.push_back(make(*arena, std::move(copy)));
+                    continue;
+                }
+            }
+        }
+        items.push_back(item);
     }
-    if (items.size() == program.items.size()) return program;
     IrProgram out = program;
     out.items = std::move(items);
     return out;
@@ -1248,12 +1265,7 @@ IrProgram IrOptimizer::unusedSymbolElimination(const IrProgram& program) {
         if (!keep) continue;
         if (const IrTopLevelFunc* f = as<IrTopLevelFunc>(item)) {
             IrFunction function = f->function;
-            if (isDescriptorDispatch(function)) {
-                std::erase_if(function.body, [&](const IrStmt& s) {
-                    std::optional<int64_t> described = describedBranch(s);
-                    return described && !reached.names.contains(describedName(*described));
-                });
-            }
+            if (isDescriptorDispatch(function)) pruneDescriptorBranches(function, reached);
             items.push_back(make(*arena, IrTopLevelFunc{removeUnusedLocals(function)}));
         } else {
             items.push_back(item);

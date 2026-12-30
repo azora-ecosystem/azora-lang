@@ -142,6 +142,33 @@ for backend in '' $backends; do
     expect_status 1 "$azora" test "$file" --filter=skip --release $backend
     grep -q '^0 passed, 1 failed$' out
 done
+# A discarded library use can contribute a type to the shared equality
+# dispatcher. Its arm must leave with its operator, even without --release.
+mkdir -p witness
+cat >witness/stamps.az <<'AZ'
+module stamps
+import std.traits
+pack Stamp { var number: Int }
+impl PartialEqual for Stamp {
+    oper== &.(rhs: Stamp&): Bool = self.number % 10 == rhs.number % 10
+}
+func<T: PartialEqual> matchStamp(a: T, b: T): Bool = a == b
+func matchDigits(): Bool = matchStamp(Stamp(1), Stamp(11))
+AZ
+cat >witness/check.az <<'AZ'
+import std.traits
+import stamps::matchDigits
+func<T: PartialEqual> same(a: T, b: T): Bool = a == b
+test "shared equality dispatcher" {
+    assert same("az", "az") panic "text equality"
+    inline if RELEASE { assert matchDigits() panic "custom equality" }
+}
+AZ
+for mode in --debug --release; do
+    expect_status 0 "$azora" test --strict --llvm "$mode" witness/check.az
+    grep -q '^1 passed, 0 failed$' out
+done
+
 # Profiles drive both the optimizer and the constants seen by the program and tests.
 mkdir -p flags/src
 cat >flags/azora.azon <<'AZON'
