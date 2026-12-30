@@ -165,6 +165,7 @@ TopLevelSpec* Parser::parseSpec(bool isBridge /*= false*/, bool isDirect /*= fal
                 skipNewlines();
                 oret = explicitType(parseTypeName());
             }
+            Expr operatorWhere = withInlineBounds(operTypeParams.boundClause, parseWhereClause(), operStart.line);
             refuseOperatorStep();
             consumeNewline();
             FuncDecl decl;
@@ -178,7 +179,7 @@ TopLevelSpec* Parser::parseSpec(bool isBridge /*= false*/, bool isDirect /*= fal
             decl.annotations = memberAnnotations;
             decl.receiverModifier = orecv.modifier;
             decl.receiverName = orecv.name;
-            decl.whereClause = operTypeParams.boundClause;
+            decl.whereClause = operatorWhere;
             methods.push_back(decl);
             continue;
         }
@@ -225,12 +226,14 @@ TopLevelSpec* Parser::parseSpec(bool isBridge /*= false*/, bool isDirect /*= fal
             requireObservingReceiver(preceiver, pname, start.line);
             consume(TokenType::COLON, "Expected ':' after spec property name");
             TypeRef ptype = parseTypeName();
+            Expr propertyWhere = withInlineBounds(ptypeParams.boundClause, parseWhereClause(), start.line);
             consumeNewline();
             FuncDecl decl;
             decl.name = pname;
             decl.returnType = explicitType(ptype);
             decl.isInline = false;
             decl.typeParams = ptypeParams.names;
+            decl.whereClause = propertyWhere;
             decl.line = start.line;
             decl.column = start.column;
             decl.annotations = memberAnnotations;

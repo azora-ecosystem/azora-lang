@@ -32,6 +32,14 @@ void TypeResolver::checkByValueTransfer(const Expr& arg, const IrType& argType, 
         errors.push_back("line " + str(line) + ": cannot assign a borrow to '" + *storeInto + "', which owns its value");
         return;
     }
+    if (const auto* borrow = as<ExprIsolated>(value); borrow && isBorrow(borrow->op) && !shows && !bindTo && !returned) {
+        auto param = placeTypeParam(borrow->value);
+        if (param ? !typeParamBoundBy(*param, "Copy") : !copiedByValue(argType)) {
+            errors.push_back("line " + str(line) + ": cannot give a borrow of '" + borrowSpelling(borrow->value) +
+                             "' to an owner; pass an owned value or declare a borrowed parameter");
+            return;
+        }
+    }
     noteErasedCase(argType);
     if (!bindTo && !returned && passingIn(value, false).temporary) {
         errors.push_back("line " + str(line) + ": cannot store a borrow of a temporary value");
@@ -110,7 +118,7 @@ void TypeResolver::checkByValueTransfer(const Expr& arg, const IrType& argType, 
     // by-value argument on that basis would be nonsense.
     const ExprMember* member = as<ExprMember>(value);
     bool borrowedPart = (is<ExprTupleAccess>(value) || (member && toIntOrNull(member->name, 10))) && lentIfThere(value);
-    if (!aggregate && !table.conformsTo("Int", "Copy") && !((stores || borrowedPart) && pack && !pack->isBridge)) return;
+    if (!aggregate && !placeTypeParam(value) && !table.conformsTo("Int", "Copy") && !((stores || borrowedPart) && pack && !pack->isBridge)) return;
     std::optional<std::string> place = ownedPlaceSpelling(value);
     // `find(id)` of `func find(id: Int): Mesh&?` lends what someone else owns, when it is there.
     const TypeRefReference* lentThere = (!place || borrowedPart) && !shows && (!bindTo || rebound) ? lentIfThere(value) : nullptr;
@@ -142,7 +150,7 @@ void TypeResolver::checkByValueTransfer(const Expr& arg, const IrType& argType, 
             clonable = typeParamBoundBy(*typeName, "Clone");
             uncopiedParam = typeName;
         } else {
-            if (table.conformsTo(*typeName, "Copy")) return;
+            if (table.conformsTo(*typeName, "Copy") && !keepsUncopied(held, declaredRefOf(value))) return;
             clonable = table.conformsTo(*typeName, "Clone");
         }
         shownType = *typeName;
@@ -284,6 +292,13 @@ IrType TypeResolver::resolveDefaultClone(const ExprMethodCall& expr) {
     std::optional<std::string> name = cloneConformanceName(receiver);
     if (!name) return IrType{};
     if (table.lookupMethod(*name, "clone")) return IrType{};
+    if (const auto* named = irAs<IrTypeNamed>(receiver)) {
+        auto reason = unmetCondition(*named, "Clone");
+        if (!reason.empty()) {
+            errors.push_back("line " + str(expr.line) + ": cannot clone " + shown(receiver) + " - " + reason);
+            return receiver;
+        }
+    }
     // An aggregate builtin is clonable by what it holds; see isClonable.
     if (!table.conformsTo(*name, "Clone") && (irIs<IrTypeNamed>(receiver) || !table.isClonable(receiver))) return IrType{};
     return receiver;
@@ -308,7 +323,7 @@ bool TypeResolver::copiedByValue(const IrType& type) {
         case IrTypeKind::Named: {
             const std::string& name = irCast<IrTypeNamed>(type).name;
             if (currentFuncTypeParams.contains(name)) return typeParamBoundBy(name, "Copy");
-            return table.conformsTo(name, "Copy");
+            return table.conformsTo(name, "Copy") && !keepsUncopied(type, TypeRef{});
         }
         default: return true;
     }
@@ -690,7 +705,8 @@ void TypeResolver::resolveBinding(const std::string& name, const TypeAnnotation&
         const IrType& wanted = declaredType;
         if ((isNonNullGenericPosition(typeAnn.ref) && irIs<IrTypeNullable>(initType)) ||
             !isCompatible(wanted, adoptLiteralType(initializer, initType, wanted))) {
-            errors.push_back("line " + str(line) + ": type mismatch in '" + name + "': declared " + shown(wanted) + " but initializer is " + shown(initType));
+            errors.push_back("line " + str(line) + ": type mismatch in '" + name + "': declared " + shown(wanted) + " but initializer is " + shown(initType) +
+                             conformanceNote(wanted, initType));
         }
         symbol.type = wanted;
         if (!mutable_ && irIs<IrTypeAny>(wanted)) symbol.holds = heldType(initializer, initType);

@@ -2,7 +2,7 @@ import std.io
 pack Box<T> { var item: T }
 func<T> wrap(x: T): Box<T> = Box<T>(take x)
 func<T> later(x: T): () -> T = [x] { x }
-func<T> hand(x: T, sink: (T) -> Unit) { sink(x) }
+func<T> hand(x: T, sink: (T) -> Unit) { sink(take x) }
 func<T> id(x: T): T = x
 func<T> ignore(x: T): Int = 1
 func main() {

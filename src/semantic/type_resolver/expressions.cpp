@@ -472,8 +472,10 @@ IrType TypeResolver::resolveExprInner(const Expr& expr) {
                     auto member = instantiateMember(arena, table, *owner, *f);
                     for (size_t i = 1; i < member.params.size(); i++) params.push_back(member.params[i].second);
                     result = member.returnType;
+                    checkOwnerBound("oper[:]", *owner, *f, slice.target, slice.line);
                     rememberOperator(slice.target, *owner, *f);
                 } else if (const auto* sig = table.lookupSpecMethod(owner->name, "oper[:]")) {
+                    checkSpecOwnerBound("oper[:]", *owner, sig->whereClause, slice.target, slice.line);
                     auto required = instantiateSpecMember(arena, table, *owner, *sig);
                     params = required.paramTypes;
                     result = required.returnType;

@@ -93,25 +93,25 @@ spec List<T> : Indexed<T> {
     func &.lastIndexOf(element: T): Int
 
     /** Invokes `action` once for every element in order. */
-    func &.forEach(action: (T) -> Unit)
+    func &.forEach(action: (T&) -> Unit)
 
     /** Returns a new list with each element transformed by `transform`. */
-    func &.map(transform: (T) -> T): List<T>
+    func &.map(transform: (T&) -> T): List<T>
 
     /** Returns a new list with copies of the elements satisfying `predicate`. */
-    func &.filter(predicate: (T) -> Bool): List<T> where T: Clone
+    func &.filter(predicate: (T&) -> Bool): List<T> where T: Clone
 
     /** Returns whether at least one element satisfies `predicate`. */
-    func &.any(predicate: (T) -> Bool): Bool
+    func &.any(predicate: (T&) -> Bool): Bool
 
     /** Returns whether every element satisfies `predicate`. */
-    func &.all(predicate: (T) -> Bool): Bool
+    func &.all(predicate: (T&) -> Bool): Bool
 
     /** Returns whether no element satisfies `predicate`. */
-    func &.none(predicate: (T) -> Bool): Bool
+    func &.none(predicate: (T&) -> Bool): Bool
 
     /** Counts the elements satisfying `predicate`. */
-    func &.count(predicate: (T) -> Bool): Int
+    func &.count(predicate: (T&) -> Bool): Int
 
     /** Returns a half-open `[from, to)` snapshot of this list: copies of those elements. */
     func &.subList(from: Int, to: Int): List<T> where T: Clone
@@ -203,8 +203,9 @@ impl ArrayList<T> {
     }
 
     /** `.[fill; count]` starts every slot with the supplied value. */
-    ctor .[fill: T; count] {
-        self._data = alloc^ .[fill; count]
+    ctor .[fill: T; count] where T: Clone {
+        self._data = alloc^ .[count]
+        for i in 0..<count then self._data[i] = fill.clone()
         self._size = count
         self._capacity = count
     }
@@ -315,13 +316,13 @@ impl List<T> for ArrayList<T> {
         return result
     }
 
-    func &.forEach(action: (T) -> Unit) {
+    func &.forEach(action: (T&) -> Unit) {
         for i in 0..<self._size {
             action(self._data[i])
         }
     }
 
-    func &.map(transform: (T) -> T): List<T> {
+    func &.map(transform: (T&) -> T): List<T> {
         var result: ArrayList<T> = .()
         for i in 0..<self._size {
             result.add(transform(self._data[i]))
@@ -329,7 +330,7 @@ impl List<T> for ArrayList<T> {
         return result
     }
 
-    func &.filter(predicate: (T) -> Bool): List<T> where T: Clone {
+    func &.filter(predicate: (T&) -> Bool): List<T> where T: Clone {
         var result: ArrayList<T> = .()
         for i in 0..<self._size {
             if predicate(self._data[i]) {
@@ -339,7 +340,7 @@ impl List<T> for ArrayList<T> {
         return result
     }
 
-    func &.any(predicate: (T) -> Bool): Bool {
+    func &.any(predicate: (T&) -> Bool): Bool {
         return for i in 0..<self._size {
             if predicate(self._data[i]) {
                 true
@@ -347,7 +348,7 @@ impl List<T> for ArrayList<T> {
         } else { false }
     }
 
-    func &.all(predicate: (T) -> Bool): Bool {
+    func &.all(predicate: (T&) -> Bool): Bool {
         return for i in 0..<self._size {
             if !predicate(self._data[i]) {
                 false
@@ -355,7 +356,7 @@ impl List<T> for ArrayList<T> {
         } else { true }
     }
 
-    func &.none(predicate: (T) -> Bool): Bool {
+    func &.none(predicate: (T&) -> Bool): Bool {
         return for i in 0..<self._size {
             if predicate(self._data[i]) {
                 false
@@ -363,7 +364,7 @@ impl List<T> for ArrayList<T> {
         } else { true }
     }
 
-    func &.count(predicate: (T) -> Bool): Int {
+    func &.count(predicate: (T&) -> Bool): Int {
         var c = 0
         for i in 0..<self._size {
             if predicate(self._data[i]) {

@@ -17,6 +17,11 @@
 namespace azora {
 namespace OwnershipCleanup {
 
+// Zero means unknown. A borrowed argument explicitly suppresses element
+// destruction, even where a backend also knows the concrete storage type.
+// Other negative values are -(witness index + 1) for non-owning scalars.
+inline constexpr int32_t BORROWED_SLOT = INT32_MIN;
+
 /**
  * The call, taking a witness descriptor and a place, around a `Copy` value of a
  * type parameter given to somebody who may keep it. None is left once lowered:

@@ -6,7 +6,7 @@ pack Index<T> { var count: Int = 0 }
 impl Index<T> {
     ctor .(...items: T) where T is Keyed { self.count = items.size }
 }
-func<T> wrap(item: T): Index<T> { return [item] }
+func<T> wrap(item: T): Index<T> { return [take item] }
 func main() {
     fin names: Index<Name> = [Name(1), Name(2)]
     println(names.count)

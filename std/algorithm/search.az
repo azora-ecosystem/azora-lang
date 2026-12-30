@@ -128,11 +128,11 @@ out {
  * @return The index of the first match, or -1 if none found.
  */
 @Experimental(since: "0.1")
-func<T, I: Indexed<T>> findIndex(arr: Array<T>&, pred: (T) -> Bool): Int {
+func<T, I: Indexed<T>> findIndex(arr: Array<T>&, pred: (T&) -> Bool): Int {
     return for i: Int in 0..<arr.size { if pred(arr[i]) then break i } else -1
 }
 /*@Experimental(since: "0.1")
-func<T, C: Index<T>> findIndex(collection: C, pred: (T) -> Bool): Int {
+func<T, C: Index<T>> findIndex(collection: C, pred: (T&) -> Bool): Int {
     return for i: Int in 0..<collection.size { if pred(collection[i]) then break i } else -1
 }*/
 
@@ -144,7 +144,7 @@ func<T, C: Index<T>> findIndex(collection: C, pred: (T) -> Bool): Int {
  * @return The index of the last match, or -1 if none found.
  */
 @Experimental(since: "0.1")
-func<T> findLastIndex(arr: Array<T>&, pred: (T) -> Bool): Int {
+func<T> findLastIndex(arr: Array<T>&, pred: (T&) -> Bool): Int {
     return for i: Int in arr.size>..0 { if pred(arr[i]) then break i } else -1
 }
 

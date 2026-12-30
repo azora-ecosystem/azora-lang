@@ -133,6 +133,10 @@ IrExpr IrGenerator::lowerRepeatedConstruction(const Expr& construct, const Expr&
             if (IrExpr self = boundedSelf(init.callee, init.typeArgs, init.line)) args.push_back(self);
             for (const Expr& a : init.args) args.push_back(lowerKept(a));
             args.push_back(length);
+            TypeRefNamed declared;
+            declared.name = init.callee;
+            declared.args = written;
+            for (const IrExpr& d : memberDescriptorArgs(owner, factory, &declared, init.line)) args.push_back(d);
             return call(factory, std::move(args), make(arena, owner));
         }
         literal = table.lookupTypeStatic(owner.name, BRACKET_CONSTRUCTOR);

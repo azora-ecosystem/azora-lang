@@ -939,7 +939,7 @@ TEST(aPrecompiledClosureDropsOnlyTheArgumentsGivenToIt) {
 import std.io
 pack Item { var n: Int }
 impl Item { dtor .() { println("drop ${self.n}") } }
-func reader(): (Item) -> Unit = { item: Item -> println(item.n) }
+func reader(): (Item&) -> Unit = { item: Item& -> println(item.n) }
 func send(f: (Item) -> Unit) { f(Item(3)) }
 )az", true};
     const std::string source = R"az(import std.io

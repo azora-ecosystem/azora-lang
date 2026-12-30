@@ -72,7 +72,8 @@ func closures() {
     let area = { shape: Shape -> shape.area() }
     println("made ${area(Square(5, []))}")
     let lent: Shape = Square(6, [])
-    println("lent ${area(lent)}, still ${lent.area()}")
+    let inspect = { shape: Shape& -> shape.area() }
+    println("lent ${inspect(lent)}, still ${lent.area()}")
 }
 
 func main() {

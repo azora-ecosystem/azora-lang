@@ -70,16 +70,16 @@ spec Set<T> : Indexed<T> {
     func &.contains(element: T&): Bool
 
     /** Invokes `action` once for every element in iteration order. */
-    func &.forEach(action: (T) -> Unit)
+    func &.forEach(action: (T&) -> Unit)
 
     /** Returns a new set with copies of the elements satisfying `predicate`. */
-    func &.filter(predicate: (T) -> Bool): Set<T> where T: Clone
+    func &.filter(predicate: (T&) -> Bool): Set<T> where T: Clone
 
     /** Returns whether at least one element satisfies `predicate`. */
-    func &.any(predicate: (T) -> Bool): Bool
+    func &.any(predicate: (T&) -> Bool): Bool
 
     /** Returns whether every element satisfies `predicate`. */
-    func &.all(predicate: (T) -> Bool): Bool
+    func &.all(predicate: (T&) -> Bool): Bool
 
     /** Returns a new set with copies of all unique elements from both sets. */
     func &.union(other: Set<T>): Set<T> where T: Clone
@@ -200,13 +200,13 @@ impl Set<T> for LinkedHashSet<T> {
         return self.has(element)
     }
 
-    func &.forEach(action: (T) -> Unit) {
+    func &.forEach(action: (T&) -> Unit) {
         for i in 0..<self.size {
             action(self.data[i])
         }
     }
 
-    func &.filter(predicate: (T) -> Bool): Set<T> where T: Clone {
+    func &.filter(predicate: (T&) -> Bool): Set<T> where T: Clone {
         var result = LinkedHashSet<T>()
         for i in 0..<self.size {
             if predicate(self.data[i]) {
@@ -216,14 +216,14 @@ impl Set<T> for LinkedHashSet<T> {
         return result
     }
 
-    func &.any(predicate: (T) -> Bool): Bool {
+    func &.any(predicate: (T&) -> Bool): Bool {
         for i in 0..<self.size {
             if predicate(self.data[i]) { return true }
         }
         return false
     }
 
-    func &.all(predicate: (T) -> Bool): Bool {
+    func &.all(predicate: (T&) -> Bool): Bool {
         for i in 0..<self.size {
             if !predicate(self.data[i]) { return false }
         }
@@ -434,13 +434,13 @@ impl Set<T> for HashSet<T> {
         return self.has(element)
     }
 
-    func &.forEach(action: (T) -> Unit) {
+    func &.forEach(action: (T&) -> Unit) {
         for i in 0..<self.size {
             action(self.data[i])
         }
     }
 
-    func &.filter(predicate: (T) -> Bool): Set<T> where T: Clone {
+    func &.filter(predicate: (T&) -> Bool): Set<T> where T: Clone {
         var result = HashSet<T>()
         for i in 0..<self.size {
             if predicate(self.data[i]) {
@@ -450,14 +450,14 @@ impl Set<T> for HashSet<T> {
         return result
     }
 
-    func &.any(predicate: (T) -> Bool): Bool {
+    func &.any(predicate: (T&) -> Bool): Bool {
         for i in 0..<self.size {
             if predicate(self.data[i]) { return true }
         }
         return false
     }
 
-    func &.all(predicate: (T) -> Bool): Bool {
+    func &.all(predicate: (T&) -> Bool): Bool {
         for i in 0..<self.size {
             if !predicate(self.data[i]) { return false }
         }
@@ -629,13 +629,13 @@ impl Set<T> for TreeSet<T> {
         return self.has(element)
     }
 
-    func &.forEach(action: (T) -> Unit) {
+    func &.forEach(action: (T&) -> Unit) {
         for i in 0..<self.size {
             action(self.data[i])
         }
     }
 
-    func &.filter(predicate: (T) -> Bool): Set<T> where T: Clone {
+    func &.filter(predicate: (T&) -> Bool): Set<T> where T: Clone {
         var result = TreeSet<T>()
         for i in 0..<self.size {
             if predicate(self.data[i]) {
@@ -645,14 +645,14 @@ impl Set<T> for TreeSet<T> {
         return result
     }
 
-    func &.any(predicate: (T) -> Bool): Bool {
+    func &.any(predicate: (T&) -> Bool): Bool {
         for i in 0..<self.size {
             if predicate(self.data[i]) { return true }
         }
         return false
     }
 
-    func &.all(predicate: (T) -> Bool): Bool {
+    func &.all(predicate: (T&) -> Bool): Bool {
         for i in 0..<self.size {
             if !predicate(self.data[i]) { return false }
         }

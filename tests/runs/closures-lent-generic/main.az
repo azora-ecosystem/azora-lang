@@ -1,13 +1,8 @@
 import std.io
 import std.container.list
 
-// Generic code lends a closure the elements it holds: `forEach` calls its
-// closure with each slot of the list. The closure copies what it keeps, as
-// every closure given a `Copy` pack by value does, so the list keeps its own
-// elements and neither changes with the other. Not on WebAssembly, where a
-// closure called through a generic function type traps, and not under the leak
-// checker, for an `ArrayList` of packs leaks its elements with or without a
-// closure (ways.txt).
+// The list lends its elements to the closure. Saving a Copy element in
+// another list gives it an independent value. Mutating it leaves the source intact.
 
 pack Box {
     var w: Int
@@ -21,7 +16,7 @@ func main() {
         boxes.add(Box(i, 3))
         boxes.add(Box(4, 5))
         var held: ArrayList<Box> = .()
-        boxes.forEach([held.!] { b: Box -> held.add(take b) })
+        boxes.forEach([held.!] { b: Box& -> held.add(b) })
         var first = held.get(0)
         first.w += 9
         let again = boxes.get(0)

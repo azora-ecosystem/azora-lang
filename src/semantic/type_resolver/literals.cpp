@@ -84,7 +84,8 @@ std::optional<RefKind> TypeResolver::judgeElements(const ExprArrayLiteral& expr,
     const IrTypeNamed* named = irAs<IrTypeNamed>(held);
     bool view = named && table.lookupSpec(named->name);
     // Tuples are judged where the array is kept.
-    if (!irIs<IrTypeArray>(held) && !view && !(named && (table.lookupStruct(named->name) || table.lookupSlot(named->name)))) return std::nullopt;
+    bool generic = std::any_of(expr.elements.begin(), expr.elements.end(), [&](const Expr& e) { return placeTypeParam(e).has_value(); });
+    if (!generic && !irIs<IrTypeArray>(held) && !view && !(named && (table.lookupStruct(named->name) || table.lookupSlot(named->name)))) return std::nullopt;
     std::optional<RefKind> shown;
     Expr owned;
     for (const Expr& e : expr.elements) {
@@ -155,8 +156,6 @@ IrType TypeResolver::resolveFactoryLiteral(ExprArrayLiteral& expr, const IrType&
 }
 
 void TypeResolver::checkHeldByLiteral(const Expr& element, const IrType& type) {
-    // A generic function never destroys a value of its own type parameter, so the collection is its one owner.
-    if (placeTypeParam(element)) return;
     const ExprIsolated* written = as<ExprIsolated>(ungrouped(element));
     if (written && isBorrow(written->op) && !copiedByValue(type)) {
         std::string place = borrowSpelling(written->value);

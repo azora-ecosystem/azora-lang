@@ -254,7 +254,11 @@ IrExpr IrGenerator::lowerExprInner(const Expr& expr) {
                 if (const auto* sig = table.lookupSpecMethod(owner->name, "oper[:]")) {
                     auto required = instantiateSpecMember(arena, table, *owner, *sig);
                     std::string slot = SpecMembers::viewMember(table, *owner, "oper[:]");
-                    return make(arena, IrExprMethodCall{target, slot, {start, stop}, required.returnType});
+                    std::vector<IrExpr> args{start, stop};
+                    if (required.paramTypes.size() > 2) args.push_back(step);
+                    const std::string& spec = sig->owner.empty() ? owner->name : sig->owner;
+                    for (const IrExpr& d : specDescriptorArgs(*owner, spec, "oper[:]", e.target, e.line)) args.push_back(d);
+                    return make(arena, IrExprMethodCall{target, slot, std::move(args), required.returnType});
                 }
             }
             return make(arena, IrExprMethodCall{target, "oper[:]", {start, stop, step}, IrTypes::any()});
@@ -613,7 +617,12 @@ IrExpr IrGenerator::lowerMemberOf(const ExprMember& expr, const IrExpr& receiver
         // A property required by a spec: the backend dispatches it; carry the spec's declared type.
         if (const IrType* specProp = table.lookupSpecProp(n->name, expr.name)) {
             IrType typed = *specProp;
-            if (const SpecMethodSig* sig = table.lookupSpecMethod(n->name, expr.name)) typed = instantiateSpecMember(arena, table, *n, *sig).returnType;
+            if (const SpecMethodSig* sig = table.lookupSpecMethod(n->name, expr.name)) {
+                typed = instantiateSpecMember(arena, table, *n, *sig).returnType;
+                const std::string& owner = sig->owner.empty() ? n->name : sig->owner;
+                auto args = specDescriptorArgs(*n, owner, expr.name, expr.target, expr.line);
+                if (!args.empty()) return make(arena, IrExprMethodCall{target, SpecMembers::viewMember(table, *n, expr.name), std::move(args), typed});
+            }
             return make(arena, IrExprMember{target, SpecMembers::viewMember(table, *n, expr.name), typed});
         }
     }
@@ -796,6 +805,22 @@ IrExpr IrGenerator::lowerMethodCall(const ExprMethodCall& expr) {
             std::vector<IrExpr> args{target};
             for (const IrExpr& a : lowerMethodArguments(expr.args, *func, *mangled, [] { return OrderedMap<std::string, IrExpr>{}; })) args.push_back(a);
             return call(*mangled, std::move(args), expr.boundResult ? resolveType(expr.boundResult) : func->returnType);
+        }
+    }
+    if (irIs<IrTypeAny>(tt)) {
+        const auto* param = as<TypeRefNamed>(stripRef(declaredRefOf(expr.target)));
+        const auto* bounds = param ? requirements.get(param->name) : nullptr;
+        const auto* descriptor = param ? dropSources.get(param->name) : nullptr;
+        if (bounds && descriptor) {
+            for (const auto& spec : *bounds) {
+                const auto* sig = table.lookupSpecMethod(spec, expr.name);
+                if (!sig || sig->isProperty || sig->paramTypes.size() != expr.args.size()) continue;
+                std::string name = "__witness_member_" + spec + "_" + expr.name;
+                requiredMembers[name] = {spec, expr.name};
+                std::vector<IrExpr> args{*descriptor, target};
+                for (const Expr& argument : expr.args) args.push_back(lowerExpr(argument));
+                return witnessCall(name, args, sig->returnType);
+            }
         }
     }
     // Call on a spec-typed value: kept as a `MethodCall` for dynamic dispatch, typed from the spec signature.

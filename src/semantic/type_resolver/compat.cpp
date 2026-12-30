@@ -355,6 +355,7 @@ const IrTypeNamed* TypeResolver::seenAsSpec(const IrTypeNamed& actual, const std
     }
     for (const TraitConformance& conformance : table.allConformances()) {
         if (conformance.typeName != actual.name || conformance.contractName != canonical) continue;
+        if (conformance.condition && !unmetCondition(actual, canonical).empty()) continue;
         if (const IrTypeNamed* seenAs = conformedSpec(arena, actual, conformance)) return seenAs;
     }
     return nullptr;
@@ -374,6 +375,31 @@ IrType TypeResolver::subscriptArgument(const Expr& operand, const IrType& expect
     return actual;
 }
 
+// Only a satisfied conditional implementation can supply a dynamic view.
+// Keep the failing conjunct so callers can explain the rejected conversion.
+std::string TypeResolver::unmetCondition(const IrTypeNamed& actual, const std::string& spec) {
+    for (const TraitConformance& way : table.allConformances()) {
+        if (way.typeName != actual.name || way.contractName != spec || !way.condition) continue;
+        if (actual.args.size() != way.implTypeParams.size()) return "missing type arguments";
+        std::vector<TypeRef> arguments;
+        for (const auto& arg : actual.args) arguments.push_back(typeRefOf(arena, arg));
+        auto bindings = ConstraintEvaluator::bindingsFor(arena, way.implTypeParams, std::nullopt, arguments);
+        auto checked = ConstraintEvaluator::evaluate(arena, way.condition, bindings, &table, assumedTypeParams());
+        if (checked.kind != ConstraintEvaluator::Outcome::Kind::Satisfied) {
+            return checked.text.empty() ? "the implementation's bound is not satisfied" : checked.text;
+        }
+    }
+    return {};
+}
+
+std::string TypeResolver::conformanceNote(const IrType& expected, const IrType& actual) {
+    const auto* spec = irAs<IrTypeNamed>(expected);
+    const auto* pack = irAs<IrTypeNamed>(actual);
+    if (!spec || !pack) return {};
+    std::string reason = unmetCondition(*pack, spec->name);
+    return reason.empty() ? "" : " - conditional implementation of '" + spec->name + "' requires " + reason;
+}
+
 bool TypeResolver::conformsAsSpec(const IrTypeNamed& declared, const IrTypeNamed& actual) {
     IrType declaredType = const_cast<IrTypeNamed*>(&declared);
     if (table.lookupSpec(actual.name)) {
@@ -385,13 +411,11 @@ bool TypeResolver::conformsAsSpec(const IrTypeNamed& declared, const IrTypeNamed
     }
     for (const TraitConformance& way : table.allConformances()) {
         if (way.typeName != actual.name || way.contractName != declared.name) continue;
-        // A spec value is dispatched by its type's name alone, so it could not
-        // carry what a conditional implementation's members need of the
-        // type's arguments.
-        if (way.condition) continue;
+        if (way.condition && !unmetCondition(actual, declared.name).empty()) continue;
         const IrTypeNamed* seenAs = conformedSpec(arena, actual, way);
-        if (!seenAs) return true;
-        if (!typeArgumentsConflict(declaredType, const_cast<IrTypeNamed*>(seenAs))) return true;
+        if (seenAs && typeArgumentsConflict(declaredType, const_cast<IrTypeNamed*>(seenAs))) continue;
+        if (way.condition) table.conditionalViews.insert(actual.name + "." + declared.name);
+        return true;
     }
     return false;
 }

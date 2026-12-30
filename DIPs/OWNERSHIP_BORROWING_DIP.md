@@ -483,6 +483,36 @@ func answer(): Int {
 }
 ```
 
+### Generic values and callbacks
+
+A pack that owns a `T` can be implicitly copied only when that `T` can
+be copied too. For example, `Box<Int>` can be copied below. Assigning a
+`Box<Array<Int>>` to a second owner requires a move or an explicit clone.
+
+```azora
+pack Box<T> { var item: T }
+
+func<T> visit(xs: Array<T>&, action: (T&) -> Unit) {
+    for i in 0..<xs.size then action(xs[i])
+}
+```
+
+Calls through function values and elements in array literals follow the
+same ownership rules as direct calls. For example, `[xs[0], xs[0]]` needs
+`T: Copy` to duplicate the element. A callback that takes `T` by value
+would also need a copy, a clone, or a value the caller can give away.
+
+The array and list `forEach`, `map` and `filter` callbacks receive a
+shared borrow. In `std.functional.reduce` and `fold`, the callback owns
+the accumulator and borrows the next element. A named callback must
+declare these modes too.
+
+An `ArrayList<T&>` can store `value.&` while the owner lives. Destroying
+the list frees its storage and leaves the borrowed values with their
+owners. An `ArrayList<T>` requires an owned element for a non-`Copy` type.
+The repeated initializer `.[fill; count]` clones the fill value into each
+slot. Cloning a `Map<K, V>` requires both `K: Clone` and `V: Clone`.
+
 ### Typical `Copy` types
 
 Likely examples include:
@@ -793,6 +823,22 @@ func openConfiguredLog(): File {
 ```
 
 After the return, the caller owns the file.
+
+### Returning a field of an owned parameter
+
+A direct return of an owned field can transfer it out of a by-value
+parameter. The other fields are still destroyed when the function exits.
+
+```azora
+pack Pair<T> {
+    var a: T
+    var b: T
+}
+func<T> last(p: Pair<T>): T = p.b
+```
+
+The same restrictions as for `take p.b` apply. A borrower cannot move a
+field out of its owner, and a pack with a custom destructor must stay whole.
 
 ### Returning a clone
 

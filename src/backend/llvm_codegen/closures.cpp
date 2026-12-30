@@ -1121,6 +1121,19 @@ void LlvmCodegen::qualifyConcreteOwnership(const std::string& value, const IrTyp
         emit("  " + live + " = icmp ne " + stored + " " + child + ", null");
         std::string visit = nextLabel("owner.field");
         std::string visited = nextLabel("owner.field.done");
+        if (auto param = OwnershipCleanup::storedParameter(field.ownershipType, def.typeParams)) {
+            std::string drop = OwnershipCleanup::dropField(def.typeParams[*param]);
+            for (size_t d = 0; d < def.fields.size(); ++d) {
+                if (def.fields[d].name != drop) continue;
+                std::string at = nextTmp(), descriptor = nextTmp(), owns = nextTmp(), visitOwned = nextTmp();
+                emit("  " + at + " = getelementptr " + removeSuffix(mapType(namedType), "*") + ", " + mapType(namedType) +
+                     " " + value + ", i32 0, i32 " + str((int)d));
+                emit("  " + descriptor + " = load i32, i32* " + at);
+                emit("  " + owns + " = icmp ne i32 " + descriptor + ", " + str(OwnershipCleanup::BORROWED_SLOT));
+                emit("  " + visitOwned + " = and i1 " + live + ", " + owns);
+                live = visitOwned;
+            }
+        }
         emitTerminator("  br i1 " + live + ", label %" + visit + ", label %" + visited);
         startBlock(visit);
         std::string childRaw = child;

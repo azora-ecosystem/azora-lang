@@ -95,7 +95,7 @@ func<T: Order> _mergeOwned(a: Array<T>, b: Array<T>): Array<T> {
  * @return A new array of copies of the elements, ordered by [key]; the original is unchanged.
  */
 @Experimental(since: "0.1")
-func<T, K> sortBy(arr: Array<T>&, key: (T) -> K): Array<T> where K: Order, T: Clone
+func<T, K> sortBy(arr: Array<T>&, key: (T&) -> K): Array<T> where K: Order, T: Clone
 out {
     assert it.size == arr.size panic "sortBy must preserve length"
 } scope {
@@ -156,7 +156,7 @@ out {
  * Returns array of arrays where each sub-array has copies of the elements with the same key.
  */
 @Experimental(since: "0.1")
-func<T> groupBy(arr: Array<T>&, key: (T) -> T): Array<T> where T: Clone {
+func<T> groupBy(arr: Array<T>&, key: (T&) -> T): Array<T> where T: Clone {
     var keys: Array<T> = .[arr.size]
     var groups: Array<T> = .[arr.size]
     var keyCount: Int = 0

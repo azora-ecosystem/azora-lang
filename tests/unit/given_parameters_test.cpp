@@ -47,3 +47,41 @@ TEST(aChangeToAGivenCopyThatIsReadIsNotTold) {
     // It was given away, so there is no caller's to change.
     EXPECT_EQ("", warningsOf("func set(p: Own) {\n    p.x = 1\n}"));
 }
+
+TEST(genericTransfersRequireIndependentOwners) {
+    EXPECT_IN("cannot pass 'a[…]' by ownership", warningsOf("func<T> each(a: Array<T>&, f: (T) -> Unit) { f(a[0]) }"));
+    EXPECT_IN("cannot pass 'a[…]' by ownership", warningsOf("func<T> both(a: Array<T>&): Array<T> = [a[0], a[0]]"));
+    EXPECT_EQ("", warningsOf("func<T> each(a: Array<T>&, f: (T&) -> Unit) { f(a[0]) }"));
+    EXPECT_EQ("", warningsOf("func<T> both(a: Array<T>&): Array<T> where T: Copy = [a[0], a[0]]"));
+    const std::string box = "pack Box<T> { var item: T }\n";
+    EXPECT_IN("cannot initialise 'c' from 'b'", warningsOf(box + "func bad(b: Box<Own>) { let c = b }"));
+    EXPECT_EQ("", warningsOf(box + "func good(b: Box<Point>) { let c = b }"));
+    EXPECT_IN("Own does not implement Copy", warningsOf(box + "func<T: Copy> twice(x: T&): T = x\n"
+              "func bad(b: Box<Own>&) { fin c = twice(b) }"));
+    EXPECT_IN("cannot pass 'named' by ownership", warningsOf("func bad(named: Own&, read: (Own) -> Unit) { read(named) }"));
+    EXPECT_IN("cannot give a borrow", warningsOf("func size(box: Own): Int = box.x\nfunc bad(a: Own&) { size(a.&) }"));
+    EXPECT_IN("cannot store pointer 'work'", warningsOf("pack Held { var p: Point^ }\nfunc bad() {\n"
+              "    fin work: Point^ = alloc^ Point(5, 6)\n    fin held = Held(work)\n}"));
+}
+
+TEST(aListOfOwnersRefusesAnExplicitBorrow) {
+    Arena own;
+    auto result = Compiler().compile(own, "import std.container.list\npack Mesh { var xs: Array<Int> }\n"
+                                    "func main() {\n    fin a = Mesh([1])\n    var all: ArrayList<Mesh> = .()\n    all.add(a.&)\n}\n", false);
+    std::string errors;
+    for (const auto& error : result.errors) errors += error;
+    EXPECT_IN("cannot give a borrow", errors);
+}
+
+TEST(conditionalViewsExplainUnmetRequirements) {
+    EXPECT_IN("does not implement Shape", warningsOf(
+        "spec Shape { func &.area(): Int }\npack Box<T> { var item: T }\nspec Show { func &.show(): Int }\n"
+        "impl Show for Box<T: Shape> { func &.show(): Int = self.item.area() }\n"
+        "func display(s: Show&): Int = s.show()\nfunc bad(): Int = display(Box<Int>(4))"));
+    Arena own;
+    auto result = Compiler().compile(own, "import std.container.map\nunsafe union Mesh { x: Int }\n"
+                                   "func copied(a: Map<Int, Mesh>&): Map<Int, Mesh> = a.clone()\nfunc main() {}\n", false);
+    std::string errors;
+    for (const auto& error : result.errors) errors += error;
+    EXPECT_IN("Mesh does not implement Clone", errors);
+}

@@ -12,6 +12,7 @@
 #include "base/stack_guard.h"
 #include "base/text.h"
 #include "ir/ir_optimizer.h"
+#include "ir/ownership_cleanup.h"
 #include "frontend/operators.h"
 #include "ir/mangling.h"
 
@@ -2842,6 +2843,15 @@ void Machine::destroyOwned(const Value& value) {
                 const IrField& field = s->fields[i];
                 if (!field.ownsValue) continue;
                 Value element = fields->getString(field.name);
+                if (auto param = OwnershipCleanup::storedParameter(field.ownershipType, s->typeParams)) {
+                    Value descriptor = fields->getString(OwnershipCleanup::dropField(s->typeParams[*param]));
+                    if (descriptor.kind() == ValueKind::Long && descriptor.asLong() == OwnershipCleanup::BORROWED_SLOT) {
+                        // The buffer belongs to the collection, the objects in it do not.
+                        if (element.kind() == ValueKind::Pointer) element.asPointer()->buffer->clear();
+                        else if (irIs<IrTypeArray>(field.type) && element.kind() == ValueKind::List) element.asList()->clear();
+                        else continue;
+                    }
+                }
                 bool named = element.kind() == ValueKind::Map && element.asMap()->containsString("__type");
                 bool ownedPointer = element.kind() == ValueKind::Pointer && !dtor && typeName->find("Weak") == std::string::npos;
                 if (named || ownedPointer || element.kind() == ValueKind::List || element.kind() == ValueKind::Closure) {

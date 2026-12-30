@@ -1,5 +1,5 @@
 import std.io
-func<T> apply(x: T, f: (T) -> T): T = f(x)
+func<T> apply(x: T, f: (T) -> T): T = f(take x)
 func<T> relay(x: T, f: (T) -> T): T = apply(take x, f)
 func main() {
     fin a: Double = 2.5

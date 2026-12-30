@@ -333,7 +333,12 @@ bool TypeResolver::keepsUncopied(const IrType& type, const TypeRef& written) {
         const TypeRefNamed* param = argument ? as<TypeRefNamed>(argument) : nullptr;
         if (param && currentFuncTypeParams.contains(param->name)) return !typeParamBoundBy(param->name, "Copy");
         if (at >= (int32_t)named->args.size() || irIs<IrTypeAny>(named->args[(size_t)at])) return true;
-        return !copiedByValue(named->args[(size_t)at]) || keepsUncopied(named->args[(size_t)at], argument);
+        if (const auto* borrow = as<TypeRefReference>(argument)) return borrow->kind != RefKind::BORROWED;
+        const IrType& inner = named->args[(size_t)at];
+        if (const auto* pack = irAs<IrTypeNamed>(inner); pack && !pack->args.empty()) {
+            return !table.conformsTo(pack->name, "Copy") || keepsUncopied(inner, argument);
+        }
+        return !copiedByValue(inner);
     });
 }
 

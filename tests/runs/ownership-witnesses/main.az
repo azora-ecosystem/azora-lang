@@ -1,0 +1,82 @@
+import std.io
+import std.traits::*
+import std.container.list
+import std.functional::forEach
+
+pack Mesh { var xs: Array<Int> }
+pack Pair<T> {
+    var a: T
+    var b: T
+}
+func<T> last(p: Pair<T>): T = p.b
+
+func show(a: Mesh&) {
+    var all: ArrayList<Mesh&> = .()
+    for i in 0..<32 then all.add(a.&)
+    println(all[31].xs.size)
+}
+
+spec Shape { func &.area(): Int }
+pack Square { var side: Int }
+pack Rect {
+    var w: Int
+    var h: Int
+}
+impl Shape for Square { func &.area(): Int = self.side * self.side }
+impl Shape for Rect { func &.area(): Int = self.w * self.h }
+pack Box<T> { var item: T }
+spec Show { func &.show(): Int }
+impl Show for Box<T: Shape> { func &.show(): Int = self.item.area() }
+func display(x: Show&): Int = x.show()
+
+spec Scale { func &.scale(n: Int): Int }
+impl Scale for Int { func &.scale(n: Int): Int = self * n }
+pack Factor<T> { var item: T }
+impl Show for Factor<T: Scale> { func &.show(): Int = self.item.scale(3) }
+func<S> measure(x: S): Int where S: Scale = display(Factor<S>(take x))
+pack Magnifier<T: Scale> { var item: T }
+impl Show for Magnifier<T> { func &.show(): Int = self.item.scale(2) }
+pack Mirror<T> { var item: T }
+impl Show for Mirror<T: Clone> {
+    func &.show(): Int {
+        fin copy = self.item.clone()
+        return if copy == self.item then 1 else 0
+    }
+}
+
+spec Reader<T> {
+    prop &.item: T where T: Clone
+    oper[:] &.(from: Int&, to: Int&): T where T: Clone
+}
+pack Sample<T> { var value: T }
+impl Reader<T> for Sample<T> {
+    prop &.item: T where T: Clone = self.value.clone()
+    oper[:] &.(from: Int&, to: Int&): T where T: Clone = self.value.clone()
+}
+func read(a: Reader<Int>&): Int = a.item + a[1:2]
+
+pack Work { var n: Int }
+pack Held { var p: Work^ }
+
+func main() {
+    fin items = [Mesh([3]), Mesh([5])]
+    forEach(items, { b -> println(b.xs[0]) })
+    println(items[0].xs[0])
+    fin a = Mesh([5, 6])
+    show(a)
+    println(a.xs.size)
+    println(display(Box<Square>(Square(4))))
+    println(display(Box<Rect>(Rect(5, 5))))
+    println(display(Factor<Int>(4)))
+    println(measure(7))
+    println(display(Magnifier<Int>(3)))
+    println(display(Mirror<Int>(17)))
+    println(read(Sample<Int>(17)))
+    fin sample = Sample<Int>(23)
+    println(sample[0:1])
+    fin right = last(Pair<Mesh>(Mesh([1]), Mesh([7])))
+    println(right.xs[0])
+    fin work: Work^ = alloc^ Work(5)
+    fin held = Held(take work)
+    println(held.p[0].n)
+}

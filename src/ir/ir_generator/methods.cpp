@@ -104,7 +104,19 @@ IrFunction IrGenerator::lowerMethodInternal(const std::string& typeName, const F
     if (auto mw = memberWitnesses.find({typeName, witnessMemberKey(typeName, method)}); mw != memberWitnesses.end()) {
         int32_t i = 0;
         for (const MemberWitness& witness : mw->second) {
-            if (!witness.passed) continue;
+            if (!witness.passed) {
+                if (!witness.param || sources.contains(*witness.param)) continue;
+                // Undo describedAs: both owning and trivial slots encode id + 1.
+                IrExpr d = *receiverDropSources(typeName, receiver).get(*witness.param);
+                IrType number = IrTypes::intType();
+                IrExpr zero = make(arena, IrExprIntLiteral{0, number});
+                IrExpr negative = make(arena, IrExprBinary{d, IrBinaryOp::LT, zero, IrTypes::boolean()});
+                IrExpr negated = make(arena, IrExprBinary{zero, IrBinaryOp::SUB, d, number});
+                IrExpr magnitude = make(arena, IrExprIfExpr{negative, negated, d, number});
+                sources.set(*witness.param, make(arena, IrExprBinary{magnitude, IrBinaryOp::SUB, make(arena, IrExprIntLiteral{1, number}), number}));
+                bounds.set(*witness.param, witness.needs);
+                continue;
+            }
             std::string slot = "__member_witness_" + std::to_string(i++);
             std::string m = registerName(slot);
             VariableSymbol v;
@@ -160,6 +172,8 @@ IrFunction IrGenerator::lowerMethodInternal(const std::string& typeName, const F
             OrderedMap<std::string, IrExpr> drops =
                 dropSourcesOf(method, generic, receiverTupleType ? OrderedMap<std::string, IrExpr>{} : receiverDropSources(typeName, receiver));
             body = inWitnessScope(bounds, sources, typeParams, refs, method.returnType.ref, [&] {
+                if (auto pack = packRequirements.find(typeName); pack != packRequirements.end()) includeRequirements(packParams, pack->second);
+                includeRequirements(generic, method.whereClause);
                 OrderedMap<std::string, IrExpr> outer = std::exchange(dropSources, drops);
                 struct Back {
                     IrGenerator& self;

@@ -256,6 +256,13 @@ IrExpr IrGenerator::dropDescriptor(const IrType& type) {
     if (!dropUnknown(type)) {
         if (dropKind(type) != DropKind::None) needs.add(Witnesses::DROP);
         if (comparedByValue(type)) needs.add(Witnesses::SAME);
+        if (!dispatchSpecs.empty()) {
+            const auto* pack = irAs<IrTypeNamed>(type);
+            std::string owner = pack ? pack->name : toString(type);
+            for (const auto& spec : dispatchSpecs) {
+                if (spec == Witnesses::CLONE ? table.isClonable(type) : table.conformsTo(owner, spec)) needs.add(spec);
+            }
+        }
     }
     if (needs.empty()) return make(arena, IrExprIntLiteral{0, IrTypes::intType()});
     if (needs.contains(Witnesses::DROP)) witnessDispatchers.add("__witness_drop");
@@ -272,6 +279,8 @@ int64_t IrGenerator::describedAs(int32_t id, const IrType& type) { return dropKi
  * parameters, else the concrete type's; 0 where neither is known.
  */
 IrExpr IrGenerator::dropOf(const TypeRef& written) {
+    // A borrowed type argument describes a view. Its owner retains the destructor.
+    if (IrTypes::borrowOf(written)) return make(arena, IrExprIntLiteral{OwnershipCleanup::BORROWED_SLOT, IrTypes::intType()});
     TypeRef ref = written ? stripRef(written) : TypeRef{};
     if (!ref || isHole(ref)) return make(arena, IrExprIntLiteral{0, IrTypes::intType()});
     const TypeRefNamed* n = as<TypeRefNamed>(ref);
@@ -333,7 +342,7 @@ std::vector<TypeRef> IrGenerator::constructionArgs(const std::string& pack, cons
     std::vector<TypeRef> args = written;
     if (args.empty() && expected) args = expected->args;
     for (size_t i = 0; expected && i < args.size() && i < expected->args.size(); i++) {
-        if (erased(args[i])) args[i] = expected->args[i];
+        if (erased(args[i]) || IrTypes::borrowOf(expected->args[i])) args[i] = expected->args[i];
     }
     if (args.empty() && inferred) args = *inferred;
     return args;

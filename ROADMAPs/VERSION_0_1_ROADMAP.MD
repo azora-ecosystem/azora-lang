@@ -1497,31 +1497,18 @@ Each lets a program be silently wrong. This list must be empty to ship.
   `BoundWitnessExecTest`; `BindingFromPlaceTest/aTypeParameterNeedsTakeCopyOrABorrow`
   and `BoundPlacementTest/aBoundOnAnImplementationMakesItConditional` changed
   their verdicts on purpose and their names with them.
-- ⬜ **What the M1.1 check does not see yet.** Each still lets one `T` reach
-  two owners, or refuses less than it should (found 2026-12-07):
-  - a call through a function value is not checked: `func<T> each(a:
-    Array<T>&, f: (T) -> Unit) { f(a[0]) }` passes, and std's higher-order
-    functions (`map`, `forEach`, `any`, `all`, `reduce`, `scan`) hand
-    `arr[i]` to their closures that way. Closing it means `(T&)` parameters
-    or a `Clone` bound - a std API choice;
-  - a generic pack counts as `Copy` whatever its type arguments are, when
-    nothing else in it is not: with `pack Box<T> { var item: T }`, `let c =
-    b` of a `Box<Mesh>` is accepted, and the `Mesh` is destroyed twice
-    (found 2026-12-26). `SymbolTable::keptArguments` says which arguments
-    decide it; only a changed by-value parameter asks it so far (#45);
-  - an array literal's elements are not checked: `func<T> both(a:
-    Array<T>&): Array<T> = [a[0], a[0]]` passes;
-  - the slice operators pass no member descriptors;
-  - `derive Clone for Map` is unconditional, where `ArrayList`'s is
-    conditional;
-  - a spec property takes no `where` clause (a spec function does, R-10);
-  - a conditional conformance cannot be upcast: a `Box<Sq>` is not accepted
-    where a `Show` value is, and the message does not say why;
-  - returning `p.b` of an owned parameter needs an explicit `take p.b`: there
-    is no implicit partial move.
-  Native targets still cannot call a user spec's member on an erased value
-  (`value.area()` under `where S: Shape`: `LLVM cannot call '.area' on Any
-  yet`), with or without a conditional conformance; that one predates M1.1.
+- ✅ **Ownership through generic calls and containers** (#65). Calls through
+  function values and array literals check what the callee or element owns.
+  A generic pack is Copy only when the arguments it stores are Copy.
+  Collection callbacks borrow the elements they inspect. Borrowed slots
+  release their buffer without destroying the objects they show. An owner
+  cannot receive an explicit borrow or a named allocation without a transfer.
+  Returning a field of an owned parameter moves it when needed.
+  Map derives Clone conditionally. Spec properties and slice operators can
+  carry member bounds. A conditional view checks its arguments and explains
+  a failed bound. Erased member calls select the concrete implementation at
+  runtime. See \`tests/unit/given_parameters_test.cpp\` and
+  \`tests/runs/ownership-witnesses\`.
 - ✅ *(2026-11-18)* **LLVM: `b ?? 0` with `b: Cent?` gave `0`**: the
   fallback literal is read at what `b` holds (with the literal-arithmetic fix
   above).

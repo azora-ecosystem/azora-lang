@@ -272,6 +272,9 @@ struct SymbolTable {
     std::vector<std::string> specNames() const;
     const SpecSymbol* lookupSpec(const std::string& name) const;
 
+    /** Conditional implementations used as dynamic interfaces must follow the spec's calling convention. */
+    std::unordered_set<std::string> conditionalViews;
+
     // -- What the resolver decided, for lowering -------------------------------------
     void defineInferredMember(const ExprInferredMember& member, const std::string& typeName) { inferredMembers[member.site] = typeName; }
     std::optional<std::string> lookupInferredMember(const ExprInferredMember& member) const;

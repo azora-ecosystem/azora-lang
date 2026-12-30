@@ -151,8 +151,16 @@ struct IrGenerator {
     std::unordered_map<int32_t, OrderedSet<std::string>> witnessNeeds;
     /** The dispatch functions lowered code calls, emitted even when no type reaches them. */
     OrderedSet<std::string> witnessDispatchers;
+    // A user requirement called on a still-erased parameter. Its concrete
+    // implementation is selected with the same descriptor as destruction.
+    std::map<std::string, std::pair<std::string, std::string>> requiredMembers;
+    IrTopLevel memberDispatch(const std::string& name, const std::string& spec, const std::string& member);
+    OrderedMap<std::string, OrderedSet<std::string>> requirements;
+    void includeRequirements(const std::vector<std::string>& params, const Expr& clause);
     /** Pack name -> the type parameters whose values it stores, itself or inside a pack it holds, each with a drop field. */
     std::unordered_map<std::string, std::vector<std::string>> packDropParams;
+    OrderedSet<std::string> dispatchSpecs;
+    std::unordered_map<std::string, Expr> packRequirements;
     /**
      * Function name -> the type parameters it takes a drop descriptor for, each
      * a hidden `Int` parameter after its witnesses: every type parameter of a
@@ -221,7 +229,9 @@ struct IrGenerator {
             OrderedMap<std::string, TypeRef> declaredRefs;
             TypeRef expectedRef;
             TypeRef currentReturnRef;
+            OrderedMap<std::string, OrderedSet<std::string>> requirements;
             ~Saved() {
+                self.requirements = std::move(requirements);
                 self.witnessBounds = std::move(witnessBounds);
                 self.witnessSources = std::move(witnessSources);
                 self.scopeTypeParams = std::move(scopeTypeParams);
@@ -229,7 +239,7 @@ struct IrGenerator {
                 self.expectedRef = expectedRef;
                 self.currentReturnRef = currentReturnRef;
             }
-        } saved{*this, witnessBounds, witnessSources, scopeTypeParams, declaredRefs, expectedRef, currentReturnRef};
+        } saved{*this, witnessBounds, witnessSources, scopeTypeParams, declaredRefs, expectedRef, currentReturnRef, std::exchange(requirements, {})};
         witnessBounds = bounds;
         witnessSources = sources;
         scopeTypeParams = typeParams;

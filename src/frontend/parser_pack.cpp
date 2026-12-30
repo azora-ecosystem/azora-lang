@@ -400,11 +400,16 @@ TopLevelImpl* Parser::parseDeriveDecl() {
     }
     consume(TokenType::FOR, "Expected 'for' after derived specs");
     std::vector<std::string> targets = expandTypeListTargets(parseImplTargets());
+    Expr condition = lastImplTargetBounds;
+    lastImplTargetBounds = nullptr;
+    if (condition && targets.size() != 1) fail("A conditional derive needs a single target at line " + str(start.line));
     consumeNewline();
     std::vector<TopLevelImpl*> implementations;
     for (const std::string& target : targets) {
         for (const ContractHead& head : heads) {
-            implementations.push_back(derivedImpl(target, head, start, {}, std::nullopt, decoratorArgs, decoratorNamedArgs));
+            auto* implementation = derivedImpl(target, head, start, lastImplTypeParams, lastImplVariadicParam, decoratorArgs, decoratorNamedArgs);
+            implementation->whereClause = condition;
+            implementations.push_back(implementation);
         }
     }
     for (size_t i = 1; i < implementations.size(); i++) pendingTopLevels.push_back(implementations[i]);

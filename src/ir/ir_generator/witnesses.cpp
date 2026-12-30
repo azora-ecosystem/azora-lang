@@ -156,7 +156,10 @@ void IrGenerator::initWitnesses(const Program& program) {
     witnessTypes.clear();
     witnessNeeds.clear();
     witnessDispatchers.clear();
+    requiredMembers.clear();
     memberWitnesses.clear();
+    dispatchSpecs.clear();
+    packRequirements.clear();
     specMemberWitnesses.clear();
     structuralHelpers.clear();
     structuralBuilt = 0;
@@ -176,11 +179,36 @@ void IrGenerator::initWitnesses(const Program& program) {
     expectedRef = TypeRef{};
     builtRef = TypeRef{};
     currentReturnRef = TypeRef{};
+    // A type can reach a bounded member through more than one erased call.
+    // Retain its identity at the first call, including for trivial scalars.
+    auto recordDispatch = [&](const std::vector<std::string>& params, const Expr& clause) {
+        if (!clause) return;
+        auto builtin = Witnesses::bounds(clause, params);
+        for (const auto& [param, bounds] : Bounds::declared(params, clause)) {
+            const auto* needs = builtin.get(param);
+            for (const auto& bound : bounds.items) {
+                if (needs && (needs->contains(bound.spec) || bound.spec == Witnesses::COPY)) continue;
+                if (table.lookupSpec(bound.spec)) dispatchSpecs.add(bound.spec);
+            }
+        }
+    };
     for (const TopLevel& item : program.items) {
+        if (const auto* f = as<TopLevelFunc>(item)) recordDispatch(f->decl.typeParams, f->decl.whereClause);
+        if (const auto* impl = as<TopLevelImpl>(item)) {
+            recordDispatch(impl->typeParams, impl->whereClause);
+            for (const auto& method : impl->methods) {
+                recordDispatch(impl->typeParams, method.whereClause);
+                recordDispatch(method.typeParams, method.whereClause);
+            }
+        }
         if (const TopLevelSlot* variant = as<TopLevelSlot>(item)) variantDecls[variant->name] = variant;
         const TopLevelPack* pack = as<TopLevelPack>(item);
         if (!pack || pack->isBridge) continue;
         packTypeParams[pack->name] = pack->typeParams;
+        if (pack->whereClause) {
+            packRequirements[pack->name] = pack->whereClause;
+            recordDispatch(pack->typeParams, pack->whereClause);
+        }
         OrderedMap<std::string, TypeRef> fields;
         for (const PackField& f : pack->fields) fields.set(f.name, f.type);
         packFieldRefs[pack->name] = fields;
@@ -269,6 +297,13 @@ void IrGenerator::initMemberWitnesses(const Program& program) {
         if (impl->traitName) {
             if (const SpecSymbol* s = table.lookupSpec(*impl->traitName)) specParams = s->typeParams;
         }
+        // The spec caller cannot pass implementation-only witnesses. A stored
+        // parameter already has a signed descriptor on the receiver.
+        bool viewed = impl->traitName && table.conditionalViews.contains(impl->typeName + "." + *impl->traitName);
+        auto stored = [&](const std::string& param) {
+            auto it = packDropParams.find(impl->typeName);
+            return it != packDropParams.end() && std::find(it->second.begin(), it->second.end(), param) != it->second.end();
+        };
         for (const FuncDecl& member : impl->methods) {
             std::vector<std::string> params;
             for (const std::string& p : implParams) {
@@ -310,7 +345,11 @@ void IrGenerator::initMemberWitnesses(const Program& program) {
                     if (!needs) continue;
                     std::optional<std::string> param = packParamOf(implParam);
                     if (!param) continue;
-                    list.push_back(MemberWitness{param, *needs, !fields.contains(*param)});
+                    bool onReceiver = viewed && stored(*param);
+                    if (onReceiver) {
+                        for (const auto& need : *needs) dispatchSpecs.add(need);
+                    }
+                    list.push_back(MemberWitness{param, *needs, !onReceiver && !fields.contains(*param)});
                 }
             }
             if (!list.empty()) memberWitnesses[{impl->typeName, witnessMemberKey(impl->typeName, member)}] = list;
@@ -1056,6 +1095,51 @@ std::vector<IrTopLevel> IrGenerator::witnessDispatchFunctions() {
     }
 }
 
+void IrGenerator::includeRequirements(const std::vector<std::string>& params, const Expr& clause) {
+    for (const auto& [param, declared] : Bounds::declared(params, clause)) {
+        for (const auto& requirement : declared.items) {
+            if (table.lookupSpec(requirement.spec)) requirements.getOrPut(param, {}).add(requirement.spec);
+        }
+    }
+}
+
+IrTopLevel IrGenerator::memberDispatch(const std::string& name, const std::string& spec, const std::string& member) {
+    const auto& sig = *table.lookupSpecMethod(spec, member);
+    std::vector<IrParam> params{{"__descriptor", IrTypes::intType()}, {"__receiver", IrTypes::any()}};
+    for (size_t i = 0; i < sig.paramTypes.size(); ++i) params.emplace_back("__arg" + std::to_string(i), sig.paramTypes[i]);
+    std::vector<IrStmt> body;
+    for (size_t id = 0; id < witnessTypes.size(); ++id) {
+        IrType type = witnessTypes.entries[id].second;
+        const auto* pack = irAs<IrTypeNamed>(type);
+        std::string owner = pack ? pack->name : toString(type);
+        if (!table.conformsTo(owner, spec)) continue;
+        auto method = table.lookupMethod(owner, member);
+        if (!method) continue;
+        std::vector<IrExpr> args{make(arena, IrExprNumCast{var("__receiver", IrTypes::any()), type})};
+        for (size_t i = 2; i < params.size(); ++i) args.push_back(var(params[i].first, params[i].second));
+        if (pack) {
+            for (auto& d : memberDescriptorArgs(*pack, member, static_cast<const TypeRefNamed*>(nullptr), 0)) args.push_back(d);
+        }
+        IrExpr applied = call(*method, std::move(args), sig.returnType);
+        std::vector<IrStmt> branch;
+        if (irIs<IrTypeUnit>(sig.returnType)) {
+            branch.push_back(make(arena, IrStmtExprStmt{applied}));
+            branch.push_back(make(arena, IrStmtReturn{}));
+        } else {
+            branch.push_back(make(arena, IrStmtReturn{applied}));
+        }
+        IrExpr key = make(arena, IrExprIntLiteral{describedAs((int32_t)id, type), IrTypes::intType(), std::nullopt, true});
+        IrExpr test = make(arena, IrExprBinary{var("__descriptor", IrTypes::intType()), IrBinaryOp::EQ, key, IrTypes::boolean()});
+        body.push_back(make(arena, IrStmtIf{test, std::move(branch), std::nullopt}));
+    }
+    body.push_back(make(arena, IrStmtExprStmt{call("__panic", {make(arena, IrExprStringLiteral{"missing implementation of " + spec + "." + member})},
+                                                   IrTypes::nothing())}));
+    body.push_back(make(arena, IrStmtReturn{defaultValueForType(sig.returnType)}));
+    IrFunction dispatch{name, std::move(params), sig.returnType, std::move(body)};
+    dispatch.refParams.add(1);
+    return make(arena, IrTopLevelFunc{std::move(dispatch)});
+}
+
 /** How much the dispatchers describe: the types, the dispatchers called, and what each type is asked for. */
 size_t IrGenerator::witnessesDescribed() {
     size_t count = witnessTypes.size() + witnessDispatchers.size();
@@ -1194,6 +1278,9 @@ std::vector<IrTopLevel> IrGenerator::witnessDispatchPass() {
         c.args = {v[0]};
         return returning(make(arena, std::move(c)));
     }));
+    for (const auto& [name, requirement] : requiredMembers) {
+        all.push_back(memberDispatch(name, requirement.first, requirement.second));
+    }
     all.push_back(dropDispatch());
     all.push_back(elementsDispatch());
     // Built only when lowered code calls it: it lowers the `==` of every type it describes.

@@ -229,6 +229,7 @@ IrType TypeResolver::resolveNamedMember(const ExprMember& expr, const IrTypeName
     if (const IrType* specProp = table.lookupSpecProp(named.name, expr.name)) {
         table.stability.specMember(named.name, expr.name, expr.line, expr.column);
         if (const SpecMethodSig* sig = table.lookupSpecMethod(named.name, expr.name)) {
+            checkSpecOwnerBound(expr.name, named, sig->whereClause, expr.target, expr.line);
             if (lentOrNone(sig->returnTypeRef)) lentResults[static_cast<const void*>(&expr)] = sig->returnTypeRef;
             return instantiateSpecMember(arena, table, named, *sig).returnType;
         }
@@ -484,6 +485,19 @@ std::optional<IrType> TypeResolver::resolveNamedMethodCall(const ExprMethodCall&
         const FunctionSymbol* declaredFunc = table.lookupFunction(*mangled);
         if (!declaredFunc) failWith(FailureKind::NullPointer, "");
         FunctionSymbol func = instantiateMember(arena, table, named, *declaredFunc);
+        // The erased slot of a container of borrows accepts a view of its element.
+        if (const auto* receiver = as<TypeRefNamed>(unborrowed(declaredRefOf(expr.target)))) {
+            const auto* pack = table.lookupStruct(named.name);
+            if (pack && receiver->name == named.name && receiver->args.size() == pack->typeParams.size()) {
+                for (size_t j = 0; j < func.paramTypeRefs.size(); ++j) {
+                    const auto* param = as<TypeRefNamed>(func.paramTypeRefs[j]);
+                    if (!param || !param->args.empty()) continue;
+                    for (size_t k = 0; k < receiver->args.size(); ++k) {
+                        if (param->name == pack->typeParams[k] && lentOrNone(receiver->args[k])) func.sharedParams.add((int32_t)j);
+                    }
+                }
+            }
+        }
         table.semanticFacts.callable(Expr(const_cast<ExprMethodCall*>(&expr)), func, IrType(const_cast<IrTypeNamed*>(&named)));
         // `holder.peek()` lends what `peek` declares it returns, and so does a `find(id)` that may find nothing.
         if (lentOrNone(func.returnTypeRef)) lentResults[static_cast<const void*>(&expr)] = func.returnTypeRef;

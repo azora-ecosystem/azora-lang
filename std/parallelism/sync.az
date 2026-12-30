@@ -90,7 +90,7 @@ impl Guard<T> {
      * @param action The function to execute with the current value.
      */
     @Experimental(since: "0.1")
-    func &.read(action: (T) -> Unit) {
+    func &.read(action: (T&) -> Unit) {
         self._mutex.lock()
         defer { self._mutex.unlock() }
         action(self._value)
@@ -102,7 +102,7 @@ impl Guard<T> {
      * @param action The function that receives the current value and returns the new value.
      */
     @Experimental(since: "0.1")
-    func !.write(action: (T) -> T) {
+    func !.write(action: (T&) -> T) {
         self._mutex.lock()
         defer { self._mutex.unlock() }
         self._value = action(self._value)

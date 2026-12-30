@@ -1078,7 +1078,17 @@ std::string WasmCodegen::renderElementsTold(const std::string& name, const IrTyp
             const IrTypePointer* buffer = irAs<IrTypePointer>(field.type);
             const IrType& slot = buffer ? buffer->inner : irCast<IrTypeArray>(field.type).element;
             int32_t kind = elementKind(*element, slot, buffer == nullptr);
-            body += "      (call $__holds " + read + " (i32.const " + str(kind) + "))\n";
+            std::string mark = "(call $__holds " + read + " (i32.const " + str(kind) + "))";
+            if (auto param = OwnershipCleanup::storedParameter(field.ownershipType, definition.typeParams)) {
+                std::string drop = OwnershipCleanup::dropField(definition.typeParams[*param]);
+                for (const IrField& f : definition.fields) {
+                    if (f.name != drop) continue;
+                    auto offset = slotNamed(layoutOf(type.name), drop).offset;
+                    mark = "(if (i32.ne (i32.load offset=" + str(offset) + " (local.get $self)) (i32.const " +
+                           str(OwnershipCleanup::BORROWED_SLOT) + ")) (then " + mark + "))";
+                }
+            }
+            body += "      " + mark + "\n";
         } else if (field.ownsValue && irIs<IrTypeNamed>(field.type)) {
             IrType held = heldFieldType(definition, index, type);
             if (knowsElements(held)) body += "      (drop " + knowingElements(read, held) + ")\n";

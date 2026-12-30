@@ -451,7 +451,10 @@ IrType TypeResolver::resolveCallableArguments(const std::string& label, const Ir
         for (size_t index = 0; index < args.size(); index++) {
             IrType expected = index < function.params.size() ? function.params[index]
                                                               : (function.params.empty() ? IrType{} : function.params.back());
-            if (!resolveContextualArgument(args[index], expected)) return IrType{};
+            IrType actual = resolveContextualArgument(args[index], expected);
+            if (!actual) return IrType{};
+            if (!function.shared.contains((int32_t)index) && !function.exclusive.contains((int32_t)index))
+                checkByValueTransfer(args[index], actual, line);
         }
         return function.ret;
     }
@@ -478,6 +481,8 @@ IrType TypeResolver::resolveCallableArguments(const std::string& label, const Ir
             checkNotGivenToBorrow(args[i], index, convention, label, line);
             if (function.exclusive.contains(index)) checkValueMutable(args[i], line, "borrow mutably for parameter '" + str((long long)i + 1) + "'");
             if (std::optional<CallBorrow> borrow = callBorrow(args[i], index, convention)) borrows.push_back(*borrow);
+        } else {
+            checkArgumentTransfer(args[i], actual, convention, index, line);
         }
         if (!isCompatible(function.params[i], adoptLiteralType(args[i], actual, function.params[i]))) {
             errors.push_back("line " + str(line) + ": arg " + str((long long)i + 1) + " of '" + label + "': expected " + shown(function.params[i]) +

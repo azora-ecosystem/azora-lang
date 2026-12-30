@@ -117,7 +117,8 @@ func closures() {
     fin wrap = { m: Mesh -> Shelf([take m]) }
     println("${wrap(made(43)).items[0].name}")
     let mine = made(44)
-    println("${look(mine)} ${mine.name}")
+    fin inspect = { m: Mesh& -> m.name }
+    println("${inspect(mine)} ${mine.name}")
 }
 
 func failing(n: Int): Int ?! Bad {

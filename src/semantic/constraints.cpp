@@ -524,6 +524,19 @@ struct Evaluation {
         } else {
             return Outcome::violated(name + " does not implement " + Bounds::shown(spec));
         }
+        // An implicit Copy implementation describes the pack's layout. A
+        // concrete instantiation also needs Copy for every argument it owns.
+        if (Bounds::shown(spec) == "Copy") {
+            if (const auto* kept = table->keptArguments.get(owner)) {
+                for (int32_t index : *kept) {
+                    if ((size_t)index >= typeArgs.size()) return Outcome::unknown("missing type argument of " + owner);
+                    const auto& argument = typeArgs[(size_t)index];
+                    if (const auto* borrow = as<TypeRefReference>(argument); borrow && borrow->kind == RefKind::BORROWED) continue;
+                    auto inner = conformanceOf(argument, spec);
+                    if (inner.kind != Outcome::Kind::Satisfied) return inner;
+                }
+            }
+        }
         Outcome held = conditionOf(owner, spec, typeArgs);
         if (held.kind != Outcome::Kind::Satisfied) return held;
         if (wanted.args.empty()) return Outcome::satisfied();
@@ -715,7 +728,7 @@ struct Evaluation {
     Outcome conformanceOf(const TypeRef& ref, const std::string& spec) {
         std::optional<Binding> binding = bindingOf(arena, ref);
         if (binding && binding->kind == Binding::Kind::Structural) return structural(binding->ref, spec);
-        if (binding && binding->kind == Binding::Kind::Type) return named(binding->name, spec);
+        if (binding && binding->kind == Binding::Kind::Type) return named(binding->name, Bounds::Bound{spec, {}}, binding->args);
         return Outcome::unknown("'" + toString(ref) + " is " + spec + "'");
     }
 

@@ -3,7 +3,7 @@ func<T> twice(value: T, n: Int): T = value
 func<T> same(a: T, b: T): T = a
 func<T> sumAll(first: T, ...rest: Int): T = first
 func<T> narrowBy(value: T, step: Short): T = value
-func<T, R> apply(value: T, f: (T) -> R): R = f(value)
+func<T, R> apply(value: T, f: (T) -> R): R = f(take value)
 func main() {
     fin d: Double = 1.5
     println(twice(d, 3))

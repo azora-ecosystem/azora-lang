@@ -122,7 +122,7 @@ spec Map<K, V> {
  * because duplicating a collection implicitly would hide an allocation.
  */
 @Since("0.1")
-derive Clone for Map
+derive Clone for Map<K: Clone, V: Clone>
 
 /**
  * Mutation behavior implemented by mutable map packs.

@@ -26,7 +26,7 @@ impl Host {
     func<U> &.twice(x: U, n: Int): U = x
     func<U> &.maybe(x: U, give: Bool): U? = if give then x else null
     func<U> &.pair(x: U): (U, Int) = (take x, self.k)
-    func<U, V> &.other(x: U, f: (U) -> V): V = f(x)
+    func<U, V> &.other(x: U, f: (U) -> V): V = f(take x)
     func<U> &.first(xs: Array<U>&): U where U: Copy = xs[0]
 }
 
@@ -65,7 +65,7 @@ func say(e: Echo<Long>&) {
 func<A> through(h: Host&, a: A): A = h.twice(take a, 1)
 
 // A free function whose result only its closure says.
-func<U, V> apply(x: U, f: (U) -> V): V = f(x)
+func<U, V> apply(x: U, f: (U) -> V): V = f(take x)
 
 func main() {
     fin h = Host(1)

@@ -308,6 +308,22 @@ void TypeResolver::resolveStmtInner(const Stmt& stmt, const IrType& returnType) 
             } else {
                 seedExpectedValue(s.value, returnType);
             }
+            // The returned field of a by-value parameter leaves its owner. Use
+            // the normal take path so borrowed roots, destructors and deferred
+            // uses are checked and the remaining fields still get dropped.
+            if (const auto* field = as<ExprMember>(s.value); field && !lambdaReturnTypes && !returnsBorrow) {
+                const auto* id = as<ExprIdentifier>(field->target);
+                const auto* root = id ? table.lookupVariable(id->name) : nullptr;
+                auto given = givenParameters.find(root);
+                const auto* pack = root ? irAs<IrTypeNamed>(root->type) : nullptr;
+                const auto* definition = pack ? table.lookupStruct(pack->name) : nullptr;
+                const auto* member = definition ? definition->field(field->name) : nullptr;
+                if (member && given != givenParameters.end() && given->second.whole == root && !lentOrNone(member->typeRef) &&
+                    !table.lookupMethod(pack->name, "dtor") && !rootIsBorrowed(id->name) &&
+                    (placeTypeParam(s.value) || !copiedByValue(returnType))) {
+                    cast<StmtReturn>(stmt).value = make(arena, ExprIsolated{s.value, field->line, field->column, field->length, OwnershipOp::TAKE});
+                }
+            }
             checkReturnedOrigin(s.value, s.line);
             // Returning a closure is one of the four ways it escapes: the
             // scope it captured from is gone by the time it is called.
@@ -338,7 +354,7 @@ void TypeResolver::resolveStmtInner(const Stmt& stmt, const IrType& returnType) 
                                      toString(valueType) + "'");
                 } else {
                     errors.push_back("line " + str(s.line) + ": return type mismatch: expected " + shown(returnType) + " but got " +
-                                     shown(valueType));
+                                     shown(valueType) + conformanceNote(returnType, valueType));
                 }
             }
             break;
@@ -954,7 +970,7 @@ void TypeResolver::resolveWhenStmt(const StmtWhen& stmt, const IrType& returnTyp
                     }
                     // Only the enum's owner can give a payload away, and has then given a part of the enum.
                     bool own = held && currentFuncTypeParams.contains(*held);
-                    if ((own || leavesItsPlace(symbol.type)) && !(held && (own ? typeParamBoundBy(*held, "Copy") : table.conformsTo(*held, "Copy")))) {
+                    if ((own || leavesItsPlace(symbol.type)) && !(held && (own ? typeParamBoundBy(*held, "Copy") : copiedByValue(symbol.type)))) {
                         symbol.shownPlace = onlyLentPlace(stmt.scrutinee);
                         if (!symbol.shownPlace) symbol.payloadOf = movablePath(stmt.scrutinee);
                     }

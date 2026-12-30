@@ -3444,7 +3444,9 @@ struct Body {
     IrExpr givenToClosure(const IrExpr& argument, const IrTypeFunction& closure, int32_t index) {
         if (index >= (int32_t)closure.params.size()) return argument;
         const IrType& parameter = closure.params[(size_t)index];
-        if (lendsPlace(closure, index)) {
+        // The caller owns a temporary lent to a shared callback, including
+        // one compiled in a different package whose body is unavailable.
+        if (closure.shared.contains(index) || lendsPlace(closure, index)) {
             bool chosen = mayMake(argument);
             return chosen || givenAway(argument) ? hold(chosen ? isolatedPlace(argument) : argument) : holdMade(argument);
         }

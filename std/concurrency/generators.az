@@ -144,7 +144,7 @@ impl Sequence {
      * @param action Receives each value in turn.
      */
     @Experimental(since: "0.1")
-    func &.collect(action: (T) -> Unit)
+    func &.collect(action: (T&) -> Unit)
     scope self.items.forEach(action)
 }
 
@@ -159,7 +159,7 @@ impl Flow {
      * @param action Receives each value in turn.
      */
     @Experimental(since: "0.1")
-    func &.collect(action: (T) -> Unit)
+    func &.collect(action: (T&) -> Unit)
     scope self.items.forEach(action)
 }
 

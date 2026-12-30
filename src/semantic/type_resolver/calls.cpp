@@ -463,7 +463,22 @@ IrType TypeResolver::resolveConstruction(ExprCall& expr, const StructType& struc
         }
         if (!argType) return IrType{};
         argTypes[i] = argType;
-        if (!defaulted.count(i) && !lentOrNone(fields[i].typeRef)) checkByValueTransfer(argument, argType, expr.line, true);
+        if (!defaulted.count(i) && !lentOrNone(fields[i].typeRef)) {
+            // A plain pack purges its pointer fields automatically. A custom
+            // destructor manages those fields itself and may only view them.
+            if (irIs<IrTypePointer>(fieldType) && !structType.isBridge && !table.lookupMethod(structType.name, "dtor")) {
+                Expr source = argument;
+                while (const auto* group = as<ExprGrouping>(source)) source = group->expr;
+                if (const auto* id = as<ExprIdentifier>(source)) {
+                    const auto* local = table.lookupLocal(id->name);
+                    if (local && !givenParameters.contains(local)) {
+                        errors.push_back("line " + str(expr.line) + ": cannot store pointer '" + id->name +
+                                         "' in another owner; transfer ownership with 'take " + id->name + "'");
+                    }
+                }
+            }
+            checkByValueTransfer(argument, argType, expr.line, true);
+        }
         // A field declared `T!` or `T&` borrows what it is given, as a
         // parameter does, and for as long as the value it is part of lives.
         const TypeRefReference* reference = as<TypeRefReference>(fields[i].typeRef);
@@ -921,7 +936,7 @@ IrType TypeResolver::resolveFunctionCall(ExprCall& expr) {
         if (std::optional<CallBorrow> borrow = callBorrow(arg, index, *func)) borrows.push_back(*borrow);
         if (!isGeneric && !isCompatible(paramType, adoptLiteralType(effectiveArgs[i], argType, paramType))) {
             errors.push_back("line " + str(expr.line) + ": arg " + str((long long)i + 1) + " of '" + expr.callee + "': expected " + shown(paramType) +
-                             ", got " + shown(argType));
+                             ", got " + shown(argType) + conformanceNote(paramType, argType));
         }
     }
     checkCallBorrowsApart(borrows, expr.callee, expr.line, borrowedBefore);

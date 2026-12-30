@@ -46,7 +46,7 @@ func<T> identity(x: T): T = x
  * @return A new array with transformed elements.
  */
 @Experimental(since: "0.1")
-func<T> map(arr: Array<T>&, f: (T) -> T): Array<T> {
+func<T> map(arr: Array<T>&, f: (T&) -> T): Array<T> {
     var result: Array<T> = .[arr.size]
     for i: Int in 0..<arr.size then result[i] = f(arr[i])
     return result
@@ -60,7 +60,7 @@ func<T> map(arr: Array<T>&, f: (T) -> T): Array<T> {
  * @return A filtered array.
  */
 @Experimental(since: "0.1")
-func<T> filter(arr: Array<T>&, pred: (T) -> Bool): Array<T> where T: Clone {
+func<T> filter(arr: Array<T>&, pred: (T&) -> Bool): Array<T> where T: Clone {
     var tmp: Array<T> = .[arr.size]
     var count: Int = 0
     for i: Int in 0..<arr.size then if pred(arr[i]) then tmp[count++] = arr[i].clone()
@@ -78,7 +78,7 @@ func<T> filter(arr: Array<T>&, pred: (T) -> Bool): Array<T> where T: Clone {
  * @return The final accumulated value.
  */
 @Experimental(since: "0.1")
-func<T> reduce(arr: Array<T>&, initial: T, f: (T, T) -> T): T {
+func<T> reduce(arr: Array<T>&, initial: T, f: (T, T&) -> T): T {
     var acc: T = take initial
     for i: Int in 0..<arr.size then acc = f(take acc, arr[i])
     return acc
@@ -91,7 +91,7 @@ func<T> reduce(arr: Array<T>&, initial: T, f: (T, T) -> T): T {
  * @param action The function to apply.
  */
 @Experimental(since: "0.1")
-func<T> forEach(arr: Array<T>&, action: (T) -> Unit) {
+func<T> forEach(arr: Array<T>&, action: (T&) -> Unit) {
     for i: Int in 0..<arr.size then action(arr[i])
 }
 
@@ -103,7 +103,7 @@ func<T> forEach(arr: Array<T>&, action: (T) -> Unit) {
  * @return true if at least one element matches.
  */
 @Experimental(since: "0.1")
-func<T> any(arr: Array<T>&, pred: (T) -> Bool): Bool {
+func<T> any(arr: Array<T>&, pred: (T&) -> Bool): Bool {
     return for i: Int in 0..<arr.size { if pred(arr[i]) then break true } else false
 }
 
@@ -115,7 +115,7 @@ func<T> any(arr: Array<T>&, pred: (T) -> Bool): Bool {
  * @return true if every element matches.
  */
 @Experimental(since: "0.1")
-func<T> all(arr: Array<T>&, pred: (T) -> Bool): Bool {
+func<T> all(arr: Array<T>&, pred: (T&) -> Bool): Bool {
     return for i: Int in 0..<arr.size { if !pred(arr[i]) then break false } else true
 }
 
@@ -127,7 +127,7 @@ func<T> all(arr: Array<T>&, pred: (T) -> Bool): Bool {
  * @return true if no element matches.
  */
 @Experimental(since: "0.1")
-func<T> none(arr: Array<T>&, pred: (T) -> Bool): Bool {
+func<T> none(arr: Array<T>&, pred: (T&) -> Bool): Bool {
     return for i: Int in 0..<arr.size { if pred(arr[i]) then break false } else true
 }
 
@@ -224,7 +224,7 @@ func<T> generate(count: Int, f: (T) -> T): Array<T> {
  * @return The count of matching elements.
  */
 @Experimental(since: "0.1")
-func<T> countWhere(arr: Array<T>&, pred: (T) -> Bool): Int {
+func<T> countWhere(arr: Array<T>&, pred: (T&) -> Bool): Int {
     var c: Int = 0
     for i: Int in 0..<arr.size then if pred(arr[i]) then c++
     return c
@@ -239,7 +239,7 @@ func<T> countWhere(arr: Array<T>&, pred: (T) -> Bool): Int {
  * @return A copy of the first matching element, or default.
  */
 @Experimental(since: "0.1")
-func<T> findOr(arr: Array<T>&, pred: (T) -> Bool, default: T): T where T: Clone {
+func<T> findOr(arr: Array<T>&, pred: (T&) -> Bool, default: T): T where T: Clone {
     return for i: Int in 0..<arr.size { if pred(arr[i]) then break arr[i].clone() } else { default }
 }
 
@@ -247,7 +247,7 @@ func<T> findOr(arr: Array<T>&, pred: (T) -> Bool, default: T): T where T: Clone 
  * Maps each element to an array and flattens the results.
  */
 @Experimental(since: "0.1")
-func<T> flatMap(arr: Array<T>&, f: (T) -> Array<T>): Array<T> {
+func<T> flatMap(arr: Array<T>&, f: (T&) -> Array<T>): Array<T> {
     // Two-pass: first count total, then fill
     var total = 0
     var i = 0
@@ -275,7 +275,7 @@ func<T> flatMap(arr: Array<T>&, f: (T) -> Array<T>): Array<T> {
  * Since Azora generics are single-type, accumulator uses same type T.
  */
 @Experimental(since: "0.1")
-func<T> fold(arr: Array<T>&, initial: T, f: (T, T) -> T): T {
+func<T> fold(arr: Array<T>&, initial: T, f: (T, T&) -> T): T {
     var acc: T = take initial
     for i: Int in 0..<arr.size { acc = f(take acc, arr[i]) }
     return acc
@@ -285,7 +285,7 @@ func<T> fold(arr: Array<T>&, initial: T, f: (T, T) -> T): T {
  * Like reduce but returns copies of all intermediate accumulator values.
  */
 @Experimental(since: "0.1")
-func<T> scan(arr: Array<T>&, initial: T, f: (T, T) -> T): Array<T> where T: Clone {
+func<T> scan(arr: Array<T>&, initial: T, f: (T, T&) -> T): Array<T> where T: Clone {
     var result: Array<T> = .[arr.size + 1]
     var acc: T = take initial
     result[0] = acc.clone()
@@ -301,7 +301,7 @@ func<T> scan(arr: Array<T>&, initial: T, f: (T, T) -> T): Array<T> where T: Clon
  * Returns transformed array. Index passed as first element of a 2-element array.
  */
 @Experimental(since: "0.1")
-func<T> mapIndexed(arr: Array<T>&, f: (T, T) -> T): Array<T> {
+func<T> mapIndexed(arr: Array<T>&, f: (T&, T&) -> T): Array<T> {
     var result: Array<T> = .[arr.size]
     for i: Int in 0..<arr.size { result[i] = f(arr[i], arr[i]) }
     return result
@@ -321,7 +321,7 @@ func<T> repeatCall(count: Int, f: () -> T): Array<T> {
  * Returns a copy of the first element matching the predicate, or default.
  */
 @Experimental(since: "0.1")
-func<T> firstWhere(arr: Array<T>&, pred: (T) -> Bool, default: T): T where T: Clone {
+func<T> firstWhere(arr: Array<T>&, pred: (T&) -> Bool, default: T): T where T: Clone {
     return for i: Int in 0..<arr.size { if pred(arr[i]) then break arr[i].clone() } else default
 }
 
@@ -329,7 +329,7 @@ func<T> firstWhere(arr: Array<T>&, pred: (T) -> Bool, default: T): T where T: Cl
  * Returns a copy of the last element matching the predicate, or default.
  */
 @Experimental(since: "0.1")
-func<T> lastWhere(arr: Array<T>&, pred: (T) -> Bool, default: T): T where T: Clone {
+func<T> lastWhere(arr: Array<T>&, pred: (T&) -> Bool, default: T): T where T: Clone {
     var found: Int = -1
     for i: Int in 0..<arr.size { if pred(arr[i]) { found = i } }
     return if found < 0 then default else arr[found].clone()
@@ -340,7 +340,7 @@ func<T> lastWhere(arr: Array<T>&, pred: (T) -> Bool, default: T): T where T: Clo
  * Returns a 2-element array: [matching, nonMatching].
  */
 @Experimental(since: "0.1")
-func<T> partition(arr: Array<T>&, pred: (T) -> Bool): Array<T> where T: Clone {
+func<T> partition(arr: Array<T>&, pred: (T&) -> Bool): Array<T> where T: Clone {
     var yes: Array<T> = .[arr.size]
     var no: Array<T> = .[arr.size]
     var yi = 0

@@ -24,7 +24,7 @@ impl Shape for Dot {
 
 func<T> each(xs: T&, f: (T&) -> Int): Int = f(xs)
 func<T> pair(x: T&, y: T&, f: (T&, T&) -> Int): Int = f(x, y)
-func<T> look(x: T, f: (T) -> Int): Int = f(x)
+func<T> look(x: T, f: (T) -> Int): Int = f(take x)
 // Hands its `T` on to more generic code, which still only looks.
 func<T> twice(x: T&, f: (T&) -> Int): Int = each(x, f) + each(x, f)
 

@@ -463,7 +463,7 @@ void TypeResolver::checkCaptureMode(const Capture& capture, const IrType& type) 
             std::optional<std::string> name = conformanceName(type);
             if (!name) return;
             if (currentFuncTypeParams.contains(*name)) return;
-            if (table.conformsTo(*name, "Copy")) return;
+            if (copiedByValue(type)) return;
             std::vector<std::string> fixes;
             fixes.push_back("'[" + capture.source + ".&]'");
             if (table.conformsTo(*name, "Clone")) fixes.push_back("'[" + capture.source + ".clone()]'");
@@ -606,7 +606,7 @@ std::optional<std::string> TypeResolver::shownBy(const Expr& value, const IrType
     const IrTypeNullable* optional = irAs<IrTypeNullable>(type);
     if (!optional || placeTypeParam(value)) return std::nullopt;
     std::optional<std::string> held = conformanceName(optional->inner);
-    if (held ? table.conformsTo(*held, "Copy") || currentFuncTypeParams.contains(*held) : !irIs<IrTypeArray>(optional->inner)) return std::nullopt;
+    if (held ? copiedByValue(optional->inner) || currentFuncTypeParams.contains(*held) : !irIs<IrTypeArray>(optional->inner)) return std::nullopt;
     return ownedPlaceSpelling(value);
 }
 

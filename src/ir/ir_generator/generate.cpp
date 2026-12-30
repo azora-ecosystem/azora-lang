@@ -1245,12 +1245,12 @@ std::vector<IrSpecTable> IrGenerator::buildSpecTables(const std::vector<IrTopLev
             for (const auto& [methodName, sig] : ancestor->methodSigs) {
                 if (callableByName.contains(methodName) || propertyByName.contains(methodName)) continue;
                 bool failable = sig.returnTypeRef && is<TypeRefFailable>(sig.returnTypeRef);
-                if (sig.isProperty) {
+                std::string owner = sig.owner.empty() ? ancestorName : sig.owner;
+                if (sig.isProperty && !specMemberWitnesses.count({owner, methodName})) {
                     propertyByName.set(methodName, IrSpecMethod{.name = methodName, .returnType = sig.returnType, .lendsResult = borrowedRef(sig.returnTypeRef),
                                                                 .isFailable = failable});
                 } else {
                     // Descriptors for the member's bounds on its spec's parameters follow the written arguments.
-                    std::string owner = sig.owner.empty() ? ancestorName : sig.owner;
                     std::vector<IrType> paramTypes = sig.paramTypes;
                     auto it = specMemberWitnesses.find({owner, methodName});
                     if (it != specMemberWitnesses.end()) {
@@ -1457,6 +1457,7 @@ IrFunction IrGenerator::lowerFunction(const FuncDecl& func) {
             for (const Param& p : func.params) refs.set(p.name, p.type);
             drops = dropSourcesOf(func, func.typeParams, drops);
             body = inWitnessScope(scopeBounds, sources, typeParams, refs, func.returnType.ref, [&] {
+                includeRequirements(func.typeParams, func.whereClause);
                 OrderedMap<std::string, IrExpr> outer = std::exchange(dropSources, drops);
                 struct Back {
                     IrGenerator& self;

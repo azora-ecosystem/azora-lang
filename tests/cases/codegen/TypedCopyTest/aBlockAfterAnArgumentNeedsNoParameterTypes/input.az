@@ -2,7 +2,7 @@ module sample
 
 import std.io
 
-func<T> twice(value: T, change: (T) -> T): T = change(change(value))
+func<T> twice(value: T, change: (T) -> T): T = change(change(take value))
 
 func main() {
     println(twice(1.5) { x -> x * 3.0 })
