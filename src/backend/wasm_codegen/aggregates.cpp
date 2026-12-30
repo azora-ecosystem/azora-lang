@@ -49,6 +49,9 @@ std::optional<int32_t> WasmCodegen::payloadOffset(const IrExprMember& member) {
 
 std::string WasmCodegen::emitPayload(const std::string& base, int32_t offset, const IrType& type, bool take) {
     std::string address = "(i32.add " + base + " (i32.const " + str(offset) + "))";
+    // A wide optional uses the nullable erased-slot representation: zero
+    // or a payload cell owned directly by the variant.
+    if (wideOptional(type)) return readOptionalCell("(i64.load " + address + ")", type);
     // A wide value is read by value. Its box still belongs to the variant.
     if (!take || wasmType(type) == "v128") return unerase("(i64.load " + address + ")", type);
     std::string slot = newTemp("i32");
@@ -72,7 +75,9 @@ std::string WasmCodegen::emitVariantCtor(const IrExprStructCtor& expr, const IrV
         std::string local = newTemp(wasmType(type));
         body += " (local.set " + local + " " + emitExpr(arg) + ")";
         std::string offset = str(payloadOffset(i - 1));
-        stores += " (i64.store offset=" + offset + " " + base + " " + erase("(local.get " + local + ")", type) + ")";
+        std::string value = "(local.get " + local + ")";
+        std::string bits = wideOptional(type) ? makeOptionalCell(value, type) : erase(value, type);
+        stores += " (i64.store offset=" + offset + " " + base + " " + bits + ")";
         const IrVariantPayload* declared = shape.payload(expr, i);
         const IrTypeNullable* optional = irAs<IrTypeNullable>(type);
         IrType held = optional ? optional->inner : type;

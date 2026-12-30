@@ -1,6 +1,18 @@
 import std.io
 bridge .C { func heapPages(): Int }
 
+variant enum Held<T> {
+    Some(T?)
+    Empty
+}
+func<T> held(x: T): Held<T> = .Some(take x)
+func read(h: Held<Cent>&): Cent? {
+    when h {
+        .Some(v) { return v }
+        .Empty { return null }
+    }
+}
+
 pack Slot { var x: Cent? }
 func<T> maybe(x: T): T? = x
 func<T> same(x: T): T = x
@@ -8,6 +20,7 @@ func keep(x: Cent?): Cent? = x
 async func unsigned(x: UCent): UCent? = x
 
 func round(n: Cent): Bool {
+    fin stored = held(n)
     var slot = Slot(n)
     fin saved = slot.x
     slot.x = n + 1
@@ -16,7 +29,7 @@ func round(n: Cent): Bool {
     items[0] = null
     fin t = (saved, items[1])
     if t.0 != t.1 || items[0] != null then return false
-    return saved == n && slot.x == n + 1 && same(saved) == n && (await unsigned(n as UCent)) == (n as UCent)
+    return read(stored) == n && saved == n && slot.x == n + 1 && same(saved) == n && (await unsigned(n as UCent)) == (n as UCent)
 }
 
 func main() {
