@@ -12,6 +12,17 @@
 namespace azora {
 
 void WasmCodegen::emitStmt(const IrStmt& stmt) {
+    // Replacing an erased array element and discarding a take both retire
+    // one slot. Keep the checked address so receiver and index run only once.
+    auto replaceElement = [&](const IrExpr& target, const IrExpr& index, const IrExpr& value) {
+        usesAlloc = true;
+        std::string base, at = newTemp("i32"), next = newTemp("i64"), old = newTemp("i32");
+        std::string address = elemAddr(target, index, &base);
+        std::string incoming = value ? emitAs(value, IrTypes::any()) : "(i64.const 0)";
+        line(cat({"(local.set ", at, " ", address, ") (local.set ", next, " ", incoming,
+                  ") (local.set ", old, " (i32.load (local.get ", at, "))) (i64.store (local.get ", at, ") (local.get ", next,
+                  ")) (call $__replaced (local.get ", base, ") (local.get ", old, ") (i32.wrap_i64 (local.get ", next, ")))"}));
+    };
     switch (stmt.kind()) {
     case IrStmtKind::VarDecl: {
         const IrStmtVarDecl& s = cast<IrStmtVarDecl>(stmt);
@@ -66,6 +77,11 @@ void WasmCodegen::emitStmt(const IrStmt& stmt) {
     case IrStmtKind::IndexAssign: {
         const IrStmtIndexAssign& s = cast<IrStmtIndexAssign>(stmt);
         IrType element = elementType(s.target);
+        const auto* array = irAs<IrTypeArray>(typeOf(s.target));
+        if (array && !array->lent && irIs<IrTypeAny>(element)) {
+            replaceElement(s.target, s.index, s.value);
+            break;
+        }
         if (wideOptional(element)) {
             line(storeWide(elemAddr(s.target, s.index), emitAs(s.value, element)));
             break;
@@ -128,7 +144,22 @@ void WasmCodegen::emitStmt(const IrStmt& stmt) {
     case IrStmtKind::ExprStmt: {
         // Every expression lowering yields a private runtime value; Unit is
         // encoded as zero and Nothing as an unreachable block.
-        std::string e = emitExpr(cast<IrStmtExprStmt>(stmt).expr);
+        const IrExpr& expr = cast<IrStmtExprStmt>(stmt).expr;
+        const auto* call = as<IrExprCall>(expr);
+        const auto* place = call && call->name == "__take" && call->args.size() == 1 ? as<IrExprIndex>(call->args[0]) : nullptr;
+        const auto* array = place ? irAs<IrTypeArray>(typeOf(place->target)) : nullptr;
+        if (array && !array->lent) {
+            if (irIs<IrTypeAny>(array->element)) {
+                replaceElement(place->target, place->index, {});
+                break;
+            }
+            const auto* optional = irAs<IrTypeNullable>(array->element);
+            if (isOwnedBlock(optional ? optional->inner : array->element)) {
+                line(emitPurge(call->args[0]));
+                break;
+            }
+        }
+        std::string e = emitExpr(expr);
         line("(drop " + e + ")");
         break;
     }

@@ -1263,7 +1263,16 @@ Signal Machine::executeStmt(const IrStmt& stmt) {
             if (s.value) signal.value = evalExpr(s.value);
             return signal;
         }
-        case IrStmtKind::ExprStmt: evalExpr(cast<IrStmtExprStmt>(stmt).expr); break;
+        case IrStmtKind::ExprStmt: {
+            const IrExpr& expr = cast<IrStmtExprStmt>(stmt).expr;
+            const auto* call = as<IrExprCall>(expr);
+            const auto* place = call && call->name == "__take" && call->args.size() == 1 ? as<IrExprIndex>(call->args[0]) : nullptr;
+            const auto* array = place ? irAs<IrTypeArray>(typeOf(place->target)) : nullptr;
+            // A standalone take empties the slot without transferring its owner.
+            Value value = evalExpr(expr);
+            if (array && !array->lent) destroyOwned(value);
+            break;
+        }
         case IrStmtKind::If: {
             const IrStmtIf& s = cast<IrStmtIf>(stmt);
             bool cond = expectBool(evalExpr(s.condition));

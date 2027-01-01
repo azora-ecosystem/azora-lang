@@ -175,8 +175,14 @@ std::string WasmCodegen::emitCallValue(const IrExprCall& expr, bool cellResult) 
         usesAlloc = true;
         return "(block (result i32) (call $__free (i32.wrap_i64 " + bits + ")) (i32.const 0))";
     }
-    // An array here keeps every element in a slot, and what the slots hold is not given back.
-    if (expr.name == "__elementBytes") return "(i32.const 0)";
+    // Wasm keeps erased elements in eight-byte slots. The array needs the
+    // concrete drop kind from __witness_elements even inside a generic pack.
+    if (expr.name == "__elementBytes") {
+        IrType type = typeOf(single(expr.args));
+        const auto* optional = irAs<IrTypeNullable>(type);
+        if (!isOwnedBlock(optional ? optional->inner : type) && !crossesInCell(type)) return "(i32.const 0)";
+        return "(i32.const " + str(elementKind(type, IrTypes::any(), true)) + ")";
+    }
     if (expr.name == "__panic") {
         // `unreachable` is Wasm's bottom instruction: the trap says nothing, so the message goes out before it.
         return "(block (result i32) (call $print_str " + stringify(single(expr.args)) + ") unreachable)";
@@ -366,7 +372,11 @@ std::string WasmCodegen::emitCallValue(const IrExprCall& expr, bool cellResult) 
         std::string count = emitExpr(component(expr.args, 0));
         const IrTypeArray* array = irAs<IrTypeArray>(expr.type);
         int32_t stride = wasmSize(array ? array->element : IrTypes::any());
-        return "(call $__array_alloc " + count + " (i32.const " + str(stride) + "))";
+        std::string allocated = "(call $__array_alloc " + count + " (i32.const " + str(stride) + "))";
+        if (!array || array->lent || !irIs<IrTypeAny>(array->element) || expr.args.size() != 2) return allocated;
+        std::string base = newTemp("i32"), kind = newTemp("i32");
+        return cat({"(block (result i32) (local.set ", base, " ", allocated, ") (local.set ", kind, " ", emitExpr(expr.args[1]),
+                    ") (if (local.get ", kind, ") (then (call $__holds (local.get ", base, ") (local.get ", kind, ")))) (local.get ", base, "))"});
     }
     const char* intrinsic = nullptr;
     for (const char* candidate : STRING_INTRINSICS) {
@@ -1223,6 +1233,8 @@ std::string WasmCodegen::renderOwnershipDrop(const std::string& name, const IrTy
                     " (i32.load (i32.add (local.get $self) (i32.add (i32.const 4) (i32.mul (local.get $i) " +
                     arrayStride("$self", array->element) + ")))))\n";
             body += "        (br $items)))\n";
+            // A concrete view may have already dropped the elements of a described array.
+            body += "      (i32.store (local.get $self) (i32.const 0))\n";
         }
         body += "      (call $__free (local.get $self))))\n  )\n";
         return body;

@@ -22,7 +22,7 @@ std::string WasmCodegen::arrayStride(const std::string& base, const IrType& elem
 }
 
 /** Address of `array[index]` or raw `pointer[index]`. */
-std::string WasmCodegen::elemAddr(const IrExpr& target, const IrExpr& index) {
+std::string WasmCodegen::elemAddr(const IrExpr& target, const IrExpr& index, std::string* arrayLocal) {
     int32_t size = wasmSize(elementType(target));
     // A raw pointer is unsafe and carries no bounds to check.
     if (irIs<IrTypePointer>(typeOf(target))) {
@@ -33,6 +33,7 @@ std::string WasmCodegen::elemAddr(const IrExpr& target, const IrExpr& index) {
     // are still evaluated where the source has them, and once; a negative index
     // fails the same unsigned comparison as one past the end.
     std::string base = newTemp("i32");
+    if (arrayLocal) *arrayLocal = base;
     std::string at = newTemp("i32");
     return cat({"(block (result i32) ", "(local.set ", base, " ", emitExpr(target), ") ", "(local.set ", at, " ", emitExpr(index),
                 ") ", "(if (i32.ge_u (local.get ", at, ") (i32.load (local.get ", base, "))) (then unreachable)) ",

@@ -1,0 +1,40 @@
+import std.io
+import std.container.array
+
+threadlocal var dropped: Int = 0
+
+pack Item { var id: Int }
+impl Item {
+    dtor .() { dropped = dropped * 10 + self.id }
+}
+
+pack Table<T> { var pages: Array<Array<T>> = [] }
+impl Table<T> {
+    func !.addPage() scope self.pages.add(.[4])
+    func !.put(index: Int, item: T) scope self.pages[0][index] = take item
+    func !.clear(index: Int) scope take self.pages[0][index]
+    func !.pop(index: Int): T = take self.pages[0][index]
+}
+
+func exercise() {
+    var table: Table<Item> = .()
+    table.addPage()
+    table.put(2, Item(1))
+    table.put(2, Item(2))
+    println(dropped)
+    table.clear(2)
+    table.clear(2)
+    println(dropped)
+    table.put(1, Item(4))
+    table.put(0, Item(5))
+    var items = [Item(3)]
+    take items[0]
+    println(dropped)
+    fin kept = table.pop(1)
+    println(kept.id)
+}
+
+func main() {
+    exercise()
+    println(dropped)
+}

@@ -550,7 +550,7 @@ struct WasmCodegen {
     WasmCodegen::ExchangeLocation exchangeLocation(const IrExpr& place);
     void emitExchange(const IrStmtExchange& stmt);
     // support.cpp
-    std::string elemAddr(const IrExpr& target, const IrExpr& index);
+    std::string elemAddr(const IrExpr& target, const IrExpr& index, std::string* arrayLocal = nullptr);
     IrType elementType(const IrExpr& target);
     std::string arrayStride(const std::string& base, const IrType& element);
     std::string fieldAddr(const IrExpr& target, const std::string& field);
