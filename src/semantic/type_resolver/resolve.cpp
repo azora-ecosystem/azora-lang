@@ -71,6 +71,13 @@ std::vector<TypeResolver::ClosureBorrow> TypeResolver::closureBorrowsOf(const Va
     return found == closureBorrows.end() ? std::vector<ClosureBorrow>{} : found->second;
 }
 
+void TypeResolver::keepClosure(const Expr& target, const Expr& value) {
+    std::optional<std::string> root = borrowRoot(target);
+    const VariableSymbol* holder = root ? table.lookupVariable(*root) : nullptr;
+    if (!holder) return;
+    rememberClosureBorrows(holder, value, true);
+}
+
 void TypeResolver::rememberClosureBorrows(const VariableSymbol* symbol, const Expr& value, bool merge /*= false*/) {
     if (!symbol) return;
     std::vector<ClosureBorrow> found = escapingBorrows(value);

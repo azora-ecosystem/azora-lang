@@ -447,16 +447,20 @@ IrType TypeResolver::resolveMethodCall(const ExprMethodCall& expr) {
         if (startsWith(expr.name, "remove") || expr.name == "pop") checkNotWalked(expr.target, "remove from", expr.line);
         if (expr.name == "clear") checkNotWalked(expr.target, "clear", expr.line);
         IrType result = resolveArrayMethod(expr.name, expr.args, *array, expr.line);
+        if (expr.name == "add" && expr.args.size() == 1) keepClosure(expr.target, expr.args[0]);
+        if (expr.name == "insert" && expr.args.size() == 2) keepClosure(expr.target, expr.args[1]);
         collectionChanged(expr, array->element);
         return result;
     }
     if (const IrTypeSet* set = irAs<IrTypeSet>(targetType)) {
         IrType result = resolveSetMethod(expr.name, expr.args, *set, expr.line);
+        if (expr.name == "add" && expr.args.size() == 1) keepClosure(expr.target, expr.args[0]);
         collectionChanged(expr, set->element);
         return result;
     }
     if (const IrTypeMap* map = irAs<IrTypeMap>(targetType)) {
         IrType result = resolveMapMethod(expr.name, expr.args, *map, expr.line);
+        if (expr.name == "put" && expr.args.size() == 2) keepClosure(expr.target, expr.args[1]);
         collectionChanged(expr, map->value);
         return result;
     }

@@ -1,0 +1,7 @@
+import std.io
+func main() {
+    var calls: Array<() -> Unit> = []
+    for i: Int in 0..<3 {
+        calls.add([i.&] { println(i) })
+    }
+}

@@ -902,6 +902,8 @@ struct TypeResolver {
     const FuncDecl* declaredFunction(const std::string& name);
     std::vector<TypeResolver::ClosureBorrow> closureBorrowsOf(const VariableSymbol* symbol);
     void rememberClosureBorrows(const VariableSymbol* symbol, const Expr& value, bool merge = false);
+    /** [value] is kept by [target]: a borrow it captured must outlive that place. */
+    void keepClosure(const Expr& target, const Expr& value);
     std::vector<TypeResolver::ClosureBorrow> escapingBorrows(const Expr& value);
     bool mayStoreClosure(const IrType& type);
     void checkEscapingValue(const Expr& value, const std::string& what);

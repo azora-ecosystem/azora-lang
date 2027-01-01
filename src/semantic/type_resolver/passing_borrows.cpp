@@ -424,19 +424,34 @@ void TypeResolver::storedIn(const Expr& target, const Passing& shown, int32_t li
 void TypeResolver::storedByCall(const FunctionSymbol& func, const std::vector<std::pair<int32_t, Expr>>& passed, int32_t line) {
     for (const auto& [index, target] : passed) {
         if (!target || !func.exclusiveParams.contains(index)) continue;
+        const ExprIsolated* written = as<ExprIsolated>(target);
+        const Expr& place = written ? written->value : target;
         std::vector<IrType> kept = borrowsIn(typeAt(target), declaredRefOf(target));
-        if (kept.empty()) continue;
-        Passing shown;
+        if (!kept.empty()) {
+            Passing shown;
+            for (const auto& [other, argument] : passed) {
+                if (!argument || other == index) continue;
+                std::vector<IrType> given = borrowsIn(typeAt(argument), declaredRefOf(argument));
+                bool fits = std::any_of(given.begin(), given.end(), [&](const IrType& each) {
+                    return std::any_of(kept.begin(), kept.end(), [&](const IrType& held) { return mayLend(held, each) || mayLend(each, held); });
+                });
+                if (fits) shown.add(passingIn(argument, false));
+            }
+            storedIn(place, shown, line);
+        }
+        // A closure the call keeps is stored in that place, as an assignment would store it.
         for (const auto& [other, argument] : passed) {
             if (!argument || other == index) continue;
-            std::vector<IrType> given = borrowsIn(typeAt(argument), declaredRefOf(argument));
-            bool fits = std::any_of(given.begin(), given.end(), [&](const IrType& each) {
-                return std::any_of(kept.begin(), kept.end(), [&](const IrType& place) { return mayLend(place, each) || mayLend(each, place); });
-            });
-            if (fits) shown.add(passingIn(argument, false));
+            if (func.exclusiveParams.contains(other) || func.sharedParams.contains(other)) continue;
+            bool callback = false;
+            if ((size_t)other < func.paramTypeRefs.size()) {
+                TypeRef writtenType = func.paramTypeRefs[(size_t)other];
+                while (const TypeRefReference* reference = as<TypeRefReference>(writtenType)) writtenType = reference->inner;
+                const TypeRefFunction* callable = as<TypeRefFunction>(writtenType);
+                callback = callable && !callable->isEscaping;
+            }
+            if (!callback) keepClosure(place, argument);
         }
-        const ExprIsolated* written = as<ExprIsolated>(target);
-        storedIn(written ? written->value : target, shown, line);
     }
 }
 

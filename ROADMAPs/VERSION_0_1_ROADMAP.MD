@@ -521,9 +521,14 @@ Each lets a program be silently wrong. This list must be empty to ship.
   WebAssembly**: what a loop's next turn read of it, and what followed a branch
   that did not run, was not what the closure had written.
   `tests/runs/borrowed-in-memory`.
-- ⬜ **A closure that borrows a loop's variable can leave the turn** (found
-  2026-12-25): `for i: Int in 0..<3 { late.calls.add([i.&] { println(i) }) }` is
-  accepted, and natively each of them reads the last `i`.
+- ✅ *(found 2026-12-25, closed for #190)* **A closure that borrows a loop's
+  variable can leave the turn.** `for i: Int in 0..<3 { calls.add([i.&] {
+  println(i) }) }` was accepted, and natively each closure read the last `i`.
+  Adding or inserting into a collection now keeps the closure the way an
+  assignment does: a borrow of a place that ends before the collection is
+  refused. A capture by value, and a collection that ends with the turn, stay
+  accepted. Case: `aLoopBorrowCannotBeKeptPastTheTurn`; program
+  `tests/runs/loop-borrow-kept`.
 - ⬜ **A call that may fail can stand in a closure whose type does not say so**
   (found 2026-12-25): `try { fin f = { println(fails(6)) }; f() } catch { … }` is
   accepted; the interpreter catches it and compiled code ends the program.

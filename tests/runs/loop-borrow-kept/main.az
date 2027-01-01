@@ -1,0 +1,14 @@
+import std.io
+
+func main() {
+    var calls: Array<() -> Unit> = []
+    for i: Int in 0..<3 {
+        calls.add([i] { println(i) })
+    }
+    for c in calls { c() }
+    for i: Int in 0..<3 {
+        var local: Array<() -> Unit> = []
+        local.add([i.&] { println(i) })
+        local[0]()
+    }
+}
