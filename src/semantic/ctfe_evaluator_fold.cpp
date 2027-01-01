@@ -774,6 +774,11 @@ CtfeEvaluator::Exprs CtfeEvaluator::foldCall(const ExprCall& call, const Expr& e
         }
     }
     // An `inline func` used as a value is inlined here; this is what binds its const type parameters.
+    // Inlining removes the call before the type resolver sees it, so the arguments are judged here
+    // the same way a folded call's are. A refused call stays written, and the resolver reports it.
+    if (functionNamed(program, call.callee, true) && !answersForArguments(call, expr, newArgs, program)) {
+        return {edit<ExprCall>(arena, expr, [&, args = std::move(newArgs)](auto& n) { n.args = args; }), anyChanged};
+    }
     if (Expr inlined = inlineCallAsExpression(call, newArgs, program)) {
         table.semanticFacts.folded(inlined, call);
         return {inlined, true};
@@ -782,12 +787,12 @@ CtfeEvaluator::Exprs CtfeEvaluator::foldCall(const ExprCall& call, const Expr& e
 }
 
 /**
- * Whether [call] may be folded at [args]. A folded call is gone before the type resolver runs, so it
- * answers for its arguments here, by what the resolver says of the call written with them. One it
- * refuses stays a call, which the resolver then refuses where it is written; where the value is
- * wanted now (an `inline` binding, condition or range), nothing would be left to refuse, so the
- * refusal is reported here. Before symbols are collected there is nothing to judge against yet: the
- * call folds, and answers once they are (refusalsOfEarlyFolds).
+ * Whether [call] may be folded or inlined at [args]. A folded or inlined call is gone before the type
+ * resolver runs, so it answers for its arguments here, by what the resolver says of the call written
+ * with them. One it refuses stays a call, which the resolver then refuses where it is written; where
+ * the value is wanted now (an `inline` binding, condition or range), nothing would be left to refuse,
+ * so the refusal is reported here. Before symbols are collected there is nothing to judge against
+ * yet: the call folds, and answers once they are (refusalsOfEarlyFolds).
  */
 bool CtfeEvaluator::answersForArguments(const ExprCall& call, const Expr& expr, const std::vector<Expr>& args, const Program& program) {
     TypeRef stated = nodeId(expr) == statedFor ? statedType : TypeRef{};
@@ -799,7 +804,11 @@ bool CtfeEvaluator::answersForArguments(const ExprCall& call, const Expr& expr, 
     }
     std::optional<std::vector<std::string>> refusals = argumentRefusals(call, args, stated, program);
     if (!refusals || refusals->empty()) return true;
-    if (compileTimeDepth > 0 && !foldingCode && activeErrors) {
+    // An `inline func` left standing may be refused for not being inlined, or never reach the
+    // resolver if another refusal already stopped the pass, so its argument refusals are reported here.
+    const FunctionSymbol* function = table.lookupFunction(call.callee);
+    bool inlined = function && function->isInline;
+    if ((compileTimeDepth > 0 || inlined) && !foldingCode && activeErrors) {
         for (const std::string& refusal : *refusals) {
             if (!contains(*activeErrors, refusal)) activeErrors->push_back(refusal);
         }
@@ -823,16 +832,74 @@ std::optional<std::vector<std::string>> CtfeEvaluator::argumentRefusals(const Ex
     resolver.program = &program;
     resolver.reactiveContext = true;
     resolver.testContext = true;
+    // A generic `inline func` is refused as a call that was not put in place; judging its
+    // arguments is the question here, so the probe treats the call as already in that body.
+    if (const FunctionSymbol* function = table.lookupFunction(call.callee); function && function->isInline) {
+        resolver.inInlineFunction = true;
+    }
     if (stated) {
         if (IrType wanted = resolver.tryResolveType(stated, call.line)) resolver.seedExpectedValue(Expr(written), wanted);
         resolver.errors.clear();
     }
+    // Locals of the body being folded are not in the table yet; the probe needs their types
+    // to judge an argument that is a name rather than a constant.
+    table.pushScope();
+    for (const auto& [name, type] : enclosingArgTypes) {
+        if (!type) continue;
+        VariableSymbol symbol;
+        symbol.name = name;
+        symbol.type = type;
+        symbol.mutable_ = true;
+        table.defineVariable(std::move(symbol));
+    }
+    bool recording = std::exchange(table.semanticFacts.enabled, false);
     resolver.resolveFunctionCall(*written);
+    table.semanticFacts.enabled = recording;
+    table.popScope();
     std::vector<std::string> refusals;
     for (const std::string& error : resolver.errors) {
-        if (!startsWith(error, "warning:") && !contains(refusals, error)) refusals.push_back(error);
+        // A name the probe could not place is not an argument refusal: the later resolver sees it.
+        if (startsWith(error, "warning:") || contains(error, "undefined variable")) continue;
+        if (!contains(refusals, error)) refusals.push_back(error);
     }
     return refusals;
+}
+
+/** Records the parameter types of the function whose body is being folded. */
+void CtfeEvaluator::rememberParameters(const FuncDecl& decl, const Program& program) {
+    TypeResolver resolver(arena, table);
+    resolver.program = &program;
+    for (const Param& param : decl.params) {
+        if (IrType type = resolver.tryResolveType(param.type, decl.line)) enclosingArgTypes.set(param.name, type);
+    }
+}
+
+/** The type a binding states, or the type a literal or a known name already has. */
+IrType CtfeEvaluator::argumentTypeOf(const TypeAnnotation& annotation, const Expr& initializer, const Program& program) {
+    if (annotation.isExplicit()) {
+        TypeResolver resolver(arena, table);
+        resolver.program = &program;
+        return resolver.tryResolveType(annotation.ref, 0);
+    }
+    if (!initializer) return IrType{};
+    switch (initializer.kind()) {
+        case ExprKind::IntLiteral: return IrTypes::intType();
+        case ExprKind::DoubleLiteral: return IrTypes::floatType();
+        case ExprKind::BoolLiteral: return IrTypes::boolean();
+        case ExprKind::StringLiteral: return IrTypes::string();
+        case ExprKind::CharLiteral: return IrTypes::charType();
+        case ExprKind::Identifier: {
+            const IrType* known = enclosingArgTypes.get(cast<ExprIdentifier>(initializer).name);
+            return known ? *known : IrType{};
+        }
+        case ExprKind::Grouping: return argumentTypeOf(annotation, cast<ExprGrouping>(initializer).expr, program);
+        default: return IrType{};
+    }
+}
+
+/** Records a local so a later call in the same body can judge an argument that names it. */
+void CtfeEvaluator::rememberLocal(const std::string& name, const TypeAnnotation& annotation, const Expr& initializer, const Program& program) {
+    if (IrType type = argumentTypeOf(annotation, initializer, program)) enclosingArgTypes.set(name, type);
 }
 
 /** What the calls folded before symbol collection, judged now, are refused for. */

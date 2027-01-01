@@ -1,0 +1,2 @@
+kind	compile
+run	ir

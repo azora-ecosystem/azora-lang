@@ -1,0 +1,12 @@
+import std.io
+inline func plainI(n: Int): Int = n
+inline func plainE(n: Short): Short = n
+deepinline func plainD(n: Int): Int = n
+inline func<T> same(a: T, b: T): T = a
+func main() {
+    println(plainI(2))
+    println(plainE(300))
+    println(plainD(4))
+    println(same(1, 2))
+    println(same<Int>(1, 2))
+}

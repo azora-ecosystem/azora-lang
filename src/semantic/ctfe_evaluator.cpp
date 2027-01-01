@@ -116,6 +116,7 @@ CtfeEvaluator::CtfeResult CtfeEvaluator::evaluate(const Program& program) {
         reflectionTypes.clear();
         enclosingNames = {};
         enclosingClosures = {};
+        enclosingArgTypes = {};
     };
 
     auto foldParams = [&](const FuncDecl& decl) {
@@ -185,6 +186,7 @@ CtfeEvaluator::CtfeResult CtfeEvaluator::evaluate(const Program& program) {
         if (decl.precompiled && !hasDefaults(decl)) return decl;
         startBody();
         for (const Param& p : decl.params) reflectionTypes[p.name] = displayName(p.type);
+        rememberParameters(decl, program);
         enterTypeParams(decl.typeParams, decl.isInline);
         std::vector<Param> newParams = foldParams(decl);
         FuncDecl copy = decl;
@@ -228,6 +230,7 @@ CtfeEvaluator::CtfeResult CtfeEvaluator::evaluate(const Program& program) {
             }
             startBody();
             for (const Param& p : decl.params) reflectionTypes[p.name] = displayName(p.type);
+            rememberParameters(decl, program);
             enterTypeParams(decl.typeParams, decl.isInline);
             // A parameter default is code the caller runs, so it is folded like a body.
             std::vector<Param> newParams = foldParams(decl);
@@ -491,10 +494,12 @@ CtfeEvaluator::Stmts CtfeEvaluator::foldScopedBody(const std::vector<Stmt>& body
     Env savedInline = inlineEnv;
     OrderedMap<std::string, TypeRef> savedTypes = inlineTypes;
     std::unordered_map<std::string, std::string> savedReflectionTypes = reflectionTypes;
+    OrderedMap<std::string, IrType> savedArgTypes = enclosingArgTypes;
     Finally restore{[&] {
         inlineEnv = savedInline;
         inlineTypes = savedTypes;
         reflectionTypes = savedReflectionTypes;
+        enclosingArgTypes = savedArgTypes;
     }};
     return foldBody(body, program, errors);
 }
@@ -508,6 +513,7 @@ CtfeEvaluator::Stmts CtfeEvaluator::foldStmt(const Stmt& stmt, const Program& pr
         recordReflectionType(spliced.value_or(s.name), s.type, s.initializer);
         Exprs init = foldStated(s.initializer, s.type.ref, program);
         if (init.second && !s.type.isExplicit()) init.first = asLent(s.initializer, init.first, program);
+        rememberLocal(spliced.value_or(s.name), s.type, init.first, program);
         return {{edit<K>(arena, stmt, [&](K& c) {
                     c.initializer = init.first;
                     c.name = spliced.value_or(c.name);
@@ -656,6 +662,10 @@ CtfeEvaluator::Stmts CtfeEvaluator::foldStmt(const Stmt& stmt, const Program& pr
             const StmtFor& s = cast<StmtFor>(stmt);
             Exprs iterable = foldExpr(s.iterable, program);
             Exprs step = s.step ? foldExpr(s.step, program) : Exprs{Expr{}, false};
+            TypeAnnotation loopType;
+            loopType.ref = s.declaredType;
+            rememberLocal(s.name, loopType, iterable.first, program);
+            if (s.indexName) rememberLocal(*s.indexName, TypeAnnotation{}, make(arena, ExprIntLiteral{0, s.line, s.column}), program);
             Stmts body = foldScopedBody(s.body, program, errors);
             bool changed = iterable.second || step.second || body.second;
             if (!changed) return {{stmt}, false};
@@ -1048,6 +1058,8 @@ std::optional<std::vector<Stmt>> CtfeEvaluator::tryInlineFuncCall(const Expr& ex
     if (!call) return std::nullopt;
     const FuncDecl* funcDecl = functionNamed(program, call->callee, true);
     if (!funcDecl) return std::nullopt;
+    // Inlining removes the call before the type resolver sees it, so a refused argument stays a call.
+    if (!answersForArguments(*call, expr, call->args, program)) return std::nullopt;
     // A discarded result is still the callee's result.
     if (funcDecl->body.size() == 1 && is<StmtReturn>(funcDecl->body[0])) {
         Expr expanded = inlineCallAsExpression(*call, call->args, program);

@@ -1019,11 +1019,16 @@ Each lets a program be silently wrong. This list must be empty to ship.
   unsubstituted. The call binds the result as it does the arguments, and what
   comes before a closure gives its parameters their types in `apply(3, { v ->
   v + 1 })`, whose result only the closure says. `tests/runs/generic-own-members`.
-- ⬜ **A call folded at compile time skips its argument checks** (found
-  2026-12-09): with `func plainI(n: Int): Int = n`, `println(plainI(2.5))`
-  is accepted and prints 2, and `plainE(70000)` (`n: Short`) prints 4464 -
-  CTCE folds a call of constants before the type resolver sees it. A body
-  it cannot fold (`{ println("x"); return n }`) is checked.
+- ✅ *(found 2026-12-09, closed for #199)* **A call folded at compile time
+  skips its argument checks.** With `func plainI(n: Int): Int = n`,
+  `println(plainI(2.5))` was accepted and printed 2, and `plainE(70000)`
+  (`n: Short`) printed 4464: CTCE folded a call of constants before the
+  type resolver saw it. A folded call now answers for its arguments
+  before it is replaced; one the resolver refuses stays written and is
+  reported where it is. The same check covers an `inline` or `deepinline`
+  function whose body is put in place of the call, including one whose
+  argument is a local rather than a constant. Cases:
+  `CtfeCallArgumentTest`; program `tests/runs/inlined-call-arguments`.
 - ✅ *(found and fixed 2026-12-09)* **std `pow` was wrong for a `Double`
   base off the interpreter.** `pow(2.0, 3)` printed 8.0 in `azora run` and
   0.0 on WebAssembly, and LLVM refused the program (`LLVM cannot apply MUL

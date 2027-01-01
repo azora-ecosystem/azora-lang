@@ -64,6 +64,8 @@ struct CtfeEvaluator {
     OrderedSet<std::string> enclosingNames;
     /** The closures among them: a call of one is not of the function it hides. */
     OrderedSet<std::string> enclosingClosures;
+    /** Types of the parameters and locals the body being folded has bound, for judging a call's arguments. */
+    OrderedMap<std::string, IrType> enclosingArgTypes;
     /** The functions made for calls whose inline body could not stand in their place, for the program to declare. */
     std::vector<TopLevel> madeFunctions;
     int compileTimeDepth = 0;
@@ -186,6 +188,9 @@ struct CtfeEvaluator {
     CtfeEvaluator::Exprs foldCall(const ExprCall& call, const Expr& expr, const Program& program);
     bool answersForArguments(const ExprCall& call, const Expr& expr, const std::vector<Expr>& args, const Program& program);
     std::optional<std::vector<std::string>> argumentRefusals(const ExprCall& call, const std::vector<Expr>& args, const TypeRef& stated, const Program& program);
+    void rememberParameters(const FuncDecl& decl, const Program& program);
+    void rememberLocal(const std::string& name, const TypeAnnotation& annotation, const Expr& initializer, const Program& program);
+    IrType argumentTypeOf(const TypeAnnotation& annotation, const Expr& initializer, const Program& program);
     std::vector<std::string> refusalsOfEarlyFolds(const Program& program);
     CtfeEvaluator::Exprs foldMember(const ExprMember& member, const Expr& expr, const Program& program);
     Expr typedForRuntime(const std::string& name, const Expr& value);
