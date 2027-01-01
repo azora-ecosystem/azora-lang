@@ -1,3 +1,4 @@
+#include "base/float_parse.h"
 // The kernel language of the rounded math routines: its parser, the
 // interpreter's evaluator, and the translations to WebAssembly text and LLVM IR.
 //
@@ -87,7 +88,7 @@ Token numberToken(const std::string& text, int line) {
                        : text.find_first_of(".eE") != std::string::npos;
     if (isFloat) {
         double value = 0;
-        auto read = std::from_chars(first, last, value, hex ? std::chars_format::hex : std::chars_format::general);
+        auto read = azora::readFloat(first, last, value, hex ? std::chars_format::hex : std::chars_format::general);
         if (read.ec != std::errc() || read.ptr != last) failAt(line, "bad float '" + text + "'");
         token.kind = TokenKind::Float;
         token.bits = std::bit_cast<uint64_t>(value);

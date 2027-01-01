@@ -30,6 +30,12 @@ std::atomic<int> interrupted{0};
 void interrupt(int signal) { interrupted.store(signal, std::memory_order_relaxed); }
 
 struct Interrupts {
+#ifdef _WIN32
+    using Handler=void(*)(int);
+    Handler oldInt,oldTerm;
+    Interrupts() {interrupted=0; oldInt=signal(SIGINT,interrupt);oldTerm=signal(SIGTERM,interrupt);}
+    ~Interrupts() {signal(SIGINT,oldInt);signal(SIGTERM,oldTerm);}
+#else
     struct sigaction previousInt{}, previousTerm{};
     Interrupts() {
         interrupted = 0;
@@ -44,6 +50,8 @@ struct Interrupts {
         sigaction(SIGINT, &previousInt, nullptr);
         sigaction(SIGTERM, &previousTerm, nullptr);
     }
+#endif
+
 };
 
 void status(const std::string& message) {
@@ -66,7 +74,9 @@ Snapshot snapshot(const WatchRun& run) {
     for (const auto& file : run.files()) {
         struct stat info{};
         if (::stat(file.c_str(), &info) != 0) fail("cannot stat " + file);
-#ifdef __APPLE__
+#ifdef _WIN32
+        timespec modified{info.st_mtime,0},changed{info.st_ctime,0};
+#elif defined(__APPLE__)
         auto modified = info.st_mtimespec, changed = info.st_ctimespec;
 #else
         auto modified = info.st_mtim, changed = info.st_ctim;

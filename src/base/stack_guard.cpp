@@ -5,7 +5,11 @@
 
 #include <cstddef>
 #include <cstdint>
+#ifdef _WIN32
+#include <windows.h>
+#else
 #include <sys/resource.h>
+#endif
 
 namespace azora {
 
@@ -21,10 +25,14 @@ void initStackGuard() {
     char marker = 0;
     stackBase = &marker;
     std::size_t size = 8u << 20;  // the usual main-thread stack when the OS reports none
+#ifdef _WIN32
+    ULONG_PTR low,high; GetCurrentThreadStackLimits(&low,&high); size=high-low;
+#else
     struct rlimit limit {};
     if (getrlimit(RLIMIT_STACK, &limit) == 0 && limit.rlim_cur != RLIM_INFINITY && limit.rlim_cur > 0) {
         size = (std::size_t)limit.rlim_cur;
     }
+#endif
     // Leave room for the frames between here and main, and for unwinding.
     const std::size_t margin = 512u << 10;
     stackLimit = size > 2 * margin ? size - margin : size / 2;

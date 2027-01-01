@@ -37,7 +37,9 @@ std::string quoted(const std::string& value) {
 NativeWatch::NativeWatch(const WatchRun& run) : run(run) {
     const auto& target = run.target;
     if (target.empty()) {
-#ifdef __APPLE__
+#ifdef _WIN32
+        format = Format::Coff;
+#elif defined(__APPLE__)
         format = Format::MachO;
 #elif defined(__linux__)
         format = Format::Elf;

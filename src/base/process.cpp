@@ -5,6 +5,9 @@
 #include "base/fs.h"
 #include "base/text.h"
 
+#ifdef _WIN32
+#include "base/windows_process.inc"
+#else
 #include <fcntl.h>
 #include <signal.h>
 #include <sys/wait.h>
@@ -122,3 +125,5 @@ ProcessOutput captureProcess(const std::vector<std::string>& command, const std:
 int runProcessIn(const std::string& directory, const std::vector<std::string>& command) { return await(start(command, directory, -1)); }
 
 }  // namespace azora
+
+#endif

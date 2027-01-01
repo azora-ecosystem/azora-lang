@@ -15,6 +15,10 @@
 #include <algorithm>
 #include <cstdlib>
 #include <set>
+#ifdef _WIN32
+#include "base/windows_fs.h"
+static int unsetenv(const char* key) {return _putenv_s(key,"");}
+#endif
 
 using namespace azora;
 

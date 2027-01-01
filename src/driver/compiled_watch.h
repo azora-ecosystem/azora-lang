@@ -24,8 +24,12 @@ private:
     const WatchRun& run;
     std::string work;
     uint64_t serial = 0;
+#ifdef _WIN32
+    void *child=nullptr,*control=nullptr;
+#else
     pid_t pid = -1;
     int channel = -1;
+#endif
     HotReload::Program initial;
     std::vector<std::string> tokens;
     std::vector<std::string> layout;

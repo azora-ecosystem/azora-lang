@@ -1,3 +1,4 @@
+#include "base/windows_fs.h"
 #include "driver/source_tools.h"
 
 #include "base/failure.h"

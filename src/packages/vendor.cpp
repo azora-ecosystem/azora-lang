@@ -49,14 +49,16 @@ std::string digest(const fs::path& dir) {
 }
 
 void copyPackage(const PackageResolver::Resolved& package, const fs::path& dest) {
-    const fs::path dir(package.dir);
+    const fs::path dir = fs::path(package.dir).lexically_normal();
     auto manifest = PackageResolver([](const std::string&) {}).readManifest(package.dir);
     if (!manifest || !manifest->unit()) throw PackageError{"missing manifest in " + package.dir};
     checkSources(package.dir, *manifest);
     fs::create_directories(dest);
     auto copy = [&](const fs::path& file) {
         regular(file);
-        auto to = dest / file.lexically_relative(dir);
+        auto relative = file.lexically_normal().lexically_relative(dir);
+        relativeOnly(relative.generic_string());
+        auto to = dest / relative;
         fs::create_directories(to.parent_path());
         fs::copy_file(file, to, fs::copy_options::overwrite_existing);
     };

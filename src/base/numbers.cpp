@@ -1,3 +1,4 @@
+#include "base/float_parse.h"
 #include "base/numbers.h"
 
 #include "base/chars.h"
@@ -94,7 +95,7 @@ std::string shortestText(F value) {
         char two[64];
         auto twoEnd = std::to_chars(two, two + sizeof two, magnitude, std::chars_format::scientific, 1);
         F back = 0;
-        std::from_chars(two, twoEnd.ptr, back);
+        azora::readFloat(two, twoEnd.ptr, back);
         if (back == magnitude) splitScientific(two, twoEnd.ptr, digits, exponent);
     }
     return decimalLayout(negative, digits, exponent);
@@ -115,7 +116,7 @@ std::string floatText(float f) { return shortestText(f); }
 
 double parseDoubleLiteral(std::string_view s) {
     double value = 0;
-    auto result = std::from_chars(s.data(), s.data() + s.size(), value);
+    auto result = azora::readFloat(s.data(), s.data() + s.size(), value);
     bool sawDigit = false;
     for (char c : s) {
         if (c >= '0' && c <= '9') sawDigit = true;

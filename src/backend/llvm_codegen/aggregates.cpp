@@ -869,7 +869,11 @@ std::optional<std::string> LlvmCodegen::osIntrinsicBody(const IrTopLevelExtern& 
         auto declare = [&](const std::string& declaration) { intrinsicDeclarations.add(runtimeDeclaration(declaration)); };
         std::vector<std::string> lines;
         auto stream = [&](int channel, std::string reg) {
-            if (contains(targetTriple, "windows")) {
+            bool windows = contains(targetTriple, "windows");
+#ifdef _WIN32
+            if (targetTriple.empty()) windows = true;
+#endif
+            if (windows) {
                 declare("declare i8* @__acrt_iob_func(i32)");
                 lines.push_back(reg + " = call i8* @__acrt_iob_func(i32 " + str(channel) + ")");
                 return;

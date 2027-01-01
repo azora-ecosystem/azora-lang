@@ -28,8 +28,13 @@
 #include <map>
 #include <thread>
 
+#ifdef _WIN32
+#include "base/process.h"
+#include <windows.h>
+#else
 #include <sys/mman.h>
 #include <sys/wait.h>
+#endif
 #include <unistd.h>
 
 namespace azora {
@@ -469,6 +474,24 @@ int runCases(const std::vector<std::string>& args) {
         return 2;
     }
 
+#ifdef _WIN32
+    size_t failed=0;
+    for(const auto& directory:cases) {
+        if(together) {
+            auto report=runCase(directory,update,show);
+            if(!report.empty()) {++failed; std::printf("DIFF %s\n%s",directory.c_str(),report.c_str());}
+        } else {
+            char exe[32768];
+            if(!GetModuleFileNameA(nullptr,exe,sizeof exe)) fail("cannot locate case runner");
+            std::vector<std::string> command={exe,"__case","--together"};
+            if(update) command.push_back("--update");
+            if(show) command.push_back("--show");
+            command.push_back(directory);
+            auto result=captureProcess(command,std::nullopt,120);
+            if(result.status || result.timedOut) {++failed; std::printf("%s\n",result.output.c_str());}
+        }
+    }
+#else
     // Each case runs in a process of its own, started with the standard library
     // parsed: none sees another's state, and one that crashes fails alone.
     // Together, each of the [jobs] processes compiles its share one after the
@@ -531,6 +554,7 @@ int runCases(const std::vector<std::string>& args) {
         running.erase(ended);
     }
     ::munmap(shared, shares.size() * sizeof(Progress));
+#endif
     std::printf("%zu cases, %zu %s\n", cases.size(), failed, update ? "failed" : "different");
     return failed == 0 ? 0 : 1;
 }

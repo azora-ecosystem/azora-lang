@@ -18,6 +18,8 @@ CXXFLAGS := -std=c++20 -Wall -Wextra -Wno-missing-field-initializers -Werror -fn
 
 ifeq ($(BUILD),release)
 CXXFLAGS += -O2
+else ifeq ($(BUILD),windows)
+CXXFLAGS += -O1
 else ifeq ($(BUILD),debug)
 CXXFLAGS += -O0 -g
 else ifeq ($(BUILD),asan)

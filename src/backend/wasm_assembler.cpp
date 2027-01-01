@@ -1,3 +1,4 @@
+#include "base/float_parse.h"
 #include "backend/wasm_assembler.h"
 
 #include "base/chars.h"
@@ -538,7 +539,7 @@ std::optional<F> decimalFloat(std::string_view text) {
     if (at < text.size() && contains("fFdD", text[at])) at++;
     if (at != text.size()) return std::nullopt;
     F value = 0;
-    auto read = std::from_chars(text.data(), text.data() + end, value);
+    auto read = azora::readFloat(text.data(), text.data() + end, value);
     if (read.ec == std::errc::result_out_of_range) {
         // Beyond the range: infinity when it is too large, zero when too small.
         value = leading && *leading + exponent > 0 ? std::numeric_limits<F>::infinity() : F(0);

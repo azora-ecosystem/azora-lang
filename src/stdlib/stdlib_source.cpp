@@ -127,7 +127,15 @@ std::vector<StdlibRoot> stdlibDiskRoots() {
         }
         if (directory == "/") break;
         size_t slash = directory.rfind('/');
-        directory = slash == std::string::npos ? directory : directory.substr(0, slash);
+        if (slash == std::string::npos) break;
+#ifdef _WIN32
+        if (slash==2 && directory[1]==':') {
+            if (directory.size()==3) break;
+            directory.resize(3);
+            continue;
+        }
+#endif
+        directory = directory.substr(0, slash);
         if (directory.empty()) directory = "/";
     }
     if (std::optional<std::string> home = envVar("AZORA_HOME"); home && !isBlank(*home)) {

@@ -14,6 +14,12 @@ namespace {
 
 // Measure source and underline in the same terminal columns, even after a tab.
 // Use a thread-local locale for wcwidth without changing parsing or printing.
+#ifdef _WIN32
+struct DisplayLocale {};
+int wcwidth(wchar_t c) {
+    return (c>=0x1100 && c<=0x115f) || (c>=0x2e80 && c<=0xa4cf) || (c>=0xac00 && c<=0xd7a3) ? 2 : 1;
+}
+#else
 struct DisplayLocale {
     locale_t utf8 = newlocale(LC_CTYPE_MASK, "en_US.UTF-8", nullptr);
     locale_t saved = utf8 ? uselocale(utf8) : nullptr;
@@ -23,6 +29,7 @@ struct DisplayLocale {
     }
 };
 
+#endif
 std::string excerpt(const StringLineIndex& index, const SourceSpan& span) {
     const auto& text = index.text;
     int first = index.position(span.start).line;

@@ -1,11 +1,16 @@
+#include "base/windows_fs.h"
 #include "base/fs.h"
 
 #include "base/failure.h"
 
 #include <cerrno>
 #include <climits>
+#ifdef _WIN32
+#include "base/process.h"
+#else
 #include <spawn.h>
 #include <sys/wait.h>
+#endif
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
@@ -17,7 +22,9 @@
 
 #include <vector>
 
+#ifndef _WIN32
 extern char** environ;
+#endif
 
 namespace azora {
 
@@ -116,7 +123,7 @@ int processId() { return (int)::getpid(); }
 std::string currentDirectory() {
     char buffer[4096];
     if (::getcwd(buffer, sizeof buffer) == nullptr) return ".";
-    return buffer;
+    return normalizedPath(buffer);
 }
 
 std::optional<std::string> envVar(const std::string& name) {
@@ -134,15 +141,24 @@ double nowSeconds() {
 std::string normalizedPath(const std::string& path) {
     std::string out;
     for (char c : path) {
+#ifdef _WIN32
+        if(c=='\\') c='/';
+#endif
         if (c == '/' && !out.empty() && out.back() == '/') continue;
         out += c;
     }
+#ifdef _WIN32
+    if (out.size()==3 && out[1]==':' && out[2]=='/') return out;
+#endif
     if (out.size() > 1 && out.back() == '/') out.pop_back();
     return out;
 }
 
 std::string absolutePath(const std::string& path) {
     std::string clean = normalizedPath(path);
+#ifdef _WIN32
+    if(clean.size()>=3 && clean[1]==':' && clean[2]=='/') return clean;
+#endif
     if (!clean.empty() && clean[0] == '/') return clean;
     std::string base = currentDirectory();
     return clean.empty() ? base : normalizedPath(base + "/" + clean);
@@ -155,6 +171,11 @@ std::optional<std::string> canonicalPath(const std::string& path) {
 }
 
 int runProcess(const std::string& program, const std::vector<std::string>& arguments) {
+#ifdef _WIN32
+    auto command=arguments;
+    command.insert(command.begin(),program);
+    return runProcessIn(currentDirectory(),command);
+#else
     std::vector<char*> argv;
     argv.push_back(const_cast<char*>(program.c_str()));
     for (const std::string& a : arguments) argv.push_back(const_cast<char*>(a.c_str()));
@@ -168,6 +189,8 @@ int runProcess(const std::string& program, const std::vector<std::string>& argum
     }
     if ((status & 127) == 0) return (status >> 8) & 0xFF;
     return 128 + (status & 127);
+#endif
+
 }
 
 std::optional<std::string> entryKind(const std::string& path) {
@@ -184,6 +207,9 @@ std::optional<std::string> entryKind(const std::string& path) {
 std::optional<std::string> createTemporaryDirectory(const std::string& prefix) {
     if (prefix.find('/') != std::string::npos || prefix.find('\0') != std::string::npos) return std::nullopt;
     std::string base = "/tmp";
+#ifdef _WIN32
+    if(auto temp=getenv("TEMP")) base=normalizedPath(temp);
+#endif
     if (const char* tmpdir = std::getenv("TMPDIR")) {
         base = tmpdir;
         while (!base.empty() && base.back() == '/') base.pop_back();
@@ -235,7 +261,11 @@ std::optional<std::string> replaceFile(const std::string& path, const std::strin
         ::unlink(temporary.c_str());
         return error;
     }
+#ifdef _WIN32
+    if (!MoveFileExA(temporary.c_str(),path.c_str(),MOVEFILE_REPLACE_EXISTING)) {
+#else
     if (::rename(temporary.c_str(), path.c_str()) != 0) {
+#endif
         std::string failure = errorName();
         ::unlink(temporary.c_str());
         return failure;

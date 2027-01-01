@@ -15,8 +15,12 @@
 
 #include <fcntl.h>
 #include <signal.h>
+#ifdef _WIN32
+#include "base/windows_process.h"
+#else
 #include <sys/socket.h>
 #include <sys/wait.h>
+#endif
 #include <unistd.h>
 
 #include <cerrno>
@@ -107,6 +111,32 @@ CompiledWatch::~CompiledWatch() {
     if (!work.empty()) removeAll(work);
 }
 
+#ifdef _WIN32
+bool CompiledWatch::running() {
+    if(!child) return false;
+    if(WaitForSingleObject(child,0)==WAIT_TIMEOUT) return true;
+    stop();
+    return false;
+}
+void CompiledWatch::stop() {
+    if(!child) return;
+    CloseHandle(control);
+    if(WaitForSingleObject(child,1200)==WAIT_TIMEOUT) TerminateProcess(child,137);
+    CloseHandle(child);
+    child=control=nullptr;
+}
+void CompiledWatch::launch(std::vector<std::string> command) {
+    if(!target) {
+        command.push_back(work);
+        command.insert(command.end(),run.arguments.begin(),run.arguments.end());
+    }
+    stop();
+    win::Handle reader,writer;
+    win::pipe(reader,writer,false);
+    child=win::launch(command,run.directory,reader.value);
+    control=writer.take();
+}
+#else
 bool CompiledWatch::running() {
     if (pid < 0) return false;
     int status = 0;
@@ -176,6 +206,7 @@ void CompiledWatch::launch(std::vector<std::string> command) {
     channel = pair[0];
 }
 
+#endif
 void CompiledWatch::apply(HotReload::Program program, const std::vector<std::string>& declarations,
                           const std::function<bool()>& current) {
     bool active = running();
@@ -253,11 +284,17 @@ void CompiledWatch::apply(HotReload::Program program, const std::vector<std::str
         if (patch || browser) {
             std::string message = id + " " + std::to_string(next ? next->tableSize : 0) + "\n";
             if (browser) message.insert(0, patch ? "patch " : "base ");
+#ifdef _WIN32
+            DWORD sent=0;
+            if(!WriteFile(control,message.data(),(DWORD)message.size(),&sent,nullptr) || sent!=message.size())
+                fail("watch channel closed");
+#else
             int flags = MSG_DONTWAIT;
 #ifdef MSG_NOSIGNAL
             flags |= MSG_NOSIGNAL;
 #endif
             if (send(channel, message.data(), message.size(), flags) != (ssize_t)message.size()) fail("watch channel closed");
+#endif
         }
         if (!patch) {
             initial = program;

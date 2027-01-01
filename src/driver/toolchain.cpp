@@ -12,15 +12,27 @@ namespace {
 
 bool isWordChar(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'; }
 
-bool isExecutableFile(const std::string& path) { return isFile(path) && ::access(path.c_str(), X_OK) == 0; }
+bool isExecutableFile(const std::string& path) {
+#ifdef _WIN32
+    return isFile(path);
+#else
+    return isFile(path) && ::access(path.c_str(), X_OK) == 0;
+#endif
+}
 
 }  // namespace
 
 std::optional<std::string> findClang() {
     std::optional<std::string> override = envVar("AZORA_CLANG");
     std::string name = override && !isBlank(*override) ? *override : "clang";
+#ifdef _WIN32
+    if(!endsWith(name,".exe")) name+=".exe";
+    const char* separator=";";
+#else
+    const char* separator=":";
+#endif
     std::vector<std::string> folders;
-    for (const std::string& folder : split(envVar("PATH").value_or(""), ":")) {
+    for (const std::string& folder : split(envVar("PATH").value_or(""), separator)) {
         size_t from = folder.find_first_not_of('"');
         size_t to = folder.find_last_not_of('"');
         std::string unquoted = from == std::string::npos ? "" : folder.substr(from, to - from + 1);
@@ -37,7 +49,9 @@ std::optional<std::string> findClang() {
 }
 
 std::vector<std::string> systemLinkFlags() {
-#ifdef __linux__
+#ifdef _WIN32
+    return {"-lwinpthread"};
+#elif defined(__linux__)
     return {"-lm", "-pthread"};
 #else
     return {};

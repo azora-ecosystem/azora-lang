@@ -1,3 +1,4 @@
+#include "base/windows_fs.h"
 // See os_access.h. POSIX calls throughout.
 #include "backend/os_access.h"
 
@@ -156,7 +157,9 @@ FsOutcome<FsInfo> fsStat(const std::string& path) {
         case S_IFLNK: kind = "Symlink"; break;
         default: kind = "Other"; break;
     }
-#ifdef __APPLE__
+#ifdef _WIN32
+    timespec modified{info.st_mtime,0};
+#elif defined(__APPLE__)
     auto modified = info.st_mtimespec;
 #else
     auto modified = info.st_mtim;

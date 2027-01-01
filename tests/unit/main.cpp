@@ -2,6 +2,7 @@
 #include "unit.h"
 
 #include "base/stack_guard.h"
+#include "packages/manifest.h"
 
 #include <cstdio>
 
@@ -50,6 +51,8 @@ int main(int argc, char** argv) {
         failures.clear();
         try {
             test.body();
+        } catch (const azora::PackageError& error) {
+            failures.push_back("package: " + error.message);
         } catch (const azora::CompileFailure& failure) {
             failures.push_back("failed: " + failure.message);
         }

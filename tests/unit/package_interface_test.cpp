@@ -177,6 +177,9 @@ std::string run(const std::vector<LlvmUnits::Part>& parts, const Memory& memory,
     succeeded(linking);
     std::string out = trim(succeeded({directory + "/program"}));
     removeAll(directory);
+#ifdef _WIN32
+    out = std::regex_replace(out, std::regex("\r\n"), "\n");
+#endif
     return out;
 }
 

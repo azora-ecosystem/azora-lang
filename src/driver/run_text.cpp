@@ -13,9 +13,13 @@
 #include <functional>
 #include <string_view>
 
+#ifdef _WIN32
+#include <memory>
+#else
 #include <poll.h>
 #include <signal.h>
 #include <sys/wait.h>
+#endif
 #include <unistd.h>
 
 namespace azora {
@@ -86,6 +90,21 @@ struct BoundedRun {
  * ended on the second.
  */
 BoundedRun bounded(const std::function<void(int written, int ended)>& body) {
+#ifdef _WIN32
+    // Windows case isolation and the deadline are provided by the case runner.
+    using File=std::unique_ptr<FILE,decltype(&fclose)>;
+    File out(tmpfile(),fclose),end(tmpfile(),fclose);
+    if(!out || !end) fail("cannot create case output");
+    body(fileno(out.get()),fileno(end.get()));
+    auto readAll=[](FILE *stream) {
+        rewind(stream);
+        std::string text;
+        char data[4096];
+        while(auto n=fread(data,1,sizeof data,stream)) text.append(data,n);
+        return text;
+    };
+    BoundedRun run{readAll(out.get()),readAll(end.get())};
+#else
     int out[2];
     int end[2];
     if (::pipe(out) != 0) fail("cannot open a pipe");
@@ -143,6 +162,7 @@ BoundedRun bounded(const std::function<void(int written, int ended)>& body) {
     } else if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
         run.ended = "=== crashed " + str(status) + "\n";
     }
+#endif
     return run;
 }
 

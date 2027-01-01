@@ -6,7 +6,9 @@
 #include "base/fs.h"
 #include "base/text.h"
 
+#ifndef _WIN32
 #include <pwd.h>
+#endif
 #include <unistd.h>
 
 #include <algorithm>
@@ -48,7 +50,12 @@ namespace {
 /** [path] (absolute) without its `.` names, each `..` taking the name before it. */
 std::string collapsed(const std::string& path) {
     std::vector<std::string> names;
-    for (const std::string& name : split(path, "/")) {
+    std::string root = "/";
+#ifdef _WIN32
+    if (path.size() >= 3 && path[1] == ':') root = path.substr(0, 3);
+    else if (startsWith(path, "//")) root = "//";
+#endif
+    for (const std::string& name : split(root == "/" ? path : path.substr(root.size()), "/")) {
         if (name.empty() || name == ".") continue;
         if (name == "..") {
             if (!names.empty()) names.pop_back();
@@ -56,7 +63,7 @@ std::string collapsed(const std::string& path) {
             names.push_back(name);
         }
     }
-    return "/" + join(names, "/");
+    return root + join(names, "/");
 }
 
 }  // namespace
@@ -80,8 +87,12 @@ ProcessOutput PackageHost::run(const std::vector<std::string>& command, const st
 }
 
 std::string PackageHost::home() {
+#ifdef _WIN32
+    if(auto home=envVar("USERPROFILE")) return normalizedPath(*home);
+#else
     const passwd* user = ::getpwuid(::getuid());
     if (user && user->pw_dir && *user->pw_dir) return user->pw_dir;
+#endif
     return envVar("HOME").value_or("/");
 }
 
@@ -119,7 +130,12 @@ bool sameName(const std::string& a, const std::string& b, bool ignoreCase) {
 
 std::vector<std::string> namesOf(const std::string& path) {
     std::vector<std::string> names;
-    for (const std::string& name : split(path, "/")) {
+    std::string root = "/";
+#ifdef _WIN32
+    if (path.size() >= 3 && path[1] == ':') root = path.substr(0, 3);
+    else if (startsWith(path, "//")) root = "//";
+#endif
+    for (const std::string& name : split(root == "/" ? path : path.substr(root.size()), "/")) {
         if (!name.empty()) names.push_back(name);
     }
     return names;
