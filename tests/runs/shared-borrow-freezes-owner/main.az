@@ -1,0 +1,16 @@
+import std.io
+
+pack Box { var value: Int }
+
+func main() {
+    var box = Box(1)
+    scope {
+        let r: Box& = box.&
+        println(r.value)
+    }
+    box.value = 3
+    println(box.value)
+    let again: Box! = box.!
+    again.value = 4
+    println(again.value)
+}

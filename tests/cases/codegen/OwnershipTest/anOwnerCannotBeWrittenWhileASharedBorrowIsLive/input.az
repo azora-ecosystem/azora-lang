@@ -1,0 +1,8 @@
+pack Box { var value: Int }
+func main() {
+    var box = Box(1)
+    let r: Box& = box.&
+    box.value = 3
+    box = Box(7)
+    println(r.value)
+}

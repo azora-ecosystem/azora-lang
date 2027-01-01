@@ -630,6 +630,8 @@ struct TypeResolver {
     /** Reports, and answers true, when [target]'s path starts at a call that lends a shared borrow (`view().n = 5`). */
     bool refusesLentWrite(const Expr& target, int32_t line, const std::string& what);
     std::optional<std::string> sharedBorrowOf(const VariableSymbol& root);
+    /** Reports, and answers true, when [root] is the owner and a shared borrow of it is still live. */
+    bool frozenBySharedBorrow(const VariableSymbol& root, int32_t line, const std::string& what);
     IrType readonlyPointerOnWritePath(const Expr& target);
     bool writesThroughPointer(const Expr& target);
     IrType pathType(const Expr& expr);

@@ -429,6 +429,9 @@ bool TypeResolver::checkValueMutable(const Expr& target, int32_t line, const std
         errors.push_back("line " + str(line) + ": cannot " + what + " through '" + root->name + "' - " + *reason);
         return false;
     }
+    // Creating a mutable borrow already has its own conflict message. A write
+    // of the owner, while a shared borrow of it is live, is refused here.
+    if (!startsWith(what, "borrow") && !startsWith(what, "call") && frozenBySharedBorrow(*root, line, what)) return false;
     // A narrowed read of a pack or an array is the pointer the optional holds,
     // so a write through it reaches the optional's value; any other narrowed
     // read is a copy, and a write to it would be lost.
@@ -465,6 +468,19 @@ bool TypeResolver::refusesLentWrite(const Expr& target, int32_t line, const std:
     errors.push_back("line " + str(line) + ": cannot " + what + " through '" + lentSpelling(lender) + "' - it lends a shared borrow ('" +
                      lentTypeSpelling(lender) + "'), which may not be changed");
     return true;
+}
+
+bool TypeResolver::frozenBySharedBorrow(const VariableSymbol& root, int32_t line, const std::string& what) {
+    // The borrow binding itself is not the owner. A write through an exclusive
+    // borrow is the borrow's own right; a write of the owner is not.
+    if (root.sharedBorrow || activeBorrows.get(&root)) return false;
+    for (const ActiveBorrow& borrow : liveBorrowsOf(root.name)) {
+        if (borrow.exclusive) continue;
+        errors.push_back("line " + str(line) + ": cannot " + what + " through '" + root.name + "' while a shared borrow of it is active from line " +
+                         str(borrow.line) + "; the owner may not be written while that borrow is live");
+        return true;
+    }
+    return false;
 }
 
 std::optional<std::string> TypeResolver::sharedBorrowOf(const VariableSymbol& root) {

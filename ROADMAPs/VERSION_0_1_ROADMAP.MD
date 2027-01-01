@@ -977,10 +977,14 @@ Each lets a program be silently wrong. This list must be empty to ship.
   a body edit. See `CallArgumentAliasingTest` and `tools/test-incremental.py`.
   This compares returned loans. Effects during evaluation of later
   arguments are a separate check.
-- ⬜ **An owner can be written while a shared borrow of it is live** (found
-  2026-12-09): `let r: Box& = box.&` then `box.value = 3`, `box =
-  Box(7)` and `r.value` is accepted; the interpreter prints 3 through `r`,
-  the box `box` no longer holds.
+- ✅ *(found 2026-12-09, closed for #197)* **An owner can be written while a
+  shared borrow of it is live.** `let r: Box& = box.&` then `box.value = 3`
+  was accepted, and `r` read the write; `box = Box(7)` left `r` naming a
+  box `box` no longer held. A field write, an index write and a replacement
+  of the owner are refused while that shared borrow is live. The write is
+  accepted again once the borrow's scope has ended. Case:
+  `anOwnerCannotBeWrittenWhileASharedBorrowIsLive`; program
+  `tests/runs/shared-borrow-freezes-owner`.
 - ⬜ **A later argument's own call can move or change what an earlier
   argument borrows** (found 2026-12-09): `keep(box, consume(take box))` and
   `show(holder.boxOf(), replace(holder))` (`replace(h: Holder!)` writes
