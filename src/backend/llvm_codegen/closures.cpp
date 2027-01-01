@@ -47,7 +47,10 @@ std::string LlvmCodegen::emitExpr(const IrExpr& expr) {
     case IrExprKind::EnumLiteral: return addVariantName(cast<IrExprEnumLiteral>(expr).variant);
     case IrExprKind::EnumToString: {
         const IrExpr& value = cast<IrExprEnumToString>(expr).value;
-        return irIs<IrTypeAny>(typeOf(value)) ? emitCaughtErrorName(emitExpr(value)) : emitExpr(value);
+        std::string raw = emitExpr(value);
+        if (irIs<IrTypeAny>(typeOf(value))) return emitCaughtErrorName(raw);
+        const auto* named = irAs<IrTypeNamed>(typeOf(value));
+        return named && variantShapes.contains(named->name) ? emitSlotTag(raw) : raw;
     }
     case IrExprKind::Var: {
         const IrExprVar& e = cast<IrExprVar>(expr);

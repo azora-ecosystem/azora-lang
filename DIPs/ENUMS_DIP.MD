@@ -87,10 +87,18 @@ when day {
 }
 ```
 
-## 5. Stringification
+## 5. Case names
 
-An enum value stringifies to its variant name via `${…}` interpolation or
-`value as String`.
+The read-only property `.name` gives the active case's unqualified name as a
+`String`. It also works on enums with fixed values and on `variant enum`
+without consuming the payload. Interpolation keeps the qualified spelling
+for plain enums.
+
+```azora
+fin day = Weekday.Monday
+println(day.name)   // Monday
+println("${day}")   // Weekday.Monday
+```
 
 ## 6. Fixed case values
 

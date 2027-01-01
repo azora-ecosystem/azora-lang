@@ -1,0 +1,9 @@
+Startup Startup
+RenderShadow Phase.RenderShadow true
+RenderShadow absent
+Space 32
+Press
+Escape
+Idle
+next
+Press

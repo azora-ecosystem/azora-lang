@@ -566,13 +566,13 @@ IrExpr IrGenerator::lowerSafeMember(const ExprSafeMember& expr) {
 
 IrExpr IrGenerator::lowerMemberOf(const ExprMember& expr, const IrExpr& receiver) {
     IrExpr target = autoDerefMemberTarget(receiver, expr.name, false);
-    // `key.value` - a valued enum's case value.
-    if (expr.name == "value") {
-        if (const IrTypeNamed* n = irAs<IrTypeNamed>(typeOf(target))) {
+    IrType tt2 = typeOf(target);
+    if (const IrTypeNamed* n = irAs<IrTypeNamed>(tt2)) {
+        if (expr.name == "name" && hasEnumName(table, *n)) return make(arena, IrExprEnumToString{target});
+        if (expr.name == "value") {
             if (const EnumValues* values = table.lookupEnumValues(n->name)) return enumCaseValue(target, *values);
         }
     }
-    IrType tt2 = typeOf(target);
     // A SIMD vector's lanes, and the properties std.simd declares.
     if (irIs<IrTypeVector>(tt2)) {
         if (IrExpr lowered = lowerVectorMember(target, expr.name)) return lowered;

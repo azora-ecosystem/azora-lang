@@ -57,6 +57,8 @@ std::string WasmCodegen::emitRawExpr(const IrExpr& expr) {
         // An erased one is a caught error: the name of its case.
         const IrExpr& value = cast<IrExprEnumToString>(expr).value;
         std::string pointer = coerceWasm(emitExpr(value), typeOf(value), IrTypes::string());
+        const auto* named = irAs<IrTypeNamed>(typeOf(value));
+        if (named && variantShapes.count(named->name)) return "(i32.load " + pointer + ")";
         if (!irIs<IrTypeAny>(typeOf(value))) return pointer;
         std::string tmp = newTemp("i32");
         return cat({"(block (result i32) (local.set ", tmp, " ", pointer,

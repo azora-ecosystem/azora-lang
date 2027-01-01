@@ -14,6 +14,11 @@
 
 namespace azora {
 
+/** Both plain and payload-carrying enums expose the active case's name. */
+inline bool hasEnumName(const SymbolTable& table, const IrTypeNamed& type) {
+    return table.lookupEnum(type.name) || (table.lookupSlot(type.name) && !table.lookupFail(type.name));
+}
+
 /** A field's type at [receiver]'s arguments. */
 IrType instantiateField(Arena& arena, const StructType& owner, const IrTypeNamed& receiver, const StructField& field);
 /** Call-site types of [function] on [receiver]; the registered function keeps its erased signature. */

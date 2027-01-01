@@ -683,6 +683,19 @@ TEST(aBorrowedPayloadIsNotTheEnumsToGiveAway) {
     EXPECT_IN("'it' is a shared borrow, which may not be changed", errors("Own&", "it.x = 2"));
 }
 
+TEST(enumCaseNamesAreReadOnly) {
+    Arena own;
+    CompileResult result = Compiler().compile(own, R"(
+enum Phase { Startup, Update }
+func main() {
+    var phase: Phase = .Startup
+    phase.name = "Update"
+}
+)", false);
+    EXPECT_EQ((size_t)1, result.errors.size());
+    if (!result.errors.empty()) EXPECT_IN("enum case property 'name' is read-only", result.errors.front());
+}
+
 // A case of a generic enum is checked against the enum it is built for, and its payload is still the enum's to give away.
 TEST(aGenericCaseHoldsWhatItsEnumSays) {
     auto errors = [&](const std::string& code) {

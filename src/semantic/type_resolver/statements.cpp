@@ -856,6 +856,10 @@ void TypeResolver::resolveMemberAssign(const StmtMemberAssign& stmt) {
         errors.push_back("line " + str(stmt.line) + ": cannot assign member '" + stmt.name + "' on " + toString(targetType) + " (not a struct)");
         return;
     }
+    if (stmt.name == "name" && hasEnumName(table, *named)) {
+        errors.push_back("line " + str(stmt.line) + ": enum case property 'name' is read-only");
+        return;
+    }
     auto fieldOf = [&](const IrTypeNamed& type) -> const StructField* {
         const StructType* structType = table.lookupStruct(type.name);
         return structType ? structType->field(stmt.name) : nullptr;

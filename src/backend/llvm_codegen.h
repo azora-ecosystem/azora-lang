@@ -780,6 +780,7 @@ struct LlvmCodegen {
     void emitLoop(const IrStmtLoop& stmt);
     std::string emitWhenEq(const IrType& scrutIrType, const std::string& scrutType, const std::string& scrut, const IrExpr& pattern);
     void buildStringIntrinsics(std::string& sb);
+    std::string emitSlotTag(const std::string& slot);
     std::string emitSlotTagCheck(const std::string& scrut, const std::string& variantName);
     std::string emitCaughtErrorName(const std::string& error);
     std::string emitHeldSlotTagCheck(const std::string& scrut, const std::string& variantName, bool erased);

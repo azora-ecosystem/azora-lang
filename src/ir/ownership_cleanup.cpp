@@ -2985,7 +2985,7 @@ struct Body {
             }
             case IrExprKind::EnumToString: {
                 IrExprEnumToString c = cast<IrExprEnumToString>(expr);
-                c.value = expression(c.value);
+                c.value = holdMade(expression(c.value));
                 return make(arena, std::move(c));
             }
             case IrExprKind::Spread: {

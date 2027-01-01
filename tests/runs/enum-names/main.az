@@ -1,0 +1,33 @@
+import std.io
+
+enum Phase { Startup, RenderShadow }
+enum Key: Int { Escape(27), Space(32) }
+variant enum Event { Press(Key) Idle }
+
+func label(phase: Phase): String = phase.name
+func optional(phase: Phase?): String = phase?.name ?? "absent"
+func keyName(key: Key): String = "${key.name} ${key.value}"
+func eventName(event: Event&): String = event.name
+
+func nextEvent(): Event {
+    println("next")
+    return .Press(.Space)
+}
+
+func main() {
+    inline fin first = Phase.Startup.name
+    var phase: Phase = .Startup
+    println("${first} ${label(phase)}")
+    phase = .RenderShadow
+    println("${phase.name} ${phase} ${phase.name == "RenderShadow"}")
+    println("${optional(phase)} ${optional(null)}")
+    println(keyName(.Space))
+    fin event = Event.Press(.Escape)
+    println(eventName(event))
+    when event {
+        .Press(key) { println(key.name) }
+        .Idle { println("unexpected") }
+    }
+    println(Event.Idle.name)
+    println(nextEvent().name)
+}

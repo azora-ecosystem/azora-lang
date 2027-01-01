@@ -155,6 +155,7 @@ IrType TypeResolver::resolveMemberOf(const Expr& whole, const IrType& resolvedTa
     if (irIs<IrTypeVector>(targetType)) {
         if (std::optional<int32_t> lane = vectorLaneNamed(expr.name)) return resolveVectorLane(targetType, *lane, expr.name, expr.line);
     }
+    if (expr.name == "name" && named && hasEnumName(table, *named)) return IrTypes::string();
     // `key.value` - the fixed value a valued enum's case carries.
     if (expr.name == "value" && named) {
         if (const EnumValues* values = table.lookupEnumValues(named->name)) return values->type;

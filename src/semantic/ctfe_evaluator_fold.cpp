@@ -931,6 +931,9 @@ CtfeEvaluator::Exprs CtfeEvaluator::foldMember(const ExprMember& member, const E
         return {decoratorValue(member, *metadataQuery, program), true};
     }
     Exprs target = foldExpr(member.target, program);
+    if (member.name == "name" && is<ExprMember>(target.first) && isConstant(target.first)) {
+        return {stringLiteral(arena, cast<ExprMember>(target.first).name, member.line), true};
+    }
     if (!target.second) return {expr, false};
     return {edit<ExprMember>(arena, expr, [&](auto& n) { n.target = target.first; }), true};
 }

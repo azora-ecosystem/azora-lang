@@ -1060,14 +1060,19 @@ void LlvmCodegen::buildStringIntrinsics(std::string& sb) {
             })LL");
 }
 
-/** i1 result of comparing a slot's tag (its first `i8*` cell) to [variantName]. */
+/** The first cell of a variant holds its case name as static text. */
+std::string LlvmCodegen::emitSlotTag(const std::string& slot) {
+    std::string tagpp = nextTmp();
+    emit("  " + tagpp + " = bitcast i8* " + slot + " to i8**");
+    std::string slottag = nextTmp();
+    emit("  " + slottag + " = load i8*, i8** " + tagpp);
+    return slottag;
+}
+
 std::string LlvmCodegen::emitSlotTagCheck(const std::string& scrut, const std::string& variantName) {
     usesStrcmp = true;
     std::string tagPtr = addTextConstant(variantName);
-    std::string tagpp = nextTmp();
-    emit("  " + tagpp + " = bitcast i8* " + scrut + " to i8**");
-    std::string slottag = nextTmp();
-    emit("  " + slottag + " = load i8*, i8** " + tagpp);
+    std::string slottag = emitSlotTag(scrut);
     std::string c = nextTmp();
     emit("  " + c + " = call i32 @strcmp(i8* " + slottag + ", i8* " + tagPtr + ")");
     std::string eq = nextTmp();
@@ -1124,10 +1129,7 @@ std::string LlvmCodegen::emitCaughtErrorName(const std::string& error) {
     std::string before = currentBlock;
     emitTerminator("  br i1 " + named + ", label %" + done + ", label %" + slot);
     startBlock(slot);
-    std::string tags = nextTmp();
-    emit("  " + tags + " = bitcast i8* " + error + " to i8**");
-    std::string tag = nextTmp();
-    emit("  " + tag + " = load i8*, i8** " + tags);
+    std::string tag = emitSlotTag(error);
     std::string slotBlock = currentBlock;
     emitTerminator("  br label %" + done);
     startBlock(done);
