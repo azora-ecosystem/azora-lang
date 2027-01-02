@@ -12,6 +12,7 @@
 #include "semantic/spec_members.h"
 #include "semantic/collection_arguments.h"
 #include "semantic/member_types.h"
+#include "stdlib/az_stdlib.h"
 
 #include <algorithm>
 
@@ -155,10 +156,16 @@ IrType TypeResolver::resolveMemberOf(const Expr& whole, const IrType& resolvedTa
     if (irIs<IrTypeVector>(targetType)) {
         if (std::optional<int32_t> lane = vectorLaneNamed(expr.name)) return resolveVectorLane(targetType, *lane, expr.name, expr.line);
     }
-    if (expr.name == "name" && named && hasEnumName(table, *named)) return IrTypes::string();
+    if (expr.name == "name" && named && hasEnumName(table, *named)) {
+        if (!AzStdlib::checkBridgeProperty("std.core.Enum", expr.name, expr.line, "String", &errors)) return IrType{};
+        return IrTypes::string();
+    }
     // `key.value` - the fixed value a valued enum's case carries.
     if (expr.name == "value" && named) {
-        if (const EnumValues* values = table.lookupEnumValues(named->name)) return values->type;
+        if (const EnumValues* values = table.lookupEnumValues(named->name)) {
+            if (!AzStdlib::checkBridgeProperty("std.core.ValuedEnum", expr.name, expr.line, "V", &errors)) return IrType{};
+            return values->type;
+        }
     }
     // `pair.0` - a tuple's components are positional.
     std::optional<int32_t> position = toIntOrNull(expr.name, 10);

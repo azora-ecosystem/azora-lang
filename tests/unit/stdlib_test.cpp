@@ -4,6 +4,7 @@
 #include "unit.h"
 
 #include "base/fs.h"
+#include "driver/compiler.h"
 #include "frontend/ast_validator.h"
 #include "frontend/lexer.h"
 #include "frontend/parser.h"
@@ -68,6 +69,61 @@ std::vector<std::string> surface(const std::string& text) {
 }
 
 }  // namespace
+
+TEST(reflectionRejectsUnknownPropertiesBeforeUnrollingEmptyLoops) {
+    Arena arena;
+    CompileResult result = Compiler().compile(arena, R"(
+        import std.reflection
+        annot @Step for (.Func) {}
+        func main() {
+            inline for S in reflect<*>.withAnnot<Step> {
+                fin line = reflect<S>.declLnie
+            }
+        }
+    )", false);
+    EXPECT(!result.success);
+    EXPECT_IN("unknown bridge property 'std.reflection.Reflected.declLnie'", join(result.errors, "\n"));
+}
+
+TEST(onlyTheActiveStandardLibraryCanDeclareCompilerProperties) {
+    const auto files = AzStdlib::tree().files;
+    Trees trees;
+    const auto root = trees.use();
+    for (const auto& file : files) {
+        std::string source = file.source;
+        if (file.path == "core.az") {
+            source = replaceAll(source, "bridge prop &.name: String", "prop &.name: String {}");
+            source = replaceAll(source, "bridge prop &.value: V", "bridge prop &.value: Int");
+        }
+        if (file.path == "reflection.az") {
+            source = replaceAll(source, "&.declLine: Int", "&.otherLine: Int");
+            source = replaceAll(source, "&.declColumn: Int", "&.declColumn: String");
+        }
+        writeFile(root + "/" + file.path, source);
+    }
+    auto rejected = [](const std::string& code, const std::string& expected) {
+        Arena arena;
+        CompileResult result = Compiler().compile(arena, code, false);
+        EXPECT(!result.success);
+        EXPECT_IN(expected, join(result.errors, "\n"));
+    };
+    rejected("enum E { A }\nfunc main() { fin x: E = .A\n fin n = x.name }", "unknown bridge property 'std.core.Enum.name'");
+    rejected("enum E { A }\nfunc main() { inline fin n = E.A.name }", "unknown bridge property 'std.core.Enum.name'");
+    rejected("enum E: Int { A(1) }\nfunc main() { fin x: E = .A\n fin n = x.value }", "incompatible bridge property 'std.core.ValuedEnum.value'");
+    const std::string query = R"(
+        import std.reflection
+        annot @Step for (.Func) {}
+        @Step
+        func step() {}
+        func main() {
+            inline for S in reflect<*>.withAnnot<Step> {
+                fin n = reflect<S>.FIELD
+            }
+        }
+    )";
+    rejected(replaceAll(query, "FIELD", "declLine"), "unknown bridge property 'std.reflection.Reflected.declLine'");
+    rejected(replaceAll(query, "FIELD", "declColumn"), "incompatible bridge property 'std.reflection.Reflected.declColumn'");
+}
 
 TEST(thePackageManifestReaderIgnoresCommentsAndOtherObjects) {
     std::optional<StdlibPackageManifest> manifest = parseStdlibPackageManifest(trimIndent(R"(

@@ -3,7 +3,9 @@
 
 #include "base/failure.h"
 #include "base/text.h"
+#include "frontend/ast_util.h"
 #include "frontend/lexer.h"
+#include <unordered_map>
 #include "frontend/test_scopes.h"
 
 #include <memory>
@@ -21,6 +23,8 @@ struct State {
     TypeListEnv comptimeLists;
     EnumEnv declaredEnums;
     TypeListScopes comptimeListScopes;
+    size_t generation = 0;
+    std::unordered_map<std::string, const FuncDecl*> bridgeProperties;
     Arena arena;
 };
 
@@ -83,6 +87,8 @@ void setOverrideRoot(const std::optional<std::string>& root) {
 void invalidate() {
     State& s = state();
     s.cachedTree.reset();
+    ++s.generation;
+    s.bridgeProperties.clear();
     s.cachedPrograms.reset();
     s.cachedLenientPrograms.reset();
     s.comptimeLists.clear();
@@ -104,11 +110,52 @@ const StdlibTree& tree() {
 const std::vector<Program>& loadPrograms(bool strict) {
     State& s = state();
     if (strict) {
-        if (!s.cachedPrograms) s.cachedPrograms = parse(tree(), true);
+        if (!s.cachedPrograms) {
+            s.cachedPrograms = parse(tree(), true);
+            for (const Program& program : *s.cachedPrograms) {
+                if (!program.moduleName) continue;
+                for (const TopLevel& item : program.items) {
+                    const TopLevelImpl* impl = as<TopLevelImpl>(item);
+                    if (!impl) continue;
+                    for (const FuncDecl& method : impl->methods) {
+                        if (!method.isBridgeProperty || !method.returnType.isExplicit()) continue;
+                        const std::string key = *program.moduleName + "." + impl->typeName + "." + method.name;
+                        s.bridgeProperties.emplace(key, &method);
+                    }
+                }
+            }
+        }
         return *s.cachedPrograms;
     }
     if (!s.cachedLenientPrograms) s.cachedLenientPrograms = parse(tree(), false);
     return *s.cachedLenientPrograms;
+}
+
+size_t generation() { return state().generation; }
+
+const FuncDecl* bridgeProperty(const std::string& owner, const std::string& name) {
+    loadPrograms();
+    const auto& properties = state().bridgeProperties;
+    auto found = properties.find(owner + "." + name);
+    return found == properties.end() ? nullptr : found->second;
+}
+
+bool checkBridgeProperty(const std::string& owner, const std::string& name, int32_t line,
+                         const std::string& expectedType, std::vector<std::string>* errors) {
+    const FuncDecl* prop = bridgeProperty(owner, name);
+    if (prop && (expectedType.empty() || displayName(prop->returnType.ref) == expectedType)) return true;
+    if (errors) {
+        std::string reason = prop ? "incompatible bridge property" : "unknown bridge property";
+        std::string message = "line " + std::to_string(line) + ": " + reason + " '" + owner + "." + name + "'";
+        if (!expectedType.empty()) message += " (expected " + expectedType + ")";
+        errors->push_back(std::move(message));
+    }
+    return false;
+}
+
+void requireBridgeProperty(const std::string& owner, const std::string& name, int32_t line, const std::string& expectedType) {
+    std::vector<std::string> errors;
+    if (!checkBridgeProperty(owner, name, line, expectedType, &errors)) fail(errors.front());
 }
 
 StdlibTree resolve() {

@@ -34,6 +34,16 @@ void invalidate();
 /** The arena the standard library's programs live in. */
 Arena& arena();
 
+/** Changes when the active tree (and any declarations cached from it) is discarded. */
+size_t generation();
+
+/** Look up the actual declaration before injection can discard compile-time-only types. */
+const FuncDecl* bridgeProperty(const std::string& owner, const std::string& name);
+bool checkBridgeProperty(const std::string& owner, const std::string& name, int32_t line,
+                         const std::string& expectedType, std::vector<std::string>* errors);
+void requireBridgeProperty(const std::string& owner, const std::string& name, int32_t line,
+                           const std::string& expectedType = {});
+
 /** Compile-time lists, enums and list scopes bound by the standard library (populated by loadPrograms). */
 TypeListEnv& comptimeLists();
 EnumEnv& declaredEnums();

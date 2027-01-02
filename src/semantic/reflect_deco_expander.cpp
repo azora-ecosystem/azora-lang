@@ -10,6 +10,7 @@
 #include "frontend/ast_util.h"
 #include "ir/mangling.h"
 #include "semantic/decorator_metadata.h"
+#include "stdlib/az_stdlib.h"
 
 #include <unordered_map>
 
@@ -69,6 +70,9 @@ struct ParamSub {
         r.onTypeRef = [this](AstRewriter& self, const TypeRef& ref) -> TypeRef {
             TypeRefNamed* named = as<TypeRefNamed>(ref);
             if (named && (named->name == this->from || named->name == this->from + ".ActualType") && named->args.empty()) {
+                if (named->name != this->from) {
+                    AzStdlib::requireBridgeProperty("std.reflection.ReflectedParam", "ActualType", named->line, "Type");
+                }
                 return this->param.type;
             }
             return self.baseTypeRef(ref);
@@ -164,6 +168,7 @@ struct ParamSub {
 
     /** One member of the bound parameter, folded to what it stands for. */
     Expr memberOf(const ExprMember& m, const Expr& original) {
+        AzStdlib::requireBridgeProperty("std.reflection.ReflectedParam", m.name, m.line);
         if (m.name == "name") return make(arena, ExprStringLiteral{param.name, m.line, m.column});
         if (m.name == "typeName") return make(arena, ExprStringLiteral{displayName(param.type), m.line, m.column});
         if (m.name == "hasDefault") return make(arena, ExprBoolLiteral{(bool)param.defaultValue, m.line, m.column});
@@ -244,7 +249,10 @@ struct Substitution {
         // `C.typeName` of a declaration that is a type.
         if (const ExprMember* member = as<ExprMember>(e); member && member->name == "typeName" && !declaration.function) {
             const ExprIdentifier* asked = as<ExprIdentifier>(member->target);
-            if (asked && asked->name == from) return make(arena, ExprStringLiteral{to, member->line, member->column});
+            if (asked && asked->name == from) {
+                AzStdlib::requireBridgeProperty("std.core.Type", member->name, member->line, "String");
+                return make(arena, ExprStringLiteral{to, member->line, member->column});
+            }
         }
         if (ExprIdentifier* id = as<ExprIdentifier>(e)) {
             if (id->name != from) return e;
@@ -441,17 +449,35 @@ struct Expander {
 
     Expander(Arena& arena, const std::unordered_map<std::string, std::vector<ReflectedDeclaration>>& decorated, const Program& program)
         : arena(arena), decorated(decorated), program(program), r(arena) {
+        // Check the written query before a substitution (or an empty loop) can erase it.
+        r.onExpr = [](AstRewriter& self, const Expr& e) -> Expr {
+            if (const ExprMember* member = as<ExprMember>(e)) {
+                Expr target = member->target;
+                while (const ExprGrouping* group = as<ExprGrouping>(target)) target = group->expr;
+                if (const ExprCall* call = as<ExprCall>(target); call && call->callee == "__reflect") {
+                    const auto& name = member->name;
+                    const char* type = name == "declName" ? "String" : name == "declLine" || name == "declColumn" ? "Int" : "";
+                    AzStdlib::requireBridgeProperty("std.reflection.Reflected", name, member->line, type);
+                }
+            } else if (const ExprCall* call = as<ExprCall>(e); call &&
+                       (call->callee == "__hasAnnot" || call->callee == "__annotMeta" || call->callee == "__withAnnot")) {
+                AzStdlib::requireBridgeProperty("std.reflection.Reflected", call->callee.substr(2), call->line);
+            }
+            return self.baseExpr(e);
+        };
         r.onExpandStmt = [this](AstRewriter& self, const Stmt& s) -> std::vector<Stmt> {
             std::optional<std::string> deco = withAnnotName(s);
             if (!deco) return self.baseExpandStmt(s);
             const StmtInlineFor& loop = cast<StmtInlineFor>(s);
+            self.expr(loop.iterable);
+            std::vector<Stmt> body = self.stmts(loop.body);
             std::vector<Stmt> out;
             auto names = this->decorated.find(*deco);
             if (names == this->decorated.end()) return out;
             size_t index = 0;
             for (const ReflectedDeclaration& declaration : names->second) {
                 Substitution sub(this->arena, loop.name, declaration, this->program);
-                std::vector<Stmt> iteration = sub.r.stmts(self.stmts(loop.body));
+                std::vector<Stmt> iteration = sub.r.stmts(body);
                 for (Stmt& st : ownScope(this->arena, std::move(iteration), loop, index++)) out.push_back(st);
             }
             return out;
@@ -554,7 +580,6 @@ Program expand(Arena& arena, const Program& program) {
             }
         }
     }
-    if (decoratedByName.empty()) return program;
     Expander expander(arena, decoratedByName, program);
     Program out = program;
     out.items.clear();

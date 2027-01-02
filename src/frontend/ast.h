@@ -609,6 +609,8 @@ struct FuncDecl {
     std::vector<TypeRef> receiverArgs;
     /** Of a copy: the member the program wrote. */
     std::string copiedMember;
+    /** Parsed from a bodyless bridge property, distinct from an empty getter. */
+    bool isBridgeProperty = false;
 
     /** The name the program knows this member by. */
     const std::string& writtenName() const { return copiedMember.empty() ? name : copiedMember; }

@@ -15,6 +15,7 @@
 #include "ir/ir_type.h"
 #include "semantic/decorator_metadata.h"
 #include "semantic/type_resolver.h"
+#include "stdlib/az_stdlib.h"
 
 #include <algorithm>
 #include <functional>
@@ -341,6 +342,7 @@ struct BoundBody {
                 if (const std::string* name = parameter(m->target)) {
                     const ExprIdentifier& asked = cast<ExprIdentifier>(m->target);
                     if (isOpen(asked.name)) return edit<ExprMember>(arena, e, [&](ExprMember& c) { c.target = renamed(asked, *name); });
+                    if (!AzStdlib::checkBridgeProperty("std.core.Type", m->name, m->line, "String", evaluator.activeErrors)) return e;
                     requireName(asked.name);
                     return make(arena, ExprStringLiteral{*name, m->line, m->column});
                 }
@@ -932,6 +934,7 @@ CtfeEvaluator::Exprs CtfeEvaluator::foldMember(const ExprMember& member, const E
     }
     Exprs target = foldExpr(member.target, program);
     if (member.name == "name" && is<ExprMember>(target.first) && isConstant(target.first)) {
+        if (!AzStdlib::checkBridgeProperty("std.core.Enum", member.name, member.line, "String", activeErrors)) return {expr, false};
         return {stringLiteral(arena, cast<ExprMember>(target.first).name, member.line), true};
     }
     if (!target.second) return {expr, false};

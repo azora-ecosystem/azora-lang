@@ -135,11 +135,14 @@ void StdlibInjector::initialize(std::vector<Program> rawPrograms, OrderedMap<std
 
 // static
 std::shared_ptr<StdlibInjector> StdlibInjector::standard() {
-    static std::shared_ptr<StdlibInjector> instance = [] {
-        std::shared_ptr<StdlibInjector> injector = std::make_shared<StdlibInjector>();
+    static size_t generation = 0;
+    static std::shared_ptr<StdlibInjector> instance;
+    if (!instance || generation != AzStdlib::generation()) {
+        auto injector = std::make_shared<StdlibInjector>();
         injector->initialize(AzStdlib::loadPrograms(), {}, {});
-        return injector;
-    }();
+        instance = std::move(injector);
+        generation = AzStdlib::generation();
+    }
     return instance;
 }
 

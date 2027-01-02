@@ -10,6 +10,7 @@
 #include "base/text.h"
 #include "frontend/ast_util.h"
 #include "frontend/ast_rewriter.h"
+#include "stdlib/az_stdlib.h"
 
 #include <algorithm>
 #include <functional>
@@ -627,6 +628,7 @@ Expr MonoContext::rewriteExpr(const Expr& e) {
             if (member.name == "typeName") {
                 if (const ExprIdentifier* id = as<ExprIdentifier>(member.target)) {
                     if (const TypeRef* bound = typeBindings.get(id->name)) {
+                        AzStdlib::requireBridgeProperty("std.core.Type", member.name, member.line, "String");
                         return make(arena, ExprStringLiteral{displayName(*bound), member.line, member.column});
                     }
                 }

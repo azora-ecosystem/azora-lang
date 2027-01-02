@@ -13,6 +13,7 @@
 #include "semantic/constraints.h"
 #include "semantic/decorator_metadata.h"
 #include "semantic/variadic_monomorphizer.h"
+#include "stdlib/az_stdlib.h"
 
 #include <algorithm>
 
@@ -1365,6 +1366,7 @@ Expr MonoContext::substituteReflectedExpr(const Expr& expr, const FieldBinding* 
         if (const ExprMember* member = as<ExprMember>(expr)) {
             const ExprIdentifier* target = as<ExprIdentifier>(member->target);
             if (target && target->name == binding->variable) {
+                AzStdlib::requireBridgeProperty("std.reflection.ReflectedField", member->name, member->line);
                 if (member->name == "name") return make(arena, ExprStringLiteral{binding->field.name, member->line, member->column});
                 if (member->name == "typeName") {
                     return make(arena, ExprStringLiteral{displayName(binding->field.type), member->line, member->column});

@@ -98,6 +98,26 @@ impl Type {
     bridge deepinline prop &.typeName: String
 }
 
+/** Compiler-provided members shared by plain, valued and payload enums. */
+@Experimental(since: "0.1")
+bridge pack Enum
+
+impl Enum {
+    /** The active case's declared name, without its type or payload. */
+    @Experimental(since: "0.1")
+    bridge prop &.name: String
+}
+
+/** Members available only on enums with a fixed value of type V per case. */
+@Experimental(since: "0.1")
+bridge pack ValuedEnum<V>
+
+impl ValuedEnum<V> {
+    /** The value assigned to the active case. */
+    @Experimental(since: "0.1")
+    bridge prop &.value: V
+}
+
 @Since("0.1")
 variant enum Option<T> {
     Some(T)

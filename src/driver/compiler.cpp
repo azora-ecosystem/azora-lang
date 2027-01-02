@@ -364,11 +364,10 @@ FrontendResult Compiler::frontend(Arena& arena, const SourceUnit& unit, bool deb
 
     // 2b-bis. `inline for X in reflect<*>.withAnnot<D>` loops.
     if (packages) context->enumerating = ReflectDecoExpander::enumerating(injected);
-    Program reflected = ReflectDecoExpander::expand(arena, injected);
-
-    // 2c. `meta` macros.
     Program macroExpanded;
     try {
+        Program reflected = ReflectDecoExpander::expand(arena, injected);
+        // 2c. `meta` macros.
         macroExpanded = MacroExpander::expand(arena, reflected);
     } catch (const CompileFailure& error) {
         if (!caught(error, false)) throw;

@@ -12,6 +12,7 @@
 #include "ir/mangling.h"
 #include "semantic/optional_narrowing.h"
 #include "semantic/type_function_evaluator.h"
+#include "stdlib/az_stdlib.h"
 
 #include <algorithm>
 #include <functional>
@@ -1158,7 +1159,7 @@ IrType TypeResolver::typeMetaMember(const std::string& name) {
 }
 
 IrType TypeResolver::typeMetaMemberFallback(const std::string& name) {
-    if (name == "typeName") return IrTypes::string();
+    if (const FuncDecl* prop = AzStdlib::bridgeProperty("std.core.Type", name)) return tryResolveType(prop->returnType.ref, 0);
     return IrType{};
 }
 

@@ -92,7 +92,9 @@ when day {
 The read-only property `.name` gives the active case's unqualified name as a
 `String`. It also works on enums with fixed values and on `variant enum`
 without consuming the payload. Interpolation keeps the qualified spelling
-for plain enums.
+for plain enums. The compiler checks the `Enum.name` and `ValuedEnum<V>.value`
+bridge declarations in `std.core` before lowering these reads, including
+constant reads of a case name.
 
 ```azora
 fin day = Weekday.Monday

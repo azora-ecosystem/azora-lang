@@ -45,6 +45,18 @@ module std.reflection
 bridge pack Reflected<T>
 
 impl Reflected<T> {
+    /** Name of the declaration selected by withAnnot. */
+    @Experimental(since: "0.1")
+    bridge deepinline prop &.declName: String
+
+    /** One-based source line of the selected declaration. */
+    @Experimental(since: "0.1")
+    bridge deepinline prop &.declLine: Int
+
+    /** One-based source column of the selected declaration. */
+    @Experimental(since: "0.1")
+    bridge deepinline prop &.declColumn: Int
+
     /** Whether the reflected declaration `T` carries decorator `D`. */
     @Experimental(since: "0.1")
     bridge deepinline prop<D> &.hasAnnot: Bool
@@ -129,6 +141,10 @@ impl Reflected<T> {
 bridge pack ReflectedField
 
 impl ReflectedField {
+    /** The declared type as text. */
+    @Experimental(since: "0.1")
+    bridge deepinline prop &.typeName: String
+
     /** The field's declared name, usable as a spliced member name. */
     @Experimental(since: "0.1")
     bridge deepinline prop &.name: String
@@ -169,6 +185,10 @@ enum ParamMutability {
 bridge pack ReflectedParam
 
 impl ReflectedParam {
+    /** The declared type as text. */
+    @Experimental(since: "0.1")
+    bridge deepinline prop &.typeName: String
+
     /** The parameter's declared name. */
     @Experimental(since: "0.1")
     bridge deepinline prop &.name: String

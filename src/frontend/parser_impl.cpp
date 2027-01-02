@@ -387,6 +387,7 @@ TopLevelImpl* Parser::parseImpl(bool isBridge /*= false*/, const std::vector<Ann
                 decl.receiverName = bridgeReceiver.name;
                 decl.declaresReceiver = bridgeReceiver.declared;
                 decl.memberCallStyle = MemberCallStyle::PROPERTY;
+                decl.isBridgeProperty = true;
                 decl.isDeepInline = bridgeDeep;
                 methods.push_back(decl);
             } else if (check(TokenType::FUNC)) {
