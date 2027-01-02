@@ -1,0 +1,17 @@
+import std.io
+import std.reactive
+import std.memory.shared
+
+func startNow(start: inline () -> Subscription): Subscription = start()
+
+func main() {
+    var source = state(1)
+    var calls = sharedOf(0)
+    var sub = startNow { source.subscribe [calls.clone()] { value: Int -> calls.set(calls.get + value) } }
+    println("subscribed ${calls.get}")
+    source.set(2)
+    println("set ${calls.get}")
+    sub.dispose()
+    source.set(4)
+    println("done ${calls.get}")
+}

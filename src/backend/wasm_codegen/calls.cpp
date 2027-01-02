@@ -1200,7 +1200,10 @@ std::string WasmCodegen::renderOwnershipDrop(const std::string& name, const IrTy
             body += "        (if (i32.eq (i32.load offset=4 (local.get $env)) (i32.const " + str((long long)c) + ")) (then\n";
             for (size_t i = closure.captures.size(); i-- > 0;) {
                 const ClosureCapture& capture = closure.captures[i];
+                // A reference forwarded only to build a nested capture borrows the outer value.
                 if (capture.byRef) continue;
+                if (!wideOptional(capture.type) && !closure.lambda->valueCaptures.contains(capture.name) &&
+                    !closure.lambda->captureInitializers.contains(capture.name)) continue;
                 const IrTypeNullable* nullable = irAs<IrTypeNullable>(capture.type);
                 IrType inner = nullable ? nullable->inner : capture.type;
                 if (!isOwnedBlock(inner) && !wideOptional(capture.type)) continue;
