@@ -227,6 +227,7 @@ IrType TypeResolver::resolveExprInner(const Expr& expr) {
             IrType t1;
             withFailures(Failures::HANDLED, [&] { t1 = resolveExpr(c.expr); });
             if (!t1) return IrType{};
+            if (c.successOnly) return IrTypes::boolean();
             if (!irEquals(t1, IrTypes::nothing())) seedExpectedValue(c.fallback, t1);
             IrType t2 = resolveExpr(c.fallback);
             if (!t2) return IrType{};

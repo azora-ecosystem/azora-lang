@@ -54,6 +54,7 @@ void TypeResolver::seedExpectedValue(const Expr& expr, const IrType& expected) {
             break;
         case ExprKind::Isolated: settleWritten(expr, expected); break;
         case ExprKind::CatchExpr:
+            if (cast<ExprCatchExpr>(expr).successOnly) return;
             seedExpectedValue(cast<ExprCatchExpr>(expr).expr, expected);
             seedExpectedValue(cast<ExprCatchExpr>(expr).fallback, expected);
             break;

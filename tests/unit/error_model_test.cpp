@@ -40,21 +40,20 @@ TEST(aFailurePassedOnIsDeclared) {
               refusalOf("func f(): Int ?! A { return try low() }"));
     EXPECT_EQ("line 9: this may fail with 'B', and the function declares '!A' - add 'B' to it, or handle the failure with 'catch'\n",
               refusalOf("impl P { func &.f(): Int ?! A { return try either() } }"));
-    EXPECT_EQ("line 9: this may fail with 'B', and the function does not say it can fail - write '?! B' after what it returns, or handle the "
-              "failure with 'catch'\n",
-              refusalOf("func f(): Int { return try low() }"));
+    EXPECT_EQ("", refusalOf("func f(): Bool = try low()"));
+    EXPECT_EQ("", refusalOf("func f(): Bool = try! low()"));
+    EXPECT_IN("Bool", refusalOf("func f(): Int { return try low() }"));
     EXPECT_EQ("", refusalOf("func f(): Int ?! [A, B] { return try low() + try either() }"));
     // What is handled goes nowhere.
     EXPECT_EQ("", refusalOf("func f(): Int { return try low() catch 4 }"));
     EXPECT_EQ("", refusalOf("func f(): Int {\n    try { return try low() } catch { return 3 }\n}"));
-    // Nothing calls a test, as nothing calls `main`: what it passes on ends it.
+    // A test can inspect success without declaring an error set.
     EXPECT_EQ("", refusalOf("test \"t\" { fin n = try low() }"));
 }
 
 TEST(aClosurePassesNoFailureOn) {
-    EXPECT_EQ("line 9: this may fail with 'B', and a closure cannot pass a failure on - handle it with 'catch'\n",
-              refusalOf("func f() { fin g: () -> Int = { try low() } }"));
-    // Nor for a function that declares it: the closure may run when the function is long over.
+    EXPECT_EQ("", refusalOf("func f() { fin g: () -> Bool = { try low() } }"));
+    // A closure cannot propagate through the failable function that created it.
     EXPECT_EQ("line 10: this may fail with 'B', and a closure cannot pass a failure on - handle it with 'catch'\n",
               refusalOf("func f(): Int ?! B {\n    fin g: () -> Int = { try low() }\n    return g()\n}"));
     EXPECT_EQ("", refusalOf("func f() { fin g: () -> Int = { try low() catch 3 } }"));

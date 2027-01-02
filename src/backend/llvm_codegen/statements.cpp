@@ -437,7 +437,7 @@ std::string LlvmCodegen::emitCatchExpr(const IrExprCatchExpr& expr) {
     constructionOwners = std::move(outerOwners);
     pendingTemporaries = std::move(outerPending);
     errorHandlers.pop_back();
-    std::string primaryValue = coerceNumeric(primary, typeOf(expr.expr), expr.type);
+    std::string primaryValue = expr.successOnly ? "1" : coerceNumeric(primary, typeOf(expr.expr), expr.type);
     std::string primaryBlock = currentBlock;
     emitTerminator("  br label %" + done);
 

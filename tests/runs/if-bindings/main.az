@@ -1,0 +1,51 @@
+import std.io::println
+
+pack Item { var index: Int }
+
+func next(calls: Int!): Int {
+    calls++
+    return calls
+}
+
+func play(calls: Int!)
+scope if (index = next(calls)) >= 0 then println(index)
+
+func absolute(n: Int): Int =
+    if (item = Item(n)).index >= 0 then item.index else -item.index
+
+func select(n: Int): Int {
+    return if (index = n + 1) > 0 then index else index * 2
+}
+
+enum Direction { Forward, Backward }
+
+func direction(flag: Bool, n: Int): Direction {
+    return when flag {
+        true {
+            if n > 0 then .Forward else .Backward
+        }
+        else .Forward
+    }
+}
+
+func sum(a: Item, b: Item, mode: Direction): Int =
+    if mode == .Forward then a.index + b.index else a.index - b.index
+
+func main() {
+    assert direction(true, -1) == .Backward
+        panic "a braced branch returns its if expression"
+    assert sum(
+        .(3)
+        .(1)
+        .Forward
+    ) == 4 panic "line-separated arguments"
+    fin outer = 1
+    if (outer = outer + 1) > 0 then assert outer == 2 panic "shadow"
+    assert outer == 1 panic "scope"
+    var calls = 0
+    play(calls)
+    fin result = if (index = next(calls)) > 2 then index else index * 10
+    fin index = 99
+    println("${result} ${calls} ${index}")
+    println("${absolute(-3)} ${absolute(2)} ${select(0)} ${select(-2)}")
+}

@@ -55,12 +55,15 @@ Expr Parser::parsePostfix(const Expr& initial /*= nullptr*/) {
         if (check(TokenType::NEWLINE)) {
             int32_t ahead = current;
             while (typeIs(ahead, TokenType::NEWLINE)) ahead++;
-            bool opensWhenArm = opensWhenArmAt(ahead);
             if (typeIs(ahead, TokenType::DOT) && !typeIs(ahead + 1, TokenType::AMP) && !typeIs(ahead + 1, TokenType::BANG) &&
-                !opensWhenArm) {
+                !opensWhenArmAt(ahead)) {
                 current = ahead;
             }
         }
+        // Delimiters suppress newline tokens. In a comma-free list .(args)
+        // and .Case start new elements, but .method() continues a chain.
+        if (lineBreaksSeparate && check(TokenType::DOT) && startsNextElementLine() &&
+            (peekNextIs(TokenType::L_PAREN) || (peekNextIs(TokenType::IDENTIFIER) && firstIsUpperCase(peekNext()->lexeme)))) return expr;
         // A `(` or `[` opening a line starts the next value.
         if (check(TokenType::L_PAREN) || check(TokenType::L_BRACKET)) {
             const Token* previous = tokenOrNull(current - 1);

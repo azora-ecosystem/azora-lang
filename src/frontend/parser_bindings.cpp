@@ -384,10 +384,9 @@ bool Parser::namesFailSet(const Expr& value) const {
  */
 Stmt Parser::parseReturnIf(const Token& start) {
     consume(TokenType::IF, "Expected 'if'");
-    bool savedTrailing = allowTrailingLambda;
-    allowTrailingLambda = false;
-    Expr condition = parseExpr();
-    allowTrailingLambda = savedTrailing;
+    size_t mark = pendingPrelude.size();
+    Expr condition = parseIfCondition();
+    auto prefix = takePreludeFrom(mark);
     std::vector<Stmt> thenBranch = parseReturnBranchBody("if");
     skipNewlines();  // tolerate newlines between } and else
     if (!check(TokenType::ELSE)) {
@@ -398,7 +397,7 @@ Stmt Parser::parseReturnIf(const Token& start) {
     if (check(TokenType::IF)) elseBranch = {parseReturnIf(start)};
     else elseBranch = parseReturnBranchBody("else");
     consumeNewline();
-    return make(arena, StmtIf{condition, thenBranch, elseBranch, start.line, start.column});
+    return scopedIf(std::move(prefix), StmtIf{condition, thenBranch, elseBranch, start.line, start.column});
 }
 
 /**
@@ -498,7 +497,9 @@ Stmt Parser::parseReturnWhen(const Token& start) {
 std::vector<Stmt> Parser::parseWhenReturnValue() {
     Token at = peek();
     if (!check(TokenType::L_BRACE)) return {parseReturnedValue(at)};
-    WhenValue branch = parseValueBlock("when");
+    // A block containing just an expression (including an if) has the same
+    // value in return position as it does in a binding.
+    WhenValue branch = parseBranchValue("when");
     if (branch.value) branch.body.push_back(make(arena, StmtReturn{.value = branch.value, .line = branch.line, .column = branch.column}));
     return branch.body;
 }

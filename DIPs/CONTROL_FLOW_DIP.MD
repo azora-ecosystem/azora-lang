@@ -21,6 +21,19 @@ LABEL  ::= label: (for … | while … | loop …)
 
 ## 1. Conditionals
 
+A leading `(name = expression)` in an `if` condition evaluates the expression once.
+It binds the result like a `fin` in the rest of the condition and both branches.
+The name goes out of scope at the end of the `if`. This works in a statement,
+a return and an expression body.
+
+```azora
+func !.playNamed(name: String)
+scope if (index = self.animation.indexOf(name)) >= 0 then self.playAnimation(index)
+
+func distance(a: Int, b: Int): Int =
+    if (delta = a - b) >= 0 then delta else -delta
+```
+
 ```azora
 if n <= 1 {
     return 1

@@ -326,6 +326,7 @@ struct IrExprCatchExpr {
     IrExpr expr;
     IrExpr fallback;
     IrType type;
+    bool successOnly = false;  // A standalone try discards its payload and reports success.
 };
 struct IrExprIfExpr {
     IrExpr condition;

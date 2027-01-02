@@ -23,7 +23,10 @@ TypeRef anyType(Arena& arena) {
 /** An `if` used as a value. A block runs its statements before giving its last expression. */
 Expr Parser::parseIfExpr() {
     Token start = consume(TokenType::IF, "Expected 'if'");
-    Expr condition = withoutTrailingLambda([&] { return parseExpr(); });
+    size_t before = pendingPrelude.size();
+    bool binding = startsIfBinding();
+    Expr condition = parseIfCondition();
+    auto prefix = binding ? takePreludeFrom(before) : std::vector<Stmt>{};
     auto branch = [&](bool first) -> WhenValue {
         skipNewlines();
         if (check(TokenType::L_BRACE)) return parseBranchValue("if");
@@ -38,6 +41,15 @@ Expr Parser::parseIfExpr() {
     skipNewlines();
     consumeValueElse("Expected 'else' - an if-expression needs both branches");
     WhenValue no = branch(false);
+    if (binding) {
+        // Only the result outlives the condition's binding. Both arms can read it.
+        WhenParts<WhenValue> parts{{{condition}}, {yes}, no};
+        Expr result = valueOfWhen(Expr{}, parts, start, true);
+        auto branches = takePreludeFrom(before + 1);
+        prefix.insert(prefix.end(), branches.begin(), branches.end());
+        pendingPrelude.push_back(make(arena, StmtScope{std::move(prefix), start.line, start.column}));
+        return result;
+    }
     ExprIfExpr choice{condition, yes.value, no.value, start.line, start.column};
     if (yes.body.empty() && no.body.empty()) return make(arena, choice);
     // A single expression can itself have a loop to run first.
@@ -203,6 +215,16 @@ Expr Parser::parsePrimary() {
                                                   .length = u16len(name.lexeme) + 2, .scopeRead = access});
         }
         return access;
+    }
+    if (current == ifBindingStart) {
+        advance();  // (
+        Token name = advance();
+        advance();  // =
+        Expr value = withinExpressionDelimiterExpr([&] { return parseExpr(); });
+        consume(TokenType::R_PAREN, "Expected ')' after if binding");
+        int32_t length = u16len(name.lexeme);
+        pendingPrelude.push_back(make(arena, StmtFinDecl{name.lexeme, {}, value, name.line, name.column, length}));
+        return make(arena, ExprIdentifier{name.lexeme, name.line, name.column, length});
     }
     if (tok.type == TokenType::L_PAREN) {
         advance();

@@ -2050,6 +2050,7 @@ Value Machine::evalExpr(const IrExpr& expr) {
             const IrExprCatchExpr& e = cast<IrExprCatchExpr>(expr);
             try {
                 value = evalExpr(e.expr);
+                if (e.successOnly) value = boolValue(true);
             } catch (InterpError& error) {
                 if (error.kind != Throwable::Thrown) throw;
                 // Nothing names the error: it goes, with what it carries.

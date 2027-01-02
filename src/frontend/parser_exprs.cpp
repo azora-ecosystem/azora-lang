@@ -371,8 +371,18 @@ Expr Parser::parseUnary() {
     }
     if (check(TokenType::TRY)) {
         Token at = advance();
+        bool inverted = match(TokenType::BANG);
+        skipNewlines();
         Expr operand = parseUnary();
-        return make(arena, ExprTryPropagate{operand, at.line, at.column, u16len(at.lexeme)});
+        if (!inverted && (!currentFailSets.empty() || tryBodyDepth > 0 || isPostfixCatch())) {
+            return make(arena, ExprTryPropagate{operand, at.line, at.column, u16len(at.lexeme)});
+        }
+        // Keep the handler on the expression so loops, arguments and short-circuiting
+        // evaluate the operand exactly where it appears.
+        Expr failed = make(arena, ExprBoolLiteral{false, at.line, at.column});
+        Expr success = make(arena, ExprCatchExpr{operand, failed, at.line, at.column, u16len(at.lexeme), true});
+        if (inverted) return make(arena, ExprUnary{TokenType::BANG, success, at.line, at.column});
+        return success;
     }
     // `alloc <expr>` - heap-allocate a single value; `alloc .[n]` a buffer.
     if (check(TokenType::ALLOC)) {

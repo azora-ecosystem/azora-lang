@@ -364,7 +364,7 @@ bool irExprEquals(const IrExpr& a, const IrExpr& b) {
         }
         case IrExprKind::CatchExpr: {
             const IrExprCatchExpr &x = cast<IrExprCatchExpr>(a), &y = cast<IrExprCatchExpr>(b);
-            return irExprEquals(x.expr, y.expr) && irExprEquals(x.fallback, y.fallback) && irEquals(x.type, y.type);
+            return x.successOnly == y.successOnly && irExprEquals(x.expr, y.expr) && irExprEquals(x.fallback, y.fallback) && irEquals(x.type, y.type);
         }
         case IrExprKind::IfExpr: {
             const IrExprIfExpr &x = cast<IrExprIfExpr>(a), &y = cast<IrExprIfExpr>(b);

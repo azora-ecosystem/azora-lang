@@ -21,7 +21,9 @@ RAISE    ::= return .Variant                   // fail the current function
            | return ErrSet.Variant(PAYLOAD)
            | BRANCH -> .Variant                // a branch of a failable `= when` / `= if` body
            | throw EXPRESSION
-PROPAGATE::= try EXPRESSION                     // re-raise on failure
+PROPAGATE::= try EXPRESSION                     // inside a failable function or handler
+STATUS   ::= try EXPRESSION                     // otherwise, true on success
+           | try! EXPRESSION                    // true on failure
 HANDLE   ::= try { … } catch { … }              // block form
            | EXPRESSION catch FALLBACK          // expression form (value on failure)
            | rescue { … }                       // suppress error, run block, continue
@@ -121,10 +123,24 @@ A signature fragment counts too: in
 `oper/ &.(rhs: T&): Self inline if T is Integer { inline "?! MathError" } { … }`
 the body's `return MathError.DivisionByZero` fails the operator.
 
-## 4. Propagation with `try`
+## 4. Propagation and status with `try`
 
-`try expr` re-raises the error to the caller (the enclosing function must itself
-be failable):
+In a function declaring `?! E`, `try expr` passes a failure to the caller.
+Inside a `try` block the nearest handler gets the failure. In both cases the
+expression yields the original value on success. An explicit `catch fallback`
+also keeps the original value on success.
+
+Elsewhere `try expr` yields a `Bool`. Success gives `true` even if the payload
+was `false`, zero or Unit. A recoverable failure gives `false`. The operand
+runs once and any owned payload is released. `try! expr` checks for failure
+in any context. Neither form handles a panic.
+
+```azora
+fin accepted = try addBone(parent)
+fin rejected = try! addBone(invalidParent)
+```
+
+A function can propagate the original value or error as follows.
 
 ```azora
 func outer(): Int ?! E {
@@ -137,14 +153,12 @@ passes on and does not declare is refused:
 
 ```
 line 7: this may fail with 'IoError', and the function declares '!ParseError' - add 'IoError' to it, or handle the failure with 'catch'
-line 7: this may fail with 'IoError', and the function does not say it can fail - write '?! IoError' after what it returns, or handle the failure with 'catch'
 line 7: this may fail with 'IoError', and a closure cannot pass a failure on - handle it with 'catch'
 ```
 
 - A closure's type has no place for a failure, and it may run when the function
   that wrote it is long over. A block given to an `inline` callable is the
   function's own code, and passes failures on as the function does.
-- Nothing calls `main` or a `test`: what they pass on with `try` ends them.
 - A call that may fail, written without `try` or `catch`, says that it does not
   fail here. If it does, the program ends where the failure would leave the
   function; a `catch` further out never sees it. The three targets agree on

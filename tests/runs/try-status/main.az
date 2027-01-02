@@ -1,0 +1,47 @@
+import std.io::println
+
+error Bad { Out }
+pack Item { var value: Int }
+impl Item {
+    dtor .()
+    scope println("drop ${self.value}")
+}
+
+func check(n: Int): Bool ?! Bad {
+    if n < 0 then return .Out
+    return false
+}
+
+func item(n: Int): Item ?! Bad {
+    if n < 0 then return .Out
+    return Item(n)
+}
+
+func tick(count: Int!): Int ?! Bad {
+    count++
+    if count > 2 then return .Out
+    return count
+}
+
+func forward(n: Int): Bool ?! Bad = try check(n)
+func main() {
+    fin accepted = try check(1)
+    fin rejected = try!
+        check(-1)
+    println("${accepted} ${rejected}")
+    println(try check(-1))
+    println(try! check(1))
+    var count = 0
+    if false && try tick(count) then panic "unreachable"
+    while try tick(count) then println(count)
+    println(count)
+    println(try forward(-1))
+    try {
+        println(try check(1))
+        println(try check(-1))
+    } catch { println("caught") }
+    println(try check(-1) catch true)
+    assert try! item(-1) panic "owned failure"
+    fin kept = try item(7)
+    println(kept)
+}

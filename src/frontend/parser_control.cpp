@@ -19,6 +19,7 @@ StmtTry* Parser::parseTry() {
     Token start = peek();
     consume(TokenType::TRY, "Expected 'try'");
     std::vector<Stmt> body;
+    ++tryBodyDepth;
     if (check(TokenType::THEN)) {
         // The statement's own `catch` operator would take the try's `catch`.
         int32_t saved = tryThenStart;
@@ -31,6 +32,7 @@ StmtTry* Parser::parseTry() {
         body = parseBlock();
         consume(TokenType::R_BRACE, "Expected '}' after try body");
     }
+    --tryBodyDepth;
     std::optional<std::string> catchName;
     std::optional<std::vector<Stmt>> catchBody;
     if (matchContinued(TokenType::CATCH)) {
@@ -326,6 +328,7 @@ StmtAssert* Parser::parseAssertStmt() {
         Finally restore{[&] { allowTrailingLambda = savedTrailing; }};
         condition = parseExpr();
     }
+    skipNewlines();
     consume(TokenType::PANIC, "Expected 'panic' after assert condition");
     skipNewlines();
     Expr message = parseExpr();
@@ -427,20 +430,36 @@ Expr Parser::defaultTraceLevel(const Token& start) {
     return make(arena, call);
 }
 
-StmtIf* Parser::parseIf() {
-    Token start = peek();
-    consume(TokenType::IF, "Expected 'if'");
-    // The `{` after the condition is the branch body, never a trailing lambda.
-    bool savedTrailing = allowTrailingLambda;
-    allowTrailingLambda = false;
-    Expr condition = parseExpr();
-    allowTrailingLambda = savedTrailing;
+bool Parser::startsIfBinding() {
+    return typeIs(current, TokenType::L_PAREN) && typeIs(current + 1, TokenType::IDENTIFIER) && typeIs(current + 2, TokenType::EQUAL);
+}
+
+/** Only a leading (name = value) declares a name. The rest uses normal expression precedence. */
+Expr Parser::parseIfCondition() {
+    int32_t saved = ifBindingStart;
+    ifBindingStart = startsIfBinding() ? current : -1;
+    Finally restore{[&] { ifBindingStart = saved; }};
+    return withoutTrailingLambda([&] { return parseExpr(); });
+}
+
+Stmt Parser::scopedIf(std::vector<Stmt> prefix, StmtIf branch) {
+    Stmt choice = make(arena, std::move(branch));
+    if (prefix.empty()) return choice;
+    prefix.push_back(choice);
+    return make(arena, StmtScope{std::move(prefix), choice.line(), choice.column()});
+}
+
+Stmt Parser::parseIf() {
+    Token start = consume(TokenType::IF, "Expected 'if'");
+    size_t mark = pendingPrelude.size();
+    Expr condition = parseIfCondition();
+    auto prefix = takePreludeFrom(mark);
     std::vector<Stmt> thenBranch = parseThenOrBracedBody("if condition");
     skipNewlines();  // tolerate newlines between } and else
     std::optional<std::vector<Stmt>> elseBranch;
     if (matchElse()) elseBranch = parseElseBody("if");
     consumeNewline();
-    return make(arena, StmtIf{condition, thenBranch, elseBranch, start.line, start.column});
+    return scopedIf(std::move(prefix), StmtIf{condition, thenBranch, elseBranch, start.line, start.column});
 }
 
 StmtInlineIf* Parser::parseInlineIf() {

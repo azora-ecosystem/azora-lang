@@ -39,6 +39,17 @@ using Values = std::vector<int64_t>;
 
 }  // namespace
 
+TEST(ifBindingsAreImmutableAndScoped) {
+    auto error = [](const std::string& body) {
+        Arena own;
+        CompileResult result = Compiler().compile(own, "func main() {\n" + body + "\n}\n", false);
+        return result.errors.empty() ? std::string{} : result.errors.front();
+    };
+    EXPECT_IN("immutable", error("if (x = 1) > 0 then x++"));
+    EXPECT_IN("undefined value 'x'", error("if (x = 1) > 0 then return\nfin y = x"));
+    EXPECT_IN("undefined value 'x'", error("fin result = if (x = 1) > 0 then x else 0\nfin y = x"));
+}
+
 TEST(aRepeatedConstructorIsNotAPlainOneOfTheSameArity) {
     // `.[count]` and `(initial: Int)` are both one written argument.
     EXPECT(ctorSymbol("Buffer", 1, true, true) != ctorSymbol("Buffer", 1, false, true));

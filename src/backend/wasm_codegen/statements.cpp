@@ -329,7 +329,9 @@ std::string WasmCodegen::emitCatchExpr(const IrExprCatchExpr& expr) {
     auto outerFields = std::exchange(unfinished, {});
     auto outerLent = std::exchange(lentValues, {});
     auto outerReturned = std::exchange(returnableValues, {});
-    std::string primary = emitAs(expr.expr, expr.type);
+    std::string primary = expr.successOnly
+        ? "(block (result i32) (drop " + emitExpr(expr.expr) + ") (i32.const 1))"
+        : emitAs(expr.expr, expr.type);
     unfinished = std::move(outerFields);
     lentValues = std::move(outerLent);
     returnableValues = std::move(outerReturned);

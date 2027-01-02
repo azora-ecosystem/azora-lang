@@ -931,6 +931,7 @@ struct ExprCatchExpr {
     int32_t line = {};
     int32_t column = 0;
     int32_t length = 0;
+    bool successOnly = false;  // A standalone try discards its payload and reports success.
 };
 
 struct ExprTryPropagate {

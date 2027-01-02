@@ -662,7 +662,12 @@ struct Parser {
     StmtInlineTrace* parseInlineTraceStmt();
     Parser::TracePayload parseTracePayload(const Token& start, bool isInline);
     Expr defaultTraceLevel(const Token& start);
-    StmtIf* parseIf();
+    Stmt parseIf();
+    bool startsIfBinding();
+    Expr parseIfCondition();
+    Stmt scopedIf(std::vector<Stmt> prefix, StmtIf branch);
+    int32_t ifBindingStart = -1;
+    int32_t tryBodyDepth = 0;
     StmtInlineIf* parseInlineIf();
     std::vector<Stmt> parseBlock();
     Expr parseInitializer(const TypeRef& expectedType);

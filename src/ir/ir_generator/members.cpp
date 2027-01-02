@@ -225,6 +225,12 @@ IrExpr IrGenerator::lowerExprInner(const Expr& expr) {
             const ExprCatchExpr& c = cast<ExprCatchExpr>(expr);
             IrExpr e = lowerExpr(c.expr);
             IrExpr f = lowerExpr(c.fallback);
+            if (c.successOnly) {
+                if (dropKind(typeOf(e)) == DropKind::Purge && !leavesPlace(e) && !choosesBorrow(c.expr)) {
+                    e = call("__purge", {e}, IrTypes::unit());
+                }
+                return make(arena, IrExprCatchExpr{e, f, IrTypes::boolean(), true});
+            }
             IrType type = irIs<IrTypeNothing>(typeOf(e)) ? typeOf(f) : typeOf(e);
             return make(arena, IrExprCatchExpr{e, numberAs(f, type), type});
         }
