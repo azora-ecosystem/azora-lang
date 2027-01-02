@@ -13,7 +13,6 @@
 #include "semantic/spec_members.h"
 #include "ir/tuple_locals.h"
 #include "ir/value_copies.h"
-#include "semantic/inline_expansion.h"
 #include "semantic/program_passes.h"
 #include "semantic/type_function_evaluator.h"
 
@@ -661,13 +660,12 @@ IrProgram IrGenerator::generate(const Program& program) {
     };
     auto func = [&](IrFunction f) -> IrTopLevel { return make(arena, IrTopLevelFunc{std::move(f)}); };
 
-    // An `inline` function of concrete types is one a call may need as it is: its body is
-    // more than an expression, so a call written inside one keeps calling it.
+    // Calls used as expressions may still need a concrete body after block
+    // expansion. Emit it on demand, even when it takes an inline callback.
     inlineFunctions.clear();
     calledInlineFunctions = {};
     auto standsAlone = [](const FuncDecl& decl) {
-        return decl.isInline && !decl.body.empty() && decl.typeParams.empty() && !decl.variadicParam &&
-               std::none_of(decl.params.begin(), decl.params.end(), [](const Param& p) { return InlineCallables::isInlineParam(p); });
+        return decl.isInline && !decl.body.empty() && decl.typeParams.empty() && !decl.variadicParam;
     };
     for (const TopLevel& item : program.items) {
         const TopLevelFunc* f = as<TopLevelFunc>(item);

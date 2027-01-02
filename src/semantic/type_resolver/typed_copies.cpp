@@ -10,6 +10,7 @@
 #include "base/text.h"
 #include "frontend/ast_util.h"
 #include "ir/mangling.h"
+#include "semantic/inline_expansion.h"
 #include "semantic/member_types.h"
 #include "semantic/typed_copy.h"
 #include "semantic/variadic_monomorphizer.h"
@@ -137,7 +138,10 @@ void TypeResolver::noteReturnedClosure(const TypeRef& result) {
  */
 void TypeResolver::rememberGenericCall(ExprCall& call, const FuncDecl& callee, const std::vector<TypeRef>& arguments,
                                        const std::vector<Expr>& given, const std::vector<IrType>& givenTypes) {
-    if (callee.isInline || callee.body.empty() || !callee.constParams.empty()) return;
+    if (callee.body.empty() || !callee.constParams.empty()) return;
+    // An inline block used in an expression can survive expansion as a closure.
+    // Its indirect call needs the same concrete signature as the supplied block.
+    if (callee.isInline && std::none_of(callee.params.begin(), callee.params.end(), InlineCallables::isInlineParam)) return;
     rememberTypedCall(call.typedCopy, callee.name, arguments, heldByAnys(callee.name, callee, given, givenTypes));
 }
 
