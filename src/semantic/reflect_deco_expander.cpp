@@ -47,6 +47,8 @@ std::optional<std::string> singleTypeArgName(const std::vector<TypeRef>& typeArg
 
 struct ReflectedDeclaration {
     std::string name;
+    int32_t line;
+    int32_t column;
     const FuncDecl* function = nullptr;
     const TopLevelImpl* extension = nullptr;
 };
@@ -401,8 +403,10 @@ struct Substitution {
     /** Folds `reflect<X>.declName`, `.hasAnnot<D>` and `.annotMeta<D>.field`; none when [e] is not such a query. */
     Expr reflectQuery(const Expr& e) const {
         if (ExprMember* member = as<ExprMember>(e)) {
-            if (member->name == "declName" && boundReflect(member->target)) {
-                return make(arena, ExprStringLiteral{to, member->line, member->column});
+            if (boundReflect(member->target)) {
+                if (member->name == "declName") return make(arena, ExprStringLiteral{to, member->line, member->column});
+                if (member->name == "declLine") return make(arena, ExprIntLiteral{declaration.line, member->line, member->column});
+                if (member->name == "declColumn") return make(arena, ExprIntLiteral{declaration.column, member->line, member->column});
             }
             ExprCall* query = as<ExprCall>(member->target);
             if (query && query->callee == "__annotMeta" && query->args.size() == 1) {
@@ -537,16 +541,16 @@ Program expand(Arena& arena, const Program& program) {
     };
     for (const TopLevel& item : program.items) {
         if (TopLevelPack* p = as<TopLevelPack>(item)) {
-            add({p->name}, p->annotations);
+            add({p->name, p->line, p->column}, p->annotations);
         } else if (TopLevelEnum* e = as<TopLevelEnum>(item)) {
-            add({e->name}, e->annotations);
+            add({e->name, e->line, e->column}, e->annotations);
         } else if (TopLevelFail* f = as<TopLevelFail>(item)) {
-            add({f->name}, f->annotations);
+            add({f->name, f->line, f->column}, f->annotations);
         } else if (TopLevelFunc* fn = as<TopLevelFunc>(item)) {
-            add({fn->decl.name, &fn->decl}, fn->decl.annotations);
+            add({fn->decl.name, fn->decl.line, fn->decl.column, &fn->decl}, fn->decl.annotations);
         } else if (TopLevelImpl* impl = as<TopLevelImpl>(item); impl && impl->isExtension && impl->typeParams.empty()) {
             for (const FuncDecl& method : impl->methods) {
-                if (method.declaresReceiver) add({method.name, &method, impl}, method.annotations);
+                if (method.declaresReceiver) add({method.name, method.line, method.column, &method, impl}, method.annotations);
             }
         }
     }

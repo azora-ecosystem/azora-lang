@@ -1,0 +1,16 @@
+import std.io
+import std.reflection
+
+annot @Step for (.Func) {}
+
+@Step
+func move() {}
+
+@Step
+func render() {}
+
+func main() {
+    inline for S in reflect<*>.withAnnot<Step> {
+        println("${reflect<S>.declName} ${reflect<S>.declLine} ${reflect<S>.declColumn}")
+    }
+}

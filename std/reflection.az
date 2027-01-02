@@ -71,6 +71,8 @@ impl Reflected<T> {
      * `inline for X in reflect<*>.withAnnot<D> { … }`, which the compiler
      * unrolls at compile time into static references to each matching type -
      * no runtime cost and no function values, so it lowers to every backend.
+     * Inside the loop, `reflect<X>.declName`, `.declLine` and `.declColumn`
+     * identify the declaration in its source, even when the loop is elsewhere.
      * A call to a reflected extension takes its receiver as the first argument.
      */
     @Experimental(since: "0.1")
