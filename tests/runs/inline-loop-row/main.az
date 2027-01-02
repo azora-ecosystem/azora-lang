@@ -1,0 +1,21 @@
+import std.traits
+import std.io::println
+
+pack Thing derives Copy { var n: Int }
+pack Store { var v: Int }
+
+impl Store {
+    inline func<T> &.read(thing: Thing): Int = thing.n + self.v
+    inline func<T> &.offset(n: Int): Int = n + self.v
+}
+
+func inspect(store: Store&, things: Array<Thing>&) {
+    fin thing = 9
+    for thing in things with index {
+        println(store.read<Int>(thing) + store.offset<Int>(index))
+    }
+    println(store.offset<Int>(thing))
+}
+
+func main()
+scope inspect(Store(1), [Thing(3), Thing(6)])

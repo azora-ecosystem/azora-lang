@@ -490,7 +490,7 @@ CtfeEvaluator::Stmts CtfeEvaluator::foldBody(const std::vector<Stmt>& body, cons
 }
 
 CtfeEvaluator::Stmts CtfeEvaluator::foldScopedBody(const std::vector<Stmt>& body, const Program& program,
-                                                   std::vector<std::string>& errors) {
+                                                   std::vector<std::string>& errors, const StmtFor* loop) {
     Env savedInline = inlineEnv;
     OrderedMap<std::string, TypeRef> savedTypes = inlineTypes;
     std::unordered_map<std::string, std::string> savedReflectionTypes = reflectionTypes;
@@ -501,6 +501,21 @@ CtfeEvaluator::Stmts CtfeEvaluator::foldScopedBody(const std::vector<Stmt>& body
         reflectionTypes = savedReflectionTypes;
         enclosingArgTypes = savedArgTypes;
     }};
+    if (loop) {
+        // An early inline call sees the row, never the whole collection.
+        // Leave unknown walks to the normal type resolver.
+        TypeAnnotation annotation;
+        annotation.ref = loop->declaredType;
+        IrType row = argumentTypeOf(annotation, {}, program);
+        if (!row) {
+            IrType source = argumentTypeOf({}, loop->iterable, program);
+            if (const auto* array = irAs<IrTypeArray>(source)) row = array->element;
+            else if (const auto* set = irAs<IrTypeSet>(source)) row = set->element;
+        }
+        if (row) enclosingArgTypes.set(loop->name, row);
+        else enclosingArgTypes.remove(loop->name);
+        if (loop->indexName) enclosingArgTypes.set(*loop->indexName, IrTypes::intType());
+    }
     return foldBody(body, program, errors);
 }
 
@@ -662,11 +677,7 @@ CtfeEvaluator::Stmts CtfeEvaluator::foldStmt(const Stmt& stmt, const Program& pr
             const StmtFor& s = cast<StmtFor>(stmt);
             Exprs iterable = foldExpr(s.iterable, program);
             Exprs step = s.step ? foldExpr(s.step, program) : Exprs{Expr{}, false};
-            TypeAnnotation loopType;
-            loopType.ref = s.declaredType;
-            rememberLocal(s.name, loopType, iterable.first, program);
-            if (s.indexName) rememberLocal(*s.indexName, TypeAnnotation{}, make(arena, ExprIntLiteral{0, s.line, s.column}), program);
-            Stmts body = foldScopedBody(s.body, program, errors);
+            Stmts body = foldScopedBody(s.body, program, errors, &s);
             bool changed = iterable.second || step.second || body.second;
             if (!changed) return {{stmt}, false};
             return {{edit<StmtFor>(arena, stmt, [&](StmtFor& c) {

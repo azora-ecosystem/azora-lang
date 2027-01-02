@@ -142,7 +142,8 @@ struct CtfeEvaluator {
     CtfeEvaluator::Items resolveTopLevelInlineBlock(const std::vector<TopLevel>& body, const Program& program, std::vector<std::string>& errors);
     CtfeEvaluator::Items resolveTopLevelDeepInlineBlock(const std::vector<TopLevel>& body, const Program& program, std::vector<std::string>& errors);
     CtfeEvaluator::Stmts foldBody(const std::vector<Stmt>& body, const Program& program, std::vector<std::string>& errors);
-    CtfeEvaluator::Stmts foldScopedBody(const std::vector<Stmt>& body, const Program& program, std::vector<std::string>& errors);
+    CtfeEvaluator::Stmts foldScopedBody(const std::vector<Stmt>& body, const Program& program, std::vector<std::string>& errors,
+                                      const StmtFor* loop = nullptr);
     CtfeEvaluator::Stmts foldStmt(const Stmt& stmt, const Program& program, std::vector<std::string>& errors);
     CtfeEvaluator::Stmts foldDeepInlineBlock(const StmtDeepInlineBlock& stmt, const Program& program, std::vector<std::string>& errors);
     CtfeEvaluator::Stmts foldDeepInlineStmt(const Stmt& stmt, const Program& program, std::vector<std::string>& errors);
