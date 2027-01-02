@@ -31,7 +31,18 @@ func direction(flag: Bool, n: Int): Direction {
 func sum(a: Item, b: Item, mode: Direction): Int =
     if mode == .Forward then a.index + b.index else a.index - b.index
 
+func afterLocal(n: Int): Int {
+    return when n {
+        0 then 100
+        else {
+            fin z = n + 4
+            if (v = n + z) > 0 then v else -v
+        }
+    }
+}
+
 func main() {
+    assert afterLocal(1) == 6 panic "conditional after a declaration"
     assert direction(true, -1) == .Backward
         panic "a braced branch returns its if expression"
     assert sum(

@@ -474,10 +474,22 @@ StmtInlineIf* Parser::parseInlineIf() {
     return make(arena, StmtInlineIf{condition, thenBranch, elseBranch, start.line, start.column});
 }
 
-std::vector<Stmt> Parser::parseBlock() {
+std::vector<Stmt> Parser::parseBlock(bool valueTail) {
     skipNewlines();
     std::vector<Stmt> stmts;
     while (!check(TokenType::R_BRACE) && !isAtEnd()) {
+        // A final conditional supplies the block's value even after local
+        // declarations. An earlier conditional is still a statement.
+        if (valueTail && (check(TokenType::IF) || check(TokenType::WHEN))) {
+            Token at = peek();
+            size_t mark = pendingPrelude.size();
+            if (Expr tail = parseBranchValueOrNull()) {
+                auto before = takePreludeFrom(mark);
+                stmts.insert(stmts.end(), before.begin(), before.end());
+                stmts.push_back(make(arena, StmtExprStmt{tail, at.line, at.column}));
+                break;
+            }
+        }
         std::vector<Stmt> more = parseStmts();
         stmts.insert(stmts.end(), more.begin(), more.end());
         skipNewlines();

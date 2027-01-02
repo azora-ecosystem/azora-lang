@@ -616,7 +616,7 @@ struct Parser {
     bool namesFailSet(const Expr& value) const;
     Stmt parseReturnIf(const Token& start);
     std::vector<Stmt> parseReturnBranchBody(const std::string& what);
-    std::optional<Stmt> parseBranchValueOrNull(const Token& at);
+    Expr parseBranchValueOrNull();
     Stmt parseReturnWhen(const Token& start);
     std::vector<Stmt> parseWhenReturnValue();
     WhenValue parseValueBlock(const std::string& construct);
@@ -669,7 +669,7 @@ struct Parser {
     int32_t ifBindingStart = -1;
     int32_t tryBodyDepth = 0;
     StmtInlineIf* parseInlineIf();
-    std::vector<Stmt> parseBlock();
+    std::vector<Stmt> parseBlock(bool valueTail = false);
     Expr parseInitializer(const TypeRef& expectedType);
     Expr parseInitializer(const TypeAnnotation& type);
     // parser_exprs.cpp

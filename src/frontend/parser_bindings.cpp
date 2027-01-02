@@ -430,11 +430,14 @@ std::vector<Stmt> Parser::parseReturnBranchBody(const std::string& what) {
         consume(TokenType::R_BRACE, "Expected '}' after " + what + " branch");
         return {thrown};
     }
-    if (std::optional<Stmt> value = parseBranchValueOrNull(at)) {
+    size_t mark = pendingPrelude.size();
+    if (Expr value = parseBranchValueOrNull()) {
         consume(TokenType::R_BRACE, "Expected '}' after " + what + " branch");
-        return {*value};
+        auto body = takePreludeFrom(mark);
+        body.push_back(make(arena, StmtReturn{.value = value, .line = at.line, .column = at.column}));
+        return body;
     }
-    std::vector<Stmt> body = parseBlock();
+    std::vector<Stmt> body = parseBlock(true);
     consume(TokenType::R_BRACE, "Expected '}' after " + what + " branch");
     if (body.empty()) fail("an 'if' branch in return position must produce a value (line " + str(at.line) + ")");
     Stmt lastStmt = body.back();
@@ -455,15 +458,17 @@ std::vector<Stmt> Parser::parseReturnBranchBody(const std::string& what) {
  * The branch's value, if the whole branch is one expression; none - leaving
  * the position exactly as it found it - otherwise.
  */
-std::optional<Stmt> Parser::parseBranchValueOrNull(const Token& at) {
+Expr Parser::parseBranchValueOrNull() {
     int32_t savedCurrent = current;
     int32_t savedGreater = pendingGreater;
     bool savedTrailing = allowTrailingLambda;
-    auto rewind = [&]() -> std::optional<Stmt> {
+    size_t mark = pendingPrelude.size();
+    auto rewind = [&]() -> Expr {
+        pendingPrelude.resize(mark);
         current = savedCurrent;
         pendingGreater = savedGreater;
         allowTrailingLambda = savedTrailing;
-        return std::nullopt;
+        return {};
     };
     Expr value;
     try {
@@ -474,7 +479,7 @@ std::optional<Stmt> Parser::parseBranchValueOrNull(const Token& at) {
         return rewind();
     }
     skipNewlines();
-    if (check(TokenType::R_BRACE)) return Stmt(make(arena, StmtReturn{.value = value, .line = at.line, .column = at.column}));
+    if (check(TokenType::R_BRACE)) return value;
     return rewind();
 }
 
@@ -508,7 +513,7 @@ std::vector<Stmt> Parser::parseWhenReturnValue() {
 Parser::WhenValue Parser::parseValueBlock(const std::string& construct) {
     Token at = consume(TokenType::L_BRACE, "Expected '{'");
     skipNewlines();
-    std::vector<Stmt> body = parseBlock();
+    std::vector<Stmt> body = parseBlock(true);
     consume(TokenType::R_BRACE, "Expected '}' after " + construct + " branch body");
     if (body.empty()) fail("a `" + construct + "` branch must produce a value (line " + str(at.line) + ")");
     Stmt lastStmt = body.back();
